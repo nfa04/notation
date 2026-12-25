@@ -18,6 +18,7 @@ import 'support/fake_model.dart';
 import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/data/tag_repository.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -241,10 +242,61 @@ void main() {
     final dup = await knowledge.retrieve('amylase breaks starch into sugar', relevant: true);
     expect(dup.passages.where((p) => p.text == twin), hasLength(1));
 
-    final capped = await knowledge.retrieve('Which enzyme does something with the substrate?', notes: 3, relevant: true);
+    final capped = await knowledge.retrieve('Which enzyme does something with the substrate?', notes: 3, relevant: true, neighbours: false);
     expect(capped.passages.where((p) => p.noteId == many).length, lessThanOrEqualTo(3));
     final alone = await knowledge.retrieve('Which enzyme does something with the substrate?', notes: 1, passages: 8, relevant: true);
     expect(alone.passages.where((p) => p.noteId == many).length, greaterThan(3));
+  });
+
+  test('short names, numbers, a rare name, and the folder and the tags of a note are found; a new subject brings nothing of the last', () async {
+    final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+    await repo.database.delete('notes');
+    final seven = await noteWith(repo, 'Lecture 7', ['Trees are balanced by rotation.']);
+    final eight = await noteWith(repo, 'Lecture 8', ['Heaps keep the smallest on top.']);
+    final os = await noteWith(repo, 'Monday', ['The OS schedules the threads.']);
+    final rare = await noteWith(repo, 'Minutes', ['Budget approved by Kowalczyk after a long talk on chairs, lamps, carpets, windows, doors, paint, plants, and coffee for everyone in the building.']);
+    for (var i = 0; i < 12; i++) {
+      await noteWith(repo, 'Plan $i', ['The meeting about the budget and the plan number $i went on for long.']);
+    }
+    await repo.moveNote(eight, await repo.createFolder('Zoology'));
+    await TagRepository(repo.database).setTags(seven, ['botany']);
+    final embedder = FakeEmbedder();
+    for (final knowledge in [wordsOnly(repo), NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true)]) {
+      await knowledge.indexInBackground(batch: 100, pdf: false);
+      Future<List<String>> ask(String q) async => [for (final p in (await knowledge.retrieve(q, relevant: true)).passages) p.noteId];
+      expect((await ask('What was in lecture 7?')).first, seven);
+      expect((await ask('What does the OS do?')).first, os);
+      expect(await ask('What did Kowalczyk say in the meeting about the budget plan?'), contains(rare));
+      expect(await ask('What did we do in zoology?'), contains(eight));
+      expect(await ask('What did we do in botany?'), contains(seven));
+      // (one word of a long question that is the name of a folder too lets nothing in)
+      expect(await ask('Which famous painter visited the gigantic zoology pavilion near Vienna during autumn?'), isNot(contains(eight)));
+    }
+    expect((await wordsOnly(repo).retrieve('Which xylophone plays loudest?', relevant: true)).passages, isEmpty);
+  });
+
+  test('a question the notes say nothing about is given nothing, one that hardly fits a few passages with a doubt', () async {
+    final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+    await repo.database.delete('notes');
+    await noteWith(repo, 'Biology', ['Mitochondria produce the energy of the cell, they make ATP.']);
+    await noteWith(repo, 'Holiday', ['Pack the sunscreen and book the train to Lisbon for the summer.']);
+    final embedder = _Named('multilingual-minilm');
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    // (not read yet, only the words are known: nothing is ruled out by them)
+    expect((await knowledge.retrieve('Does the energy of a comet tail depend on solar wind?', relevant: true)).weak, isTrue);
+    await knowledge.indexInBackground(batch: 100, pdf: false);
+    final nothing = await knowledge.retrieve('Which xylophone plays loudest?', relevant: true);
+    expect([...nothing.passages, ...nothing.notes], isEmpty);
+    final good = await knowledge.retrieve('How do mitochondria produce energy and ATP in the cell?', relevant: true);
+    expect(good.weak, isFalse);
+    expect(good.passages.first.text, contains('Mitochondria'));
+    // the title of a note is no weak match, and a list of hits is as it was
+    expect((await knowledge.retrieve('biology', relevant: true)).weak, isFalse);
+    expect((await knowledge.retrieve('Which xylophone plays loudest?')).weak, isFalse);
+    // by the words alone
+    final words = wordsOnly(repo);
+    expect((await words.retrieve('Does the energy of a comet tail depend on solar wind?', relevant: true)).weak, isTrue);
+    expect((await words.retrieve('energy of the cell', relevant: true)).weak, isFalse);
   });
 
   test('the passage before and after the best hit comes along', () async {
@@ -257,7 +309,9 @@ void main() {
   });
 
   test('the background makes the passages once and a question then needs no reading of notes', () async {
-    final (repo, bio, _, trip) = await notes();
+    final (repo, bio, law, trip) = await notes();
+    // (the notes of the other tests have been read already)
+    await repo.database.delete('notes', where: 'id NOT IN (?, ?, ?)', whereArgs: [bio, law, trip]);
     final embedder = FakeEmbedder();
     final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
     final total = (await repo.listNotes()).length;
@@ -275,6 +329,45 @@ void main() {
     await repo.saveNote(n);
     expect(await knowledge.indexInBackground(pdf: false), 0);
     expect((await knowledge.retrieve('Ribosomes make proteins', relevant: true)).passages.first.text, contains('Ribosomes'));
+  });
+
+  test('a question reaches every note, also those the sentence model has not read, and reads nothing but itself', () async {
+    final (repo, bio, _, _) = await notes();
+    final old = await repo.createNote(title: 'Old');
+    final n = (await repo.loadNote(old))!;
+    n.textBoxes[0] = [TextBoxWidgetModel(id: 'old0', position: const Offset(10, 10), initialText: 'The quokka lives on Rottnest Island.')];
+    await repo.saveNote(n);
+    await repo.database.update('notes', {'updated_at': 1000}, where: 'id = ?', whereArgs: [old]);
+    // (more notes than one question used to read or load)
+    await repo.database.transaction((txn) async {
+      final row = (await txn.query('notes', where: 'id = ?', whereArgs: [old])).single;
+      for (var i = 0; i < 300; i++) {
+        await txn.insert('notes', {...row, 'id': 'many$i', 'title': 'Shopping $i', 'updated_at': 100000 + i});
+      }
+    });
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    final found = await knowledge.retrieve('Where does the quokka live?', relevant: true);
+    expect(found.notes.first.id, old);
+    expect(found.byWords, greaterThan(300));
+    expect(embedder.calls, 1, reason: 'only the question is read');
+
+    // the background reads what a question looked in, and then nothing is left that is known by its words only
+    await repo.database.delete('notes', where: "id LIKE 'many%'");
+    expect(await knowledge.indexInBackground(batch: 1000, pdf: false), 0);
+    expect((await knowledge.retrieve('Where does the quokka live?', relevant: true)).byWords, 0);
+
+    // a changed line costs one passage; a new start of the app reads nothing again
+    final b = (await repo.loadNote(bio))!;
+    b.textBoxes[0]!.first.controller.text = 'Ribosomes make proteins.';
+    await repo.saveNote(b);
+    final before = embedder.calls;
+    expect(await knowledge.indexInBackground(batch: 1000, pdf: false), 0);
+    expect(embedder.calls, before + 1);
+    final next = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    expect((await next.retrieve('Ribosomes make proteins', relevant: true)).byWords, 0);
+    expect(embedder.calls, before + 2);
+    await repo.database.delete('notes', where: 'id = ?', whereArgs: [old]);
   });
 
   test('text read from a PDF later is part of what the notes say, and a locked note never is', () async {
@@ -484,6 +577,12 @@ void main() {
       expect(chat.messages.last.text, 'Enough.');
     });
   });
+}
+
+class _Named extends FakeEmbedder {
+  _Named(this.modelId);
+  @override
+  final String modelId;
 }
 
 class _ToolModel extends FakeModel implements ToolCalling {

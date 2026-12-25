@@ -3,6 +3,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/core/hlc.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/history/note_history.dart';
 
@@ -74,6 +75,25 @@ void main() {
     expect(await meet(a, b), 0);
     await a.checkGraph(id);
     await b.checkGraph(id);
+  });
+
+  test('a version named on two devices in the same millisecond ends with one name', () async {
+    await make(2);
+    final [a, b] = devices;
+    await draw(a, 'base', 10);
+    await meet(a, b, from: a);
+    final wall = Hlc.wall;
+    final at = wall();
+    Hlc.wall = () => at;
+    try {
+      await a.history.keep((await a.history.head(id, 'main'))!, 'one');
+      await b.history.keep((await b.history.head(id, 'main'))!, 'two');
+    } finally {
+      Hlc.wall = wall;
+    }
+    await meet(a, b);
+    await meet(b, a);
+    expect([for (final d in devices) (await d.history.head(id, 'main'))!.label], ['two', 'two']);
   });
 
   test('the branch the note is on travels with it', () async {

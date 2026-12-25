@@ -6,42 +6,28 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   /// document, the text boxes and the handwriting that was read. Read again for every question.
   Future<DocumentIndex> _documentIndex() async {
     await ready;
-    final chunks = <DocChunk>[];
-    if (_titleController.text.trim().isNotEmpty) chunks.add(DocChunk('Title', null, _titleController.text.trim()));
-
     // the handwriting as far as it was read, and the formulas read in it, in the order they are on the page (what was read just now
     // is kept first; a note that is locked keeps none)
-    final ink = <int, List<String>>{};
+    var ink = const <int, List<String>>{};
     if (_lockMode == LockMode.none) {
       try {
         await _reader.saveReadings();
-        final pieces = <({int page, double top, double left, String text})>[
-          for (final t in [...await widget.repository.text.inkTexts(widget.noteId), ...await widget.repository.text.typedLookTexts(widget.noteId)])
-            if (t.text.trim().isNotEmpty) (page: t.page, top: t.bounds.top, left: t.bounds.left, text: '$handwritingMark${t.text.trim()}'),
-          for (final f in await widget.repository.text.inkFormulas(widget.noteId)) (page: f.page, top: f.top, left: f.left, text: '$handwritingMark\$${f.latex.trim()}\$'),
-        ]..sort((a, b) => a.page != b.page ? a.page.compareTo(b.page) : (a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left)));
-        for (final p in pieces) {
-          ink.putIfAbsent(p.page, () => []).add(p.text);
-        }
+        ink = await inkLinesOf(widget.repository, widget.noteId);
       } catch (e) {
         debugPrint('the handwriting could not be read for the assistant: $e');
       }
     }
 
     await _readPdfPageTexts();
+    final pages = <int, PageText>{};
     for (var i = 0; i < _pageCount; i++) {
-      final label = tr('Page {n}', {'n': i + 1});
-      final pdf = _pdfPageTexts != null && i < _pdfPageTexts!.length ? _pdfPageTexts![i] : '';
-      chunks.addAll(chunkText(label, i, pdf));
-      if (_isDocumentPage(i)) chunks.addAll(chunkText(label, i, withoutParagraphFormats(_documentController.text)));
-      for (final box in _textBoxesPerPage[i] ?? const <TextBoxWidgetModel>[]) {
-        final t = box.controller.text.trim();
-        if (t.isNotEmpty) chunks.addAll(chunkText(label, i, t));
-      }
-      final written = ink[i];
-      if (written != null) chunks.addAll(chunkText(label, i, written.join('\n')));
+      final page = pages[i] = PageText();
+      if (_pdfPageTexts != null && i < _pdfPageTexts!.length) page.pdf = _pdfPageTexts![i];
+      if (_isDocumentPage(i)) page.document = _documentController.text;
+      page.boxes.addAll([for (final box in _textBoxesPerPage[i] ?? const <TextBoxWidgetModel>[]) box.controller.text]);
+      page.ink.addAll(ink[i] ?? const []);
     }
-    return DocumentIndex(chunks);
+    return DocumentIndex(passagesOfPages(_titleController.text, pages));
   }
 
   /// The text of each page of the PDF, line by line (read once); null for a note without a PDF.

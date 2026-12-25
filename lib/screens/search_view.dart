@@ -251,7 +251,8 @@ class _SearchViewState extends State<SearchView> {
         for (final n in _notes.values)
           if (_filter.allowsNote(n, _folders, noteTags: _tagsOfNotes[n.id] ?? const {})) n.id,
       };
-      final r = await knowledge.retrieve(text, notes: 12, passages: 36);
+      // (with no filter they are no choice of the person: all of them would be read first)
+      final r = await knowledge.retrieve(text, notes: 12, passages: 36, only: allowed.length == _notes.length ? null : allowed);
       if (_gone || turn != _asked) return;
       // (it always names the closest notes, however far off: only those about as close as the best are shown)
       final best = r.notes.where((n) => allowed.contains(n.id)).toList();

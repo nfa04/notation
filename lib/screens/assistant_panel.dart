@@ -626,7 +626,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                m.notesLooked == 0 ? tr("Didn't need your notes") : (m.notesLooked == 1 ? tr('Looked at 1 note') : tr('Looked at {n} notes', {'n': '${m.notesLooked}'})),
+                (m.fit == NotesFit.weak && !(m.check?.cited ?? false) ? '${tr('Nothing in your notes clearly fits this')}. ' : '') + (m.notesLooked == 0 ? (m.fit == NotesFit.nothing ? tr('Nothing in your notes fits this') : tr("Didn't need your notes")) : (m.notesOf > m.notesLooked! ? tr('Looked at {n} of {all} notes', {'n': '${m.notesLooked}', 'all': '${m.notesOf}'}) : m.notesLooked == 1 ? tr('Looked at 1 note') : tr('Looked at {n} notes', {'n': '${m.notesLooked}'})) + (m.byWords > 0 && m.notesLooked != 0 ? '. ${tr('Still being read, so found by their words only: {n}', {'n': '${m.byWords}'})}' : '')),
                 key: ValueKey('assistant-looked-$i'),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
@@ -647,7 +647,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                   ),
               ]),
             ),
-          if (done && !m.failed && !(m.check?.cited ?? false) && m.sources.isNotEmpty && widget.onOpenSource != null)
+          if (done && !m.failed && !(m.check?.cited ?? false) && m.fit != NotesFit.weak && m.sources.isNotEmpty && widget.onOpenSource != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Wrap(spacing: 6, runSpacing: 0, crossAxisAlignment: WrapCrossAlignment.center, children: [

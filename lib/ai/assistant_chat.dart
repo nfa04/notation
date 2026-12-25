@@ -15,6 +15,7 @@ import 'note_knowledge.dart';
 import 'note_lookup.dart';
 import 'scoped_api.dart';
 import 'retrieval_gate.dart';
+import 'search_passages.dart';
 import 'selection_reading.dart';
 import 'flashcards.dart';
 import '../transcript/spoken.dart' show spokenMark;
@@ -25,6 +26,9 @@ import '../extensions/extension_manifest.dart';
 import '../extensions/notes_read_api.dart';
 import '../l10n/language.dart';
 import '../data/hidden_text.dart';
+
+/// How well what was found in the notes fits a question: something does, only something close was found, or nothing.
+enum NotesFit { good, weak, nothing }
 
 /// One message of the conversation with the assistant.
 class ChatMessage {
@@ -55,6 +59,15 @@ class ChatMessage {
 
   /// For a conversation about all notes: how many notes the answer looked at (0: it needed none); null when not known or not about notes.
   int? notesLooked;
+
+  /// How many notes were matched by their words alone, as the sentence model has not read them yet.
+  int byWords = 0;
+
+  /// For an overview: how many notes it is about ([notesLooked] of them were given); 0 for any other answer.
+  int notesOf = 0;
+
+  /// Whether the notes had something that fits the question.
+  NotesFit fit = NotesFit.good;
 
   /// What the model was given to answer from (the note, the passages), for the person to look at.
   String given = '';
@@ -105,6 +118,9 @@ class ChatMessage {
         if (pages.isNotEmpty) 'p': pages,
         if (failed) 'f': true,
         if (notesLooked != null) 'n': notesLooked,
+        if (byWords > 0) 'w': byWords,
+        if (notesOf > 0) 'o': notesOf,
+        if (fit != NotesFit.good) 'f': fit.name,
         if (check != null && check!.cited) 'c': check!.toJson(),
         if (drew != null) 'r': drew!.toList(),
         'h': ?hidden,
@@ -113,6 +129,9 @@ class ChatMessage {
 
   static ChatMessage fromJson(Map<Object?, Object?> m) => ChatMessage(m['u'] == true, '${m['t'] ?? ''}', pages: [for (final p in (m['p'] as List? ?? const [])) if (p is num) p.toInt()], failed: m['f'] == true)
     ..notesLooked = m['n'] is num ? (m['n'] as num).toInt() : null
+    ..byWords = m['w'] is num ? (m['w'] as num).toInt() : 0
+    ..notesOf = m['o'] is num ? (m['o'] as num).toInt() : 0
+    ..fit = NotesFit.values.where((v) => v.name == m['f']).firstOrNull ?? NotesFit.good
     ..restoredCheck = m['c'] is Map ? AnswerCheck.fromJson(m['c'] as Map) : null
     ..drew = m['r'] is List ? {for (final r in m['r'] as List) '$r'} : null
     ..hidden = m['h'] is String ? m['h'] as String : null
@@ -210,6 +229,9 @@ class AssistantChat extends ChangeNotifier {
 
   /// What the notes of the question being answered say (see [ask]); read for that question only.
   String _mention = '';
+
+  /// Their titles.
+  List<String> _mentioned = const [];
 
   /// Renders pictures of page [page] (zero-based) for a vision-capable model; null when the note has no pages or no renderer.
   final Future<List<AiImage>> Function(int page)? pageImages;
@@ -309,6 +331,23 @@ class AssistantChat extends ChangeNotifier {
 
   /// The notes the question being answered may draw on; null: the sources are not limited.
   Set<String>? _within;
+
+  /// What the notes are called in the marks of this conversation, by their ids: the title, and for a second note of the same title (as a
+  /// citation reads it) its folder or a letter with it, so that a mark names one note.
+  final _names = <String, String>{};
+
+  String _nameOf(String id, String title, String folder) {
+    if (title.trim().isEmpty) title = tr('Untitled');
+    final had = _names[id];
+    if (had != null && had.startsWith(title)) return had;
+    final taken = {for (final e in _names.entries) if (e.key != id) normalMark(e.value)};
+    var name = title;
+    if (taken.contains(normalMark(name)) && folder.trim().isNotEmpty) name = '$title (${folder.trim()})';
+    for (var c = 0; taken.contains(normalMark(name)); c++) {
+      name = '$title (${c < 25 ? String.fromCharCode(66 + c) : 'N$c'})';
+    }
+    return _names[id] = name;
+  }
 
   /// The notes the tools gave the text of in the question being answered.
   final _gave = <String>{};
@@ -439,6 +478,7 @@ class AssistantChat extends ChangeNotifier {
       ..clear()
       ..addAll(granted);
     messages.clear();
+    _names.clear();
     saveChat?.call(ScopeSource.encode(_scope, scoping?.initial, const []));
     notifyListeners();
   }
@@ -561,6 +601,7 @@ class AssistantChat extends ChangeNotifier {
       }
       final history = plain ? <AiTurn>[] : _history(upTo: earlier, includeLastUserImages: images.isEmpty);
       _mention = await _mentions(refs, q);
+      _mentioned = [for (final r in refs) if (r.title.isNotEmpty) r.title];
       final knowledge = plain ? null : _reading;
       final agent = plain ? null : this.agent;
       if (acting && agent != null) {
@@ -773,6 +814,7 @@ class AssistantChat extends ChangeNotifier {
     reader?.notesKnowledge = reading;
     reader?.notesScope = scoping == null || _scope!.onlyHere ? null : _within;
     reader?.onNotesSeen = (hits) => _seen(answer, hits);
+    reader?.nameOfNote = _nameOf;
     // (also with the open note as the only source, when the tools reach other notes)
     final asked = api is NotesReadApi ? api : null;
     asked?.onNoteGiven = _gave.add;
@@ -785,6 +827,7 @@ class AssistantChat extends ChangeNotifier {
       asked?.onNoteGiven = null;
       reader?.notesKnowledge = null;
       reader?.onNotesSeen = null;
+      reader?.nameOfNote = null;
       reader?.notesScope = null;
     }
   }
@@ -797,13 +840,14 @@ class AssistantChat extends ChangeNotifier {
   void _seen(ChatMessage answer, List<NoteHit> hits) {
     final given = StringBuffer(answer.given);
     for (final h in hits) {
-      final mark = '${h.title} - ${h.label}';
+      final title = _names[h.noteId] ?? h.title;
+      final mark = '$title - ${h.label}';
       if (!answer.known.any((k) => k.mark == mark)) {
         final said = h.label.startsWith(spokenMark) ? _reading?.momentOf(h.noteId, h.label) : null;
-        answer.known = [...answer.known, KnownMark(mark, title: h.title, page: h.page, noteId: h.noteId, audioId: said?.audioId ?? '', at: said?.at)];
+        answer.known = [...answer.known, KnownMark(mark, title: title, page: h.page, noteId: h.noteId, audioId: said?.audioId ?? '', at: said?.at)];
         given.write('\n\n[$mark]\n${h.text}');
       }
-      if (!answer.sources.any((o) => o.noteId == h.noteId && o.page == h.page)) answer.sources = [...answer.sources, ChatSource(h.noteId, h.title, h.page)];
+      if (!answer.sources.any((o) => o.noteId == h.noteId && o.page == h.page)) answer.sources = [...answer.sources, ChatSource(h.noteId, title, h.page)];
     }
     answer.given = given.toString();
   }
@@ -1106,25 +1150,62 @@ class AssistantChat extends ChangeNotifier {
   /// Finds what the notes say about [q] (with the [previous] question, for a follow-up that says little) in [budget] characters: the
   /// passages, marked with their notes, after the date of today. [answer] gets the notes they come from.
   Future<String> _readNotes(NoteKnowledge knowledge, String q, String previous, int budget, ChatMessage answer) async {
-    final need = retrievalNeed(q, hasAnswer: previous.isNotEmpty && messages.length > 2, hasMentions: _mention.isNotEmpty);
-    final Retrieval found;
+    var need = retrievalNeed(q, hasAnswer: previous.isNotEmpty && messages.length > 2, hasMentions: _mention.isNotEmpty);
+    // ("summarise @Lecture" is about that note, which is given, and not about all of them)
+    if (need == RetrievalNeed.broad && _mention.isNotEmpty) {
+      final rest = _mentioned.fold(q, (t, title) => t.replaceAll('@$title', ' ').replaceAll(title, ' '));
+      if (overviewSubject(rest).isEmpty) need = RetrievalNeed.none;
+    }
+    var found = const Retrieval([], []);
+    // (the notes together with the open one: where the person is in it counts as in a question about it alone)
+    final here = await _here(q);
+    final room = math.max(800, budget - _mention.length - here.about.length);
     if (need == RetrievalNeed.none) {
       // (a greeting, or work on the answer just given: the notes are not read, and the answer is not offered as coming from them)
-      found = const Retrieval([], []);
     } else {
-      final query = rewriteQuery(q, previous);
+      final broad = need == RetrievalNeed.broad && here.page.isEmpty;
+      final query = broad ? broadQuery(q, previous) : rewriteQuery(q, previous);
       final lastAnswer = messages.length >= 3 ? messages[messages.length - 3] : null;
       final prefer = {if (lastAnswer != null && !lastAnswer.fromUser) for (final s in lastAnswer.sources) s.noteId};
       // (what the notes need to give follows the question: a few passages for a narrow one, many for a broad one, and only as many
       // as the model has room for; what does not fit the question is left out, not used to fill the room)
-      final room = ((budget - _mention.length) ~/ 800).clamp(8, 40);
-      final broad = need == RetrievalNeed.broad;
-      found = await knowledge.retrieve(query,
-          notes: broad ? (room ~/ 3).clamp(4, 12) : 4, passages: broad ? room : 8, relevant: true, prefer: {...prefer, ?scoping?.here}, only: scoping == null ? null : _within, status: (s) {
+      final many = (room ~/ 800).clamp(8, 40);
+      final roomy = ai.contextChars >= 20000;
+      void tell(String s) {
         status = s;
         notifyListeners();
-      });
+      }
+
+      final only = scoping == null ? null : _within;
+      final sides = broad ? comparedSides(query) : null;
+      if (sides != null) {
+        // (each side has half of the room, whatever the notes say more about)
+        final one = await knowledge.retrieve(sides.$1, notes: 4, passages: many ~/ 2, relevant: true, only: only, status: tell);
+        final other = await knowledge.retrieve(sides.$2, notes: 4, passages: many ~/ 2, relevant: true, only: only, status: tell);
+        final had = {for (final p in one.passages) (p.noteId, p.label, p.text)};
+        found = Retrieval(
+          [...one.notes, for (final n in other.notes) if (!one.notes.any((o) => o.id == n.id)) n],
+          [...one.fitting(room ~/ 2).passages, for (final p in other.fitting(room ~/ 2).passages) if (!had.contains((p.noteId, p.label, p.text))) p],
+          byWords: math.max(one.byWords, other.byWords),
+          weak: one.weak && other.weak,
+        );
+      } else if (broad && !asksAboutRecent(query)) {
+        found = await knowledge.overview(overviewSubject(query), budget: room - math.min(600, room ~/ 6), only: only, status: tell);
+      } else {
+        found = await knowledge.retrieve(query,
+          notes: broad ? (many ~/ 3).clamp(4, 12) : (roomy ? 6 : 4), passages: broad ? many : (roomy ? 12 : 8), relevant: true, prefer: {...prefer, ?scoping?.here}, only: only, status: tell);
+      }
     }
+    if (here.page.isNotEmpty) {
+      bool given(Passage p) => p.at == null && here.page.any((h) => h.noteId == p.noteId && h.page == p.page);
+      found = found.withPassages([...here.page, for (final p in found.passages) if (!given(p)) p]);
+    }
+    // (only what there is room for, and from here on nothing else: what is not given is no source)
+    found = found.withPassages([for (final p in found.passages) p.named(_nameOf(p.noteId, p.title, p.folder))]).fitting(room);
+    answer.notesOf = found.total;
+    // (where the person is was asked about: that fits)
+    answer.fit = need == RetrievalNeed.none || here.page.isNotEmpty ? NotesFit.good : found.passages.isEmpty ? NotesFit.nothing : found.weak ? NotesFit.weak : NotesFit.good;
+    answer.byWords = found.byWords;
     answer.sources = [
       for (final p in found.passages) ChatSource(p.noteId, p.title, p.page),
     ].fold<List<ChatSource>>([], (list, s) => list.any((o) => o.noteId == s.noteId && o.page == s.page) ? list : (list..add(s)));
@@ -1134,11 +1215,46 @@ class AssistantChat extends ChangeNotifier {
       for (final p in found.passages)
         if (seenMarks.add('${p.noteId}|${p.label}')) KnownMark('${p.title} - ${p.label}', title: p.title, page: p.page, noteId: p.noteId, audioId: p.audioId, at: p.at),
     ];
-    final ids = {for (final p in found.passages) p.title: p.noteId};
+    final ids = {for (final p in found.passages) p.title: p.noteId}; // (the names are one note's each)
     final notes = ids.isEmpty ? '' : '\n\nThe notes, with their ids: ${ids.entries.map((e) => '"${e.key}" (id ${e.value})').join('; ')}.';
+    final covered = {for (final p in found.passages) p.noteId}.length;
+    final overview = found.total == 0 ? '' : '\n\n${AiTexts.aboutOverview.fill({'given': '$covered', 'all': '${found.total}'})}${found.left.isEmpty ? '' : ' Not given: ${_titles(found.left, room ~/ 10)}.'}';
     final mention = _mention.isEmpty ? '' : '\n\n$_mention';
     final heard = found.passages.any((p) => p.at != null) ? '\n\nPassages marked with $spokenMark and a time are what was said in a recording of the note, at that time of it (a model heard it: it can be misheard). Cite one with its whole mark.' : '';
-    return answer.given = '${_today()}$notes$mention$heard\n\n${need == RetrievalNeed.none ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render((budget - _mention.length).clamp(800, 1 << 30))}';
+    final doubt = answer.fit == NotesFit.weak ? '\n\n${AiTexts.aboutWeak.fill()}' : '';
+    return answer.given = '${_today()}$notes$overview$mention$heard${here.about}$doubt\n\n${need == RetrievalNeed.none && found.passages.isEmpty ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render(room)}';
+  }
+
+  /// [titles] in quotes, as many as fit [budget] characters.
+  static String _titles(List<String> titles, int budget) {
+    final out = StringBuffer();
+    for (final t in titles) {
+      if (out.isNotEmpty && out.length + t.length > budget) return '$out, ...';
+      out.write('${out.isEmpty ? '' : ', '}"$t"');
+    }
+    return '$out';
+  }
+
+  /// Where the person is in the open note, when that note is one of the sources next to others: what is told of it, and for a question
+  /// about "this page" the text of that page.
+  Future<({String about, List<Passage> page})> _here(String question) async {
+    final where = whereAmI?.call(), id = scoping?.here;
+    if (where == null || id == null || !(_within?.contains(id) ?? false)) return (about: '', page: const <Passage>[]);
+    final name = _nameOf(id, where.title.trim(), '');
+    final selected = where.selected?.trim() ?? '';
+    final at = where.page;
+    final about = [
+      'The user has the note "$name" open${at == null ? '' : ' and is looking at page ${at + 1}'}.',
+      if (selected.isNotEmpty) 'Selected by the user:\n${selected.length > 3000 ? '${selected.substring(0, 3000)}...' : selected}',
+    ].join('\n\n');
+    final doc = at != null && asksAboutThisPage(question) ? await index?.call() : null;
+    return (
+      about: '\n\n$about',
+      page: [
+        for (final (i, c) in (doc?.chunks ?? const <DocChunk>[]).indexed)
+          if (c.page == at && c.at == null && c.page != null) Passage(id, where.title.trim(), c.where, c.page, c.text, 1, rank: 1000.0 - i),
+      ],
+    );
   }
 
   Future<void> _askNotes(NoteKnowledge knowledge, String q, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {List<AiImage> attachedImages = const []}) async {
@@ -1437,13 +1553,15 @@ class AssistantChat extends ChangeNotifier {
     if (!_keptLoaded) {
       _keptLoaded = true;
       try {
-        _vectors.addAll(await keptVectors?.call() ?? const {});
+        _vectors.addAll({for (final e in (await keptVectors?.call() ?? const <String, Float32List>{}).entries) vectorKey(e.key): e.value});
       } catch (e) {
         debugPrint('the kept vectors could not be read: $e');
       }
     }
     final terms = searchTerms(query).toSet();
-    final missing = <String>{for (final c in doc.chunks) if (!_vectors.containsKey(c.text)) c.text}.toList()
+    // (what the model reads of a passage has its title and heading with it, as in the vectors that are kept)
+    final texts = textsToEmbed([for (final c in doc.chunks) (page: c.page, said: c.at != null, text: c.text)]);
+    final missing = <String>{for (final t in texts) if (!_vectors.containsKey(vectorKey(t))) t}.toList()
       ..sort((a, b) => searchTerms(b).where(terms.contains).length.compareTo(searchTerms(a).where(terms.contains).length));
     if (missing.isNotEmpty) {
       status = tr('Reading the note...');
@@ -1452,9 +1570,9 @@ class AssistantChat extends ChangeNotifier {
     for (final text in missing.take(_embedPerQuestion)) {
       final v = await embed(text);
       if (v == null) break;
-      _vectors[text] = v;
+      _vectors[vectorKey(text)] = v;
     }
-    return [for (final c in doc.chunks) _vectors[c.text]];
+    return [for (final t in texts) _vectors[vectorKey(t)]];
   }
 
   @override

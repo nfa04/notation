@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../ai/document_index.dart';
 import '../ai/note_knowledge.dart';
+import '../ai/search_passages.dart';
 import '../data/note_repository.dart';
 import '../search/search_query.dart';
 import 'extension_host.dart';
@@ -25,6 +26,16 @@ mixin NotesReadApi on ExtensionApi {
   /// Set by the assistant when the person chose what it may look in: only these notes are found, listed and read.
   Set<String>? notesScope;
 
+  /// Set by the assistant: what note [id] is called in the marks of its passages (two notes of the same title have to be told apart).
+  String Function(String id, String title, String folder)? nameOfNote;
+
+  Future<String?> _nameOf(String id) async {
+    final name = nameOfNote;
+    final info = name == null ? null : await notesRepository.noteInfo(id);
+    if (name == null || info == null) return null;
+    return name(id, info.title, (await notesRepository.listFolders()).where((f) => f.id == info.folderId).firstOrNull?.name ?? '');
+  }
+
   bool _inScope(String id) => notesScope?.contains(id) ?? true;
 
   /// Set by the assistant: told every note whose text a call gave back, to know what an answer drew on.
@@ -39,7 +50,7 @@ mixin NotesReadApi on ExtensionApi {
     final knowledge = notesKnowledge;
     if (knowledge != null) {
       // (the passages that fit best, with their pages: a locked note has no passages)
-      final found = await knowledge.retrieve(query, notes: limit.clamp(3, 8), passages: limit, relevant: true, only: notesScope);
+      final found = await knowledge.retrieve(query, notes: limit.clamp(3, 8), passages: limit, relevant: true, neighbours: false, only: notesScope);
       final passages = [for (final p in found.passages) if (titles.containsKey(p.noteId)) p];
       if (passages.isNotEmpty || knowledge.ready()) {
         String snippet(String t) {
@@ -52,7 +63,7 @@ mixin NotesReadApi on ExtensionApi {
         final counts = {for (final (i, n) in (await Future.wait([for (final id in ids) _pageCount(repo, id)])).indexed) ids.elementAt(i): n};
         final out = [
           for (final p in passages.take(limit))
-            {'id': p.noteId, 'title': titles[p.noteId], 'label': p.label, 'page': p.page == null ? null : p.page! + 1, 'pages': counts[p.noteId], 'snippet': snippet(p.text), 'score': double.parse(p.score.toStringAsFixed(3))},
+            {'id': p.noteId, 'title': titles[p.noteId], 'name': ?nameOfNote?.call(p.noteId, p.title, p.folder), 'label': p.label, 'page': p.page == null ? null : p.page! + 1, 'pages': counts[p.noteId], 'snippet': snippet(p.text), 'score': double.parse(p.score.toStringAsFixed(3))},
         ];
         onNotesSeen?.call([for (final m in out) (noteId: '${m['id']}', title: '${m['title']}', label: '${m['label']}', page: m['page'] == null ? null : (m['page'] as int) - 1, text: '${m['snippet']}')]);
         for (final m in out) {
@@ -95,7 +106,7 @@ mixin NotesReadApi on ExtensionApi {
   }
 
   Future<int> _pageCount(NoteRepository repo, String id) async {
-    final pages = {for (final c in await chunksOfNote(repo, id)) ?c.page};
+    final pages = {for (final c in await passagesForSearch(repo, id, spoken: false)) ?c.page};
     return pages.isEmpty ? 0 : pages.reduce(math.max) + 1;
   }
 
@@ -104,13 +115,14 @@ mixin NotesReadApi on ExtensionApi {
     final repo = notesRepository;
     final title = (await repo.listNotes()).where((n) => n.id == id && _inScope(n.id)).firstOrNull?.title;
     if (title == null) throw ExtensionError('There is no such note, or it is locked.');
-    final chunks = await chunksOfNote(repo, id);
+    final name = await _nameOf(id);
+    final chunks = await passagesForSearch(repo, id, spoken: false);
     if (chunks.isEmpty) {
       final text = await repo.text.noteText(id, limit: 20000);
       if (text.isEmpty) throw ExtensionError('There is no such note, or it is locked.');
       onNotesSeen?.call([(noteId: id, title: title, label: 'Title', page: null, text: text)]);
       onNoteGiven?.call(id);
-      return {'id': id, 'title': title, 'text': text, 'pages': 0};
+      return {'id': id, 'title': title, 'name': ?name, 'text': text, 'pages': 0};
     }
     // (the passages of one page together, in the order of the pages; what is on no page is first)
     final byPage = <int?, List<DocChunk>>{};
@@ -146,7 +158,7 @@ mixin NotesReadApi on ExtensionApi {
     onNotesSeen?.call(hits);
     onNoteGiven?.call(id);
     final said = past ? '[The note has $pages page${pages == 1 ? '' : 's'}: there is no page $asked, this is the last one.]\n' : '';
-    return {'id': id, 'title': title, 'text': '$said$text', 'pages': pages, 'page': ?page};
+    return {'id': id, 'title': title, 'name': ?name, 'text': '$said$text', 'pages': pages, 'page': ?page};
   }
 
   @override

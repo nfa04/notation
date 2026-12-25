@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/note_knowledge.dart';
+import 'package:notes/ai/rank_terms.dart';
 import 'package:notes/ai/retrieval_gate.dart';
 import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
@@ -39,6 +40,39 @@ void main() {
     });
   });
 
+  test('the words a search goes by: endings and accents do not matter, short names and numbers do', () {
+    expect(rankTerms('exams').single, rankTerms('Exam').single);
+    expect(rankTerms('Prüfungen').single, rankTerms('Prufung').single);
+    expect(rankTerms('produces').single, rankTerms('producing').single);
+    expect(rankTerms('contract').single, isNot(rankTerms('contrast').single));
+    expect(rankTerms('What is in lecture 7 on the OS, pH and C++?'), ['lectur', '7', 'os', 'ph', 'c++']);
+    expect(rankTerms('it is IT'), ['it']);
+    expect(questionTerms('What do my notes say about cells?'), {'cell'});
+  });
+
+  test('what an overview is about, and the two sides of a comparison', () {
+    expect(overviewSubject('Summarise this course'), '');
+    expect(overviewSubject('Give me an overview of all my notes, please'), '');
+    expect(overviewSubject('Fasse alle meine Notizen zusammen'), '');
+    expect(overviewSubject('What are the key points?'), '');
+    for (final q in [
+      'Make a summary of this course', 'Write me a short summary of this course', 'I need an overview of this course', 'Fasse diesen Kurs zusammen', //
+      'Erstelle eine Zusammenfassung dieses Kurses', 'Gib mir eine Übersicht', 'Fais un résumé de ce cours', 'Resume este curso', 'Hazme un resumen de mis apuntes', 'Riassumi questo corso',
+    ]) {
+      expect(retrievalNeed(q, hasAnswer: false), RetrievalNeed.broad, reason: q);
+      expect(overviewSubject(q), '', reason: q);
+    }
+    expect(overviewSubject('Fasse Vorlesung 7 zusammen'), 'Vorlesung 7');
+    expect(retrievalNeed('Where did I put my resume?', hasAnswer: false), RetrievalNeed.focused);
+    expect(overviewSubject('Summarize my notes on contract law'), 'contract law');
+    expect(broadQuery('Summarise this course', 'Explain the Krebs cycle'), 'Summarise this course');
+    expect(broadQuery('Give me an overview of that', 'Explain the Krebs cycle'), contains('Krebs'));
+    expect(comparedSides('Compare mitosis with meiosis'), ('mitosis', 'meiosis'));
+    expect(comparedSides('Unterschied zwischen Osmose und Diffusion?')?.$1, 'Osmose');
+    expect(comparedSides('Compare my notes'), isNull);
+    expect(comparedSides('Summarise mitosis and meiosis'), isNull);
+  });
+
   group('rewriteQuery', () {
     test('a short follow-up gets the words of the last question, a full question stands alone', () {
       expect(rewriteQuery('and the deadline?', 'When is the thesis on mitochondria due?'), allOf(contains('deadline'), contains('mitochondria'), contains('thesis')));
@@ -49,6 +83,8 @@ void main() {
       const full = 'Which organelle produces most of the energy in a eukaryotic cell?';
       expect(rewriteQuery(full, 'Explain the Krebs cycle'), full);
       expect(rewriteQuery('and the deadline?', ''), 'and the deadline?');
+      expect(rewriteQuery('What is mitosis?', 'Is an offer binding as a contract?'), 'What is mitosis?', reason: 'short, but a subject of its own');
+      expect(rewriteQuery('Was ist das Ohmsche Gesetz?', 'Explain the Krebs cycle'), 'Was ist das Ohmsche Gesetz?');
       expect(rewriteQuery('why', 'Explain the Krebs cycle').split(' '), contains('Krebs'));
     });
   });
