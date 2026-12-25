@@ -169,7 +169,6 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/editor_zoom.dart': 1,
     'lib/screens/graph_view.dart': 2,
     'lib/screens/image_item_widget.dart': 1,
-    'lib/screens/selection_actions.dart': 1,
   },
   'elevation': {
     'lib/screens/ask_card.dart': 1,

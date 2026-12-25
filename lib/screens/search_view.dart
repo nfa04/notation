@@ -422,6 +422,13 @@ class _SearchViewState extends State<SearchView> {
     if (picked != null) _setFilter(_filter.copyWith(tags: picked));
   }
 
+  /// How many matches there are, and in how many notes: one of either is said in the singular.
+  String _foundIn(int n, int notes) {
+    if (n == 1) return tr('1 match in 1 note');
+    if (notes == 1) return tr('{n} matches in 1 note', {'n': n});
+    return tr('{n} matches in {notes} notes', {'n': n, 'notes': notes});
+  }
+
   String _orderLabel(SearchOrder o) => switch (o) {
         SearchOrder.relevance => tr('Best match'),
         SearchOrder.changed => tr('Recently changed'),
@@ -723,7 +730,7 @@ class _SearchViewState extends State<SearchView> {
                       ? tr('No matches.')
                       : (_similar ? tr('Nothing as typed. Similar words: ') : '') +
                           (r.partial ? tr('Not all the words are in one place. Notes with the most words come first. ') : '') +
-                          tr('{n} matches in {notes} notes', {'n': r.total, 'notes': r.countByNote.length}) +
+                          _foundIn(r.total, r.countByNote.length) +
                           (r.cutOff ? tr(' (the first ones are shown)') : ''),
                   style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
