@@ -58,7 +58,7 @@ class AssistantSteps extends StatelessWidget {
             Flexible(
               child: Text.verbatim(
                 looked == 0 ? tr('What it said on the way') : trCount(looked, 'Looked at 1 thing', 'Looked at {n} things'),
-                style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
           ]),
@@ -75,7 +75,7 @@ class AssistantSteps extends StatelessWidget {
       return Padding(
         key: key,
         padding: const EdgeInsets.only(bottom: 6),
-        child: Text.verbatim(step.action.summary, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+        child: Text.verbatim(step.action.summary, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
       );
     }
     final (icon, color) = _sign(scheme, step.state);
@@ -94,7 +94,7 @@ class AssistantSteps extends StatelessWidget {
                 : Icon(icon, size: 16, color: color),
           ),
           const SizedBox(width: 6),
-          Expanded(child: Text.verbatim(step.action.summary, style: const TextStyle(fontSize: 13))),
+          Expanded(child: Text.verbatim(step.action.summary, style: Theme.of(context).textTheme.bodyMedium)),
         ]),
         if (detail != null || (preview != null && preview.lines.isNotEmpty) || step.result.isNotEmpty)
           Padding(
@@ -121,23 +121,23 @@ class AssistantSteps extends StatelessWidget {
         padding: const EdgeInsets.only(top: 6),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 140),
-          child: SingleChildScrollView(child: SelectableText(detail, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant))),
+          child: SingleChildScrollView(child: SelectableText(detail, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant))),
         ),
       );
 
   Widget _result(BuildContext context, String result) => Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: Text.verbatim(result, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.error)),
+        child: Text.verbatim(result, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
       );
 
-  /// The lines a change would make different: what goes red, what comes green, a little of what is around them.
+  /// The lines a change would make different: what goes, what comes, a little of what is around them.
   Widget _diff(BuildContext context, AgentPreview preview, String key) {
     final scheme = Theme.of(context).colorScheme;
-    const mono = TextStyle(fontFamily: 'monospace', fontSize: 12);
+    final mono = (Theme.of(context).textTheme.bodySmall ?? const TextStyle()).copyWith(fontFamily: 'monospace');
     Widget line(DiffLine l) {
       final (mark, background, color) = switch (l.kind) {
-        DiffKind.added => ('+', Colors.green.withValues(alpha: 0.22), scheme.onSurface),
-        DiffKind.removed => ('-', Colors.red.withValues(alpha: 0.22), scheme.onSurface),
+        DiffKind.added => ('+', scheme.primary.withValues(alpha: 0.16), scheme.onSurface),
+        DiffKind.removed => ('-', scheme.error.withValues(alpha: 0.16), scheme.onSurface),
         DiffKind.same => (' ', null, scheme.onSurfaceVariant),
         DiffKind.gap => (' ', null, scheme.onSurfaceVariant),
       };
@@ -182,19 +182,19 @@ class AssistantSteps extends StatelessWidget {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, size: 16, color: color),
           const SizedBox(width: 6),
-          Expanded(child: Text.verbatim(step.action.summary, style: const TextStyle(fontSize: 13))),
+          Expanded(child: Text.verbatim(step.action.summary, style: Theme.of(context).textTheme.bodyMedium)),
         ]),
         if (detail != null) _detail(context, detail),
         if (step.preview != null && step.preview!.lines.isNotEmpty) _diff(context, step.preview!, '$index-$j'),
         if (step.result.isNotEmpty) _result(context, step.result),
         if (permission != null) ...[
           const SizedBox(height: 6),
-          Text.verbatim(agentQuestion(permission), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          Text.verbatim(agentQuestion(permission), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
           const SizedBox(height: 6),
           if (chat.asksEachTurn(permission))
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Text.verbatim(tr('Your other notes would be sent to {name}', {'name': chat.cloud!.destination}), key: const ValueKey('agent-cloud-note'), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+              child: Text.verbatim(tr('Your other notes would be sent to {name}', {'name': chat.cloud!.destination}), key: const ValueKey('agent-cloud-note'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
             ),
           Wrap(spacing: 6, runSpacing: 4, children: [
             FilledButton(
