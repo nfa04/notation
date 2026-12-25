@@ -48,6 +48,9 @@ import 'card_from_selection.dart';
 import 'practise_page.dart';
 import 'quiz_launch.dart';
 import 'selection_actions.dart';
+import 'selection_card_controller.dart';
+import 'selection_card_actions.dart';
+import 'selection_card.dart';
 import 'card_editor.dart' show writeQuestion;
 import '../ai/selection_reading.dart';
 import '../export/pdf_ink_text.dart';
@@ -292,7 +295,6 @@ import '../style/color_names.dart';
 import '../shortcuts/shortcut_action.dart';
 import '../shortcuts/shortcut_service.dart';
 import '../style/stylus_settings.dart';
-import 'ai_summary_dialog.dart';
 import 'ideas_dialog.dart';
 import 'export_dialog.dart';
 import '../export/export_options.dart';
@@ -458,6 +460,7 @@ part 'editor_math_hint.dart';
 part 'editor_ink_table.dart';
 part 'editor_ink_link.dart';
 part 'editor_selection_actions.dart';
+part 'editor_selection_card.dart';
 
 /// What the clipboard holds that a note can take: a picture, files (pictures
 /// copied in a file manager) or text.
@@ -1926,6 +1929,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final _ZoomScrollController _hScroll = _ZoomScrollController();
   final GlobalKey _areaKey = GlobalKey();
 
+  /// The card with the helpers on a selection, while one is open (see editor_selection_card.dart).
+  _OpenCard? _card;
+
   /// The render box of each page's tile, to find where something on a page is on the screen.
   final Map<int, GlobalKey> _tileKeys = {};
 
@@ -2923,6 +2929,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _inkView.dispose();
     _disposeMargin();
     _disposeOrigin();
+    _card?.dispose();
+    _card = null;
     _finishLectureOnClose();
     _echoTimer?.cancel();
     _bookmarks.dispose();
@@ -3174,6 +3182,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                     ),
                   ),
                   if (!_infinite && !_presenting) _marginOverlay(),
+                  if (_card != null) Positioned.fill(child: _selectionCardLayer()),
                   if (_pickingOn) _eyedropperLayer(),
                   _eyedropperLoupe(),
                 ],

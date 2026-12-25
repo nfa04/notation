@@ -43,9 +43,9 @@ class _AiSettingsState extends State<_AiSettings> {
           Text('AI assistant', style: PaperSection.style(context)),
           const SizedBox(height: 8),
           Text(
-            'Highlight text and choose "Summarise" (more than two words), "Tell me more" or "Ask a question"; '
+            'Select text, handwriting or a figure and choose "Explain", "Hint" or another helper; '
             'the sparkle button in a note opens an assistant that answers questions about the whole document. '
-            'Who answers is up to you; the text you highlight goes to that provider only.',
+            'Who answers is up to you; what you select goes to that provider only.',
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
           ),
           const SizedBox(height: 12),
@@ -114,6 +114,8 @@ class _AiSettingsState extends State<_AiSettings> {
             ),
             if (changed) Text('not saved yet', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
           ]),
+          const SizedBox(height: 24),
+          OwnActionsSettings(ai: ai),
           for (final task in AiTask.values.where((t) => t.group == AiTaskGroup.assistant)) ...[
             const SizedBox(height: 24),
             _PromptEditor(ai: ai, task: task),

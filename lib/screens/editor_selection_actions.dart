@@ -49,8 +49,8 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
   // ---- the actions
 
   /// "Ask about this": the assistant opens with [r] quoted above its field, to be asked about like anything else in the conversation. Where
-  /// there is no assistant (no room for one) a question about it is asked in a dialog.
-  Future<void> _askAbout(SelectionReading r) async {
+  /// there is no assistant (no room for one) the card is opened to ask in.
+  Future<void> _askAbout(SelectionReading r, {_CardAnchor? anchor, void Function(String)? place}) async {
     final ai = widget.ai;
     if (ai == null) return;
     final reading = r.kind == SelectionKind.ink && r.isEmpty ? await _inkReadingNow() : r;
@@ -60,9 +60,7 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
       return;
     }
     if (_assistant == null) {
-      final background = aiContextFor(title: noteTitle, around: '', start: 0, end: 0, reach: ai.aroundChars);
-      final answer = await showDialog<String>(context: context, barrierDismissible: false, builder: (_) => AiSummaryDialog(ai: ai, text: reading.quote, task: AiTask.ask, context: background));
-      if (answer != null && mounted) _placeText(reading, answer);
+      _openCard(reading, null, anchor: anchor ?? _onPage(reading.page, reading.bounds), place: place);
       return;
     }
     _assistantQuote.value = reading;
@@ -74,26 +72,25 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     }
   }
 
-  /// "Explain": the AI explains [r]; what the person keeps is put in the note by [_placeText].
-  Future<void> _explainReading(SelectionReading r, {FutureOr<void Function(String)> Function()? prepare, String around = '', int start = 0, int end = 0}) async {
-    final ai = widget.ai;
-    if (ai == null) return;
-    final reading = r.kind == SelectionKind.ink && r.isEmpty ? await _inkReadingNow() : r;
-    if (!mounted) return;
-    if (reading.isEmpty) {
-      _showAdded(tr('Nothing could be read from this.'));
-      return;
-    }
+  /// Opens the card on [r] with [help]. [prepare] runs now, while the highlight is still there, and gives what puts the answer in the note.
+  Future<void> _helpWith(
+    SelectionReading r,
+    SelectionHelp help, {
+    FutureOr<void Function(String)> Function()? prepare,
+    String around = '',
+    int start = 0,
+    int end = 0,
+    _CardAnchor? anchor,
+    _TextPlace? replace,
+  }) async {
     final place = await prepare?.call();
     if (!mounted) return;
-    final background = aiContextFor(title: noteTitle, around: around, start: start, end: end, reach: ai.aroundChars);
-    final answer = await showDialog<String>(context: context, barrierDismissible: false, builder: (_) => AiSummaryDialog(ai: ai, text: reading.quote, task: AiTask.explain, context: background));
-    if (answer == null || !mounted) return;
-    if (place != null) {
-      place(answer);
-    } else {
-      _placeText(reading, answer);
-    }
+    final ai = widget.ai;
+    _openCard(r, help,
+        anchor: anchor ?? _onPage(r.page, r.bounds),
+        place: place,
+        background: ai == null ? null : _textBackground(around, start, end),
+        replace: replace);
   }
 
   /// Puts [text] in the note under [r]: a text box just below it.
@@ -163,16 +160,18 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     VoidCallback? makeCards,
     VoidCallback? link,
     Map<SharedAction, Key> keys = const {},
+    _CardAnchor? anchor,
+    _TextPlace? replace,
   }) {
     VoidCallback run(Future<void> Function() f) => () {
           hide?.call();
           unawaited(f());
         };
-    final cardsOn = widget.cards != null && _on(Feature.flashcards);
+    VoidCallback help(SelectionHelp h) => run(() => _helpWith(r, h, prepare: prepare, around: around, start: start, end: end, anchor: anchor, replace: replace));
     return SharedHandlers(
-      ask: _canAskAi ? run(() => _askAbout(r)) : null,
-      explain: _canAskAi ? run(() => _explainReading(r, prepare: prepare, around: around, start: start, end: end)) : null,
-      makeCards: !cardsOn ? null : makeCards ?? run(() => _cardsFromText(r)),
+      ask: _canAskAi ? run(() => _askAbout(r, anchor: anchor)) : null,
+      explain: _canAskAi ? help(SelectionHelp.explain) : null,
+      makeCards: !_cardsKept ? null : makeCards ?? help(SelectionHelp.makeCards),
       link: link ?? run(() => _linkText(r)),
       copy: run(() => _copyReading(r)),
       // (handwriting only: the reading is laid where the ink is)
@@ -181,12 +180,42 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     );
   }
 
-  /// The shared actions as items of a text selection's menu (the system toolbar), in their fixed order.
-  List<ContextMenuButtonItem> _sharedMenuItems(SelectionReading r, VoidCallback hide, {FutureOr<void Function(String)> Function()? prepare, String around = '', int start = 0, int end = 0}) {
-    final h = _sharedHandlers(r, hide: hide, prepare: prepare, around: around, start: start, end: end);
+  /// The shared actions as items of a text selection's menu (the system toolbar), in their fixed order, then Simplify and Quiz me.
+  List<ContextMenuButtonItem> _sharedMenuItems(SelectionReading r, VoidCallback hide,
+      {FutureOr<void Function(String)> Function()? prepare, String around = '', int start = 0, int end = 0, _CardAnchor? anchor, _TextPlace? replace}) {
+    final h = _sharedHandlers(r, hide: hide, prepare: prepare, around: around, start: start, end: end, anchor: anchor, replace: replace);
     return [
       for (final (_, i) in sharedItems(r, h)) ContextMenuButtonItem(label: i.label, onPressed: i.onPressed),
+      if (_canAskAi && !r.isEmpty)
+        for (final help in const [SelectionHelp.simplify, SelectionHelp.quiz])
+          ContextMenuButtonItem(
+            label: tr(help.label),
+            onPressed: () {
+              hide();
+              unawaited(_helpWith(r, help, prepare: prepare, around: around, start: start, end: end, anchor: anchor, replace: replace));
+            },
+          ),
     ];
+  }
+
+  /// The first three helpers for the selected handwriting or figure and the rest, when a card has anything to offer for it.
+  CardActions _inkCardActions(SelectionReading reading) {
+    final ai = _canAskAi ? widget.ai : null;
+    return cardActions(
+      content: contentOf(reading, drawing: _selectionIsDrawing),
+      ai: ai != null,
+      small: ai?.smallModel ?? false,
+      checkOn: _on(Feature.checkMaths) && (_selection.isNotEmpty),
+      solveOn: _on(Feature.solve),
+      cards: _cardsKept,
+      own: ai?.ownActions ?? const [],
+    );
+  }
+
+  /// Opens the card on the selected handwriting or figure.
+  void _helpWithInk(SelectionHelp help) {
+    final reading = _inkReading();
+    _openCard(reading, help, anchor: _onPage(reading.page, reading.bounds));
   }
 
   // ---- the handwriting's pill (or sheet)
@@ -194,16 +223,19 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
   /// The tools over lassoed handwriting: the shared actions, a rule, then what is handwriting's own, the rarely used behind "More".
   Widget _inkSelectionTools() {
     final reading = _inkReading();
+    // (the card of this selection is open: it stands in the tools' place)
+    if (!_sheetSelection && _cardOnSelection) return const SizedBox.shrink();
     final shared = sharedItems(
       reading,
       _sharedHandlers(
         reading,
-        prepare: () => (text) => _placeText(_inkReading(), text),
+        anchor: _onPage(reading.page, reading.bounds),
         makeCards: _canMakeCards ? () => unawaited(_makeCardsFromSelection()) : null,
         link: _selection.isEmpty ? null : () => unawaited(_linkSelection()),
         keys: const {SharedAction.makeCards: ValueKey('make-cards-from-selection'), SharedAction.link: ValueKey('link-from-ink')},
       ),
     );
+    final card = _inkCardActions(reading);
     final scheme = Theme.of(context).colorScheme;
     final own = <SelectionItem>[], more = <SelectionItem>[];
     void add(bool on, String key, Widget icon, String tip, VoidCallback f, {bool inMore = false}) {
@@ -262,6 +294,12 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
             context,
             title: tr('Handwriting'),
             reading: reading,
+            helps: [
+              // (Explain is among the shared ones already)
+              for (final a in card.primary)
+                if (a.help != SelectionHelp.explain || !shared.any((s) => s.$1 == SharedAction.explain))
+                  SelectionItem(key: ValueKey('selection-${a.id}'), icon: Icon(a.icon), label: a.label, onPressed: () => _helpWithInk(a.help)),
+            ],
             shared: shared,
             moreLabel: tr('More for handwriting'),
             own: [...own, ...more, duplicate],
@@ -271,10 +309,39 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
         button(delete),
       ]);
     }
-    return SelectionPill(
-      shared: shared,
-      own: [for (final i in own) button(i), ...extra, button(duplicate), button(delete)],
-      more: more,
+    // nothing for a card to do: the tools as they are
+    if (card.primary.isEmpty) {
+      return SelectionPill(
+        shared: shared,
+        own: [for (final i in own) button(i), ...extra, button(duplicate), button(delete)],
+        more: more,
+      );
+    }
+    // the first three helpers with their names, then copy, style and delete; everything else is under "More"
+    SelectionItem of(SharedAction a, SelectionItem i) => SelectionItem(key: i.key ?? ValueKey('selection-${a.name}'), icon: i.icon, label: i.label, onPressed: i.onPressed);
+    final style = own.where((i) => i.key == const ValueKey('style-selection')).firstOrNull;
+    return SelectionPill.words(
+      words: [
+        for (final a in card.primary) SelectionItem(key: ValueKey('selection-${a.id}'), icon: Icon(a.icon), label: a.label, onPressed: () => _helpWithInk(a.help)),
+      ],
+      own: [
+        for (final (a, i) in shared)
+          if (a == SharedAction.copy) button(i),
+        if (style != null) button(style),
+        ...extra,
+        button(delete),
+      ],
+      more: [
+        for (final (a, i) in shared)
+          if (a != SharedAction.copy && !card.primary.any((p) => p.id == a.name)) of(a, i),
+        for (final i in own)
+          if (i != style) i,
+        ...more,
+        duplicate,
+        for (final a in card.more)
+          if (a.help != SelectionHelp.makeCards && !(a.help == SelectionHelp.explain && shared.any((s) => s.$1 == SharedAction.explain)))
+            SelectionItem(key: ValueKey('selection-${a.id}'), icon: Icon(a.icon), label: a.label, onPressed: () => _openCard(reading, a.help, anchor: _onPage(reading.page, reading.bounds))),
+      ],
     );
   }
 
@@ -283,7 +350,13 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
   /// The tools over a selected text box: the shared actions on what it says, a rule, then its own [own] (bold, italic, ...).
   Widget _textBoxTools(TextBoxWidgetModel box, List<Widget> own) {
     final reading = _textBoxReading(box);
-    final shared = sharedItems(reading, _sharedHandlers(reading, prepare: () => (text) => _placeText(_textBoxReading(box), text)));
+    final c = box.controller;
+    final picked = c.selection.isValid && !c.selection.isCollapsed;
+    // (a text that flows over several boxes is not rewritten here)
+    final _TextPlace? place = !box.inChain && reading.text.isNotEmpty
+        ? (text: c, start: picked ? c.selection.start : 0, end: picked ? c.selection.end : c.text.length)
+        : null;
+    final shared = sharedItems(reading, _sharedHandlers(reading, anchor: _onPage(reading.page, reading.bounds), replace: place));
     if (_sheetSelection) {
       final scheme = Theme.of(context).colorScheme;
       return SelectionPill.bare([
@@ -295,6 +368,11 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
             context,
             title: tr('Text'),
             reading: reading,
+            helps: [
+              if (_canAskAi && !reading.isEmpty)
+                for (final help in const [SelectionHelp.simplify, SelectionHelp.quiz])
+                  SelectionItem(key: ValueKey('selection-${help.name}'), icon: Icon(help.icon), label: tr(help.label), onPressed: () => unawaited(_helpWith(reading, help, replace: place))),
+            ],
             shared: shared,
             moreLabel: tr('More for text'),
             extra: own,
