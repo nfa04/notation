@@ -104,11 +104,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('history-graph')));
       await until(find.byKey(ValueKey('graph-${withSecond.id}')));
       await until(find.byKey(const ValueKey('graph-drop-head')));
+      await settle(); // (found already while the tab is still sliding in: a press there would hit nothing)
       expect(find.byKey(const ValueKey('graph-drop-strip')), findsNothing);
       final gesture = await tester.startGesture(tester.getCenter(find.byKey(ValueKey('graph-${withSecond.id}'))));
       await tester.pump(const Duration(seconds: 1)); // (held, as by touch)
       await gesture.moveBy(const Offset(0, 30));
       await tester.pump();
+      expect(find.byKey(const ValueKey('graph-drop-strip')), findsOneWidget, reason: 'the drag has begun');
       await gesture.moveTo(tester.getCenter(find.byKey(ValueKey(way == 'strip' ? 'graph-drop-strip' : 'graph-drop-head'))));
       await tester.pump();
       await gesture.up();

@@ -288,7 +288,7 @@ class _ReviewPageState extends State<_ReviewPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Both changed the pages: choose whose way', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.error)),
+            Text('Both changed the pages: choose whose way', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
             const SizedBox(height: 4),
             SegmentedButton<MergeSide>(
               key: const ValueKey('review-pdf-conflict'),

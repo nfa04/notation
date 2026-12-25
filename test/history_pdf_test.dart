@@ -74,12 +74,12 @@ void main() {
     }
 
     /// The pages of the note by name, and the page each piece of ink is on.
-    Future<(List<String>, Map<String, String>)> shown() async {
+    Future<List<Object>> shown() async {
       final note = await bench.load(id);
       final names = [for (final f in note.pdfs?.files ?? [NotePdf(name: '', path: note.pdfPath!, sha256: '', pages: note.pdfPageCount!)]) File(f.path).readAsStringSync().split('|')];
       final layout = note.pdfs?.layout ?? [for (var i = 0; i < note.pdfPageCount!; i++) PdfPageRef(0, i)];
       final pages = [for (final r in layout) r.isBlank ? 'blank' : names[r.file][r.page]];
-      return (pages, {for (final e in note.strokes.entries) for (final s in e.value) s.id: pages[e.key]});
+      return [pages, {for (final e in note.strokes.entries) for (final s in e.value) s.id: pages[e.key]}];
     }
 
     Future<NoteVersion> keep() async {
@@ -110,7 +110,7 @@ void main() {
       final without = await keep();
 
       await goTo((await history.switchTo(id, 'main'))!);
-      expect(await shown(), (['p1', 'p2', 'p3'], {'a': 'p1', 'b': 'p2', 'c': 'p3'}));
+      expect(await shown(), [['p1', 'p2', 'p3'], {'a': 'p1', 'b': 'p2', 'c': 'p3'}]);
 
       await bench.change(id, (n) => n.strokes[2]!.add(line('d', 300)));
       await keep();
@@ -118,7 +118,7 @@ void main() {
       expect(merge.pages, isNotNull);
       expect(merge.conflicts, 0);
       await take(merge.changes, merge.pages);
-      expect(await shown(), (['p1', 'p3'], {'a': 'p1', 'c': 'p3', 'd': 'p3'}));
+      expect(await shown(), [['p1', 'p3'], {'a': 'p1', 'c': 'p3', 'd': 'p3'}]);
       await history.completeMerge(id, 'short', merge.head);
 
       // what the branch changed is taken back: the page, and what was drawn on it
@@ -127,7 +127,7 @@ void main() {
       final result = back.run(now);
       expect(result.isEmpty, isFalse);
       await take(result.ops, back.pagesChange(now, result));
-      expect(await shown(), (['p1', 'p2', 'p3'], {'a': 'p1', 'b': 'p2', 'c': 'p3', 'd': 'p3'}));
+      expect(await shown(), [['p1', 'p2', 'p3'], {'a': 'p1', 'b': 'p2', 'c': 'p3', 'd': 'p3'}]);
     });
 
     test('a page with nothing on it taken out is a change to merge, though nothing else is', () async {
@@ -141,7 +141,7 @@ void main() {
       expect(merge.changes, isEmpty);
       expect(merge.isEmpty, isFalse);
       await take(merge.changes, merge.pages);
-      expect((await shown()).$1, ['p1', 'p2']);
+      expect((await shown()).first, ['p1', 'p2']);
     });
 
     test('a page edited on a branch and another taken out here: both are in the note, with their ink', () async {
@@ -155,7 +155,7 @@ void main() {
       await keep();
       final merge = await history.mergeChanges(id, 'edited', await bench.load(id));
       await take(merge.changes, merge.pages);
-      expect(await shown(), (['p1', 'p2x'], {'a': 'p1', 'b': 'p2x', 'e': 'p2x'}));
+      expect(await shown(), [['p1', 'p2x'], {'a': 'p1', 'b': 'p2x', 'e': 'p2x'}]);
     });
 
     test('pages left out of a pick leave what is on pages only they have', () async {
@@ -169,7 +169,7 @@ void main() {
       final without = pick.run(now, only: {'stroke:m', 'stroke:n'});
       expect(pick.pagesChange(now, without), isNull);
       await take(without.ops, null);
-      expect(await shown(), (['p1', 'p2', 'p3'], {'a': 'p1', 'b': 'p2', 'c': 'p3', 'm': 'p1'}));
+      expect(await shown(), [['p1', 'p2', 'p3'], {'a': 'p1', 'b': 'p2', 'c': 'p3', 'm': 'p1'}]);
     });
 
     test('a note without a PDF and one with it cannot be put into each other', () async {
