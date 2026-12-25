@@ -197,8 +197,8 @@ void main() {
   });
 
   testWidgets('a note added to or read again in a plan is read at the plan\'s pace and with its choice of slides', (tester) async {
-    // (every other page is nearly empty: a slide that is skipped unless the plan keeps it)
-    final texts = [for (var i = 0; i < 30; i++) i.isEven ? 'the cell membrane lets water and small molecules pass through its two layers of fat ' * 3 : 'x'];
+    // (every other page is nearly empty: a page that is skipped unless the plan keeps it; the others are too dense for a slide deck)
+    final texts = [for (var i = 0; i < 30; i++) i.isEven ? 'the cell membrane lets water and small molecules pass through its two layers of fat ' * 12 : 'x'];
     await open(tester, size: const Size(1000, 4000), withCards: false, pageTexts: texts);
     late StudyPlanEntry plan;
     late int expected, usual;

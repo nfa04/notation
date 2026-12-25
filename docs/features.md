@@ -1547,6 +1547,12 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
 * **Study plans**: for an exam, the sessions from today up to it are planned from the material (in parts), the cards and the hours you give. The plan is shown first and only put on a *Study* calendar and in the to-dos once you approve it. Sessions
   that were missed, clash with a new event or whose to-do was deleted are noticed, and the plan is proposed again. A session has a screen with a checklist and a clock; at its end you say what you did and how it went, which counts towards the plan's pace.
   The plan page shows how ready you are, whether you are on track and what to focus on.
+  **How long it takes** is estimated from the pages (their text is read for this when search has not read it yet). A **slide deck** (at
+  least five pages with text, half of them with 90 words or fewer) is counted slide by slide: 12 seconds and 0.6 a word (at most 150), 12
+  seconds for a slide with next to no words, nothing for title, outline, divider and reference slides. A deck without a table of contents
+  is cut at its divider slides and into parts of at most 25 slides or about 15 minutes; very short chapters of a table of contents are put
+  together. A part is quizzed in at most one step for every ten minutes of learning it. Each note shows "40 pages · 20 min" (in the setup,
+  on the *Parts* tab and in *Study now*); a tap sets another time for all of it, shared over its parts.
   The **parts** can be changed by hand (while setting up the plan and on its *Parts* tab): write a part of your own, rename, set the minutes
   and difficulty, reorder, split, merge, mark as done; reading the note again keeps what you changed. **Sessions** to come can be added,
   changed (day, time, length and what to do, also a line of your own) or removed, which keeps that time free until you free it again. The

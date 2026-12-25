@@ -87,11 +87,12 @@ List<TopicPart> _cut(TopicPart p, int maxPages) {
   ];
 }
 
-/// The runs of [units] of the note [noteId] that are cut by page number only ([StudyUnit.plain]) and follow each other, in order.
+/// The runs of [units] of the note [noteId] that are cut by page number only ([StudyUnit.plain]) and follow each other, in order. Those
+/// changed by hand are left as they are, unless only their time was ([StudyUnit.timed]).
 List<List<StudyUnit>> plainRuns(List<StudyUnit> units, String noteId) {
   final out = <List<StudyUnit>>[];
   for (final u in units) {
-    if (u.noteId != noteId || !u.plain || u.edited || !u.hasPages) continue;
+    if (u.noteId != noteId || !u.plain || u.edited && !u.timed || !u.hasPages) continue;
     if (out.isNotEmpty && out.last.last.toPage! + 1 == u.fromPage) {
       out.last.add(u);
     } else {
@@ -201,9 +202,11 @@ StudyUnit _unitOf(String noteId, TopicPart p, List<StudyUnit> run) {
   var minutes = 0.0;
   final byDifficulty = <Difficulty, int>{};
   var on = 0, off = 0;
+  var timed = false;
   for (var page = p.from; page <= p.to; page++) {
     final u = run.firstWhere((u) => page >= u.fromPage! && page <= u.toPage!, orElse: () => run.last);
     minutes += u.minutes / u.pageCount;
+    timed = timed || u.timed;
     byDifficulty[u.difficulty] = (byDifficulty[u.difficulty] ?? 0) + 1;
     u.included ? on++ : off++;
   }
@@ -214,7 +217,9 @@ StudyUnit _unitOf(String noteId, TopicPart p, List<StudyUnit> run) {
     title: p.name,
     fromPage: p.from,
     toPage: p.to,
-    minutes: math.max(2, minutes.round()),
+    // (a time the person gave is kept: it is not raised, and reading the note again leaves it)
+    minutes: math.max(timed ? 1 : 2, minutes.round()),
+    edited: timed,
     difficulty: difficulty,
     included: on >= off,
   );

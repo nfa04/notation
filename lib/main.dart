@@ -422,7 +422,7 @@ Future<void> _start() async {
   final courses = CourseRepository(settings);
   final focus = FocusService(settings);
   final timetable = TimetableRepository(settings, folderNames: () async => {for (final f in await repository.listFolders()) f.id: f.name});
-  final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id))
+  final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id, texts: repository.text))
     ..lockedNotes = (() => LockedStudy.closedNotes(db))
     ..noteRepository = repository;
   locks.addListener(() => unawaited(planner.hideLocked()));

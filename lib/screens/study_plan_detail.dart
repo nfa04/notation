@@ -104,6 +104,35 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
   /// The kept graphs of facts and notes that could be read, with which topic has what in it.
   List<KeptGraph> _graphs = const [];
 
+  /// The names of the notes, read when the parts of more than one are shown.
+  Map<String, String> _noteTitles = const {};
+  bool _readingTitles = false;
+
+  Future<void> _readTitles() async {
+    final repository = planner.noteRepository;
+    if (repository == null || _readingTitles) return;
+    _readingTitles = true;
+    final notes = await repository.listNotes();
+    if (mounted) setState(() => _noteTitles = {for (final n in notes) n.id: n.shownTitle});
+  }
+
+  /// The time of each note's parts together, to be changed for all of them at once.
+  List<Widget> _noteTimes(StudyPlanEntry e, List<StudyUnit> parts) {
+    final ids = {for (final u in parts) if (!u.manual) u.noteId};
+    if (ids.length > 1) unawaited(_readTitles());
+    return [
+      for (final id in ids)
+        NoteTimeButton(
+          key: ValueKey('plan-note-time-$id'),
+          units: [for (final u in e.units) if (u.noteId == id) u],
+          title: ids.length > 1 ? _noteTitles[id] : null,
+          fresh: () => planner.unitsOf(id, perPage: e.minutesPerPage, skipNonImportant: e.skipNonImportant),
+          onTotal: (total) => _changeAll(
+              e, totalTimeEdits([for (final u in e.units) if (u.noteId == id) u], total, at: (clock ?? DateTime.now)().millisecondsSinceEpoch, newKey: NoteRepository.newId)),
+        ),
+    ];
+  }
+
   KeptGraphs? _keptGraphs;
 
   @override
@@ -130,8 +159,12 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
 
   /// Makes [edit] and shows the plan as it would be: nothing is written before that is approved.
   Future<void> _change(StudyPlanEntry e, UnitEdit? edit) async {
-    if (edit == null || !mounted) return;
-    final next = applyEdit(e, edit);
+    if (edit != null) await _changeAll(e, [edit]);
+  }
+
+  Future<void> _changeAll(StudyPlanEntry e, List<UnitEdit> edits) async {
+    if (!mounted) return;
+    final next = edits.fold(e, applyEdit);
     if (identical(next, e)) return;
     final navigator = Navigator.of(context);
     final proposal = await planner.propose(next);
@@ -227,6 +260,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
         if (_tab == _Tab.parts) ...[
           EditPartsButton(planner: planner, plan: e, clock: clock),
           if (parts.isEmpty) Text('This plan has no parts: it goes by the flashcards.'),
+          ..._noteTimes(e, parts),
           for (final u in parts) _part(context, e, u),
         ],
         if (_tab == _Tab.sessions) ...[
