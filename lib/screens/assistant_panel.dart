@@ -555,7 +555,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(may ? Symbols.lock_open : Symbols.lock, size: 18, color: scheme.onSurfaceVariant),
                 const SizedBox(width: 6),
-                Flexible(child: Text.verbatim(label, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant))),
+                Flexible(child: Text.verbatim(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant))),
               ]),
             ),
           ),
