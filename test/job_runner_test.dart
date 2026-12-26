@@ -50,7 +50,9 @@ class _Makers implements StudyMakers {
       MakerKind.weak => MadeKind.weak,
       MakerKind.sessions => MadeKind.sessions,
     };
-    return Made(kind: kind, id: 'made${calls.length}', title: 'Secret biology ${call.kind.name}', count: 3, noteIds: call.noteIds, text: 'mitochondria');
+    // (only what is made of note 'a' speaks of it)
+    final secret = call.noteIds.contains('a');
+    return Made(kind: kind, id: 'made${calls.length}', title: '${secret ? 'Secret biology' : 'Physics'} ${call.kind.name}', count: 3, noteIds: call.noteIds, text: secret ? 'mitochondria' : 'levers');
   }
 
   @override
@@ -217,6 +219,7 @@ void main() {
     expect(makers.calls.map((c) => c.noteIds), [{'a'}, {'b'}]);
     await runner.close();
     expect(await kept(), isNot(contains('Secret biology')));
+    expect(await kept(), contains('Physics summary'), reason: 'what was made of the other note stays as it is');
     expect(jobName(runner.job('j')!), isNotEmpty);
     expect(stepName(runner.job('j')!.steps.first), isNotEmpty);
   });
