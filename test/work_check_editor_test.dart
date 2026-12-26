@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
+import 'package:notes/ai/text_provider.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
@@ -9,6 +11,22 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'close_editor.dart';
 import 'ink_prefetch_test.dart' show FakeReader, word;
 import 'support/fake_model.dart';
+
+/// A model that takes tools: only such a one is given them for a question that asks for no change.
+class _Tools extends FakeModel implements ToolCalling {
+  final replies = <AiToolReply>[];
+  final tools = <List<String>>[];
+
+  @override
+  int get contextChars => 48000;
+
+  @override
+  Future<AiToolReply> completeWithTools(AiPrompt prompt, List<AiToolSpec> specs, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    prompts.add(prompt);
+    tools.add([for (final s in specs) s.name]);
+    return replies.removeAt(0);
+  }
+}
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -31,8 +49,12 @@ void main() {
       note.strokes[0] = [for (final name in lines.keys) ...word(name, 300, y += 30)];
       await repo.saveNote(note);
     });
-    final replies = ['<tool>{"name":"work.check","args":{}}</tool>', 'The mistake is in line 3.', 'What did you take from both sides?'];
-    final model = FakeModel()..respond = (_) => replies.removeAt(0);
+    final model = _Tools()
+      ..replies.addAll(const [
+        AiToolReply('', [AiToolCall('1', 'work_check', {})]),
+        AiToolReply('The mistake is in line 3.'),
+        AiToolReply('What did you take from both sides?'),
+      ]);
     await tester.pumpWidget(MaterialApp(
       home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, ai: AiService(providers: [model]), math: FakeReader((s) => lines[s.first.id[0]]!), inkIdle: const Duration(milliseconds: 40)),
     ));
@@ -51,7 +73,8 @@ void main() {
     expect(find.byKey(const ValueKey('work-mark-2-right'), skipOffstage: false), findsOneWidget);
     expect(find.byKey(const ValueKey('work-mark-3-wrong'), skipOffstage: false), findsOneWidget);
     expect(find.byKey(const ValueKey('math-mark-wrong')), findsNothing, reason: 'only one of the two marks a line');
-    expect(model.prompts.last.user, contains('Line 3: wrong'));
+    // (what the check found went back to the model as the result of its call)
+    expect([for (final t in model.prompts.last.history) t.text].join(), contains('Line 3: wrong'));
     // (the check the model asked for shows its list with the answer)
     expect(find.byKey(const ValueKey('work-result'), skipOffstage: false), findsOneWidget);
 
@@ -63,7 +86,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('work-ask')));
     await letRead(tester, 900);
     expect(tester.widget<Switch>(find.byKey(const ValueKey('assistant-tutor'))).value, isTrue);
-    expect(model.prompts.last.system, contains('tutor.ask'));
+    expect(model.tools.last, contains('tutor_ask'));
     expect(model.prompts.last.user, allOf(contains('Why is line 3 of my work wrong?'), contains('x = 5')));
     await closeEditor(tester);
   });

@@ -179,6 +179,21 @@ void main() {
       expect(chat.messages.last.tutor!.options, ['a', 'b']);
     });
 
+    test('a message is there and the chat busy before ask is waited for, also with the tutor on', () async {
+      for (final on in [true, false]) {
+        final chat = await _chat(_Model([]), _Desk(on: on));
+        chat.tutor = on;
+        final asked = chat.ask('Why?');
+        expect(chat.busy, isTrue);
+        expect(chat.messages.length, 2);
+        // (a second tap does not get in)
+        await chat.ask('Why?');
+        expect(chat.messages.length, 2);
+        await asked;
+        expect(chat.busy, isFalse);
+      }
+    });
+
     test('what is known of the student goes with the question, not with the standing instructions, and only with the tutor on', () async {
       final model = _Model([]);
       final desk = _Desk();
@@ -425,6 +440,10 @@ void main() {
         }
 
         Future<void> tap(String key) async {
+          // (at large text it may stand below what is shown of the list, which scrolls to it as a finger would)
+          if (find.byKey(ValueKey(key)).evaluate().isEmpty) {
+            await tester.scrollUntilVisible(find.byKey(ValueKey(key)), 100, scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+          }
           await tester.ensureVisible(find.byKey(ValueKey(key)));
           await tester.pump(const Duration(milliseconds: 60));
           await tester.tap(find.byKey(ValueKey(key)));
