@@ -31,7 +31,7 @@ void main() {
       note.strokes[0] = [for (final name in lines.keys) ...word(name, 300, y += 30)];
       await repo.saveNote(note);
     });
-    final replies = ['<tool>{"name":"work.check","args":{}}</tool>', 'The mistake is in line 3.'];
+    final replies = ['<tool>{"name":"work.check","args":{}}</tool>', 'The mistake is in line 3.', 'What did you take from both sides?'];
     final model = FakeModel()..respond = (_) => replies.removeAt(0);
     await tester.pumpWidget(MaterialApp(
       home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, ai: AiService(providers: [model]), math: FakeReader((s) => lines[s.first.id[0]]!), inkIdle: const Duration(milliseconds: 40)),
@@ -52,6 +52,19 @@ void main() {
     expect(find.byKey(const ValueKey('work-mark-3-wrong'), skipOffstage: false), findsOneWidget);
     expect(find.byKey(const ValueKey('math-mark-wrong')), findsNothing, reason: 'only one of the two marks a line');
     expect(model.prompts.last.user, contains('Line 3: wrong'));
+    // (the check the model asked for shows its list with the answer)
+    expect(find.byKey(const ValueKey('work-result'), skipOffstage: false), findsOneWidget);
+
+    // "Ask the tutor" on the mark switches the tutor on and asks about that line with what was found
+    await tester.tap(find.byKey(const ValueKey('assistant-close')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('work-mark-3-wrong')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('work-ask')));
+    await letRead(tester, 900);
+    expect(tester.widget<Switch>(find.byKey(const ValueKey('assistant-tutor'))).value, isTrue);
+    expect(model.prompts.last.system, contains('tutor.ask'));
+    expect(model.prompts.last.user, allOf(contains('Why is line 3 of my work wrong?'), contains('x = 5')));
     await closeEditor(tester);
   });
 }

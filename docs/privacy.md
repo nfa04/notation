@@ -1,6 +1,6 @@
 # Notation privacy policy
 
-*Last updated: 2026-12-25*
+*Last updated: 2026-12-26*
 
 Notation is a free, open-source app (AGPL-3.0-or-later). The author offers no accounts for it, and it has no advertising, no analytics tools and no tracking. The author keeps no database of users and stores none of your notes. This policy covers the released versions and the ones in preparation; where they differ, it says so. It says what data reaches the author's services, what reaches other parties, and what you decide yourself.
 
@@ -96,6 +96,8 @@ If you add an external AI provider (an OpenAI-compatible address such as OpenAI,
 * the content of your notes: typed text, handwriting as it was read, the text of PDFs, transcripts of recordings, **pictures of pages** with your handwriting and images, and passages of *other* notes that fit your question;
 * what the assistant looks up with its tools, such as other notes, tasks and calendar events, after you allowed it;
 * the notes you make summaries, flashcards, quizzes, translations, study material, a graph or a coaching session from.
+
+**The tutor.** With the tutor switched on for a chat, a short list of what the app knows of your practice goes with each of your questions to the provider: the names of notes (with page numbers) whose content is weak or fading, the chance of remembering it, how long ago you practised it, the name and date of your next exam with its weak topics, and how many flashcards are due. It only holds things from notes that chat may read, never anything of a locked note, and *What the tutor knows about you* in the chat shows it; the switch there turns it off, and the tutor then starts from nothing. An answer you type on a question card goes to the provider when the app cannot mark it itself. **Check my work** first lets the app's own checker judge the lines of the page; for the lines it cannot judge, a picture of the writing and what was read of it go to the provider (not for a locked note), and with the tutor on and a line wrong, what was found goes to it once more so that it can ask you a question.
 
 **This can also happen without a question from you:** a rule you set up under Automations (a summary or flashcards when a note is closed, for example) sends the note each time it runs, and an extension you allowed to use the AI can send what it works on. A locked note is not used for questions about other notes, but if you open it and use the AI in it, its content is sent too. Reading handwriting, transcribing recordings and searching by meaning always stay on your device.
 

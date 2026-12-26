@@ -525,6 +525,12 @@ The coach goes through a note with you, page by page (sparse slides that follow 
 on them, are taken together: up to 4 slides or 150 words, with one explanation and one check; the panel says "Slides 3-6" and has a chip
 for each): it lights up the lines that matter (only words that really are on the page), explains them, asks one small question and takes yours. It stands beside the pages (below them on a phone). Open it from a note's menu ("Coach me through it"), the assistant, *Study now*, or in a study session (the *With coach* choice of the slides step, or "Walk me through"), which brings you back to the session afterwards; going back after the walk's end marks the step done. The highlights are only shown while the coach is there; *Keep highlights* writes them into the note. At the end it sums up what you went through and can quiz you on it; the quiz counts for what you know, the questions on the way do not. It needs an AI model to explain; without one you can still go through the pages and keep your questions. Switch it off under Features.
 
+### Tutor and Check my work
+
+**The tutor** is a switch under the question field of the assistant, kept for each note and each library chat. It asks one question at a time on a card (a choice or a short answer), gives a hint, then a step, then the answer, and writes down what you knew; *just tell me* gives the answer at once and counts as not known. An empty conversation offers ways to start: a page that is fading, what is weak for the next exam, the cards that are due (they open in the review), *Ask me about this page* and *Check my work on this page*. Nothing is asked until you tap one. *What the tutor knows about you* (there, and beside the switch) shows the whole list it is given and switches it off.
+
+**Check my work** reads the handwritten lines of a page and marks each beside the page: right, wrong, carrying an earlier mistake, or not sure. The conversation shows the same lines as a list (a tap goes to the line), and it is kept with the conversation. It works without an AI model as far as the app's own checker can judge. *Ask the tutor* on a mark switches the tutor on and asks about that line.
+
 ### Show as text
 
 *Show as text* keeps the handwriting and draws its reading instead: typeset in the box the ink takes, in the ink's colour, formulas typeset as
