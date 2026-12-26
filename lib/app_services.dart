@@ -1,5 +1,7 @@
 import 'ai/ai_service.dart';
 import 'ai/ai_switch.dart';
+import 'ai/study_makers.dart';
+import 'jobs/job_runner.dart';
 import 'automations/automation_service.dart';
 import 'review/course.dart';
 import 'review/focus.dart';
@@ -213,7 +215,11 @@ class StudyServices {
   /// The weekly timetables of the courses; null: not offered.
   final TimetableRepository? timetable;
 
+  /// Makes study material from notes for the jobs and the assistant; null: not offered.
+  final StudyMakers? makers;
+
   const StudyServices({
+    this.makers,
     this.cards,
     this.mastery,
     this.planner,
@@ -348,6 +354,7 @@ class AppServices {
     WeeklyReviewService? review,
     FocusService? focus,
     TimetableRepository? timetable,
+    StudyMakers? makers,
     EventRepository? events,
     required CalDavService caldav,
     required DeviceCalendarService device,
@@ -365,7 +372,7 @@ class AppServices {
           coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, publisher: publisher, profile: profile, features: features, style: style, citations: citations),
           aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech, transcription: transcription),
           syncServices: SyncServices(sync: sync, collab: collab, mcp: mcp),
-          studyServices: StudyServices(cards: cards, mastery: mastery, planner: planner, courses: courses, papers: papers, review: review, focus: focus, timetable: timetable),
+          studyServices: StudyServices(makers: makers, cards: cards, mastery: mastery, planner: planner, courses: courses, papers: papers, review: review, focus: focus, timetable: timetable),
           calendarServices: CalendarServices(events: events, caldav: caldav, device: device, ics: ics, mirror: mirror, reminders: reminders),
           platformServices: PlatformServices(appTheme: appTheme, accessibility: accessibility, stylus: stylus, shortcuts: shortcuts, spell: spell, extensions: extensions),
           navigation: navigation,
@@ -422,6 +429,15 @@ class AppServices {
   WeeklyReviewService? get review => studyServices.review;
   FocusService? get focus => studyServices.focus;
   TimetableRepository? get timetable => studyServices.timetable;
+
+  // JOIN(phase5): the real makers (AppStudyMakers) are passed in here, or as [StudyServices.makers] in main; without them there are no jobs.
+  StudyMakers? get makers => studyServices.makers;
+
+  /// Runs the jobs of several steps (see [JobRunner]); it goes on when the screen that started one is gone. One for the app.
+  late final JobRunner? jobs = () {
+    final makers = this.makers;
+    return makers == null ? null : JobRunner(makers: makers, settings: repository.settings, lockChanges: repository.locks.hidden.changes, noteChanges: repository.changes);
+  }();
   EventRepository? get events => calendarServices.events;
   CalDavService get caldav => calendarServices.caldav;
   DeviceCalendarService get device => calendarServices.device;
@@ -443,6 +459,7 @@ class AppServices {
     sync?.library.busy = nav.heldNotes; // (a sync does not replace a note under an editor that has it open)
     exporter?.host = nav.context; // (text and formulas are drawn out of sight in the window for a note that is not open)
     reminders?.onOpen = (kind, id) => nav.publish(ReminderTappedRequest(kind, id)); // (a tap on a reminder's notification)
+    jobs?.ready.ignore(); // (the kept ones are read and looked through for locked notes; nothing is run until the person says so)
     final planner = this.planner;
     if (planner != null) {
       bool aiOn() => aiSwitch?.enabled ?? true;

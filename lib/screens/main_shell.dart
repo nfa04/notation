@@ -521,7 +521,9 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         saveChat: (json) => _app.repository.locks.hidden.saveChat(key, json),
         seal: _app.repository.locks.hidden.seal(key),
         tutorDesk: TutorDesk.of(_app.repository, _cardsOn ? _app.mastery : null, TutorDesk.keyOf(key)),
-      )..restoreChat();
+      )
+      ..jobs = _app.jobs
+      ..restoreChat();
     tellTutor(chat, _student);
     return chat;
   }
@@ -1252,6 +1254,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       for (final id in _heldNotes) {
         await _editorOf(id)?.saveNow();
       }
+      await _app.jobs?.close(); // (a job under way is stopped and kept before the services it uses close)
       await _app.locks?.sealAll(); // (locked notes are put away; nothing of them stays open)
       ErrorLog.instance.cleanExit(); // (the window is being closed: the marker of this run goes)
     },
