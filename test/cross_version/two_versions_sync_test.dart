@@ -310,7 +310,7 @@ void main() {
       await cards.addAll(note, [Flashcard('Q1 $role', 'A1'), Flashcard('Q2 $role', 'A2')]);
       await cards.addAll('anki:deck', [Flashcard('Deck card $role', 'x')]);
       await cards.review((await cards.all()).first, Recall.good);
-      final item = await learning.put('quiz:$note', 'attempt', {'score': isA ? 7 : 8, 'of': 10});
+      final item = await learning.put('q:$note', 'attempt', {'score': isA ? 7 : 8, 'of': 10});
       await d.settings.set(isA ? 'study_plan:p1' : 'course:c1', jsonEncode({'id': isA ? 'p1' : 'c1', 'title': 'From $role'}));
       if (isA) await d.settings.set('app_accent', '4280391411');
       await locks.lockEncrypted(fresh, 'pass $role');
