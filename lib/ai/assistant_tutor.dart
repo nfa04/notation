@@ -216,11 +216,14 @@ extension AssistantTutor on AssistantChat {
     }
   }
 
-  /// What the person's tutor knows of them, for this request; empty when there is nothing or it cannot be read.
+  /// What the person's tutor knows of them, for this request; empty when there is nothing or it cannot be read. The notes it names
+  /// count as drawn on: the answer is put away when one of them is locked.
   Future<String> _studentNote() async {
     try {
-      final said = (await studentContext?.call())?.trim() ?? '';
-      return said.isEmpty ? '' : '${AiTexts.tutorKnows.fill()}\n$said';
+      final known = await studentContext?.call();
+      if (known == null || known.text.trim().isEmpty) return '';
+      _gave.addAll(known.noteIds);
+      return known.text.trim();
     } catch (e) {
       debugPrint('what the tutor knows could not be read: $e');
       return '';
@@ -235,7 +238,7 @@ extension AssistantTutor on AssistantChat {
       ? prompt
       : AiPrompt(
           system: [
-            prompt.system,
+            if (prompt.system.isNotEmpty) prompt.system,
             AiTexts.tutorRole.fill(),
             '${AiTexts.askCall.fill({'example': '{"name":"tutor.ask","args":{"prompt":"...","kind":"choice","options":["...","..."],"correct":1,"hint":"...","step":"...","explanation":"...","page":1}}'})}\n\nTools:\n- ${_askTool(choiceOnly: true).usage}',
           ].join('\n\n'),

@@ -94,6 +94,38 @@ class WorkLine {
         WorkVerdict.carried => tr('Line {n} carries on the mistake', {'n': number}),
         WorkVerdict.unsure => tr('Line {n}: not sure', {'n': number}),
       };
+
+  /// What of it is kept with a conversation: what the list shows and where the line is, not what the marks rest on.
+  Map<String, Object?> toJson() => {
+        'n': number,
+        'p': page,
+        'b': [bounds.left, bounds.top, bounds.right, bounds.bottom],
+        'k': block,
+        't': read,
+        'v': verdict.name,
+        if (reason.isNotEmpty) 'r': reason,
+        's': source.name,
+        if (!judged) 'u': true,
+        'f': ?from,
+      };
+
+  static WorkLine? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final b = j['b'], verdict = WorkVerdict.values.where((v) => v.name == j['v']).firstOrNull;
+    if (verdict == null || j['n'] is! num || j['p'] is! num || b is! List || b.length != 4 || b.any((x) => x is! num)) return null;
+    return WorkLine(
+      number: (j['n'] as num).toInt(),
+      page: (j['p'] as num).toInt(),
+      bounds: Rect.fromLTRB((b[0] as num).toDouble(), (b[1] as num).toDouble(), (b[2] as num).toDouble(), (b[3] as num).toDouble()),
+      block: '${j['k'] ?? ''}',
+      read: '${j['t'] ?? ''}',
+      verdict: verdict,
+      reason: '${j['r'] ?? ''}',
+      source: WorkSource.values.where((s) => s.name == j['s']).firstOrNull ?? WorkSource.ai,
+      judged: j['u'] != true,
+      from: j['f'] is num ? (j['f'] as num).toInt() : null,
+    );
+  }
 }
 
 /// The result of checking a page (or a part of it).
@@ -104,6 +136,12 @@ class WorkResult {
   final String? summary;
 
   const WorkResult(this.lines, [this.summary]);
+
+  Map<String, Object?> toJson() => {'l': [for (final l in lines) l.toJson()], 's': ?summary};
+
+  static WorkResult? fromJson(Object? j) => j is Map && j['l'] is List
+      ? WorkResult([for (final l in j['l'] as List) ?WorkLine.fromJson(l)], j['s'] is String ? j['s'] as String : null)
+      : null;
 
   /// The lines that something judged.
   Iterable<WorkLine> get judged => lines.where((l) => l.judged);

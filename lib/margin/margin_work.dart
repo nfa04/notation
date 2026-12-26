@@ -120,7 +120,8 @@ class WorkMarks implements MarginProvider {
         WorkVerdict.right => tr('Explain line {n} of my work.', {'n': l.number}),
         _ => tr('Is line {n} of my work right?', {'n': l.number}),
       } +
-      (l.read.isEmpty ? '' : '\n\$${l.read}\$');
+      (l.read.isEmpty ? '' : '\n\$${l.read}\$') +
+      (l.reason.isEmpty ? '' : '\n${l.reason}');
 }
 
 class _WorkSign extends StatelessWidget {

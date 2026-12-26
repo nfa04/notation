@@ -23,6 +23,7 @@ import 'flashcards.dart';
 import '../transcript/spoken.dart' show spokenMark;
 import 'text_provider.dart';
 import 'tutor.dart';
+import 'work_check.dart';
 import '../review/quiz.dart' show normalizeAnswer;
 import '../extensions/extension_host.dart';
 import 'citations.dart';
@@ -37,6 +38,7 @@ part 'assistant_next.dart';
 part 'assistant_reading.dart';
 part 'assistant_rounds.dart';
 part 'assistant_tutor.dart';
+part 'assistant_work.dart';
 
 /// How well what was found in the notes fits a question: something does, only something close was found, or nothing.
 enum NotesFit { good, weak, nothing }
@@ -83,6 +85,13 @@ class ChatMessage {
 
   /// The question the tutor asked with this answer, and what became of it.
   TutorQuestion? tutor;
+
+  /// What "Check my work" found, shown as a list with the answer.
+  WorkResult? work;
+
+  /// For a question that holds words of a note (a tutor's starter, "Ask the tutor" about a line): it never changes anything, however
+  /// it reads, also when it is asked again.
+  bool answerOnly = false;
 
   bool _acted = false;
 
@@ -162,6 +171,8 @@ class ChatMessage {
         if (edit != null) 'e': edit!.name,
         if (next.isNotEmpty) 'next': next,
         if (tutor != null) 'tq': tutor!.toJson(),
+        if (work != null) 'wk': work!.toJson(),
+        if (answerOnly) 'ao': true,
       };
 
   static ChatMessage fromJson(Map<Object?, Object?> m) => ChatMessage(m['u'] == true, '${m['t'] ?? ''}', pages: [for (final p in (m['p'] as List? ?? const [])) if (p is num) p.toInt()], failed: m['f'] == true)
@@ -178,7 +189,9 @@ class ChatMessage {
     .._acted = m['acted'] == true
     ..edit = TurnEdit.values.where((v) => v.name == m['e']).firstOrNull
     ..next = m['next'] is List ? [for (final n in m['next'] as List) '$n'] : const []
-    ..tutor = TutorQuestion.fromJson(m['tq']);
+    ..tutor = TutorQuestion.fromJson(m['tq'])
+    ..work = WorkResult.fromJson(m['wk'])
+    ..answerOnly = m['ao'] == true;
 }
 
 /// Where the person is in the note when they ask (the page they look at, what they selected): told to the model with the passages, so
@@ -303,8 +316,11 @@ class AssistantChat extends ChangeNotifier {
   /// What the tutor needs from the app; null: there is no tutor here.
   final TutorDesk? tutorDesk;
 
-  /// What is known of the student, asked for each question while the tutor is on (and only then).
-  Future<String?> Function()? studentContext;
+  /// What is known of the student (the weak places, the exam), given with a tutor turn, and the notes it names; null: nothing.
+  Future<({String text, Set<String> noteIds})?> Function()? studentContext;
+
+  /// What checks the writing of a page of the open note (see [AssistantWork.checkWork]); null: not here.
+  WorkChecker? checker;
 
   bool _tutor = false, _tutorChosen = false;
 
@@ -665,20 +681,20 @@ class AssistantChat extends ChangeNotifier {
 
   /// [plain]: an answer from this note alone, whatever the chat is set to: nothing is changed or asked for, no other notes are read and
   /// what was said before is not given along (the coach asks so).
-  Future<void> ask(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false}) async {
+  Future<void> ask(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, bool answerOnly = false, Set<String>? about}) async {
     // (a typed answer to the open question, or asking for it, is taken by the card and not sent)
-    if (!plain && refs.isEmpty && images.isEmpty && quote == null && await _takenAsAnswer(question.trim())) return;
-    await _ask1(question, refs: refs, images: images, quote: quote, plain: plain);
+    if (!plain && !answerOnly && refs.isEmpty && images.isEmpty && quote == null && await _takenAsAnswer(question.trim())) return;
+    await _ask1(question, refs: refs, images: images, quote: quote, plain: plain, answerOnly: answerOnly, about: about);
   }
 
-  Future<void> _ask1(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false}) async {
+  Future<void> _ask1(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, bool answerOnly = false, Set<String>? about}) async {
     final before = messages.length;
-    await _askOnce(question, refs: refs, images: images, quote: quote, plain: plain);
+    await _askOnce(question, refs: refs, images: images, quote: quote, plain: plain, answerOnly: answerOnly, carried: about);
     if (messages.length == before + 2) await _verifyMeaning(messages.last);
   }
 
   /// [goingOn]: it asks for the rest of an earlier answer; [carried]: the notes that one drew on, which this one draws on too.
-  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, bool goingOn = false, Set<String>? carried}) async {
+  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, bool answerOnly = false, bool goingOn = false, Set<String>? carried}) async {
     final raw = question.trim();
     if ((raw.isEmpty && images.isEmpty) || _busy) return;
     stopMarking();
@@ -689,7 +705,8 @@ class AssistantChat extends ChangeNotifier {
     messages.add(ChatMessage(true, shown)
       ..refs = refs
       ..quote = quote
-      ..images = images);
+      ..images = images
+      ..answerOnly = answerOnly);
     final answer = ChatMessage(false, '');
     messages.add(answer);
     _busy = true;
@@ -723,7 +740,7 @@ class AssistantChat extends ChangeNotifier {
       final agent = plain ? null : this.agent;
       // whether this turn may change things: only the person's own message says so (never what is quoted with it), or an answer
       // that goes on with a turn that could
-      final mayChange = agent != null && mayEdit;
+      final mayChange = agent != null && mayEdit && !answerOnly;
       TurnEdit? edit;
       if (mayChange) {
         final last = earlier > 0 ? messages[earlier - 1] : null;
@@ -933,14 +950,14 @@ class AssistantChat extends ChangeNotifier {
     final pairs = <(String, String, List<AiImage>)>[];
     for (var i = 0; i + 1 < end; i += 2) {
       final q = messages[i], a = messages[i + 1];
-      if (a.hidden != null || a.failed || (a.text.trim().isEmpty && a.tutor == null) || a.text == '(stopped)') continue;
+      if (a.hidden != null || a.failed || (a.text.trim().isEmpty && a.tutor == null && a.work == null) || a.text == '(stopped)') continue;
       // (from a source that is switched off now, or a note locked since. An answer kept from before the sources were kept drew on the
       // open note, or on any note in the conversation about all of them.)
       final within = _within;
       if (within != null && !(a.drew ?? {scoping?.here ?? ''}).every(within.contains)) continue;
       // (for what follows, the assistant has to know what it changed)
       final did = a.steps.where((s) => s.state == AgentStepState.done && !s.isNote).map((s) => s.action.summary).join('; ');
-      final said = [?a.tutor?.forHistory(), if (a.text.isNotEmpty) a.text].join('\n');
+      final said = [?a.work?.asText(), ?a.tutor?.forHistory(), if (a.text.isNotEmpty) a.text].join('\n');
       pairs.add((q.text, did.isEmpty ? said : '$said\n(Actions taken: $did)', q.images));
     }
     var room = ai.contextChars ~/ 4;
@@ -1034,6 +1051,8 @@ class AssistantChat extends ChangeNotifier {
     final answer = messages.last, question = messages[messages.length - 2];
     // (nor one whose question was worked on: asked again, it would count twice)
     if (answer.tutor?.touched ?? false) return null;
+    // (nor a check the person started: asked again, it would be put to the model as a question)
+    if (answer.work != null && answer.steps.isEmpty) return null;
     return answer.fromUser || !question.fromUser || question.hidden != null || answer.hidden != null || answer.acted || identical(answer, _marking) ? null : question;
   }
 
@@ -1045,7 +1064,7 @@ class AssistantChat extends ChangeNotifier {
     final question = _replaceable;
     if (question == null) return;
     messages.removeRange(messages.length - 2, messages.length);
-    await _ask1(question.text, refs: question.refs, images: question.images, quote: question.quote);
+    await _ask1(question.text, refs: question.refs, images: question.images, quote: question.quote, answerOnly: question.answerOnly);
   }
 
   /// Asks [text] instead of the last question, with its pictures, its quote and those of its notes that [text] still names.

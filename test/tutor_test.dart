@@ -186,7 +186,7 @@ void main() {
       var asked = 0;
       chat.studentContext = () async {
         asked++;
-        return 'Weak: eigenvalues';
+        return (text: 'Weak: eigenvalues', noteIds: <String>{});
       };
       await chat.ask('Ask me');
       expect(model.prompts.last.user, contains('Weak: eigenvalues'));
