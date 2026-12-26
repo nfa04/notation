@@ -119,6 +119,12 @@ class StudentContextSource extends ChangeNotifier {
   final MasteryService? mastery;
   final CardRepository? cards;
   final StudyPlanner? planner;
+
+  /// The evidence log when there is no [mastery].
+  final MasteryRepository? log;
+
+  /// The person asked for it themself: it is read also when the tutor is not to use it.
+  final bool asked;
   final SettingsRepository settings;
   final DateTime Function() _now;
 
@@ -126,7 +132,7 @@ class StudentContextSource extends ChangeNotifier {
   bool _disposed = false;
   StreamSubscription<void>? _locks;
 
-  StudentContextSource({required this.notes, this.mastery, CardRepository? cards, this.planner, SettingsRepository? settings, DateTime Function()? now})
+  StudentContextSource({required this.notes, this.mastery, CardRepository? cards, this.planner, this.log, this.asked = false, SettingsRepository? settings, DateTime Function()? now})
       : cards = cards ?? mastery?.cards,
         settings = settings ?? notes.settings,
         _now = now ?? DateTime.now {
@@ -174,15 +180,16 @@ class StudentContextSource extends ChangeNotifier {
 
   /// What may be said now to a chat that may read the notes [within] (null: all), the open note [noteId] first.
   Future<StudentContext> read({String? noteId, Set<String>? within}) async {
+    Future<bool> on() async => asked || await _on();
     try {
-      if (!await _on()) return StudentContext.empty;
+      if (!await on()) return StudentContext.empty;
       // (a note locked while this was being read: read again, and give up when it keeps changing)
       for (var attempt = 0; attempt < 2; attempt++) {
         final before = await _readable(within);
         if (before.titles.isEmpty) return StudentContext.empty;
         final out = await _read(noteId, before.titles, before.locked);
         final after = await _readable(within);
-        if (setEquals(after.titles.keys.toSet(), before.titles.keys.toSet())) return await _on() ? out : StudentContext.empty;
+        if (setEquals(after.titles.keys.toSet(), before.titles.keys.toSet())) return await on() ? out : StudentContext.empty;
       }
     } catch (e) {
       debugPrint('reading what the tutor knows failed: $e');
@@ -207,7 +214,7 @@ class StudentContextSource extends ChangeNotifier {
   Future<StudentContext> _read(String? noteId, Map<String, String> titles, List<String> locked) async {
     final now = _now();
     final own = [for (final c in await cards?.all() ?? const <ReviewCard>[]) if (titles.containsKey(c.source)) c];
-    final log = [for (final e in await mastery?.log?.all() ?? const <MasteryEntry>[]) if (titles.containsKey(e.noteId)) e];
+    final log = [for (final e in await (this.log ?? mastery?.log)?.all() ?? const <MasteryEntry>[]) if (titles.containsKey(e.noteId)) e];
     final suspended = {for (final m in (await cards?.learning.allCardMeta())?.values ?? const <CardMeta>[]) if (m.suspended) m.cardId};
     // (made from these rows alone, so that no number counts anything else)
     final index = MasteryIndex.of(own, log, suspended: suspended);

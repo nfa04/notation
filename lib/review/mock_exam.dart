@@ -340,6 +340,31 @@ Future<List<ExamPick>> examPicks(CardRepository cards, MockExam exam) async {
   ];
 }
 
+/// Keeps [mine], cards written for an exam, with the note [note]: [ids] are the questions, [made] the cards that are new (and go again with
+/// the exam).
+Future<({List<String> ids, Set<String> made})> keepExamCards(CardRepository cards, String note, List<Flashcard> mine) async {
+  final before = {for (final c in await cards.all(source: note)) c.id};
+  await cards.addAll(note, mine);
+  final ids = <String>[];
+  final made = <String>{};
+  for (final c in mine) {
+    final id = CardRepository.idOf(note, c.identity);
+    if (!ids.contains(id)) ids.add(id);
+    if (!before.contains(id)) made.add(id);
+  }
+  return (ids: ids, made: made);
+}
+
+/// Saves a new exam of the cards [ids], of which [made] were written for it. What was made for it is kept in it too: a retake makes it
+/// again after the right ones were taken away. Without [startedAt] the clock runs from when it is first opened.
+Future<MockExam> saveMockExam(CardRepository cards, MockExamRepository exams,
+    {String? courseId, required String title, required int minutes, required List<String> ids, required Set<String> made, DateTime? startedAt, bool named = false}) async {
+  final inline = {for (final c in (await cards.byIds(made)).values) c.id: ExamQuestion(c.source, c.card)};
+  final exam = MockExam(id: LearningRepository.newId(), courseId: courseId, title: title, minutes: minutes, cardIds: ids, made: made, inline: inline, startedAt: startedAt, named: named);
+  await exams.save(exam);
+  return exam;
+}
+
 /// The mock exams, kept in the settings.
 class MockExamRepository {
   static const keyPrefix = 'mock_exam:';

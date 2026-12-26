@@ -95,7 +95,7 @@ class _HubExamsTabState extends State<HubExamsTab> {
             leading: const Icon(Symbols.quiz),
             title: Text.verbatim(examName(e), maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text.verbatim(
-                '${e.startedAt == null ? '' : '${MaterialLocalizations.of(context).formatMediumDate(e.startedAt!)} · '}${e.score == null ? (e.finished ? tr('Not marked yet') : tr('Under way')) : '${(e.score! * 100).round()} %'}',
+                '${e.startedAt == null ? '' : '${MaterialLocalizations.of(context).formatMediumDate(e.startedAt!)} · '}${e.score == null ? (e.finished ? tr('Not marked yet') : e.started ? tr('Under way') : tr('Not started')) : '${(e.score! * 100).round()} %'}',
                 key: ValueKey('hub-mock-line-${e.id}'),
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
             trailing: PopupMenuButton<String>(

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 
 import '../ai/flashcards.dart';
-import '../ai/note_knowledge.dart';
 import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/note_repository.dart';
@@ -113,7 +112,7 @@ class _GeneratorState extends State<_Generator> {
       final List<StudyFact> facts;
       if (_source == _Source.note) {
         name = widget.scope.noteTitles[_noteId] ?? tr('Quiz');
-        facts = [for (final c in await chunksOfNote(widget.repository, _noteId!)) StudyFact('', c.text, noteId: _noteId, page: c.page)];
+        facts = await noteFacts(widget.repository, _noteId!);
       } else {
         final chosen = _source == _Source.deck ? _deck! : _topic!;
         name = chosen.name;

@@ -7,13 +7,11 @@ import '../../data/card_repository.dart';
 import '../../data/note_repository.dart';
 import '../../l10n/language.dart';
 import '../../l10n/text.dart';
+import '../../review/note_cards.dart';
 import '../../style/platform_dialog.dart';
 import '../card_editor.dart';
 import '../note_picker_dialog.dart';
 import '../quiz_launch.dart' show runQuizWork;
-
-/// How many cards "Make cards from a note..." asks for.
-const cardsFromNoteCount = 8;
 
 /// "Make cards from a note...": the person picks a note; the assistant (when it is there) writes cards from the note's text, kept for review
 /// with the note as their source (as the assistant's Flashcards and the automation do); without the assistant it says plainly that this needs
@@ -47,10 +45,10 @@ Future<bool> makeCardsFromNote(BuildContext context, {required NoteRepository re
     message = tr('Too little text to make flashcards from');
   } else {
     final made = await runQuizWork<List<Flashcard>>(context, (cancel) async {
-      final made = parseFlashcards(await ai0.flashcards(text, cardsFromNoteCount, cancel: cancel));
+      final made = await cardsFromText(ai0, text, cardsFromNoteCount, cancel);
       if (cancel.cancelled) throw StateError(tr('(stopped)'));
       if (made.isEmpty) throw StateError(tr('The model did not make any flashcards. Try again.'));
-      return made.length > cardsFromNoteCount ? made.sublist(0, cardsFromNoteCount) : made;
+      return made;
     });
     if (made == null) return false;
     final added = await cards.addAll(note.id, made, now: clock?.call());

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../ai/ai_prompt.dart';
 import '../ai/note_ai.dart';
+import '../ai/note_knowledge.dart';
 import '../ai/text_provider.dart';
 import '../data/note_repository.dart';
 import '../graph/study.dart';
@@ -25,6 +26,9 @@ Future<List<StudyFact>> unlockedFacts(NoteRepository notes, Iterable<StudyFact> 
   }
   return out;
 }
+
+/// The passages of note [id] as facts (none of a locked note).
+Future<List<StudyFact>> noteFacts(NoteRepository notes, String id) async => [for (final c in await chunksOfNote(notes, id)) StudyFact('', c.text, noteId: id, page: c.page)];
 
 /// [facts] cut into requests of at most [studyBatch] facts and [budget] characters, no more of them than [count], spread over all.
 List<List<StudyFact>> _batches(List<StudyFact> facts, int count, int budget) {

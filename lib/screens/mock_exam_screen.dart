@@ -8,7 +8,6 @@ import '../ai/flashcards.dart';
 import '../ai/spaced_repetition.dart';
 import '../ink/pad_reading.dart';
 import '../data/card_repository.dart';
-import '../data/learning_repository.dart';
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -234,33 +233,16 @@ Future<void> startMockExam(
         final written = await _busy(context, tr('The assistant is writing the questions...'), maker!.makeExamQuestions(noteIds, count));
         if (written == null || written.isEmpty) throw StateError(tr('The assistant did not write any questions. Try again.'));
         for (final note in {for (final w in written) w.noteId}) {
-          final before = {for (final c in await cards.all(source: note)) c.id};
-          final mine = [for (final w in written) if (w.noteId == note) w.card];
-          await cards.addAll(note, mine);
-          for (final c in mine) {
-            final id = CardRepository.idOf(note, c.identity);
-            if (!ids.contains(id)) ids.add(id);
-            if (!before.contains(id)) made.add(id);
-          }
+          final kept = await keepExamCards(cards, note, [for (final w in written) if (w.noteId == note) w.card]);
+          ids.addAll([for (final id in kept.ids) if (!ids.contains(id)) id]);
+          made.addAll(kept.made);
         }
     }
   } catch (e) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the exam: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
     return;
   }
-  // (what was made for the exam is kept in it too: a retake makes it again after the right ones were taken away)
-  final inline = {for (final c in (await cards.byIds(made)).values) c.id: ExamQuestion(c.source, c.card)};
-  final exam = MockExam(
-    id: LearningRepository.newId(),
-    courseId: course?.folderId,
-    title: title,
-    minutes: minutes,
-    cardIds: ids,
-    made: made,
-    inline: inline,
-    startedAt: now,
-  );
-  await exams.save(exam);
+  final exam = await saveMockExam(cards, exams, courseId: course?.folderId, title: title, minutes: minutes, ids: ids, made: made, startedAt: now);
   if (!context.mounted) return;
   await openMockExam(context, exam: exam, cards: cards, exams: exams, courses: courses, tools: tools, clock: clock);
 }
@@ -421,6 +403,11 @@ class _MockExamScreenState extends State<MockExamScreen> {
   void initState() {
     super.initState();
     _load();
+    // (an exam that was made for the person without being started: the clock runs from when it is first opened)
+    if (!_exam.finished && !_exam.started) {
+      _exam = _exam.copyWith(startedAt: _now());
+      unawaited(widget.exams.save(_exam));
+    }
     _left.value = _exam.remaining(_now());
     if (!_exam.finished) {
       _tick = Timer.periodic(const Duration(seconds: 1), (_) {

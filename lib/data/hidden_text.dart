@@ -77,6 +77,9 @@ class HiddenText {
 
   void done(String id) => _sealing[_db]?.remove(id);
 
+  /// The notes that are locked and put away, or being put away right now.
+  Future<Set<String>> closedNow() => _closed();
+
   Future<Set<String>> _closed() async => {...await LockedStudy.closedNotes(_db), ...?_sealing[_db]};
 
   /// One at a time; when nothing is going on, [work] starts at once.

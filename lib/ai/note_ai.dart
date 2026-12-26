@@ -49,14 +49,15 @@ class SourcesMade {
 }
 
 /// Keeps [content], made from the notes [cites] names, with the course of folder [course], else with note [noteId].
-Future<void> keepMade(NoteRepository notes, String kind, String content, List<CitedPlace> cites, {String? course, String? noteId, String model = ''}) =>
-    LearningRepository(notes.database).put(course != null ? '${LearningRepository.courseMadePrefix}$course' : '${LearningRepository.noteMadePrefix}${noteId!}', 'made', {
+Future<String> keepMade(NoteRepository notes, String kind, String content, List<CitedPlace> cites, {String? course, String? noteId, String model = ''}) async =>
+    (await LearningRepository(notes.database).put(course != null ? '${LearningRepository.courseMadePrefix}$course' : '${LearningRepository.noteMadePrefix}${noteId!}', 'made', {
       'kind': kind,
       'content': content,
       'model': model,
       'at': DateTime.now().millisecondsSinceEpoch,
       'cites': [for (final c in cites) c.toJson()],
-    });
+    }))
+        .id;
 
 /// Now, and in any case later than [before]: a newer text must win over the one it was made from, also when another device's clock was ahead.
 DateTime laterThan(DateTime? before) {
@@ -102,7 +103,8 @@ class NoteAi {
   Future<void> delete(String noteId, NoteAiKind kind) => _notes.ai.delete(noteId, kind.id);
 
   /// What the AI made of the note of this [kind] before, or - when there is none or [again] - makes it now and keeps it.
-  /// [onPartial] gets the text as it is written; cancelling [cancel] keeps nothing.
+  /// [onPartial] gets the text as it is written; cancelling [cancel] keeps nothing. [beforeKeep] is run right before the result is kept and
+  /// may throw to keep nothing; with [keepOlder] one that was written meanwhile stays and is what comes back.
   Future<NoteAiRow> get(
     String noteId,
     NoteAiKind kind, {
@@ -111,6 +113,8 @@ class NoteAi {
     void Function(String partial)? onPartial,
     void Function(String progress)? onProgress,
     AiCancel? cancel,
+    Future<void> Function()? beforeKeep,
+    bool keepOlder = false,
   }) async {
     if (!again) {
       final kept = await saved(noteId, kind);
@@ -150,6 +154,11 @@ class NoteAi {
       createdAt: laterThan(before?.createdAt),
       cites: await citedPlacesOf(_notes, noteId, text),
     );
+    await beforeKeep?.call();
+    if (keepOlder) {
+      final meanwhile = await saved(noteId, kind);
+      if (meanwhile != null) return meanwhile;
+    }
     // (over a text of the person's the new one is an edit too, or the other devices would keep theirs)
     if (before != null && before.byHand) {
       await _notes.keepAi(row);
@@ -163,8 +172,10 @@ class NoteAi {
   static const fromSourcesKinds = [NoteAiKind.summary, NoteAiKind.studyGuide];
 
   /// Makes a [kind] from the notes [sources] (the locked ones say nothing) and keeps it, with the notes it was made from: with the course
-  /// of folder [course], else with note [noteId].
-  Future<void> makeFromSources(NoteAiKind kind, Set<String> sources, {String? course, String? noteId, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+  /// of folder [course], else with note [noteId]. The answer is the id of what was kept. [beforeKeep] gets the notes it was made from right
+  /// before it is kept and may throw to keep nothing.
+  Future<String> makeFromSources(NoteAiKind kind, Set<String> sources,
+      {String? course, String? noteId, void Function(String partial)? onPartial, AiCancel? cancel, Future<void> Function(List<String> used)? beforeKeep}) async {
     assert(course != null || noteId != null);
     final chunks = <DocChunk>[];
     final used = <String>[];
@@ -193,7 +204,8 @@ class NoteAi {
     for (final id in used) {
       cites.addAll(await citedPlacesOf(_notes, id, text));
     }
-    await keepMade(_notes, kind.id, text, cites, course: course, noteId: noteId, model: model);
+    await beforeKeep?.call(used);
+    return keepMade(_notes, kind.id, text, cites, course: course, noteId: noteId, model: model);
   }
 
   /// What was made from several notes and is kept with the course of folder [course] and with note [noteId], the newest first. One that
