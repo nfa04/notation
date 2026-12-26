@@ -115,11 +115,14 @@ class SessionBadge extends StatelessWidget {
   }
 }
 
-/// A session in one line: its day, time, length and first piece of work ("+2": two more); open, all of the work and the [actions].
+/// A session in one line: its day, time, length and main piece of work ("+2": two more); open, all of the work and the [actions].
 class SessionLine extends StatelessWidget {
   final DateTime start;
   final int minutes;
   final List<String> items;
+
+  /// The one of [items] the closed line shows (null: the first).
+  final String? lead;
   final bool open;
   final VoidCallback onTap;
 
@@ -131,7 +134,7 @@ class SessionLine extends StatelessWidget {
   /// The colour of the text on the ground the line is on (null: the usual one).
   final Color? color;
 
-  const SessionLine({super.key, required this.start, required this.minutes, required this.items, required this.open, required this.onTap, this.leading, this.marks = const [], this.actions = const [], this.color});
+  const SessionLine({super.key, required this.start, required this.minutes, required this.items, this.lead, required this.open, required this.onTap, this.leading, this.marks = const [], this.actions = const [], this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +149,7 @@ class SessionLine extends StatelessWidget {
     final first = items.isEmpty
         ? null
         : Row(children: [
-            Flexible(child: Text.verbatim(items.first, maxLines: 1, overflow: TextOverflow.ellipsis, style: body)),
+            Flexible(child: Text.verbatim(lead ?? items.first, maxLines: 1, overflow: TextOverflow.ellipsis, style: body)),
             if (items.length > 1) Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: Text.verbatim('+${items.length - 1}', style: body)),
           ]);
     return InkWell(

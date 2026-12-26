@@ -654,6 +654,10 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
           start: s.session.start,
           minutes: s.session.minutes,
           items: [for (final i in s.session.items) itemText(i, i.unitId == null ? null : e.unit(i.unitId!))],
+          lead: switch (leadItemOf(s.session)) {
+            final i? => itemText(i, i.unitId == null ? null : e.unit(i.unitId!)),
+            null => null,
+          },
           open: open,
           onTap: toggle,
           leading: Tooltip(message: state.$2, child: Icon(state.$1, size: 20, color: state.$3, semanticLabel: state.$2)),
