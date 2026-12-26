@@ -1440,6 +1440,10 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
           start: x.session.start,
           minutes: x.session.minutes,
           items: [for (final i in x.session.items) itemText(i, i.unitId == null ? null : e.unit(i.unitId!))],
+          lead: switch (leadItemOf(x.session)) {
+            final i? => itemText(i, i.unitId == null ? null : e.unit(i.unitId!)),
+            null => null,
+          },
           open: open,
           onTap: toggle,
           color: scheme.onPrimaryContainer,

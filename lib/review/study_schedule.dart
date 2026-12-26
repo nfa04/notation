@@ -418,6 +418,11 @@ String itemText(SessionItem item, StudyUnit? unit) {
   }
 }
 
+/// What a session is mainly about, shown when only one line of it fits: what is learnt, else what is gone over. Flashcards come first in
+/// a session and would hide which part it is.
+SessionItem? leadItemOf(PlannedSession s) =>
+    s.items.where((i) => i.kind == WorkKind.learn).firstOrNull ?? s.items.where((i) => i.kind == WorkKind.review).firstOrNull;
+
 /// What a session is called on the calendar: the plan and the first thing to do in it.
 String sessionTitleOf(String plan, PlannedSession s, StudyUnit? Function(String id) unitOf) {
   final main = s.items.where((i) => i.kind == WorkKind.learn || i.kind == WorkKind.review).toList();
