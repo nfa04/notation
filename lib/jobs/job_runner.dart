@@ -35,22 +35,32 @@ class JobRunner extends ChangeNotifier {
   final StudyMakers makers;
   final SettingsRepository? settings;
 
-  /// [lockChanges] and [noteChanges]: when to look again whether the notes of the jobs may still be read.
-  JobRunner({required this.makers, this.settings, Stream<void>? lockChanges, Stream<String>? noteChanges}) {
+  /// How long changes of notes are gathered before they are looked at (a note is saved again and again while it is written).
+  final Duration gather;
+  Timer? _gathering;
+
+  /// [lockChanges] and [noteChanges] (the ids of what changed): when to look again whether the notes of the jobs may still be read.
+  /// A lock is looked at at once; a change only when a job is about that note, and a moment later ([gather]).
+  JobRunner({required this.makers, this.settings, Stream<void>? lockChanges, Stream<String>? noteChanges, this.gather = const Duration(milliseconds: 500)}) {
     _subs = [
       if (lockChanges != null) lockChanges.listen((_) => unawaited(check())),
-      if (noteChanges != null) noteChanges.listen((_) => unawaited(check())),
+      if (noteChanges != null) noteChanges.listen(_noteChanged),
     ];
-    _loaded = _load();
+    _loaded = _load().whenComplete(() => _loadedAll = true);
   }
 
   late final List<StreamSubscription<Object?>> _subs;
   late final Future<void> _loaded;
+  bool _loadedAll = false;
 
   /// Done when the kept jobs are there.
   Future<void> get ready => _loaded;
 
   final List<StudyJob> _jobs = [];
+
+  /// Kept jobs that could not be checked for locked notes yet: none of their words is shown until a check works (see [check]). They
+  /// stay as they are in what is stored.
+  final List<StudyJob> _held = [];
   List<StudyJob> get jobs => UnmodifiableListView(_jobs);
 
   final _finished = StreamController<StudyJob>.broadcast();
@@ -96,23 +106,31 @@ class JobRunner extends ChangeNotifier {
         for (final s in j.steps) {
           if (s.state == JobStepState.running) s.state = JobStepState.waiting;
         }
-        _jobs.add(j);
+        _held.add(j);
       }
-      // (a note may have been locked while the app was closed)
-      await _sift();
+      // (a note may have been locked while the app was closed: its words go from what is stored too)
+      if (await _sift()) await _keep();
       _notify();
     } catch (e) {
       debugPrint('the kept jobs could not be read: $e');
     }
   }
 
-  /// Puts [job] at the end of the queue.
-  Future<void> start(StudyJob job) async {
+  /// Puts [job] at the end of the queue; false when it is not taken (no steps, there already, the app is closing). Fails with a
+  /// [StateError] when it cannot be seen whether its notes are locked: nothing of it is kept then.
+  Future<bool> start(StudyJob job) async {
     await _loaded;
-    if (_closed || job.steps.isEmpty || _jobs.any((j) => j.id == job.id)) return;
+    if (_held.isNotEmpty) await check();
+    bool refused() => _closed || job.steps.isEmpty || _jobs.any((j) => j.id == job.id);
+    if (refused()) return false;
     // (before it is on the list: no word of a locked note is ever written down)
     final ids = job.noteIds;
-    if (ids.isNotEmpty) job.hide(ids.difference(await _readable(ids)));
+    if (ids.isNotEmpty) {
+      final ok = await _readable(ids);
+      if (ok == null) throw StateError(tr('It could not be checked whether the notes are locked.'));
+      job.hide(ids.difference(ok));
+    }
+    if (refused()) return false;
     _jobs.add(job);
     while (_jobs.length > _kept) {
       final old = _jobs.where((j) => stateOf(j.id) == JobState.finished && !identical(j, job)).firstOrNull;
@@ -123,6 +141,7 @@ class JobRunner extends ChangeNotifier {
     await _keep();
     _notify();
     _pump();
+    return true;
   }
 
   /// Stops a job; what is not done waits for [resume].
@@ -256,6 +275,7 @@ class JobRunner extends ChangeNotifier {
     for (final s in _subs) {
       unawaited(s.cancel());
     }
+    _gathering?.cancel();
     _queue.clear();
     _stopping = true;
     _cancel?.cancel();
@@ -345,7 +365,13 @@ class JobRunner extends ChangeNotifier {
       await _sift();
     } catch (e) {
       final ids = step.call.noteIds;
-      if (ids.isNotEmpty && (await _readable(ids)).isEmpty) {
+      final left = ids.isEmpty ? ids : await _readable(ids);
+      if (left == null) {
+        // (whether it was a lock is not known: nothing is guessed)
+        step
+          ..state = JobStepState.failed
+          ..problem = tr('It could not be checked whether the notes are locked.');
+      } else if (ids.isNotEmpty && left.isEmpty) {
         step
           ..state = JobStepState.skipped
           ..problem = tr('A note it is about is locked or was deleted.');
@@ -365,13 +391,24 @@ class JobRunner extends ChangeNotifier {
     }
   }
 
-  Future<Set<String>> _readable(Set<String> ids) async {
+  /// Those of [ids] that may be read; null when that cannot be seen.
+  Future<Set<String>?> _readable(Set<String> ids) async {
     try {
       return await makers.readable(ids);
     } catch (e) {
       debugPrint('whether the notes of a job may be read could not be seen: $e');
-      return ids;
+      return null;
     }
+  }
+
+  void _noteChanged(String id) {
+    if (_closed || _gathering != null) return;
+    // (nothing is known of the kept jobs before they are read)
+    if (_loadedAll && !_jobs.followedBy(_held).any((j) => j.noteIds.contains(id))) return;
+    _gathering = Timer(gather, () {
+      _gathering = null;
+      unawaited(check());
+    });
   }
 
   Future<void>? _checking;
@@ -400,22 +437,29 @@ class JobRunner extends ChangeNotifier {
     }();
   }
 
-  /// Takes what is locked or deleted out of the jobs; true when anything changed.
+  /// Takes what is locked or deleted out of the jobs, and lets in those that were held back; true when a word or a step changed.
   Future<bool> _sift() async {
-    final ids = {for (final j in _jobs) ...j.noteIds};
-    if (ids.isEmpty) return false;
-    final Set<String> gone;
-    try {
-      gone = ids.difference(await makers.readable(ids));
-    } catch (e) {
-      debugPrint('the notes of the jobs could not be checked: $e');
-      return false;
+    final held = [..._held];
+    final ids = {for (final j in _jobs.followedBy(held)) ...j.noteIds};
+    var gone = <String>{};
+    if (ids.isNotEmpty) {
+      final ok = await _readable(ids);
+      if (ok == null) return false;
+      gone = ids.difference(ok);
+    }
+    var changed = false;
+    if (gone.isNotEmpty) {
+      for (final j in _jobs.followedBy(held)) {
+        changed = j.hide(gone) || changed;
+      }
+    }
+    // (checked: they come before the jobs started since, which is the order they are stored in)
+    final back = [for (final j in held) if (_held.remove(j)) j];
+    if (back.isNotEmpty) {
+      _jobs.insertAll(0, back);
+      _notify();
     }
     if (gone.isEmpty) return false;
-    var changed = false;
-    for (final j in _jobs) {
-      changed = j.hide(gone) || changed;
-    }
     // (nothing is left that the running step may be about: it is not written on)
     final running = _step;
     if (running != null && running.call.noteIds.isNotEmpty && gone.containsAll(running.call.noteIds)) _cancel?.cancel();
@@ -431,7 +475,7 @@ class JobRunner extends ChangeNotifier {
     return _writes = _writes.then((_) async {
       if (_sealed) return;
       try {
-        await store.set(settingsKey, jsonEncode([for (final j in _jobs) j.toJson()]));
+        await store.set(settingsKey, jsonEncode([for (final j in _held.followedBy(_jobs)) j.toJson()]));
       } catch (e) {
         debugPrint('the jobs could not be kept: $e');
       }

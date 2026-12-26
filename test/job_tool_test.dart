@@ -45,6 +45,7 @@ class _Model extends ChangeNotifier implements TextModelProvider, ContextSized, 
 
 class _Makers implements StudyMakers {
   final calls = <MakerCall>[];
+  var broken = false;
   @override
   Future<Made> make(MakerCall call, {AiCancel? cancel, void Function(String progress)? onProgress}) async {
     calls.add(call);
@@ -54,7 +55,7 @@ class _Makers implements StudyMakers {
   @override
   Future<bool> undo(Made made) async => true;
   @override
-  Future<Set<String>> readable(Set<String> noteIds) async => noteIds;
+  Future<Set<String>> readable(Set<String> noteIds) async => broken ? throw StateError('database is closed') : noteIds;
 }
 
 class _Api extends ExtensionApi {}
@@ -146,6 +147,29 @@ void main() {
       await c.ask('What should I do about the exam?');
       expect(cards, greaterThan(0));
       expect(jobs.jobs, isEmpty);
+    });
+
+    test('a job that does not start leaves no answer pointing at one, and the turn goes on', () async {
+      makers.broken = true;
+      final model = _Model([
+        AiToolReply('', [AiToolCall('1', 'job_plan', _plan())]),
+        const AiToolReply('It did not start.'),
+      ]);
+      final c = chat(model);
+      await c.ask('Make me a study set of this note');
+      expect(model.asked, 2);
+      expect(c.messages.last.job, isNull);
+      expect(c.messages.last.text, 'It did not start.');
+      expect(jobs.jobs, isEmpty);
+    });
+
+    test('two calls in one reply start one job', () async {
+      final model = _Model([
+        AiToolReply('', [AiToolCall('1', 'job_plan', _plan()), AiToolCall('2', 'job_plan', _plan(steps: 3))]),
+      ]);
+      await chat(model).ask('Make me a study set of this note');
+      expect(jobs.jobs, hasLength(1));
+      expect(jobs.jobs.single.drew, contains('a'));
     });
 
     test('a call with a foreign note starts nothing', () async {

@@ -6870,4 +6870,5 @@ const germanTexts = <String, String>{
   'notes: {n}': 'Notizen: {n}',
   'This goes on by itself, also when you leave this note.': 'Das läuft von selbst weiter, auch wenn du diese Notiz verlässt.',
   'Assistant: planning a job of several steps': 'Assistent: einen Auftrag mit mehreren Schritten planen',
+  'It could not be checked whether the notes are locked.': 'Es liess sich nicht prüfen, ob die Notizen gesperrt sind.',
 };

@@ -6844,4 +6844,5 @@ const frenchTexts = <String, String>{
   'notes: {n}': 'notes : {n}',
   'This goes on by itself, also when you leave this note.': 'Cela continue tout seul, même si vous quittez cette note.',
   'Assistant: planning a job of several steps': 'Assistant : planifier une tâche en plusieurs étapes',
+  'It could not be checked whether the notes are locked.': 'Impossible de vérifier si les notes sont verrouillées.',
 };

@@ -87,6 +87,20 @@ extension AssistantJobs on AssistantChat {
     return parseJobPlan(args, allowed: allowed, fallback: here != null && allowed.contains(here) ? {here} : allowed);
   }
 
+  /// The notes the words of [answer] may come from: what it was given and will be said to draw on (see the end of the turn), the open
+  /// note, and what the earlier answers that were given along drew on. A job's title and labels are kept from them when locked.
+  Set<String> _wordsOf(ChatMessage answer) {
+    final at = messages.indexOf(answer);
+    return {
+      ?_openNote,
+      ..._gave,
+      ..._askedOf,
+      for (final s in answer.sources) s.noteId,
+      for (final k in answer.known) if (k.noteId.isNotEmpty) k.noteId,
+      for (final m in messages.take(at < 0 ? 0 : at).toList().reversed.take(AssistantChat._historyMessages)) ...?m.drew,
+    };
+  }
+
   /// Offered in a turn that may change things, to the assistant only.
   AgentTool _jobTool(ChatMessage answer) => AgentTool(
         name: jobPlanName,
@@ -104,13 +118,18 @@ extension AssistantJobs on AssistantChat {
         },
         run: (api, args) async {
           final runner = jobs;
-          if (runner == null || answer.job != null) throw ExtensionError('There is a job for this request already.');
+          if (runner == null || answer.job != null || _planning) throw ExtensionError('There is a job for this request already.');
           final plan = _plan(args);
-          final job = StudyJob(id: 'job-${DateTime.now().microsecondsSinceEpoch}', title: plan.title, steps: plan.steps, startedAt: DateTime.now(), chatNoteId: _openNote);
-          // (the answer draws on them: it is put away when one is locked)
-          _gave.addAll(job.noteIds);
+          final job = StudyJob(id: 'job-${DateTime.now().microsecondsSinceEpoch}', title: plan.title, steps: plan.steps, startedAt: DateTime.now(), chatNoteId: _openNote, drew: _wordsOf(answer));
+          _planning = true;
+          try {
+            if (!await runner.start(job)) throw ExtensionError('The job could not be started.');
+          } finally {
+            _planning = false;
+          }
+          // (only now is there a job to point at; the answer draws on its notes: it is put away when one is locked)
           answer.job = job.id;
-          await runner.start(job);
+          _gave.addAll(job.noteIds);
           return 'The job runs by itself now. Say nothing more.';
         },
       );

@@ -57,10 +57,14 @@ class StudyJob {
   /// The note whose chat started it; null: the chat over all notes, or a ready-made job.
   final String? chatNoteId;
 
-  StudyJob({required this.id, this.title = '', this.kind = JobKind.asked, required this.steps, required this.startedAt, this.chatNoteId});
+  /// The notes its title and labels may say something of, beside those the steps name: what the turn that planned it read.
+  final Set<String> drew;
 
-  /// Every note a step names or what was made of it draws on.
+  StudyJob({required this.id, this.title = '', this.kind = JobKind.asked, required this.steps, required this.startedAt, this.chatNoteId, this.drew = const {}});
+
+  /// Every note a step names, what was made of it draws on, or its words may come from ([drew]).
   Set<String> get noteIds => {
+        ...drew,
         for (final s in steps) ...{...s.call.noteIds, ...?s.made?.noteIds},
       };
 
@@ -101,6 +105,7 @@ class StudyJob {
         'steps': [for (final s in steps) s.toJson()],
         'at': startedAt.millisecondsSinceEpoch,
         'note': ?chatNoteId,
+        if (drew.isNotEmpty) 'drew': drew.toList(),
       };
 
   static StudyJob? fromJson(Object? json) {
@@ -114,6 +119,7 @@ class StudyJob {
       steps: steps,
       startedAt: DateTime.fromMillisecondsSinceEpoch(json['at'] is int ? json['at'] as int : 0),
       chatNoteId: json['note'] is String ? json['note'] as String : null,
+      drew: {for (final n in (json['drew'] is List ? json['drew'] as List : const [])) '$n'},
     );
   }
 }

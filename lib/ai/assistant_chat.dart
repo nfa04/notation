@@ -444,6 +444,12 @@ class AssistantChat extends ChangeNotifier {
   /// The notes the tools gave the text of in the question being answered.
   final _gave = <String>{};
 
+  /// The notes the question being answered refers to, and those of the work it goes on with.
+  Set<String> _askedOf = const {};
+
+  /// Set while a job is being started: a second call in the same round starts none.
+  bool _planning = false;
+
   /// Whether the assistant may change things when the person asks it to (the lock under the question field); locked, it only answers.
   bool get mayEdit => _mayEdit;
   bool _mayEdit;
@@ -736,6 +742,7 @@ class AssistantChat extends ChangeNotifier {
       // second question must not get in while this waits.)
       _within = null;
       _gave.clear();
+      _askedOf = {for (final r in refs) r.id, ...?carried};
       // (a note locked since the last question)
       await _sifting;
       if (settings != null && !plain) await _readMayEdit();

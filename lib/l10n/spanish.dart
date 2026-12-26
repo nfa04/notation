@@ -6844,4 +6844,5 @@ const spanishTexts = <String, String>{
   'notes: {n}': 'notas: {n}',
   'This goes on by itself, also when you leave this note.': 'Esto sigue solo, también si sales de esta nota.',
   'Assistant: planning a job of several steps': 'Asistente: planificar una tarea de varios pasos',
+  'It could not be checked whether the notes are locked.': 'No se ha podido comprobar si las notas están bloqueadas.',
 };

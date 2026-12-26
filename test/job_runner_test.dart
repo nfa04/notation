@@ -24,6 +24,12 @@ class _Makers implements StudyMakers {
   Completer<void>? gate;
   var cancelled = 0;
 
+  /// While set, whether a note may be read cannot be seen.
+  var broken = false;
+
+  /// How often it was asked.
+  var checks = 0;
+
   @override
   Future<Made> make(MakerCall call, {AiCancel? cancel, void Function(String progress)? onProgress}) async {
     calls.add(call);
@@ -55,7 +61,11 @@ class _Makers implements StudyMakers {
   }
 
   @override
-  Future<Set<String>> readable(Set<String> noteIds) async => noteIds.difference(locked);
+  Future<Set<String>> readable(Set<String> noteIds) async {
+    checks++;
+    if (broken) throw StateError('database is closed');
+    return noteIds.difference(locked);
+  }
 }
 
 StudyJob _job(String id, {List<MakerKind> kinds = const [MakerKind.guide, MakerKind.cards, MakerKind.quiz], Set<String> notes = const {'a'}}) => StudyJob(
@@ -225,9 +235,12 @@ void main() {
     await runner.start(_job('j'));
     await _until(() => runner.stateOf('j') == JobState.finished);
     await runner.close();
+    expect(await kept(), contains('Secret biology'));
     final next = JobRunner(makers: _Makers()..locked.add('a'), settings: settings);
     addTearDown(next.close);
     await next.ready;
+    expect(await kept(), isNot(contains('Secret biology')), reason: 'gone from what is stored, not only from memory');
+    expect(await kept(), isNot(contains('mitochondria')));
     expect(next.job('j')!.title, isEmpty);
     expect(next.job('j')!.steps.first.label, isEmpty);
   });
@@ -238,6 +251,80 @@ void main() {
     await _until(() => runner.stateOf('j') == JobState.finished);
     expect(makers.calls.map((c) => c.noteIds), everyElement({'b'}));
     expect(runner.job('j')!.steps.map((s) => s.label), everyElement(isEmpty));
+  });
+
+  group('when it cannot be seen whether a note is locked', () {
+    test('no job starts, and nothing of it is stored', () async {
+      makers.broken = true;
+      await expectLater(runner.start(_job('j')), throwsStateError);
+      expect(runner.jobs, isEmpty);
+      expect(await kept(), isEmpty);
+      expect(makers.calls, isEmpty);
+    });
+
+    test('kept jobs are not shown until a check works, and keep their words', () async {
+      await runner.start(_job('j'));
+      await _until(() => runner.stateOf('j') == JobState.finished);
+      await runner.close();
+      final flaky = _Makers()..broken = true;
+      final changes = StreamController<void>.broadcast();
+      addTearDown(changes.close);
+      final next = JobRunner(makers: flaky, settings: settings, lockChanges: changes.stream);
+      addTearDown(next.close);
+      await next.ready;
+      expect(next.jobs, isEmpty);
+      // (another job is stored beside it, which does not lose the held one)
+      await next.start(_job('k', notes: {}));
+      expect(await kept(), contains('"id":"j"'));
+      expect(await kept(), contains('Secret biology'));
+      flaky.broken = false;
+      changes.add(null);
+      await _until(() => next.job('j') != null);
+      expect(next.job('j')!.title, 'Secret biology');
+    });
+
+    test('a step that fails then is failed, not skipped', () async {
+      makers.gate = Completer<void>();
+      await runner.start(_job('j', kinds: [MakerKind.guide]));
+      await _until(() => makers.calls.length == 1);
+      makers
+        ..failing.add(MakerKind.guide)
+        ..broken = true;
+      makers.gate!.complete();
+      await _until(() => runner.job('j')!.steps.single.state == JobStepState.failed);
+    });
+  });
+
+  test('a note the words came from hides them when locked, and skips no step', () async {
+    final job = StudyJob(id: 'j', title: 'Secret biology', startedAt: DateTime(2027), drew: {'x'}, steps: [JobStep(const MakerCall(kind: MakerKind.cards, noteIds: {'a'}), label: 'Secret biology cards')]);
+    expect(StudyJob.fromJson(job.toJson())!.drew, {'x'});
+    expect(StudyJob.fromJson(job.toJson()..remove('drew'))!.drew, isEmpty);
+    makers.locked.add('x');
+    await runner.start(job);
+    await _until(() => runner.stateOf('j') == JobState.finished);
+    expect(runner.job('j')!.title, isEmpty);
+    expect(runner.job('j')!.steps.single.label, isEmpty);
+    expect(runner.job('j')!.steps.single.state, JobStepState.done);
+    expect(makers.calls.single.noteIds, {'a'});
+  });
+
+  test('only changes of notes a job is about are looked at, several at once', () async {
+    final changes = StreamController<String>.broadcast();
+    addTearDown(changes.close);
+    final next = JobRunner(makers: makers, noteChanges: changes.stream, gather: const Duration(milliseconds: 20));
+    addTearDown(next.close);
+    await next.start(_job('j'));
+    await _until(() => next.stateOf('j') == JobState.finished);
+    final before = makers.checks;
+    changes.add('other');
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(makers.checks, before);
+    changes
+      ..add('a')
+      ..add('a')
+      ..add('a');
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(makers.checks, before + 1);
   });
 
   group('ready jobs', () {
