@@ -196,7 +196,7 @@ extension _Rounds on AssistantChat {
     if (openToo) _gave.add(here);
     final make = [
       if (makers case final m?)
-        ...makerTools(m, sources: await _makerSources(), openNote: scoping?.here ?? openNote, cancel: cancel, onProgress: (line) {
+        ...makerTools(m, sources: await _makerSources(), mayUseRecall: () async => settings != null && await settings!.get(StudentContextSource.settingKey) != '0', openNote: scoping?.here ?? openNote, cancel: cancel, onProgress: (line) {
           status = line;
           _notify();
         }),

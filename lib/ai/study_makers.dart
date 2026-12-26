@@ -37,6 +37,9 @@ enum MakerKind { quiz, exam, cards, summary, guide, weak, sessions }
 /// One thing to make: what, from which notes, and the few choices there are.
 @immutable
 class MakerCall {
+  /// The most notes that are written from without being named.
+  static const maxAtOnce = 30;
+
   /// The most notes one call may name, the most questions or cards, the longest time, the longest title.
   static const maxNotes = 500, maxCount = 30, maxMinutes = 600, maxTitle = 100;
 
@@ -177,7 +180,7 @@ class AppStudyMakers implements StudyMakers {
         _now = now ?? DateTime.now;
 
   /// The most notes questions, cards or a text are written from at once, and the fewest characters worth making cards from.
-  static const _maxWritten = 30, _cardText = 80;
+  static const _maxWritten = MakerCall.maxAtOnce, _cardText = 80;
 
   /// The requests under way, so that [close] can stop them.
   final _live = <AiCancel>{};
@@ -248,23 +251,39 @@ class AppStudyMakers implements StudyMakers {
   }
 
   /// Runs [work], which sends the text of the notes [ids], with a cancel of its own that putting one of them away sets: nothing more of
-  /// it is sent then. Null: one of them may not be read any more (nothing of what came of it is to be kept).
+  /// it is sent then. Null: one of them may not be read any more (nothing of what came of it is to be kept). A check that fails counts
+  /// as a note that was put away: the request is stopped and nothing is kept.
   Future<T?> _watched<T>(Set<String> ids, AiCancel cancel, Future<T> Function(AiCancel stop) work) async {
     final stop = AiCancel(cancel);
+    var shut = false;
+    final checks = <Future<void>>[];
     Future<bool> open() async => (await readable(ids)).length == ids.length;
-    final watch = notes.locks.hidden.changes.listen((_) async {
-      if (!await open()) stop.cancel();
-    });
+    Future<void> check() async {
+      var still = false;
+      try {
+        still = await open();
+      } catch (e) {
+        debugPrint('looking at the locks failed: $e');
+      }
+      if (still) return;
+      shut = true;
+      stop.cancel();
+    }
+
+    final watch = notes.locks.hidden.changes.listen((_) => checks.add(check()));
     try {
       if (!await open()) return null;
       final T result;
       try {
         result = await work(stop);
       } on StateError {
-        if (!await open()) return null;
+        await Future.wait(checks);
+        if (shut || !await open()) return null;
         rethrow;
       }
-      return await open() ? result : null;
+      // (a request that was stopped may have answered with a part: none of it is kept)
+      await Future.wait(checks);
+      return !shut && await open() ? result : null;
     } finally {
       unawaited(watch.cancel());
     }
@@ -276,6 +295,10 @@ class AppStudyMakers implements StudyMakers {
 
   /// How many of [count] things each of [n] notes is asked for, spread evenly.
   static List<int> _shares(int count, int n) => [for (var i = 0; i < n; i++) count ~/ n + (i < count % n ? 1 : 0)];
+
+  /// How many notes something was made from, for the model; [asked] were named.
+  static String _from(int used, int asked) =>
+      used < asked ? '$used of the $asked notes (the others were left out)' : '$used ${used == 1 ? 'note' : 'notes'}';
 
   // ---- quiz
 
@@ -319,7 +342,7 @@ class AppStudyMakers implements StudyMakers {
       // (a chosen title may speak of any note that was read for this)
       noteIds: name == call.title ? {...used} : from,
       madeIds: await _rowsOf(id),
-      text: 'Done: a quiz ${_quoted(name)} with ${questions.length} questions was made from ${from.length} ${from.length == 1 ? 'note' : 'notes'}.',
+      text: 'Done: a quiz ${_quoted(name)} with ${questions.length} questions was made from ${_from(from.length, call.noteIds.length)}.',
     );
   }
 
@@ -331,7 +354,6 @@ class AppStudyMakers implements StudyMakers {
   Future<Made> _exam(MakerCall call, AiCancel cancel, void Function(String) say) async {
     final first = await _open(call.noteIds);
     _provider();
-    final count = (call.count ?? 5).clamp(2, 20);
     // (a fresh one for each call: it keeps the texts it read)
     final maker = StudyMaterialMaker(
       pageTexts: (id) async => (await readable({id})).isEmpty ? const {} : await readPageTexts(notes.text, id),
@@ -345,8 +367,10 @@ class AppStudyMakers implements StudyMakers {
       final text = await maker.passagesOfNote(id);
       if (text.isNotEmpty) texts[id] = text.length;
     }
-    // (at most five notes, those with the most text, one at a time: the text of one that is locked meanwhile is not sent)
-    final chosen = (texts.keys.toList()..sort((a, b) => texts[b]!.compareTo(texts[a]!))).take(count < 5 ? count : 5).toList();
+    // (a question for each note as far as the questions go, those with the most text first; one note at a time: the text of one that is
+    // locked meanwhile is not sent)
+    final count = (call.count ?? (texts.length < 5 ? 5 : texts.length)).clamp(2, 20);
+    final chosen = (texts.keys.toList()..sort((a, b) => texts[b]!.compareTo(texts[a]!))).take(count).toList();
     final shares = _shares(count, chosen.length);
     final written = <({String noteId, Flashcard card})>[];
     for (final (i, id) in chosen.indexed) {
@@ -360,12 +384,18 @@ class AppStudyMakers implements StudyMakers {
     final ids = <String>[];
     final made = <String>{};
     final from = <String>{};
-    for (final note in {for (final w in kept) w.noteId}) {
-      if ((await readable({note})).isEmpty) continue;
-      final added = await keepExamCards(cards, note, [for (final w in kept) if (w.noteId == note) w.card]);
-      ids.addAll([for (final id in added.ids) if (!ids.contains(id)) id]);
-      made.addAll(added.made);
-      from.add(note);
+    try {
+      for (final note in {for (final w in kept) w.noteId}) {
+        if ((await readable({note})).isEmpty) continue;
+        final added = await keepExamCards(cards, note, [for (final w in kept) if (w.noteId == note) w.card]);
+        ids.addAll([for (final id in added.ids) if (!ids.contains(id)) id]);
+        made.addAll(added.made);
+        from.add(note);
+      }
+    } catch (_) {
+      // (the locks could not be looked at: nothing of this stays)
+      if (made.isNotEmpty) await cards.removeAll(made.toList());
+      rethrow;
     }
     if (ids.isEmpty) throw StateError(tr('None of these notes can be read: they are locked or gone.'));
     final title = (open.length == first.length ? call.title : null) ?? (from.length == 1 ? tr('Practice exam: {name}', {'name': open[from.single]!}) : tr('Practice exam'));
@@ -376,9 +406,10 @@ class AppStudyMakers implements StudyMakers {
       id: exam.id,
       title: title,
       count: ids.length,
-      noteIds: title == call.title ? {...first.keys} : from,
+      // (a chosen title may speak of any note that was read for this)
+      noteIds: title == call.title ? {...chosen} : from,
       madeIds: made.toList(),
-      text: 'Done: a practice exam ${_quoted(title)} with ${ids.length} questions, ${exam.minutes} minutes, was made. It starts when the person opens it.',
+      text: 'Done: a practice exam ${_quoted(title)} with ${ids.length} questions, ${exam.minutes} minutes, was made from ${_from(from.length, call.noteIds.length)}. It starts when the person opens it.',
     );
   }
 
@@ -408,24 +439,34 @@ class AppStudyMakers implements StudyMakers {
     final made = <String>[];
     final from = <String>{};
     var there = 0;
-    for (final MapEntry(key: id, value: list) in written.entries) {
-      if (list.isEmpty || (await readable({id})).isEmpty) continue;
-      final added = await keepNoteCards(cards, id, list, now: _now());
-      made.addAll(added.made);
-      there += added.ids.length;
-      from.add(id);
+    final Map<String, String> open;
+    final String? named;
+    try {
+      for (final MapEntry(key: id, value: list) in written.entries) {
+        if (list.isEmpty || (await readable({id})).isEmpty) continue;
+        final added = await keepNoteCards(cards, id, list, now: _now());
+        made.addAll(added.made);
+        there += added.ids.length;
+        from.add(id);
+      }
+      if (there == 0) throw StateError(tr('The model did not make any flashcards. Try again.'));
+      open = await _titles(from);
+      // (a title that was chosen while a note could be read may say something of one that is locked since)
+      named = (await readable({...used})).length == used.length ? call.title : null;
+    } catch (_) {
+      if (made.isNotEmpty) await cards.removeAll(made);
+      rethrow;
     }
-    if (there == 0) throw StateError(tr('The model did not make any flashcards. Try again.'));
-    final open = await _titles(from);
-    final named = (await readable({...written.keys})).length == written.length ? call.title : null;
     final title = named ?? (from.length == 1 ? open[from.single] ?? '' : tr('Flashcards'));
     return Made(
       kind: MadeKind.cards,
       title: title,
       count: made.length,
-      noteIds: named != null ? {...written.keys} : from,
+      noteIds: named != null ? {...used} : from,
       madeIds: made,
-      text: made.isEmpty ? 'The cards of this kind are kept already: no new ones.' : 'Done: ${made.length} new flashcards were kept for review.',
+      text: made.isEmpty
+          ? 'The cards of this kind are kept already: no new ones (from ${_from(from.length, call.noteIds.length)}).'
+          : 'Done: ${made.length} new flashcards from ${_from(from.length, call.noteIds.length)} were kept for review.',
     );
   }
 
@@ -481,6 +522,8 @@ class AppStudyMakers implements StudyMakers {
 
   // ---- weak places
 
+  // Read also when "Let the tutor use this" is off: that switch is about what is sent to a model, and here nothing is. A job keeps the
+  // result on the device. The assistant's tool, whose answer goes to a model, asks the switch itself (see `makerTools`).
   Future<Made> _weak(MakerCall call, AiCancel cancel) async {
     final within = call.noteIds.isEmpty ? null : {...(await _open(call.noteIds)).keys};
     final source = StudentContextSource(notes: notes, log: log, asked: true, cards: cards, now: _now);
@@ -508,6 +551,8 @@ class AppStudyMakers implements StudyMakers {
   Future<Made> _sessions(MakerCall call, AiCancel cancel) async {
     final open = await _open(call.noteIds);
     final p = planner ?? (throw StateError(tr('Study plans are not available here.')));
+    // (they are read after the app is up: with an empty list a second plan would be drafted for an exam that has one)
+    await p.ensureLoaded();
     final today = DateTime(_now().year, _now().month, _now().day);
     final found = [
       for (final e in p.plans)
@@ -562,6 +607,7 @@ class AppStudyMakers implements StudyMakers {
   Future<StudyProposal?> proposalOf(Made made) async {
     final p = planner;
     if (p == null || made.kind != MadeKind.sessions) return null;
+    await p.ensureLoaded();
     if (made.id != null) {
       final plan = p.plans.where((e) => e.id == made.id).firstOrNull;
       return plan == null ? null : p.propose(plan);
@@ -579,8 +625,9 @@ class AppStudyMakers implements StudyMakers {
   Future<bool> undo(Made made) async {
     if (made.kind == MadeKind.weak || made.kind == MadeKind.sessions) return true;
     // (what was made from a note that is locked is put away with it: it cannot be looked at)
+    final shut = await notes.locks.hidden.closedNow();
     for (final id in made.noteIds) {
-      if (await notes.locks.lockModeOf(id) != 0) return false;
+      if (shut.contains(id) || await notes.locks.lockModeOf(id) != 0) throw StateError(tr('A note this was made from is locked, so it stays.'));
     }
     switch (made.kind) {
       case MadeKind.weak || MadeKind.sessions:

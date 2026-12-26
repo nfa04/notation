@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
+import 'package:notes/ai/ai_texts.dart';
 import 'package:notes/ai/assistant_chat.dart';
 import 'package:notes/ai/document_index.dart';
 import 'package:notes/ai/make_tools.dart';
@@ -139,14 +140,61 @@ void main() {
   });
 
   test('study.weak and study.propose write nothing and need no card permission', () {
-    final tools = {for (final t in makerTools(_Makers(), sources: () => {'open'}, openNote: 'open')) t.name: t};
+    final tools = {for (final t in makerTools(_Makers(), sources: () => {'open'}, mayUseRecall: () async => true, openNote: 'open')) t.name: t};
     for (final name in ['study.weak', 'study.propose']) {
       expect(tools[name]!.onlyReads, isTrue, reason: name);
       expect(tools[name]!.permissionFor(const {}), isNull, reason: name);
     }
     expect(tools['quiz.make']!.permissionFor(const {}), ExtensionPermission.cardsAdd);
-    final wider = makerTools(_Makers(), sources: () => {'open', 'other'}, openNote: 'open').first;
+    final wider = makerTools(_Makers(), sources: () => {'open', 'other'}, mayUseRecall: () async => true, openNote: 'open').first;
     expect(wider.permissionFor(const {}), ExtensionPermission.notesReadAll);
     expect(agentTools.map((t) => t.name), isNot(contains('quiz.make')), reason: 'for the assistant only');
+  });
+
+  test('with "Let the tutor use this" off, nothing of what is remembered is read for the model', () async {
+    for (final on in [false, true]) {
+      final makers = _Makers();
+      final weak = makerTools(makers, sources: () => {'open'}, mayUseRecall: () async => on, openNote: 'open').firstWhere((t) => t.name == 'study.weak');
+      final made = await weak.make(const {});
+      expect(makers.calls, hasLength(on ? 1 : 0));
+      if (!on) {
+        expect(made.text, AiTexts.studyWeakOff.standard);
+        expect(made.noteIds, isEmpty);
+      }
+    }
+  });
+
+  test('more notes than can be taken without naming them are not taken in the order of a list', () async {
+    final many = {for (var i = 0; i < 31; i++) 'n$i'};
+    final makers = _Makers();
+    final tools = {for (final t in makerTools(makers, sources: () => many, mayUseRecall: () async => true)) t.name: t};
+    for (final name in ['quiz.make', 'exam.make', 'cards.make', 'note.make']) {
+      expect(() => tools[name]!.make({'kind': 'guide'}), throwsA(isA<ExtensionError>()), reason: name);
+    }
+    await tools['study.weak']!.make(const {});
+    await tools['quiz.make']!.make({'notes': ['n3']});
+    expect(makers.calls.map((c) => c.noteIds.length), [31, 1]);
+  });
+
+  test('what the model wants to make on its own is always asked about, also with a standing leave', () async {
+    for (final choice in [AgentChoice.deny, AgentChoice.once]) {
+      final model = _Model([_c('note.startEditing'), _c('cards.make')]);
+      final makers = _Makers();
+      final chat = AssistantChat(
+        ai: AiService(providers: [model]),
+        index: () async => DocumentIndex(chunkText('Page 1', 0, 'text')),
+        agent: NoteAgent(api: _Api(), tools: const []),
+        makers: makers,
+        openNote: 'open',
+        granted: const {ExtensionPermission.cardsAdd, ExtensionPermission.notesReadAll},
+      );
+      final done = chat.ask('Summarise this');
+      await pumpEventQueue();
+      expect([for (final s in chat.messages.last.steps) if (s.state == AgentStepState.asking) s.tool!.name], ['cards.make']);
+      expect(makers.calls, isEmpty);
+      chat.decide(choice);
+      await done;
+      expect(makers.calls, hasLength(choice == AgentChoice.once ? 1 : 0));
+    }
   });
 }

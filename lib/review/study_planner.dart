@@ -694,7 +694,14 @@ class StudyPlanner extends ChangeNotifier {
   /// Whether [taskId] is the to-do of a session (such a to-do is not put on the calendar a second time by the task mirror).
   bool ownsTask(String taskId) => _plans.any((p) => p.sessions.any((s) => s.taskId == taskId) || p.legacyTasks.containsValue(taskId));
 
-  Future<void> load() async {
+  Future<void>? _loading;
+
+  /// Done when the plans are read: what is under way or was done is waited for, else they are read now.
+  Future<void> ensureLoaded() => _loading ?? load();
+
+  Future<void> load() => _loading = _load();
+
+  Future<void> _load() async {
     _device = await _settings.get(_deviceKey) ?? '';
     if (_device.isEmpty) {
       _device = NoteRepository.newId();

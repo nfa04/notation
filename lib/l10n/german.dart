@@ -6863,4 +6863,5 @@ const germanTexts = <String, String>{
   'Propose study sessions': 'Lerneinheiten vorschlagen',
   'Write a study guide': 'Lernleitfaden schreiben',
   'Find your weak places': 'Schwache Stellen finden',
+  'A note this was made from is locked, so it stays.': 'Eine Notiz, aus der dies erstellt wurde, ist gesperrt, deshalb bleibt es.',
 };

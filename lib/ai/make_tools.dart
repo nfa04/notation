@@ -5,6 +5,7 @@ library;
 import '../extensions/extension_host.dart';
 import '../extensions/extension_manifest.dart';
 import '../l10n/language.dart';
+import 'ai_texts.dart';
 import 'note_agent.dart';
 import 'study_makers.dart';
 import 'text_provider.dart';
@@ -39,7 +40,7 @@ final quizMakeArguments = _schema({
 });
 final examMakeArguments = _schema({
   'notes': _notes,
-  'count': {'type': 'integer', 'description': 'How many questions (2 to 20, default 5).'},
+  'count': {'type': 'integer', 'description': 'How many questions (2 to 20, default 5, or one for each note when there are more).'},
   'minutes': {'type': 'integer', 'description': 'The time for it in minutes (1 to 180, default two for each question).'},
   'title': {'type': 'string', 'description': 'A short name for it.'},
 });
@@ -59,9 +60,10 @@ final studyProposeArguments = _schema({
   'title': {'type': 'string', 'description': 'The name of the exam, for a new plan.'},
 });
 
-/// The tools over [makers]. [sources] are the notes the conversation may use as it is now; [openNote] the note that is open beside it.
+/// The tools over [makers]. [mayUseRecall] is the switch "Let the tutor use this": off, what is known of the person goes to no model.
+/// [sources] are the notes the conversation may use as it is now; [openNote] the note that is open beside it.
 /// [cancel] stops what is under way, [onProgress] says what is being done.
-List<MakerTool> makerTools(StudyMakers makers, {required Set<String> Function() sources, String? openNote, AiCancel? cancel, void Function(String line)? onProgress}) {
+List<MakerTool> makerTools(StudyMakers makers, {required Set<String> Function() sources, required Future<bool> Function() mayUseRecall, String? openNote, AiCancel? cancel, void Function(String line)? onProgress}) {
   /// The notes a call is about. Every one it names has to be one of the sources.
   Set<String> targets(Map<String, Object?> args) {
     final allowed = sources();
@@ -102,6 +104,11 @@ List<MakerTool> makerTools(StudyMakers makers, {required Set<String> Function() 
     final day = args['day'];
     final when = day == null || day == '' ? null : MakerCall.parseDay(day);
     if (when == null && day != null && day != '') throw ExtensionError('"day" has to be a day like 2026-12-24.');
+    // (too many to take them all, and which ones is not for the order of a list to say)
+    final unnamed = args['notes'] == null || (args['notes'] is List && (args['notes'] as List).isEmpty);
+    if (unnamed && kind != MakerKind.weak && kind != MakerKind.sessions && sources().length > MakerCall.maxAtOnce) {
+      throw ExtensionError('There are ${sources().length} notes here, too many to take them all: name the ones that are meant in "notes" (find them with notes.search).');
+    }
     return MakerCall(
       kind: kind,
       noteIds: targets(args),
@@ -133,7 +140,11 @@ List<MakerTool> makerTools(StudyMakers makers, {required Set<String> Function() 
           final c = call(kind(args), args);
           return said(c, summary(c));
         },
-        make: (args) => makers.make(call(kind(args), args), cancel: cancel, onProgress: onProgress),
+        make: (args) async {
+          final c = call(kind(args), args);
+          if (c.kind == MakerKind.weak && !await mayUseRecall()) return Made(kind: MadeKind.weak, text: AiTexts.studyWeakOff.text);
+          return makers.make(c, cancel: cancel, onProgress: onProgress);
+        },
       );
 
   return [

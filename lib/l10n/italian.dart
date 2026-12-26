@@ -6837,4 +6837,5 @@ const italianTexts = <String, String>{
   'Propose study sessions': 'Proporre sessioni di studio',
   'Write a study guide': 'Scrivere una guida allo studio',
   'Find your weak places': 'Trovare i tuoi punti deboli',
+  'A note this was made from is locked, so it stays.': 'Una nota da cui è stato creato è bloccata, quindi resta.',
 };

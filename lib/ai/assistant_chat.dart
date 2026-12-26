@@ -15,6 +15,7 @@ import 'document_index.dart';
 import 'note_agent.dart';
 import 'make_tools.dart';
 import 'note_knowledge.dart';
+import 'student_context.dart';
 import 'study_makers.dart';
 import 'note_lookup.dart';
 import 'scoped_api.dart';

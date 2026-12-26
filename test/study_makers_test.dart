@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
+import 'package:notes/ai/flashcards.dart';
+import 'package:notes/ai/student_context.dart';
 import 'package:notes/ai/note_ai.dart';
 import 'package:notes/ai/study_makers.dart';
 import 'package:notes/ai/text_provider.dart';
@@ -11,6 +14,7 @@ import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/models/canvas_models.dart';
+import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/mock_exam.dart';
 import 'package:notes/review/quiz.dart';
 import 'package:notes/review/study_material.dart';
@@ -36,6 +40,16 @@ class _Writer extends FakeModel {
     onPartial?.call(text);
     return text;
   }
+}
+
+/// The locks cannot be looked at once [fail] is set.
+class _Failing extends AppStudyMakers {
+  bool fail = false;
+
+  _Failing(NoteRepository notes, AiService ai, CardRepository cards, DateTime now) : super(notes: notes, ai: ai, cards: cards, now: () => now);
+
+  @override
+  Future<Set<String>> readable(Set<String> noteIds) async => fail ? throw StateError('no locks') : super.readable(noteIds);
 }
 
 void main() {
@@ -227,6 +241,67 @@ void main() {
     expect(calendar.written, isEmpty);
     expect(calendar.made, isEmpty);
     await expectLater(makers.make(call(MakerKind.sessions, {open})), throwsStateError);
+  });
+
+  test('weak places are read also with the tutor\'s switch off: the result goes to no model here', () async {
+    await cards.addAll(open, [const Flashcard('Q', 'A')], now: now.subtract(const Duration(days: 1)));
+    await MasteryRepository(db).add(MasteryEntry.now(open, 0, page: 0, at: now.subtract(const Duration(days: 12))));
+    await repo.settings.set(StudentContextSource.settingKey, '0');
+    final watching = AppStudyMakers(notes: repo, ai: makers.ai, cards: cards, log: MasteryRepository(db), now: () => now);
+    final made = await watching.make(const MakerCall(kind: MakerKind.weak));
+    expect(made.noteIds, {open});
+  });
+
+  for (final kind in writing) {
+    test('${kind.name}: when the locks cannot be looked at, the request stops and nothing is kept', () async {
+      final failing = _Failing(repo, makers.ai, cards, now);
+      model.before = (_) async {
+        failing.fail = true;
+        repo.locks.hidden.announce();
+      };
+      await expectLater(failing.make(call(kind, {open})), throwsA(anything));
+      expect(await cards.all(), isEmpty);
+      expect(await exams.all(), isEmpty);
+      expect(await NoteAi(repo, makers.ai).saved(open, NoteAiKind.summary), isNull);
+      expect(await kept(), isNot(contains('What is APPLE')));
+    });
+  }
+
+  test('a chosen title goes when a note it may speak of is locked meanwhile', () async {
+    model.before = (asked) async {
+      if (asked.contains('SECRET')) await lock(secret);
+    };
+    final made = await makers.make(MakerCall(kind: MakerKind.cards, noteIds: {open, secret}, title: 'Fruit and the diary'));
+    expect(made.title, isNot(contains('diary')));
+    expect(made.noteIds, {open});
+    expect(made.text, contains('1 of the 2 notes'));
+  });
+
+  test('an exam takes a question from every note, and says how many it used', () async {
+    final all = {open, secret, for (var i = 0; i < 5; i++) await note('Note $i', 'APPLE number $i grows in the garden behind the house. ' * 3)};
+    final made = await makers.make(call(MakerKind.exam, all));
+    expect(made.noteIds, all);
+    expect(made.count, 7);
+    expect(made.text, contains('from 7 notes'));
+    final empty = await repo.createNote(title: 'Empty');
+    final quiz = await makers.make(call(MakerKind.quiz, {open, empty}));
+    expect(quiz.text, contains('1 of the 2 notes'));
+  });
+
+  test('undo says that a note is locked, not that it was used', () async {
+    final made = await makers.make(call(MakerKind.quiz, {open}));
+    await lock(open);
+    await expectLater(makers.undo(made), throwsA(isA<StateError>().having((e) => e.message, 'message', contains('locked'))));
+    expect(await quizzes.load(made.id!), isNotNull);
+  });
+
+  test('sessions wait for the plans to be read, so an exam that has one gets no second', () async {
+    final entry = StudyPlanEntry(id: 'p1', name: 'Biology', exam: DateTime(2027, 1, 10), units: await planner.unitsOf(open));
+    await repo.settings.set('${StudyPlanner.planPrefix}p1', jsonEncode(entry.toJson()));
+    final late = StudyPlanner(repo.settings, cards, tasks, calendar: calendar, now: () => now);
+    addTearDown(late.dispose);
+    final watching = AppStudyMakers(notes: repo, ai: makers.ai, cards: cards, planner: late, now: () => now);
+    expect((await watching.make(call(MakerKind.sessions, {open}))).id, 'p1');
   });
 
   test('weak places are read and nothing is written', () async {

@@ -6837,4 +6837,5 @@ const spanishTexts = <String, String>{
   'Propose study sessions': 'Proponer sesiones de estudio',
   'Write a study guide': 'Escribir una guía de estudio',
   'Find your weak places': 'Encontrar tus puntos débiles',
+  'A note this was made from is locked, so it stays.': 'Una nota de la que se creó esto está bloqueada, así que se queda.',
 };
