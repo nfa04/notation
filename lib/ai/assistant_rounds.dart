@@ -194,12 +194,14 @@ extension _Rounds on AssistantChat {
     final openToo = beside && here != null && (within?.contains(here) ?? false);
     // (its text goes with the request: the answer draws on it)
     if (openToo) _gave.add(here);
-    final make = [
+    final sources = await _makerSources();
+    final make = <AgentTool>[
       if (makers case final m?)
-        ...makerTools(m, sources: await _makerSources(), mayUseRecall: () async => settings != null && await settings!.get(StudentContextSource.settingKey) != '0', openNote: scoping?.here ?? openNote, cancel: cancel, onProgress: (line) {
+        ...makerTools(m, sources: sources, mayUseRecall: () async => settings != null && await settings!.get(StudentContextSource.settingKey) != '0', openNote: scoping?.here ?? openNote, cancel: cancel, onProgress: (line) {
           status = line;
           _notify();
         }),
+      if (!readOnly && !_tutoring && jobs != null) _jobTool(answer, sources),
     ];
     try {
       return await _actRounds(limited ? ScopedNotesApi.agentFor(agent, within, openNote: here, openTools: openToo) : agent, request, previous, history, answer, cancel,
@@ -492,6 +494,11 @@ extension _Rounds on AssistantChat {
           stopped();
           return false;
         }
+        // (the job goes on by itself: the turn is over)
+        if (answer.job != null) {
+          answer.text = tr('This goes on by itself, also when you leave this note.');
+          return false;
+        }
       }
       if (native) {
         // every call is answered, each under its own id
@@ -603,6 +610,7 @@ extension _Rounds on AssistantChat {
     // study material: a job the model starts itself is always asked about; asked for, it is free for the open note, and reaching other
     // notes follows the rule for reading them
     if (tool is MakerTool && !tool.onlyReads) return !turn.directly || (permission == ExtensionPermission.notesReadAll && !_covered(permission));
+    if (tool.name == jobPlanName) return _jobNeedsLeave(turn, permission);
     // the person's own message asked for a change: what the note's undo takes back, cards and a new note are made at once
     if (turn.directly) return !(turn.openNote ? agentFreeInNote : agentFreeAnywhere).contains(tool.name) && !_covered(permission);
     // the model's own idea to edit (a page it read may have put it there): everything that changes is asked about, whatever was

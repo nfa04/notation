@@ -31,12 +31,15 @@ import '../review/quiz.dart' show normalizeAnswer;
 import '../extensions/extension_host.dart';
 import 'citations.dart';
 import '../extensions/extension_manifest.dart';
+import '../jobs/job.dart';
+import '../jobs/job_runner.dart';
 import '../extensions/notes_read_api.dart';
 import '../l10n/language.dart';
 import '../data/hidden_text.dart';
 import '../data/settings_repository.dart';
 
 part 'assistant_adopt.dart';
+part 'job_tool.dart';
 part 'assistant_next.dart';
 part 'assistant_reading.dart';
 part 'assistant_rounds.dart';
@@ -88,6 +91,9 @@ class ChatMessage {
 
   /// The question the tutor asked with this answer, and what became of it.
   TutorQuestion? tutor;
+
+  /// The job this answer started (see JobRunner); its steps are shown with it.
+  String? job;
 
   /// What "Check my work" found, shown as a list with the answer.
   WorkResult? work;
@@ -179,6 +185,7 @@ class ChatMessage {
         if (tutor != null) 'tq': tutor!.toJson(),
         if (work != null) 'wk': work!.toJson(),
         if (made.isNotEmpty) 'mk': [for (final m in made) m.toJson()],
+        'job': ?job,
         if (answerOnly) 'ao': true,
       };
 
@@ -199,6 +206,7 @@ class ChatMessage {
     ..tutor = TutorQuestion.fromJson(m['tq'])
     ..work = WorkResult.fromJson(m['wk'])
     ..made = [if (m['mk'] is List) for (final j in m['mk'] as List) ?ChatMade.fromJson(j)]
+    ..job = m['job'] is String ? m['job'] as String : null
     ..answerOnly = m['ao'] == true;
 }
 
@@ -335,7 +343,7 @@ class AssistantChat extends ChangeNotifier {
   /// The notes a tool that makes something may name: the sources as they are now.
   Future<Set<String> Function()> _makerSources() async {
     final scoping = this.scoping;
-    if (scoping == null) return () => {?openNote, ..._mentionedIds};
+    if (scoping == null) return () => {?(openNote ?? tutorDesk?.noteId), ..._mentionedIds};
     if (_scope!.onlyHere) return () => {?scoping.here, ..._mentionedIds};
     final within = _within ?? {...await _scope!.notes(scoping.notes), ..._mentionedIds};
     // (the same set, so that a note the assistant makes on the way is in it)
@@ -347,6 +355,9 @@ class AssistantChat extends ChangeNotifier {
 
   /// What is known of the student (the weak places, the exam), given with a tutor turn, and the notes it names; null: nothing.
   Future<({String text, Set<String> noteIds})?> Function()? studentContext;
+
+  /// Runs the jobs `job.plan` makes; null: the assistant has no such tool.
+  JobRunner? jobs;
 
   /// What checks the writing of a page of the open note (see [AssistantWork.checkWork]); null: not here.
   WorkChecker? checker;
@@ -460,6 +471,12 @@ class AssistantChat extends ChangeNotifier {
 
   /// The notes the tools gave the text of in the question being answered.
   final _gave = <String>{};
+
+  /// The notes the question being answered refers to, and those of the work it goes on with.
+  Set<String> _askedOf = const {};
+
+  /// Set while a job is being started: a second call in the same round starts none.
+  bool _planning = false;
 
   /// Whether the assistant may change things when the person asks it to (the lock under the question field); locked, it only answers.
   bool get mayEdit => _mayEdit;
@@ -777,6 +794,7 @@ class AssistantChat extends ChangeNotifier {
       // second question must not get in while this waits.)
       _within = null;
       _gave.clear();
+      _askedOf = {for (final r in refs) r.id, ...?carried};
       // (a note locked since the last question)
       await _sifting;
       if (settings != null && !plain) await _readMayEdit();
