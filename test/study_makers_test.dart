@@ -283,6 +283,9 @@ void main() {
     expect(made.noteIds, all);
     expect(made.count, 7);
     expect(made.text, contains('from 7 notes'));
+    // (what stands in text boxes is read too)
+    expect(model.all, contains('SECRET is what nobody else'));
+    expect(model.all, contains('APPLE number 4 grows'));
     final empty = await repo.createNote(title: 'Empty');
     final quiz = await makers.make(call(MakerKind.quiz, {open, empty}));
     expect(quiz.text, contains('1 of the 2 notes'));

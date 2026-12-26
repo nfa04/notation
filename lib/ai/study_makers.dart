@@ -22,10 +22,11 @@ import '../review/note_cards.dart';
 import '../review/quiz.dart';
 import '../review/quiz_generate.dart';
 import '../review/study_generate.dart';
-import '../review/study_material_reader.dart';
 import '../review/study_planner.dart';
+import '../search/search_query.dart' show SearchPlace;
 import 'ai_prompt.dart';
 import 'ai_service.dart';
+import 'citations.dart' show handwritingMark;
 import 'flashcards.dart';
 import 'note_ai.dart';
 import 'student_context.dart';
@@ -309,7 +310,8 @@ class AppStudyMakers implements StudyMakers {
     final facts = <String, List<StudyFact>>{};
     for (final id in first.keys) {
       final own = await noteFacts(notes, id);
-      if (own.any((f) => f.sentence.trim().isNotEmpty)) facts[id] = own;
+      // (a title alone, which is on no page, is nothing to ask about)
+      if (own.any((f) => f.page != null && f.sentence.trim().isNotEmpty)) facts[id] = own;
     }
     if (facts.isEmpty) throw StateError(tr('There is no text to make a quiz from.'));
     final count = call.count ?? 8;
@@ -351,13 +353,28 @@ class AppStudyMakers implements StudyMakers {
 
   // ---- practice exam
 
+  /// All the text of note [id] by page, as the search and the quizzes read it: the written document, text boxes, the PDF, handwriting and
+  /// the formulas in it. Empty when it may not be read.
+  Future<Map<int, String>> _pageTexts(String id) async {
+    final pages = <int, List<String>>{};
+    if ((await readable({id})).isEmpty) return const {};
+    for (final s in await notes.text.searchSources(noteId: id)) {
+      if (s.place == SearchPlace.title || s.place == SearchPlace.pdfName || s.page < 0 || s.text.trim().isEmpty) continue;
+      pages.putIfAbsent(s.page, () => []).add(s.place == SearchPlace.handwriting ? '$handwritingMark${s.text.trim()}' : s.text.trim());
+    }
+    for (final f in await notes.text.inkFormulas(id)) {
+      pages.putIfAbsent(f.page, () => []).add('$handwritingMark\$${f.latex.trim()}\$');
+    }
+    return {for (final e in pages.entries) e.key: e.value.join('\n')};
+  }
+
   Future<Made> _exam(MakerCall call, AiCancel cancel, void Function(String) say) async {
     final first = await _open(call.noteIds);
     _provider();
     // (a fresh one for each call: it keeps the texts it read)
     final maker = StudyMaterialMaker(
-      pageTexts: (id) async => (await readable({id})).isEmpty ? const {} : await readPageTexts(notes.text, id),
-      documentText: (id) async => (await readable({id})).isEmpty ? '' : (await planner?.readNote?.call(id))?.documentText ?? (await notes.text.noteText(id, limit: ai.readLimit)),
+      pageTexts: _pageTexts,
+      documentText: (_) async => '',
       model: () => ai.provider,
       enabled: enabled,
     );
