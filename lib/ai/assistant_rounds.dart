@@ -250,6 +250,7 @@ extension _Rounds on AssistantChat {
     final roundImages = <AiImage>[];
     final all = [
       if (allNotes && !openToo) ...[for (final t in agent.allTools) if (notesAgentTools.contains(t.name) || t.name.startsWith('ext_')) t] else ...[...agent.allTools, if (index != null) ..._noteTools(roundImages, answer)],
+      if (!readOnly && !_tutoring && jobs != null) _jobTool(answer),
       if (_tutoring) _askTool(choiceOnly: _textCalls || !ai.canCallTools),
     ];
     final names = {for (final t in all) t.name};
@@ -484,6 +485,11 @@ extension _Rounds on AssistantChat {
           stopped();
           return false;
         }
+        // (the job goes on by itself: the turn is over)
+        if (answer.job != null) {
+          answer.text = tr('This goes on by itself, also when you leave this note.');
+          return false;
+        }
       }
       if (native) {
         // every call is answered, each under its own id
@@ -592,6 +598,7 @@ extension _Rounds on AssistantChat {
   bool _needsLeave(_Turn turn, AgentTool tool, ExtensionPermission? permission) {
     if (permission == null || (turn.readOnly && permission == ExtensionPermission.noteRead)) return false;
     if (turn.readOnly) return !_covered(permission);
+    if (tool.name == jobPlanName) return _jobNeedsLeave(turn, permission);
     // the person's own message asked for a change: what the note's undo takes back, cards and a new note are made at once
     if (turn.directly) return !(turn.openNote ? agentFreeInNote : agentFreeAnywhere).contains(tool.name) && !_covered(permission);
     // the model's own idea to edit (a page it read may have put it there): everything that changes is asked about, whatever was

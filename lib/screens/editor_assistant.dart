@@ -88,6 +88,8 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       settings: repo.settings,
       tutorDesk: TutorDesk.of(repo, widget.masteryLog, 'tutor_on:$id', noteId: id),
     )
+      // (not a dependency: the services never change, and this is also made from initState)
+      ..jobs = context.getInheritedWidgetOfExactType<AppScope>()?.services.jobs
       ..restoreCards()
       ..restoreChat();
     if (widget.student case final student?) tellTutor(chat, student, noteId: id);

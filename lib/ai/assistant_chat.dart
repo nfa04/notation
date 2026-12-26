@@ -28,12 +28,16 @@ import '../review/quiz.dart' show normalizeAnswer;
 import '../extensions/extension_host.dart';
 import 'citations.dart';
 import '../extensions/extension_manifest.dart';
+import '../jobs/job.dart';
+import '../jobs/job_runner.dart';
+import 'study_makers.dart';
 import '../extensions/notes_read_api.dart';
 import '../l10n/language.dart';
 import '../data/hidden_text.dart';
 import '../data/settings_repository.dart';
 
 part 'assistant_adopt.dart';
+part 'job_tool.dart';
 part 'assistant_next.dart';
 part 'assistant_reading.dart';
 part 'assistant_rounds.dart';
@@ -85,6 +89,9 @@ class ChatMessage {
 
   /// The question the tutor asked with this answer, and what became of it.
   TutorQuestion? tutor;
+
+  /// The job this answer started (see JobRunner); its steps are shown with it.
+  String? job;
 
   /// What "Check my work" found, shown as a list with the answer.
   WorkResult? work;
@@ -172,6 +179,7 @@ class ChatMessage {
         if (next.isNotEmpty) 'next': next,
         if (tutor != null) 'tq': tutor!.toJson(),
         if (work != null) 'wk': work!.toJson(),
+        'job': ?job,
         if (answerOnly) 'ao': true,
       };
 
@@ -191,6 +199,7 @@ class ChatMessage {
     ..next = m['next'] is List ? [for (final n in m['next'] as List) '$n'] : const []
     ..tutor = TutorQuestion.fromJson(m['tq'])
     ..work = WorkResult.fromJson(m['wk'])
+    ..job = m['job'] is String ? m['job'] as String : null
     ..answerOnly = m['ao'] == true;
 }
 
@@ -318,6 +327,9 @@ class AssistantChat extends ChangeNotifier {
 
   /// What is known of the student (the weak places, the exam), given with a tutor turn, and the notes it names; null: nothing.
   Future<({String text, Set<String> noteIds})?> Function()? studentContext;
+
+  /// Runs the jobs `job.plan` makes; null: the assistant has no such tool.
+  JobRunner? jobs;
 
   /// What checks the writing of a page of the open note (see [AssistantWork.checkWork]); null: not here.
   WorkChecker? checker;
