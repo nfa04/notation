@@ -70,7 +70,7 @@ final jobPlanArguments = <String, Object?>{
       if (day == null) throw ExtensionError('"day" has to be a day like 2027-01-31.');
     }
     steps.add(JobStep(
-      MakerCall(kind: kind, noteIds: notes, count: number(step, 'count', 50), minutes: number(step, 'minutes', 300), day: day),
+      MakerCall(kind: kind, noteIds: notes, count: number(step, 'count', MakerCall.maxCount), minutes: number(step, 'minutes', MakerCall.maxMinutes), day: day),
       label: words(step['label']),
     ));
   }

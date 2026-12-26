@@ -342,6 +342,11 @@ void main() {
       expect(examJob(now: now, notes: {}), isNull);
     });
 
+    test('every step can be stored and read back, also with a long course name', () {
+      final job = examJob(now: now, notes: {'a'}, course: 'Biology ' * 40, examDay: DateTime(2027, 2, 1), weak: weak)!;
+      expect(StudyJob.fromJson(job.toJson())!.steps.length, job.steps.length);
+    });
+
     test('catch up on a lecture, and a study set', () {
       expect(kinds(lectureJob(now: now, notes: {'a'})), [MakerKind.summary, MakerKind.cards, MakerKind.quiz]);
       expect(kinds(studySetJob(now: now, noteId: 'a', title: 'Cells')), [MakerKind.guide, MakerKind.cards, MakerKind.quiz]);

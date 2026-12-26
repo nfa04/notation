@@ -28,13 +28,15 @@ StudyJob? examJob({required DateTime now, required Set<String> notes, String cou
   if (notes.isEmpty) return null;
   final shaky = _weakNotes(weak, notes);
   final name = course.trim().isEmpty ? null : course.trim();
+  // (a call takes so much of a title: a longer one would not be read back)
+  final short = name == null || name.length <= MakerCall.maxTitle ? name : name.substring(0, MakerCall.maxTitle);
   return _job(JobKind.exam, now, name == null ? tr('Prepare for an exam') : tr('Prepare for an exam: {name}', {'name': name}), [
     _step(MakerKind.weak, notes),
-    _step(MakerKind.guide, notes, title: name),
+    _step(MakerKind.guide, notes, title: short),
     _step(MakerKind.cards, notes, count: _cards),
     if (shaky.isNotEmpty) _step(MakerKind.quiz, shaky, count: _quiz, label: tr('Make a quiz on the weak notes')),
-    _step(MakerKind.exam, notes, minutes: _examMinutes, title: name),
-    if (_ahead(examDay, now)) _step(MakerKind.sessions, notes, title: name, day: examDay),
+    _step(MakerKind.exam, notes, minutes: _examMinutes, title: short),
+    if (_ahead(examDay, now)) _step(MakerKind.sessions, notes, title: short, day: examDay),
   ]);
 }
 

@@ -6,6 +6,8 @@ enum MakerKind { quiz, exam, cards, summary, guide, weak, sessions }
 
 /// One step's work: what to make, from which notes, and how much of it.
 class MakerCall {
+  static const maxCount = 30, maxMinutes = 600, maxTitle = 100;
+
   final MakerKind kind;
   final Set<String> noteIds;
   final int? count;
