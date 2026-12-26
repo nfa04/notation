@@ -683,7 +683,10 @@ class AssistantChat extends ChangeNotifier {
   /// what was said before is not given along (the coach asks so).
   Future<void> ask(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, bool answerOnly = false, Set<String>? about}) async {
     // (a typed answer to the open question, or asking for it, is taken by the card and not sent)
-    if (!plain && !answerOnly && refs.isEmpty && images.isEmpty && quote == null && await _takenAsAnswer(question.trim())) return;
+    if (!plain && !answerOnly && refs.isEmpty && images.isEmpty && quote == null) {
+      if (_takenAsAnswer(question.trim()) case final taken?) return taken;
+    }
+    // (nothing is waited for before [_busy] is set: a second tap must not get in)
     await _ask1(question, refs: refs, images: images, quote: quote, plain: plain, answerOnly: answerOnly, about: about);
   }
 

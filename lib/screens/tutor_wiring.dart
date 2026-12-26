@@ -41,10 +41,20 @@ void pickStarter(AssistantChat chat, TutorStarter starter, {required VoidCallbac
   }
 }
 
+bool _openingReview = false;
+
 /// The app's review of the cards that are due: those of the open note when the starter counted those, else those of the notes the chat
 /// may read ([within]; null: all). Locked notes are left out.
 Future<void> reviewDueCards(BuildContext context, {required CardRepository cards, required NoteRepository notes, String? noteId, required StudentContext known, Set<String>? within}) async {
-  final open = {for (final n in await notes.listNotes()) if (!n.locked && (within == null || within.contains(n.id))) n.id};
+  // (a second tap while the notes are read does not open a second review)
+  if (_openingReview) return;
+  _openingReview = true;
+  final Set<String> open;
+  try {
+    open = {for (final n in await notes.listNotes()) if (!n.locked && (within == null || within.contains(n.id))) n.id};
+  } finally {
+    _openingReview = false;
+  }
   final sources = known.dueHere > 0 && open.contains(noteId) ? {noteId!} : open;
   if (!context.mounted) return;
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: cards, sources: sources)));

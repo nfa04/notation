@@ -58,7 +58,8 @@ extension AssistantWork on AssistantChat {
     if (note != null) _places.add((noteId: note, title: whereAmI?.call().title ?? '', page: line.page));
     _tutoring = true;
     try {
-      final prompt = _tutorPrompt(AiPrompt(system: '', user: '${AiTexts.tutorWork.fill({'line': '${line.number}'})}\n\n${result.asText()}'));
+      // (the instruction is the person's to edit; what is in the note goes apart from it, as what is asked about)
+      final prompt = _tutorPrompt(AiPrompt(system: AiTexts.tutorWork.fill({'line': '${line.number}'}), user: result.asText()));
       final said = await ai.generate(prompt, maxTokens: 700, cancel: cancel, whole: false);
       final call = parseToolCalls(said).where((c) => c.name == 'tutor.ask').firstOrNull;
       if (cancel.cancelled || call == null) return;

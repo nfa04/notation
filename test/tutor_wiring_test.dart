@@ -168,7 +168,8 @@ void main() {
     test('with a line wrong the tutor asks one question about it', () async {
       final model = _Model(_question);
       final chat = await checked(model, WorkVerdict.wrong);
-      expect(model.prompts.single.user, contains('line 2'));
+      expect(model.prompts.single.system, contains('line 2'));
+      expect(model.prompts.single.user, contains('Line 2: wrong'));
       expect(chat.messages.length, 2);
       expect(chat.messages.last.tutor!.prompt, 'What do you take from both sides?');
       expect(chat.messages.last.work, isNotNull);

@@ -155,25 +155,23 @@ extension AssistantTutor on AssistantChat {
     }
   }
 
-  /// A message typed in the field that is an answer to the open question, or asks for it; true when it was taken.
-  Future<bool> _takenAsAnswer(String raw) async {
+  /// A message typed in the field that is an answer to the open question, or asks for it: what the card then does; null when it is
+  /// a message like any other. Known at once, without waiting: a message is added, and the chat busy, before [AssistantChat.ask] returns.
+  Future<void>? _takenAsAnswer(String raw) {
     final m = openQuestion;
-    if (!_tutor || m == null || !_answerable(m)) return false;
+    if (!_tutor || m == null || !_answerable(m)) return null;
     final q = m.tutor!;
     if (asksForTheAnswer(raw)) {
-      await revealQuestion(m);
-      return true;
+      return revealQuestion(m);
     }
     if (q.kind == TutorKind.choice) {
       final number = int.tryParse(raw);
       final at = number != null ? number - 1 : q.options.indexWhere((o) => normalizeAnswer(o) == normalizeAnswer(raw));
-      if (at < 0 || at >= q.options.length) return false;
-      await answerQuestion(m, choice: at);
-      return true;
+      if (at < 0 || at >= q.options.length) return null;
+      return answerQuestion(m, choice: at);
     }
-    if (normalizeAnswer(raw) != normalizeAnswer(q.answer)) return false;
-    await answerQuestion(m, text: raw);
-    return true;
+    if (normalizeAnswer(raw) != normalizeAnswer(q.answer)) return null;
+    return answerQuestion(m, text: raw);
   }
 
   // ---- the turn
@@ -238,7 +236,7 @@ extension AssistantTutor on AssistantChat {
       ? prompt
       : AiPrompt(
           system: [
-            if (prompt.system.isNotEmpty) prompt.system,
+            prompt.system,
             AiTexts.tutorRole.fill(),
             '${AiTexts.askCall.fill({'example': '{"name":"tutor.ask","args":{"prompt":"...","kind":"choice","options":["...","..."],"correct":1,"hint":"...","step":"...","explanation":"...","page":1}}'})}\n\nTools:\n- ${_askTool(choiceOnly: true).usage}',
           ].join('\n\n'),

@@ -4,7 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../ai/work_check.dart';
 import '../l10n/language.dart' show tr;
 import '../l10n/text.dart';
-import '../screens/assistant_panel.dart' show ChatText;
+import '../widgets/chat_text.dart';
 import 'margin_marks.dart';
 import 'margin_overlay.dart' show marginWarn;
 
