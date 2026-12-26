@@ -6833,9 +6833,8 @@ const spanishTexts = <String, String>{
   'It was used since, so it stays.': 'Se ha usado desde entonces, así que se queda.',
   'The assistant asks to make study material from this note.': 'El asistente pide crear material de estudio a partir de esta nota.',
   'Weak places': 'Puntos débiles',
-  'Make a summary': 'Crear un resumen',
-  'Make a study guide': 'Crear una guía de estudio',
   'Make a practice exam': 'Crear un examen de práctica',
-  'Look at what is weak': 'Ver los puntos débiles',
   'Propose study sessions': 'Proponer sesiones de estudio',
+  'Write a study guide': 'Escribir una guía de estudio',
+  'Find your weak places': 'Encontrar tus puntos débiles',
 };

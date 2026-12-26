@@ -6833,9 +6833,8 @@ const italianTexts = <String, String>{
   'It was used since, so it stays.': 'È stato usato nel frattempo, quindi resta.',
   'The assistant asks to make study material from this note.': 'L’assistente chiede di creare materiale di studio da questa nota.',
   'Weak places': 'Punti deboli',
-  'Make a summary': 'Creare un riassunto',
-  'Make a study guide': 'Creare una guida allo studio',
   'Make a practice exam': 'Creare un esame di prova',
-  'Look at what is weak': 'Vedere i punti deboli',
   'Propose study sessions': 'Proporre sessioni di studio',
+  'Write a study guide': 'Scrivere una guida allo studio',
+  'Find your weak places': 'Trovare i tuoi punti deboli',
 };

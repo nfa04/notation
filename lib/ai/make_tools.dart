@@ -140,8 +140,8 @@ List<MakerTool> makerTools(StudyMakers makers, {required Set<String> Function() 
     tool('quiz.make', '{"notes"?, "count"?, "title"?}', quizMakeDoes, quizMakeArguments, (_) => MakerKind.quiz, (_) => tr('Make a quiz')),
     tool('exam.make', '{"notes"?, "count"?, "minutes"?, "title"?}', examMakeDoes, examMakeArguments, (_) => MakerKind.exam, (_) => tr('Make a practice exam')),
     tool('cards.make', '{"notes"?, "count"?}', cardsMakeDoes, cardsMakeArguments, (_) => MakerKind.cards, (_) => tr('Make flashcards')),
-    tool('note.make', '{"kind", "notes"?}', noteMakeDoes, noteMakeArguments, textKind, (c) => c.kind == MakerKind.summary ? tr('Make a summary') : tr('Make a study guide')),
-    tool('study.weak', '{"notes"?}', studyWeakDoes, studyWeakArguments, (_) => MakerKind.weak, (_) => tr('Look at what is weak'), writes: false),
+    tool('note.make', '{"kind", "notes"?}', noteMakeDoes, noteMakeArguments, textKind, (c) => c.kind == MakerKind.summary ? tr('Write a summary') : tr('Write a study guide')),
+    tool('study.weak', '{"notes"?}', studyWeakDoes, studyWeakArguments, (_) => MakerKind.weak, (_) => tr('Find your weak places'), writes: false),
     tool('study.propose', '{"notes"?, "day"?, "minutes"?, "title"?}', studyProposeDoes, studyProposeArguments, (_) => MakerKind.sessions, (_) => tr('Propose study sessions'), writes: false),
   ];
 }

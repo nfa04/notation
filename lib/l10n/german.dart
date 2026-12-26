@@ -6859,9 +6859,8 @@ const germanTexts = <String, String>{
   'It was used since, so it stays.': 'Es wurde seither benutzt und bleibt deshalb.',
   'The assistant asks to make study material from this note.': 'Der Assistent möchte aus dieser Notiz Lernmaterial erstellen.',
   'Weak places': 'Schwache Stellen',
-  'Make a summary': 'Zusammenfassung erstellen',
-  'Make a study guide': 'Lernleitfaden erstellen',
   'Make a practice exam': 'Probeprüfung erstellen',
-  'Look at what is weak': 'Schwache Stellen ansehen',
   'Propose study sessions': 'Lerneinheiten vorschlagen',
+  'Write a study guide': 'Lernleitfaden schreiben',
+  'Find your weak places': 'Schwache Stellen finden',
 };

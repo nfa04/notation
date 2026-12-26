@@ -6833,9 +6833,8 @@ const frenchTexts = <String, String>{
   'It was used since, so it stays.': 'Il a été utilisé depuis, il reste donc.',
   'The assistant asks to make study material from this note.': 'L’assistant demande à créer du matériel d’étude à partir de cette note.',
   'Weak places': 'Points faibles',
-  'Make a summary': 'Créer un résumé',
-  'Make a study guide': 'Créer un guide d’étude',
   'Make a practice exam': 'Créer un examen blanc',
-  'Look at what is weak': 'Voir les points faibles',
   'Propose study sessions': 'Proposer des séances d’étude',
+  'Write a study guide': 'Rédiger un guide d’étude',
+  'Find your weak places': 'Trouver vos points faibles',
 };

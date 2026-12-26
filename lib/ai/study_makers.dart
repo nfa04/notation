@@ -103,7 +103,7 @@ class Made {
   final List<String> madeIds;
   final String text;
 
-  const Made({required this.kind, this.id, required this.title, this.count = 0, this.noteIds = const {}, this.madeIds = const [], this.text = ''});
+  const Made({required this.kind, this.id, this.title = '', this.count = 0, this.noteIds = const {}, this.madeIds = const [], this.text = ''});
 
   Map<String, Object?> toJson() => {
         'kind': kind.name,
@@ -239,6 +239,9 @@ class AppStudyMakers implements StudyMakers {
         MakerKind.weak => await _weak(call, stop),
         MakerKind.sessions => await _sessions(call, stop),
       };
+    } catch (_) {
+      _stopped(stop);
+      rethrow;
     } finally {
       _live.remove(stop);
     }
@@ -313,7 +316,8 @@ class AppStudyMakers implements StudyMakers {
       id: id,
       title: name,
       count: questions.length,
-      noteIds: from,
+      // (a chosen title may speak of any note that was read for this)
+      noteIds: name == call.title ? {...used} : from,
       madeIds: await _rowsOf(id),
       text: 'Done: a quiz ${_quoted(name)} with ${questions.length} questions was made from ${from.length} ${from.length == 1 ? 'note' : 'notes'}.',
     );
@@ -372,7 +376,7 @@ class AppStudyMakers implements StudyMakers {
       id: exam.id,
       title: title,
       count: ids.length,
-      noteIds: from,
+      noteIds: title == call.title ? {...first.keys} : from,
       madeIds: made.toList(),
       text: 'Done: a practice exam ${_quoted(title)} with ${ids.length} questions, ${exam.minutes} minutes, was made. It starts when the person opens it.',
     );
@@ -413,12 +417,13 @@ class AppStudyMakers implements StudyMakers {
     }
     if (there == 0) throw StateError(tr('The model did not make any flashcards. Try again.'));
     final open = await _titles(from);
-    final title = call.title ?? (from.length == 1 ? open[from.single] ?? '' : tr('Flashcards'));
+    final named = (await readable({...written.keys})).length == written.length ? call.title : null;
+    final title = named ?? (from.length == 1 ? open[from.single] ?? '' : tr('Flashcards'));
     return Made(
       kind: MadeKind.cards,
       title: title,
       count: made.length,
-      noteIds: from,
+      noteIds: named != null ? {...written.keys} : from,
       madeIds: made,
       text: made.isEmpty ? 'The cards of this kind are kept already: no new ones.' : 'Done: ${made.length} new flashcards were kept for review.',
     );
@@ -527,17 +532,14 @@ class AppStudyMakers implements StudyMakers {
     var name = StudentContextSource.oneLine(proposal.entry.name);
     if (name.isEmpty || locked.any(name.toLowerCase().contains)) name = tr('Exam');
     final day = MakerCall.dayText(proposal.entry.exam);
+    // (the name of a plan may come from any of its notes: all of them are listed, so that a later lock is found)
+    final about = await readable({...still.keys, for (final u in proposal.entry.units) u.noteId, ...?proposal.entry.cardSources});
     return Made(
       kind: MadeKind.sessions,
       id: plan?.id,
       title: name,
       count: proposal.sessions.length,
-      // (the notes the sessions are about, of those that were asked for)
-      noteIds: {
-        for (final u in proposal.entry.units)
-          if (u.included && still.containsKey(u.noteId)) u.noteId,
-        ...?proposal.entry.cardSources?.where(still.containsKey),
-      },
+      noteIds: about,
       madeIds: plan != null ? const [] : ['day:$day', if (call.minutes != null) 'minutes:${call.minutes}'],
       text: 'A proposal of ${proposal.sessions.length} study sessions until the exam on $day is ready. Nothing is written: the person looks at it and approves it first.',
     );
