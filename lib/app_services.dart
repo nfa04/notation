@@ -1,4 +1,5 @@
 import 'ai/ai_service.dart';
+import 'ai/study_makers.dart';
 import 'ai/ai_switch.dart';
 import 'automations/automation_service.dart';
 import 'review/course.dart';
@@ -372,6 +373,11 @@ class AppServices {
         );
 
   NoteRepository get repository => coreServices.repository;
+
+  /// What makes study material, for the assistant and the jobs: one for the app; null: no cards or no AI here.
+  late final AppStudyMakers? makers = cards == null || ai == null
+      ? null
+      : AppStudyMakers(notes: repository, ai: ai!, cards: cards!, log: mastery, planner: planner, enabled: () => aiSwitch?.enabled ?? true);
 
   /// What the embeds (`![[Note]]`) and `[[links]]` of the written document ask: finding a note, opening one at a place in it, the picture
   /// of its first page, the note being written in. One for the app; made when first asked.

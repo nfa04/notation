@@ -3,6 +3,7 @@ import '../mcp/mcp_notes.dart' show mcpInstructions;
 import '../mcp/mcp_protocol.dart' show McpTool;
 import 'ai_prompt.dart' show factExtractionFormat;
 import 'flashcards.dart' show cardFormat;
+import 'make_tools.dart' show makerToolTexts;
 import 'note_agent.dart' show agentToolGroups, agentTools, documentSyntax;
 
 /// Where an instruction is listed in the settings.
@@ -229,6 +230,7 @@ List<AiText> agentToolTexts() => [
       ..._ofTool('tool.note.startEditing', AiTextGroup.tools, 'note.startEditing', startEditingDoes, null),
       for (final t in agentTools)
         ..._ofTool('tool.${t.name}', AiTextGroup.tools, t.name, t.standardUsage.substring(t.standardUsage.indexOf(' : ') + 3), t.parameters),
+      for (final (name, does, parameters) in makerToolTexts) ..._ofTool('tool.$name', AiTextGroup.tools, name, does, parameters),
     ];
 
 /// The tools offered to agents connected from outside, once the app has made them (on a computer only).

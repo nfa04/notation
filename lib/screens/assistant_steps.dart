@@ -210,7 +210,7 @@ class AssistantSteps extends StatelessWidget {
       if (detail != null) _detail(context, detail),
       if (step.preview != null && step.preview!.lines.isNotEmpty) _diff(context, step.preview!, '$index-$j'),
       if (step.result.isNotEmpty) _result(context, step.result),
-      ..._leave(context, step.permission ?? step.tool?.permission),
+      ..._leave(context, step.permission ?? step.tool?.permission, step.tool),
     ]);
   }
 
@@ -231,12 +231,13 @@ class AssistantSteps extends StatelessWidget {
   }
 
   /// The question of a card and its buttons.
-  List<Widget> _leave(BuildContext context, ExtensionPermission? permission) {
+  List<Widget> _leave(BuildContext context, ExtensionPermission? permission, [AgentTool? tool]) {
     if (permission == null) return const [];
     final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return [
       const SizedBox(height: 6),
-      Text.verbatim(agentQuestion(permission), style: muted),
+      // (the words of the tool are about its usual permission; a wider one has its own)
+      Text.verbatim((permission == tool?.permission ? tool?.question?.call() : null) ?? agentQuestion(permission), style: muted),
       const SizedBox(height: 6),
       if (chat.asksEachTurn(permission))
         Padding(
@@ -319,7 +320,7 @@ class _AskCardState extends State<_AskCard> {
             if (open && preview != null && preview.lines.isNotEmpty) card._diff(context, preview, '${card.index}-$j'),
           ]);
         }(),
-      ...card._leave(context, all[widget.first].permission),
+      ...card._leave(context, all[widget.first].permission, all[widget.first].tool),
     ]);
   }
 }

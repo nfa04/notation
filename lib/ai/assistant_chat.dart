@@ -13,7 +13,9 @@ import 'change_request.dart';
 import 'chat_scope.dart';
 import 'document_index.dart';
 import 'note_agent.dart';
+import 'make_tools.dart';
 import 'note_knowledge.dart';
+import 'study_makers.dart';
 import 'note_lookup.dart';
 import 'scoped_api.dart';
 import 'retrieval_gate.dart';
@@ -88,6 +90,9 @@ class ChatMessage {
 
   /// What "Check my work" found, shown as a list with the answer.
   WorkResult? work;
+
+  /// The study material made for this answer.
+  List<ChatMade> made = const [];
 
   /// For a question that holds words of a note (a tutor's starter, "Ask the tutor" about a line): it never changes anything, however
   /// it reads, also when it is asked again.
@@ -172,6 +177,7 @@ class ChatMessage {
         if (next.isNotEmpty) 'next': next,
         if (tutor != null) 'tq': tutor!.toJson(),
         if (work != null) 'wk': work!.toJson(),
+        if (made.isNotEmpty) 'mk': [for (final m in made) m.toJson()],
         if (answerOnly) 'ao': true,
       };
 
@@ -191,6 +197,7 @@ class ChatMessage {
     ..next = m['next'] is List ? [for (final n in m['next'] as List) '$n'] : const []
     ..tutor = TutorQuestion.fromJson(m['tq'])
     ..work = WorkResult.fromJson(m['wk'])
+    ..made = [if (m['mk'] is List) for (final j in m['mk'] as List) ?ChatMade.fromJson(j)]
     ..answerOnly = m['ao'] == true;
 }
 
@@ -301,7 +308,7 @@ class AssistantChat extends ChangeNotifier {
   /// Told after a tool changed something (a note was made or filed, a task added), so that what is on screen shows it.
   final void Function()? onChanged;
 
-  AssistantChat({required this.ai, this.index, this.knowledge, this.loadCards, this.saveCards, this.dropCards, this.agent, bool mayEdit = true, this.settings, this.whereAmI, this.embed, this.keptVectors, this.loadChat, this.saveChat, this.granted = const {}, this.onChanged, this.lookup, this.pageImages, this.imageById, this.visualPages, this.scoping, this.seal, this.tutorDesk, this.studentContext})
+  AssistantChat({required this.ai, this.index, this.knowledge, this.loadCards, this.saveCards, this.dropCards, this.agent, bool mayEdit = true, this.settings, this.whereAmI, this.embed, this.keptVectors, this.loadChat, this.saveChat, this.granted = const {}, this.onChanged, this.lookup, this.pageImages, this.imageById, this.visualPages, this.scoping, this.seal, this.tutorDesk, this.studentContext, this.makers, this.openNote, this.saveOpenNote})
       : _mayEdit = mayEdit,
         _scope = scoping?.initial,
         assert(index != null || knowledge != null) {
@@ -311,6 +318,27 @@ class AssistantChat extends ChangeNotifier {
     });
     if (settings != null) _readMayEdit();
     _readTutor();
+  }
+
+  /// What makes quizzes, exams, cards and the rest for the assistant's tools; null: it has no such tools.
+  final StudyMakers? makers;
+
+  /// The note that is open beside the conversation; null: none. [saveOpenNote] keeps what is written in it before it is read from the
+  /// database.
+  final String? openNote;
+  final Future<void> Function()? saveOpenNote;
+
+  /// The notes the question being answered names with `@`.
+  Set<String> _mentionedIds = const {};
+
+  /// The notes a tool that makes something may name: the sources as they are now.
+  Future<Set<String> Function()> _makerSources() async {
+    final scoping = this.scoping;
+    if (scoping == null) return () => {?openNote, ..._mentionedIds};
+    if (_scope!.onlyHere) return () => {?scoping.here, ..._mentionedIds};
+    final within = _within ?? {...await _scope!.notes(scoping.notes), ..._mentionedIds};
+    // (the same set, so that a note the assistant makes on the way is in it)
+    return () => within;
   }
 
   /// What the tutor needs from the app; null: there is no tutor here.
@@ -461,8 +489,32 @@ class AssistantChat extends ChangeNotifier {
     }
   }
 
-  /// Takes a note the assistant made (see [AgentStep.madeNote]) to the trash again, unless it was changed since.
+  /// Takes back study material an answer made (see [ChatMade]): what was used since stays.
+  Future<void> undoResult(ChatMade result) async {
+    final makers = this.makers;
+    if (makers == null || result.undone) return;
+    result.undoRefused = '';
+    try {
+      if (await makers.undo(result.made)) {
+        result.undone = true;
+      } else {
+        result.undoRefused = tr('It was used since, so it stays.');
+      }
+      onChanged?.call();
+    } catch (e) {
+      result.undoRefused = userMessage(e);
+    }
+    if (!_busy) _keepChat();
+    notifyListeners();
+  }
+
+  /// Takes a note the assistant made (see [AgentStep.madeNote]) to the trash again, unless it was changed since; or what a step made
+  /// (see [undoResult]).
   Future<void> undoMade(AgentStep step) async {
+    if (step.made case final made?) {
+      await undoResult(made);
+      return;
+    }
     final api = agent?.api, id = step.madeNote;
     if (api == null || id == null || step.undone) return;
     step.undoRefused = '';
@@ -739,6 +791,7 @@ class AssistantChat extends ChangeNotifier {
       final history = plain ? <AiTurn>[] : _history(upTo: earlier, includeLastUserImages: images.isEmpty);
       _mention = await _mentions(refs, q);
       _mentioned = [for (final r in refs) if (r.title.isNotEmpty) r.title];
+      _mentionedIds = {for (final r in refs) r.id};
       final knowledge = plain ? null : _reading;
       final agent = plain ? null : this.agent;
       // whether this turn may change things: only the person's own message says so (never what is quoted with it), or an answer

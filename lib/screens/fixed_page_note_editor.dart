@@ -1,4 +1,5 @@
 import '../ai/student_context.dart';
+import '../ai/study_makers.dart';
 import 'tutor_wiring.dart';
 import '../ai/ai_texts.dart';
 import '../coach/coach_controller.dart';
@@ -712,6 +713,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// What the tutor is told of the person (made once for the app); null: it is told nothing and starts from the page alone.
   final StudentContextSource? student;
 
+  /// What the assistant's tools make study material with; null: it has none.
+  final StudyMakers? makers;
+
   /// Opens the recall of the Learning hub; null: there is no way there.
   final VoidCallback? onOpenLearning;
 
@@ -799,7 +803,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.speech,
     this.cards,
     this.masteryLog,
-    this.student,
+    this.student, this.makers,
     this.onOpenLearning,
     this.mastery,
     this.bookmarks,

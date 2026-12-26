@@ -60,6 +60,9 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       // (with what was said in the recordings: the assistant reads it, reading aloud and exports do not)
       index: () async => DocumentIndex([...(await _documentIndex()).chunks, ...await spokenChunks(repo, id)]),
       lookup: NoteLookup.of(repo, except: id),
+      makers: widget.makers,
+      openNote: id,
+      saveOpenNote: _saveNow,
       scoping: widget.knowledge == null ? null : ScopeSource(repo, widget.knowledge!, ScopeItem(ScopeKind.here, id: id), save: _saveNow),
       whereAmI: () => NoteContext(title: _titleController.text.trim(), page: _visiblePage().$1, pageCount: _pageCount, selected: _currentSelectedText?.trim()),
       visualPages: _visualPages,

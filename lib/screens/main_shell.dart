@@ -499,6 +499,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         knowledge: _knowledge,
         lookup: NoteLookup.of(_app.repository),
         scoping: ScopeSource(_app.repository, _knowledge, start),
+        makers: _app.makers,
         settings: _app.repository.settings,
         agent: NoteAgent(
           more: _app.extensions == null ? null : () => extensionAgentTools(_app.extensions!),
@@ -1249,6 +1250,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
   late final WindowCloser _closer = WindowCloser(
     saveNote: () async {
+      _app.makers?.close(); // (a request under way is stopped before the services close)
       for (final id in _heldNotes) {
         await _editorOf(id)?.saveNow();
       }
@@ -2306,6 +2308,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           masteryLog: _cardsOn ? _app.mastery : null,
           mastery: _cardsOn ? _mastery : null,
           student: _student,
+          makers: _app.makers,
           onOpenLearning: _learnOn ? () => _go(index: 10) : null,
           bookmarks: _app.bookmarks,
           links: _app.links,

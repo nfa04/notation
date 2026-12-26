@@ -12,6 +12,7 @@ import '../extensions/note_format.dart';
 import '../markdown/markdown_formatting.dart' show decideChanges;
 import 'ai_prompt.dart';
 import 'line_diff.dart';
+import 'study_makers.dart';
 import '../l10n/language.dart';
 
 /// What the person is shown of a call before it happens: a line, and the text it would put in the note.
@@ -70,7 +71,10 @@ class AgentTool {
   /// Whether it changes the text, the title or the pages of the note (a version of the note is kept before and after).
   bool get changesNote => permission == ExtensionPermission.noteWrite || permission == ExtensionPermission.pagesEdit || permission == ExtensionPermission.drawPage;
 
-  const AgentTool({required this.name, required String usage, this.parameters, this.preview, this.permission, this.permissionOf, required this.describe, required this.run}) : standardUsage = usage;
+  /// What the person is asked, where the words for [permission] would not fit this tool; null: [agentQuestion].
+  final String Function()? question;
+
+  const AgentTool({required this.name, required String usage, this.parameters, this.preview, this.permission, this.permissionOf, this.question, required this.describe, required this.run}) : standardUsage = usage;
 
   /// What the model is told about the tool: the call as it is written, then what it does (which the person can change, see [AiText]).
   String get usage {
@@ -97,7 +101,7 @@ class AgentTool {
 
 const _readingTools = {
   'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.view', 'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'notes.list', //
-  'folders.list', 'pages.list', 'textBoxes.list', 'images.list', 'tasks.list', 'study.list', 'calendar.events', 'reminders.list', 'tools.more',
+  'folders.list', 'pages.list', 'textBoxes.list', 'images.list', 'tasks.list', 'study.list', 'study.weak', 'study.propose', 'calendar.events', 'reminders.list', 'tools.more',
 };
 
 Map<String, Object?> _schema(Map<String, Map<String, Object?>> properties, {List<String> required = const []}) =>
@@ -1109,6 +1113,25 @@ class NoteAgent {
 
 enum AgentChoice { once, always, deny }
 
+/// Study material an answer made, kept with the conversation, and whether it was taken back.
+class ChatMade {
+  final Made made;
+  bool undone;
+
+  /// Why "Undo" did not take it all back.
+  String undoRefused = '';
+
+  ChatMade(this.made, {this.undone = false});
+
+  Map<String, Object?> toJson() => {'m': made.toJson(), if (undone) 'u': true};
+
+  static ChatMade? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final made = Made.fromJson(j['m']);
+    return made == null ? null : ChatMade(made, undone: j['u'] == true);
+  }
+}
+
 enum AgentStepState { asking, running, done, refused, failed }
 
 /// One thing the assistant does or wants to do, as the conversation shows it.
@@ -1138,6 +1161,9 @@ class AgentStep {
 
   /// What this changes (or would change) in the open note; null for a step that changes nothing there.
   StepChange? get change => tool == null ? null : stepChange(tool!.name, args);
+
+  /// What this step made (see `MakerTool`), with what came of "Undo".
+  ChatMade? made;
 
   /// Steps that are asked about on one card share this.
   Object? together;

@@ -194,9 +194,16 @@ extension _Rounds on AssistantChat {
     final openToo = beside && here != null && (within?.contains(here) ?? false);
     // (its text goes with the request: the answer draws on it)
     if (openToo) _gave.add(here);
+    final make = [
+      if (makers case final m?)
+        ...makerTools(m, sources: await _makerSources(), openNote: scoping?.here ?? openNote, cancel: cancel, onProgress: (line) {
+          status = line;
+          _notify();
+        }),
+    ];
     try {
       return await _actRounds(limited ? ScopedNotesApi.agentFor(agent, within, openNote: here, openTools: openToo) : agent, request, previous, history, answer, cancel,
-          readOnly: readOnly, directly: directly, mayStart: mayStart, openToo: openToo, hidden: beside && !openToo, attachedImages: attachedImages);
+          readOnly: readOnly, directly: directly, mayStart: mayStart, openToo: openToo, hidden: beside && !openToo, attachedImages: attachedImages, make: make);
     } finally {
       asked?.onNoteGiven = null;
       reader?.notesKnowledge = null;
@@ -240,7 +247,7 @@ extension _Rounds on AssistantChat {
     answer.given = given;
   }
 
-  Future<bool> _actRounds(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, bool directly = false, bool mayStart = false, bool openToo = false, bool hidden = false, List<AiImage> attachedImages = const []}) async {
+  Future<bool> _actRounds(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, bool directly = false, bool mayStart = false, bool openToo = false, bool hidden = false, List<AiImage> attachedImages = const [], List<AgentTool> make = const []}) async {
     // (the assistant of all notes has no open note: none of the tools that work inside one)
     final knowledge = _reading;
     final allNotes = knowledge != null;
@@ -250,6 +257,7 @@ extension _Rounds on AssistantChat {
     final roundImages = <AiImage>[];
     final all = [
       if (allNotes && !openToo) ...[for (final t in agent.allTools) if (notesAgentTools.contains(t.name) || t.name.startsWith('ext_')) t] else ...[...agent.allTools, if (index != null) ..._noteTools(roundImages, answer)],
+      ...make,
       if (_tutoring) _askTool(choiceOnly: _textCalls || !ai.canCallTools),
     ];
     final names = {for (final t in all) t.name};
@@ -582,7 +590,7 @@ extension _Rounds on AssistantChat {
     }
     final permission = tool.permissionFor(call.args);
     final readOnly = turn.readOnly;
-    if (readOnly && (tool.changesNote || (permission != null && permission != ExtensionPermission.noteRead && !granted.contains(permission)))) {
+    if (readOnly && (tool.changesNote || (tool is MakerTool && !tool.onlyReads) || (permission != null && permission != ExtensionPermission.noteRead && !granted.contains(permission)))) {
       return not(action.summary, '${call.name}: ${AiTexts.readOnlyTool.fill()}');
     }
     return (ready: _Ready(call, tool, action, permission, key, ask: _needsLeave(turn, tool, permission)), failed: null, reply: '');
@@ -592,6 +600,9 @@ extension _Rounds on AssistantChat {
   bool _needsLeave(_Turn turn, AgentTool tool, ExtensionPermission? permission) {
     if (permission == null || (turn.readOnly && permission == ExtensionPermission.noteRead)) return false;
     if (turn.readOnly) return !_covered(permission);
+    // study material: a job the model starts itself is always asked about; asked for, it is free for the open note, and reaching other
+    // notes follows the rule for reading them
+    if (tool is MakerTool && !tool.onlyReads) return !turn.directly || (permission == ExtensionPermission.notesReadAll && !_covered(permission));
     // the person's own message asked for a change: what the note's undo takes back, cards and a new note are made at once
     if (turn.directly) return !(turn.openNote ? agentFreeInNote : agentFreeAnywhere).contains(tool.name) && !_covered(permission);
     // the model's own idea to edit (a page it read may have put it there): everything that changes is asked about, whatever was
@@ -736,7 +747,20 @@ extension _Rounds on AssistantChat {
       step.tried = true;
       final String result;
       try {
-        result = await tool.run(agent.api, call.args);
+        if (tool is MakerTool) {
+          await saveOpenNote?.call();
+          final made = await tool.make(call.args);
+          result = made.text;
+          // (what it drew on is put away with the answer when one of the notes is locked)
+          _gave.addAll(made.noteIds);
+          if (!tool.onlyReads) {
+            step.made = ChatMade(made);
+            turn.answer.made = [...turn.answer.made, step.made!];
+            onChanged?.call();
+          }
+        } else {
+          result = await tool.run(agent.api, call.args);
+        }
       } catch (_) {
         // (it may have changed something before it failed: that is compared and kept too; what the tool said stays what is told)
         try {
