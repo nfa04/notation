@@ -1,3 +1,5 @@
+import '../ai/student_context.dart';
+import 'tutor_wiring.dart';
 import '../ai/ai_texts.dart';
 import '../coach/coach_controller.dart';
 import '../coach/coach_lesson.dart';
@@ -707,6 +709,12 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// What is known of each place of the notes, for the recall marks in the margin; null: no recall marks.
   final MasteryService? mastery;
 
+  /// What the tutor is told of the person (made once for the app); null: it is told nothing and starts from the page alone.
+  final StudentContextSource? student;
+
+  /// Opens the recall of the Learning hub; null: there is no way there.
+  final VoidCallback? onOpenLearning;
+
   /// The bookmarked pages and the notes that link here (the Outline in the top bar); null: not offered.
   final BookmarkRepository? bookmarks;
   final LinkRepository? links;
@@ -791,6 +799,8 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.speech,
     this.cards,
     this.masteryLog,
+    this.student,
+    this.onOpenLearning,
     this.mastery,
     this.bookmarks,
     this.links,
@@ -2069,11 +2079,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   int? _currentPage;
   int? _lastSavedPage;
 
+  /// The page scrolled to, for the tutor's starters.
+  final _tutorPage = ValueNotifier<int>(0);
+
   String get _lastPageKey => 'note_page_${widget.noteId}';
 
   void _scheduleSavePage() {
     if (!_loaded || _infinite || !_pageScroll.hasClients) return;
-    _currentPage = _visiblePage().$1;
+    _currentPage = _tutorPage.value = _visiblePage().$1;
     _pageSaveTimer?.cancel();
     _pageSaveTimer = Timer(const Duration(milliseconds: 300), _saveLastPage);
   }

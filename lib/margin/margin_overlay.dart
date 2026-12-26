@@ -71,6 +71,33 @@ class _MarginOverlayState extends State<MarginOverlay> {
     if (_open != null) setState(() => _open = null);
   }
 
+  void _wanted() {
+    final id = widget.model.wanted.value;
+    if (id == null) return;
+    widget.model.wanted.value = null;
+    setState(() => _open = id);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.model.wanted.addListener(_wanted);
+  }
+
+  @override
+  void didUpdateWidget(MarginOverlay old) {
+    super.didUpdateWidget(old);
+    if (old.model == widget.model) return;
+    old.model.wanted.removeListener(_wanted);
+    widget.model.wanted.addListener(_wanted);
+  }
+
+  @override
+  void dispose() {
+    widget.model.wanted.removeListener(_wanted);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(

@@ -90,7 +90,45 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     )
       ..restoreCards()
       ..restoreChat();
+    if (widget.student case final student?) tellTutor(chat, student, noteId: id);
+    chat.checker = _checkForChat;
     return chat;
+  }
+
+  /// The page shown, zero-based.
+  int _pageShownNow() => _pageScroll.hasClients ? _visiblePage().$1 : _currentPage ?? 0;
+
+  /// The starters of an empty conversation with the tutor; [close] leaves the full screen it is in first.
+  Widget _tutorStarters(BuildContext context, AssistantChat chat, StudentContextSource student) {
+    final cards = _on(Feature.flashcards) ? widget.cards : null;
+    return ValueListenableBuilder(
+      valueListenable: _tutorPage,
+      builder: (context, _, _) => TutorStartersHere(
+        source: student,
+        chat: chat,
+        noteId: widget.noteId,
+        page: _infinite ? null : _pageShownNow(),
+        canCheckWork: !_infinite,
+        canReview: cards != null,
+        onPick: (starter, known, within) => pickStarter(chat, starter, review: () => unawaited(reviewDueCards(context, cards: cards!, notes: widget.repository, noteId: widget.noteId, known: known, within: within))),
+      ),
+    );
+  }
+
+  Widget _tutorKnows(BuildContext context, AssistantChat chat, StudentContextSource student, VoidCallback onBack, {VoidCallback? close}) {
+    final hub = widget.onOpenLearning;
+    return TutorKnowsHere(
+      source: student,
+      chat: chat,
+      noteId: widget.noteId,
+      onBack: onBack,
+      onOpenHub: hub == null
+          ? null
+          : () {
+              close?.call();
+              hub();
+            },
+    );
   }
 
   bool _pageHasVisuals(int i) => !_isBlank && !_nativePages.contains(i) || _pageHasAdditions(i);
@@ -441,6 +479,15 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
                   }
                 : null,
             quote: _assistantQuote,
+            tutorEmpty: widget.student == null ? null : (context) => _tutorStarters(context, chat, widget.student!),
+            tutorKnows: widget.student == null ? null : (context, onBack) => _tutorKnows(context, chat, widget.student!, onBack, close: () => Navigator.pop(context)),
+            onShowWork: (line) {
+              Navigator.pop(context);
+              // (once the note is laid out again under it)
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _showWorkLine(line);
+              });
+            },
             made: (_) => _generatedPanel(onAdd: (text, target, {title}) {
               Navigator.pop(context);
               _addGenerated(text, target, title: title);

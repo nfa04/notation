@@ -224,6 +224,9 @@ class MarginModel extends ChangeNotifier {
 
   MarginModel(this.registry, {MarginPrefs prefs = MarginPrefs.standard}) : _prefs = prefs;
 
+  /// The id of a mark that is to be opened (a line of a list was tapped): the margin opens its popover and sets this back to null.
+  final wanted = ValueNotifier<String?>(null);
+
   MarginPrefs get prefs => _prefs;
   List<MarginMark> get marks => _marks;
   List<LensItem> get lens => _lens;

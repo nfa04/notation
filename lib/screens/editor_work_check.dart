@@ -10,10 +10,12 @@ extension _EditorWorkCheck on _FixedPageNoteEditorState {
 
   /// Checks the work on [page] (from 0), marks the lines in the margin and gives back what was found. A check that is still going is
   /// stopped.
-  Future<WorkResult> checkMyWork(int page) async {
+  Future<WorkResult> checkMyWork(int page, {AiCancel? cancel}) async {
     await ready;
-    _workCancel?.cancel();
-    final cancel = _workCancel = AiCancel();
+    cancel ??= AiCancel();
+    // (two checks of one turn have the same, which is not to be stopped by the second)
+    if (!identical(_workCancel, cancel)) _workCancel?.cancel();
+    _workCancel = cancel;
     final check = WorkCheck(
       rows: _workRows,
       again: _workAgain,
@@ -102,10 +104,27 @@ extension _EditorWorkCheck on _FixedPageNoteEditorState {
     return _lockMode == LockMode.none && await widget.repository.locks.lockModeOf(widget.noteId) == 0;
   }
 
-  /// "Ask the tutor" about a line: put to the assistant of the note as a question about this note alone, which changes nothing.
+  /// "Ask the tutor" about a line: the tutor is switched on for this note and asked with what the check found. The question holds what
+  /// was written, so it changes nothing.
   Future<void> _askTutorAbout(String question, int page) async {
     if (!_assistantOpen || !_roomForSidePanel) _toggleAssistant();
-    await _assistant?.ask(question, plain: true);
+    final chat = _assistant;
+    if (chat == null || chat.busy) return;
+    chat.tutor = true;
+    await chat.ask(question, answerOnly: true, about: {widget.noteId});
+  }
+
+  /// A row of the list of a check was tapped: to the line, and its mark is opened (a list kept from before has no marks).
+  void _showWorkLine(WorkLine line) {
+    if (line.page >= _pageCount) return;
+    _scrollTo(line.page, line.bounds.top);
+    _margin.wanted.value = 'work:${line.page}:${line.block}';
+  }
+
+  /// What the conversation's "Check my work" runs: the check, and whether the model may then be asked about what it found.
+  Future<({WorkResult result, bool mayAsk})> _checkForChat(int page, AiCancel cancel) async {
+    final result = await checkMyWork(page, cancel: cancel);
+    return (result: result, mayAsk: widget.ai?.provider?.state == ProviderState.ready && await _workMaySend());
   }
 }
 
@@ -120,7 +139,8 @@ mixin _EditorWorkApi on ExtensionApi implements WorkCheckApi {
     if (e._infinite) throw ExtensionError('This note is an infinite canvas: its work cannot be checked page by page.');
     final i = (page ?? e._visiblePage().$1 + 1) - 1;
     if (i < 0 || i >= e._pageCount) throw ExtensionError('There is no page ${i + 1}: the note has ${e._pageCount} pages.');
-    final result = await e.checkMyWork(i);
+    final result = await e.checkMyWork(i, cancel: e._assistant?.turnCancel);
+    e._assistant?.showWork(result);
     return result.asText();
   }
 }

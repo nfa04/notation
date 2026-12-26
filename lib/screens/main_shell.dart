@@ -11,6 +11,8 @@ import 'weekly_review_dialog.dart';
 import '../app_services.dart';
 import '../navigation_requests.dart';
 import '../home_widgets/widget_data.dart';
+import '../ai/student_context.dart';
+import 'tutor_wiring.dart';
 import '../ai/extension_agent_tools.dart';
 import '../extensions/extension_templates.dart';
 import '../markdown/extension_block.dart';
@@ -173,6 +175,9 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// What is known of every part of the notes (cards and quiz evidence together), made once here for the graph, the plans and the hub to read.
   /// It does nothing until it is used (and reads nothing where there are no cards).
   late final MasteryService _mastery = MasteryService(cards: _app.cards, log: _app.mastery);
+
+  /// What the tutor is told of the person, made once for every chat.
+  late final StudentContextSource _student = StudentContextSource(notes: _app.repository, mastery: _mastery, cards: _app.cards, planner: _app.planner);
 
   /// Whether the learning hub has a place in the menu: it holds the study plans and the cards.
   bool get _learnOn => _studyOn || _cardsOn;
@@ -488,7 +493,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   }
 
   /// A conversation about the library: all notes, or what [start] says to begin with (a course), kept under [key].
-  AssistantChat _libraryChat(AiService ai, String key, ScopeItem start) => AssistantChat(
+  AssistantChat _libraryChat(AiService ai, String key, ScopeItem start) {
+    final chat = AssistantChat(
         ai: ai,
         knowledge: _knowledge,
         lookup: NoteLookup.of(_app.repository),
@@ -516,6 +522,17 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         seal: _app.repository.locks.hidden.seal(key),
         tutorDesk: TutorDesk.of(_app.repository, _cardsOn ? _app.mastery : null, TutorDesk.keyOf(key)),
       )..restoreChat();
+    tellTutor(chat, _student);
+    return chat;
+  }
+
+  /// The tutor's starters of a chat over the library; [context] is where the review of the due cards opens from.
+  Widget _libraryStarters(BuildContext context, AssistantChat chat) => TutorStartersHere(
+        source: _student,
+        chat: chat,
+        canReview: _cardsOn,
+        onPick: (starter, known, within) => pickStarter(chat, starter, review: () => unawaited(reviewDueCards(context, cards: _app.cards!, notes: _app.repository, known: known, within: within))),
+      );
 
   /// "Ask this course": the assistant with the notes of the course of folder [folderId] as what it looks in.
   Future<void> _askCourse(String folderId, String name) async {
@@ -554,6 +571,18 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
               if (id != null) _openMoment(id, audioId, ms);
             },
             onShowReading: _showReading,
+            tutorEmpty: (context) => _libraryStarters(context, chat),
+            tutorKnows: (context, onBack) => TutorKnowsHere(
+              source: _student,
+              chat: chat,
+              onBack: onBack,
+              onOpenHub: _learnOn
+                  ? () {
+                      Navigator.pop(context);
+                      _go(index: 10);
+                    }
+                  : null,
+            ),
           ),
         ),
       ),
@@ -1342,6 +1371,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   void dispose() {
     phoneNavItems.removeListener(_navChosen);
     SettingsLinks.open = null;
+    _student.dispose();
     _mastery.dispose();
     _favouritesLive.dispose();
     _showFavourites.dispose();
@@ -1865,6 +1895,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             },
             onShowReading: _showReading,
             draft: _notesDraft,
+            tutorEmpty: (context) => _libraryStarters(context, chat),
+            tutorKnows: (context, onBack) => TutorKnowsHere(source: _student, chat: chat, onBack: onBack, onOpenHub: _learnOn ? () => _go(index: 10) : null),
           ),
         );
       case 8:
@@ -2273,6 +2305,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           cards: _app.cards,
           masteryLog: _cardsOn ? _app.mastery : null,
           mastery: _cardsOn ? _mastery : null,
+          student: _student,
+          onOpenLearning: _learnOn ? () => _go(index: 10) : null,
           bookmarks: _app.bookmarks,
           links: _app.links,
           reminders: _app.reminders,

@@ -10,6 +10,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
+import '../ai/work_check.dart';
+import '../margin/margin_work.dart' show WorkResultList;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/motion.dart';
@@ -109,8 +111,11 @@ class AssistantPanel extends StatefulWidget {
   /// What an empty conversation offers while the tutor is on (ways to start it).
   final WidgetBuilder? tutorEmpty;
 
-  /// Shows what the tutor knows about the person; null: not offered.
-  final VoidCallback? onTutorKnows;
+  /// What the tutor knows about the person, shown in place of the conversation until [onBack]; null: not offered.
+  final Widget Function(BuildContext context, VoidCallback onBack)? tutorKnows;
+
+  /// Goes to a line of a checked page; null: the rows of the list are not tappable.
+  final void Function(WorkLine line)? onShowWork;
 
   const AssistantPanel({
     super.key,
@@ -139,7 +144,8 @@ class AssistantPanel extends StatefulWidget {
     this.unread,
     this.onShowChange,
     this.tutorEmpty,
-    this.onTutorKnows,
+    this.tutorKnows,
+    this.onShowWork,
   });
 
   @override
@@ -158,6 +164,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
 
   /// A finger (or a trackpad) is moving the conversation: it is not moved from under it.
   bool _dragging = false;
+
+  /// What the tutor knows is shown in place of the conversation.
+  bool _knows = false;
 
   /// The question being changed, and its field; null: none is.
   ChatMessage? _editing;
@@ -428,6 +437,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           final provider = widget.ai.provider;
           final chat = widget.chat;
           final made = widget.made != null && _made.value && !chat.cardMode;
+          if (_knows && widget.tutorKnows != null && !chat.cardMode) return widget.tutorKnows!(context, () => setState(() => _knows = false));
           return Column(children: [
             _header(context, provider),
             if (widget.made != null && !chat.cardMode) _tabs(context, made),
@@ -685,7 +695,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           alignment: AlignmentDirectional.centerStart,
           child: ActionChip(key: const ValueKey('assistant-tutor-ask'), label: Text(ask), onPressed: provider?.state == ProviderState.ready ? () => _send(tr(ask)) : null),
         ),
-      if (widget.onTutorKnows != null)
+      if (widget.tutorKnows != null)
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(
@@ -693,7 +703,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
             style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
             icon: const Icon(Symbols.person_search, size: 18),
             label: const Text('What the tutor knows about you'),
-            onPressed: widget.onTutorKnows,
+            onPressed: () => setState(() => _knows = true),
           ),
         ),
     ]);
@@ -830,6 +840,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                       if (n != null && sources != null && n >= 1 && n <= sources.length) _openSource(sources[n - 1].mark, sources[n - 1].quote);
                     },
                   ),
+          if (m.work case final checked?) WorkResultList(checked, onTapLine: widget.onShowWork),
           // (what was changed in the open note, under what the assistant says about it)
           if (m.steps.any(AssistantSteps.changedNote)) ChangeRows(message: m, index: i, onShow: widget.onShowChange),
           if (done && !m.failed && m.notesLooked != null)
@@ -933,7 +944,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     if (m.tutor case final asked?) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         // (a question with nothing said before it has no bubble of its own)
-        if (m.text.isNotEmpty || m.steps.isNotEmpty) answer,
+        if (m.text.isNotEmpty || m.steps.isNotEmpty || m.work != null) answer,
         TutorQuestionCard(key: ObjectKey(asked), chat: widget.chat, message: m, index: i),
       ]);
     }
@@ -1233,7 +1244,17 @@ class _AssistantPanelState extends State<AssistantPanel> {
           SizedBox(
             width: double.infinity,
             child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: Paper.gapM, children: [
-              _tutorSwitch(context, chat),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: _tutorSwitch(context, chat)),
+                // (also while a conversation goes on)
+                if (chat.tutor && widget.tutorKnows != null)
+                  IconButton(
+                    key: const ValueKey('assistant-tutor-knows-button'),
+                    tooltip: tr('What the tutor knows about you'),
+                    icon: const Icon(Symbols.person_search, size: 20),
+                    onPressed: () => setState(() => _knows = true),
+                  ),
+              ]),
               if (chat.agent != null) _lock(context, chat),
             ]),
           )

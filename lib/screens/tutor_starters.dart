@@ -28,9 +28,12 @@ class TutorStarters extends StatelessWidget {
   /// The page shown, zero-based.
   final int? page;
   final bool canCheckWork;
+
+  /// Whether the review of the due cards can be opened from here; else it is not offered.
+  final bool canReview;
   final ValueChanged<TutorStarter> onPick;
 
-  const TutorStarters({super.key, required this.context, this.noteId, this.page, this.canCheckWork = false, required this.onPick});
+  const TutorStarters({super.key, required this.context, this.noteId, this.page, this.canCheckWork = false, this.canReview = true, required this.onPick});
 
   /// The place to go over: this page, else a page of this note, else the weakest.
   WeakPlace? get _fading {
@@ -63,7 +66,7 @@ class TutorStarters extends StatelessWidget {
       rows.add(_row(context, TutorStarter(TutorStarterKind.exam, tr('Ask me about what is weak for the exam "{name}".', {'name': e.name})), Symbols.event, title, e.name));
     }
     final due = known.dueHere > 0 ? known.dueHere : known.due;
-    if (due > 0) {
+    if (canReview && due > 0) {
       rows.add(_row(
         context,
         TutorStarter(TutorStarterKind.cards, tr('Go through the cards that are due with me.')),
