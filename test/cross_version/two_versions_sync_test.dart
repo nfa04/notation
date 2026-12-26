@@ -1,0 +1,413 @@
+// Two versions of the app sync with each other: this file runs at the same time in two checkouts (this one and the one of an earlier release),
+// as two processes that meet over a socket (the direct sync of devices) or in a folder on disk (the sync through a cloud folder).
+// tool/cross_version/run.sh copies it into the other checkout and starts both; .github/workflows/cross-version-sync.yml runs that.
+//
+// So this file must compile in both versions: only what the earlier release has may be named here. What is new is reached through [_isNew]
+// and plain SQL or `dynamic`. A problem does not stop the run: all of them are listed at the end, one line each.
+//
+// XV_DIR: a folder both processes use. XV_ROLE: `a` (offers the link) or `b`. XV_PAIR: a name for the log.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/flashcards.dart';
+import 'package:notes/ai/spaced_repetition.dart';
+import 'package:notes/cloudsync/folder_sync.dart';
+import 'package:notes/collab/transport.dart';
+import 'package:notes/data/app_database.dart';
+import 'package:notes/data/card_repository.dart';
+import 'package:notes/data/learning_repository.dart';
+import 'package:notes/devicesync/sync_devices.dart';
+import 'package:notes/devicesync/sync_keys.dart';
+import 'package:notes/devicesync/sync_session.dart';
+import 'package:notes/lock/note_lock_service.dart';
+import 'package:notes/models/canvas_models.dart';
+
+import '../cloudsync/directory_cloud_folder.dart';
+import '../devicesync/harness.dart';
+
+final bool _isNew = File('lib/devicesync/history_sync.dart').existsSync();
+
+class _Vault implements PassphraseVault {
+  final Map<String, String> kept = {};
+  @override
+  Future<String?> read(String id) async => kept[id];
+  @override
+  Future<void> write(String id, String s) async => kept[id] = s;
+  @override
+  Future<void> delete(String id) async => kept.remove(id);
+}
+
+class _NoDevice implements DeviceAuth {
+  @override
+  Future<bool> available() async => false;
+  @override
+  Future<bool> authenticate(String reason) async => false;
+}
+
+/// A link over a socket: each message goes after its length (4 bytes).
+class _SocketChannel implements PeerChannel {
+  final Socket socket;
+  final _messages = StreamController<Uint8List>();
+  final _closed = Completer<void>();
+  final _buffer = BytesBuilder();
+
+  _SocketChannel(this.socket) {
+    socket.listen((data) {
+      _buffer.add(data);
+      var all = _buffer.takeBytes();
+      while (all.length >= 4) {
+        final n = ByteData.sublistView(all).getUint32(0);
+        if (all.length < 4 + n) break;
+        _messages.add(Uint8List.fromList(all.sublist(4, 4 + n)));
+        all = all.sublist(4 + n);
+      }
+      _buffer.add(all);
+    }, onDone: _gone, onError: (Object _) => _gone());
+  }
+
+  void _gone() {
+    if (_closed.isCompleted) return;
+    _closed.complete();
+    unawaited(_messages.close());
+  }
+
+  @override
+  Stream<Uint8List> get messages => _messages.stream;
+
+  @override
+  Future<void> send(Uint8List message) async {
+    if (_closed.isCompleted) throw StateError('the link is closed');
+    socket.add((ByteData(4)..setUint32(0, message.length)).buffer.asUint8List());
+    socket.add(message);
+    await socket.flush();
+  }
+
+  @override
+  Future<String> binding() async => '';
+
+  @override
+  Future<void> get closed => _closed.future;
+
+  @override
+  Future<void> close() async {
+    try {
+      await socket.flush();
+    } catch (_) {}
+    await socket.close().catchError((Object _) {});
+    _gone();
+  }
+}
+
+void main() {
+  final base = Platform.environment['XV_DIR'];
+  final role = Platform.environment['XV_ROLE'] ?? 'a';
+  setUpAll(AppDatabase.initFfi);
+
+  // (direct: device to device; sealed and plain: through a cloud folder, with and without encryption)
+  for (final way in ['direct', 'sealed', 'plain']) {
+  test('two versions sync: $way', () async {
+    final isA = role == 'a';
+    final other = isA ? 'b' : 'a';
+    final dir = await Directory('${base!}/$way').create(recursive: true);
+    final problems = <String>[];
+    void say(String s) => debugPrint('XV ${Platform.environment['XV_PAIR'] ?? ''} $way $role(${_isNew ? 'new' : 'old'}): $s');
+    void check(bool ok, String what) {
+      say('${ok ? 'ok     ' : 'PROBLEM'} $what');
+      if (!ok) problems.add(what);
+    }
+
+    // ---- the two processes and what they tell each other
+    void put(String name, Object? value) {
+      final f = File('${dir.path}/$name.part')..writeAsStringSync(jsonEncode({'v': value}), flush: true);
+      f.renameSync('${dir.path}/$name');
+    }
+
+    Future<Object?> get(String name) async {
+      final f = File('${dir.path}/$name');
+      final end = DateTime.now().add(const Duration(seconds: 100));
+      while (!f.existsSync()) {
+        if (File('${dir.path}/$other.failed').existsSync()) throw StateError('the other side failed');
+        if (DateTime.now().isAfter(end)) throw StateError('no $name from the other side');
+        await Future<void>.delayed(const Duration(milliseconds: 15));
+      }
+      return (jsonDecode(f.readAsStringSync()) as Map)['v'];
+    }
+
+    /// Gives [mine] to the other side and takes what it gives at the same place.
+    Future<Object?> swap(String name, [Object? mine]) async {
+      put('$name.$role', mine);
+      return get('$name.$other');
+    }
+
+    final d = await Device.create(isA ? 'Laptop' : 'Tablet', await Directory('${dir.path}/dev_$role').create(), profileId: isA ? 'aaaaaaaaaaaaaaaa' : 'bbbbbbbbbbbbbbbb');
+    d.withAudio();
+    if (_isNew) (d as dynamic).withHistory();
+    final locks = _isNew
+        ? NoteLockService(d.repo, d.files, deviceAuth: _NoDevice(), vault: _Vault()) // (as the app makes it)
+        : NoteLockService(d.repo, d.files, deviceAuth: _NoDevice(), vault: _Vault(), iterations: 1000); // (the format of the release, made quickly)
+    final cards = CardRepository(d.db);
+    final learning = LearningRepository(d.db);
+    try {
+      final SyncSecret secret;
+      if (isA) {
+        secret = SyncSecret.create();
+        put('secret', base64.encode(secret.bytes));
+      } else {
+        secret = SyncSecret(base64.decode(await get('secret') as String));
+      }
+      final room = (await secret.roomKeys()).room;
+      final them = await swap('identity', {'id': d.identity.id, 'key': base64.encode(d.identity.publicKey), 'name': d.name}) as Map;
+      check(true, 'the other side is there: ${them['name']}');
+
+      // ---- a sync
+      var n = 0;
+      final folder = DirectoryCloudFolder(Directory('${dir.path}/cloud'));
+      Future<int> cloudRun() async {
+        final r = await FolderSync(
+          folder: folder,
+          library: d.library,
+          book: d.book,
+          settings: d.settings,
+          deviceId: d.identity.id,
+          deviceName: d.name,
+          key: secret.cloudKey,
+          encrypted: way == 'sealed',
+          place: 'test/folder',
+          layout: FolderLayout.shared,
+        ).run();
+        for (final p in r.problems) {
+          check(false, 'cloud sync $n: $p');
+        }
+        return r.taken;
+      }
+
+      /// One meeting, or a run of each side on the folder (and one more of the first, so that both have seen the other). How much came in here.
+      Future<int> sync({bool pairing = false}) async {
+        final at = 'sync${n++}';
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        if (way != 'direct') {
+          await swap('$at.start');
+          var taken = 0;
+          if (isA) {
+            taken += await cloudRun();
+            put('$at.1', 0);
+            await get('$at.2');
+            taken += await cloudRun();
+            put('$at.3', 0);
+          } else {
+            await get('$at.1');
+            taken += await cloudRun();
+            put('$at.2', 0);
+            await get('$at.3');
+          }
+          await swap('$at.end');
+          return taken;
+        }
+        final Socket socket;
+        if (isA) {
+          final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+          put('$at.port', server.port);
+          socket = await server.first.timeout(const Duration(seconds: 60));
+        } else {
+          socket = await Socket.connect(InternetAddress.loopbackIPv4, await get('$at.port') as int);
+        }
+        final codes = <String>[];
+        final r = await d
+            .session(_SocketChannel(socket), secret, room,
+                offer: pairing && isA ? PairingOffer((name, code) async {
+                  codes.add(code);
+                  return true;
+                }) : null,
+                join: pairing && !isA ? PairingJoin((code) async {
+                  codes.add(code);
+                  return true;
+                }, (id, name) async => d.profile.adopt(id, name)) : null)
+            .run();
+        check(r.ok, 'meeting $n ends well ${r.problem ?? ''}');
+        if (pairing) {
+          final theirs = await swap('$at.code', codes) as List;
+          check(codes.length == 1 && theirs.length == 1 && codes.single == theirs.single, 'both show the same pairing code');
+          check(r.paired, 'the new device is let in');
+        }
+        await swap('$at.end');
+        return r.changes;
+      }
+
+      Future<Map<String, Object?>> state() async {
+        final folders = {for (final f in await d.repo.listFolders()) f.id: f};
+        final notes = <String, Object?>{};
+        for (final row in await d.db.query('notes', orderBy: 'id')) {
+          final id = row['id'] as String;
+          if (row['lock_mode'] != 0) {
+            notes[id] = {'locked': row['lock_mode'], 'folder': row['folder_id']};
+            continue;
+          }
+          final x = (await d.repo.loadNote(id))!;
+          notes[id] = {
+            'title': x.title,
+            'text': x.documentText,
+            'folder': row['folder_id'],
+            'fav': row['favorite'],
+            'trash': row['deleted_at'] != null,
+            'ink': [for (final s in x.strokes[0] ?? const <DrawingStroke>[]) s.points.length]..sort(),
+            'boxes': [for (final b in x.textBoxes[0] ?? const <TextBoxWidgetModel>[]) b.text]..sort(),
+          };
+        }
+        final media = await d.library.cards.pictureIds();
+        return {
+          'folders': {for (final f in folders.values) f.id: [f.name, f.parentId]},
+          'notes': notes,
+          'cards': [for (final c in await cards.all()) [c.card.front, c.card.back, c.schedule.reps]]..sort((x, y) => '$x'.compareTo('$y')),
+          'pictures': media.toList()..sort(),
+          'learn': {for (final g in await learning.groups()) g: [for (final i in await learning.list(g)) [i.id, i.data]]},
+          'audio': [for (final r in await d.db.query('note_audio', columns: ['id', 'note_id', 'title'], orderBy: 'id')) '${r['note_id']}/${r['id']}/${r['title']}'],
+          'settings': {for (final k in ['app_accent', 'study_plan:p1', 'course:c1', 'spell_personal']) k: await d.settings.get(k)},
+        };
+      }
+
+      /// Syncs until both are done, looks that both hold the same, and that nothing more goes over afterwards.
+      Future<void> settle(String what) async {
+        await sync();
+        await sync();
+        final mine = jsonDecode(jsonEncode(await state())) as Map, theirs = await swap('state$n', mine) as Map;
+        for (final part in mine.keys) {
+          final same = jsonEncode(mine[part]) == jsonEncode(theirs[part]);
+          check(same, '$what: $part the same on both${same ? '' : '\n    here:  ${jsonEncode(mine[part])}\n    there: ${jsonEncode(theirs[part])}'}');
+        }
+        final again = await sync();
+        check(again == 0, '$what: a sync with nothing new changes nothing (changed $again)');
+      }
+
+      Future<void> change(String id, void Function(dynamic note) f) async {
+        final x = (await d.repo.loadNote(id))!;
+        f(x);
+        await d.repo.saveNote(x);
+      }
+
+      DrawingStroke line(int points) => DrawingStroke(color: Colors.black, width: 2, points: [for (var i = 0; i < points; i++) Offset(40 + i * 4.0, 40 + points + i * 2.0)]);
+
+      // ---- 1. two libraries that never met
+      final own = await d.repo.createFolder('Folder $role');
+      final inner = await d.repo.createFolder('Inner $role', parentId: own);
+      final note = await d.note('Note $role', '# From $role\n\nfirst line\n\nsecond line\n');
+      await d.repo.moveNote(note, inner);
+      await d.repo.setFavorite(note, true);
+      await change(note, (x) {
+        x.strokes = {0: [line(isA ? 5 : 6)]};
+        x.textBoxes = {0: [TextBoxWidgetModel(id: 'box$role', position: const Offset(100, 300), initialText: 'box of $role')]};
+      });
+      final secretNote = await d.note('Diary $role', 'plain words of $role');
+      final fresh = await d.note('Never seen $role', 'locked before the first sync');
+      final trashed = await d.note('Trashed $role', 'in the trash');
+      await d.repo.trashNote(trashed);
+      final gone = await d.note('Gone $role', 'to be deleted');
+      await d.audio!.add(note, Uint8List.fromList([...ascii.encode('RIFF'), 0, 0, 0, 0, ...ascii.encode('WAVE'), for (var i = 0; i < 400; i++) i & 255]), title: 'Lecture $role', duration: const Duration(seconds: 3));
+      await cards.addAll(note, [Flashcard('Q1 $role', 'A1'), Flashcard('Q2 $role', 'A2')]);
+      await cards.addAll('anki:deck', [Flashcard('Deck card $role', 'x')]);
+      await cards.review((await cards.all()).first, Recall.good);
+      final item = await learning.put('quiz:$note', 'attempt', {'score': isA ? 7 : 8, 'of': 10});
+      await d.settings.set(isA ? 'study_plan:p1' : 'course:c1', jsonEncode({'id': isA ? 'p1' : 'c1', 'title': 'From $role'}));
+      if (isA) await d.settings.set('app_accent', '4280391411');
+      await locks.lockEncrypted(fresh, 'pass $role');
+      final ids = await swap('ids', {'note': note, 'secret': secretNote, 'fresh': fresh, 'gone': gone, 'folder': own, 'item': item.id}) as Map;
+
+      if (way == 'direct') {
+        await sync(pairing: true);
+        check(d.profile.id == 'aaaaaaaaaaaaaaaa', 'one profile after the pairing');
+      } else {
+        d.profile.id = 'aaaaaaaaaaaaaaaa';
+        await d.book.add(PairedDevice(id: d.identity.id, name: d.name, publicKey: d.identity.publicKey, addedAt: 1));
+        await d.book.add(PairedDevice(id: them['id'] as String, name: them['name'] as String, publicKey: base64.decode(them['key'] as String), addedAt: 1));
+      }
+      await settle('first sync');
+
+      Future<int> lockOf(String id) async => ((await d.db.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [id])).firstOrNull?['lock_mode'] as int?) ?? -1;
+      check(await lockOf(ids['fresh'] as String) == 2, 'a note the other side had locked before the first sync is here, locked');
+
+      // ---- 2. each changes what the other made
+      await change(ids['note'] as String, (x) {
+        x.documentText = '${x.documentText}\nadded by $role\n';
+        x.strokes[0].add(line(9));
+      });
+      await d.repo.renameFolder(ids['folder'] as String, 'Renamed by $role');
+      await d.repo.deleteNote(ids['gone'] as String);
+      await learning.update(ids['item'] as String, {'seen': role});
+      for (final c in (await cards.all()).where((c) => c.card.front == 'Q2 $other')) {
+        await cards.review(c, Recall.easy);
+      }
+      await settle('changes to each other');
+      check((await d.text(note)).contains('added by $other'), 'the edit of the other side came back');
+      check(await d.repo.loadNote(gone) == null, 'a note the other side deleted is gone here');
+
+      // ---- 3. both change one note at the same time, in different places
+      final shared = isA ? note : ids['note'] as String;
+      await change(shared, (x) {
+        x.documentText = isA ? x.documentText.replaceFirst('first line', 'first line, changed by a') : x.documentText.replaceFirst('second line', 'second line, changed by b');
+        x.strokes[0].add(line(isA ? 11 : 13));
+      });
+      await swap('both changed');
+      await settle('one note changed on both');
+      final texts = [for (final r in await d.db.query('notes', where: 'lock_mode = 0')) r['document_text'] as String].join('\n====\n');
+      check(texts.contains('changed by a') && texts.contains('changed by b'), 'what both wrote is still there');
+      final merged = await d.text(shared);
+      check(merged.contains('changed by a') && merged.contains('changed by b'), 'both changes are in the one note (merged, no copy needed)');
+
+      // ---- 4. handwriting shown as text (0.3.0 only) in a note that the earlier version then edits
+      final looks = await d.note('Looks $role', 'typed');
+      await change(looks, (x) => x.strokes = {0: [line(7)]});
+      if (_isNew) {
+        final ink = (await d.repo.loadNote(looks))!.strokes[0]!.single.id;
+        await d.db.update('notes', {'ink_looks': jsonEncode([{'ids': [ink], 'print': 'p', 'text': 'read text', 'at': 5}])}, where: 'id = ?', whereArgs: [looks]);
+        await change(looks, (x) => x.documentText = 'typed, with a look');
+      }
+      final theirLooks = await swap('looks', looks) as String;
+      await settle('a note with handwriting shown as text');
+      await change(theirLooks, (x) => x.documentText = '${x.documentText}, edited by $role');
+      await settle('that note edited by the other side');
+      if (_isNew) {
+        final row = (await d.db.query('notes', columns: ['ink_looks', 'document_text'], where: 'id = ?', whereArgs: [looks])).single;
+        check('${row['ink_looks']}'.contains('read text'), 'the handwriting is still shown as text after the other side edited the note');
+        check('${row['document_text']}'.endsWith('edited by $other'), 'and that edit is there');
+      }
+
+      // ---- 5. a note both have is locked on one side
+      await locks.lockEncrypted(secretNote, 'pass $role');
+      await sync();
+      await sync();
+      final theirSecret = ids['secret'] as String;
+      check(await lockOf(theirSecret) == 2, 'a note that was locked on the other side is locked here');
+      final raw = (await d.db.query('notes', columns: ['document_text'], where: 'id = ?', whereArgs: [theirSecret])).firstOrNull?['document_text'];
+      check(raw == null || !'$raw'.contains('plain words'), 'and its words cannot be read here any more');
+      if (await lockOf(theirSecret) == 2) {
+        final opened = await locks.unlock(theirSecret, 'pass $other');
+        check(opened && (await d.text(theirSecret)) == 'plain words of $other', 'it opens here with its passphrase');
+        // (an edit under the lock goes back to the side that made the lock)
+        await change(theirSecret, (x) => x.documentText = 'edited under the lock by $role');
+        await locks.seal(theirSecret);
+      }
+      await swap('edited under the lock');
+      await sync();
+      await sync();
+      final back = await locks.unlock(secretNote, 'pass $role');
+      final now = back ? await d.text(secretNote) : '';
+      check(back, 'the lock made here still opens here');
+      check(now == 'edited under the lock by $other', 'the edit under the lock came back (it says: "$now")');
+      if (back) await locks.seal(secretNote);
+      final last = await sync();
+      check(last == 0, 'the locked notes do not go back and forth (changed $last)');
+      await swap('done');
+    } catch (e, stack) {
+      problems.add('stopped: $e');
+      say('PROBLEM stopped: $e\n$stack');
+      File('${dir.path}/$role.failed').writeAsStringSync('$e');
+    } finally {
+      await d.db.close();
+    }
+    expect(problems, isEmpty, reason: problems.join('\n'));
+  }, skip: base == null ? 'started by tool/cross_version/run.sh' : false, timeout: const Timeout(Duration(minutes: 6)));
+  }
+}

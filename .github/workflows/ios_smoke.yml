@@ -19,7 +19,7 @@ env:
 jobs:
   simulator:
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 100 # (a start that hangs is stopped and tried again, see tool/ci_ios_smoke.py)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -75,7 +75,7 @@ jobs:
           xcrun simctl boot "$IPAD_ID"
           xcrun simctl bootstatus "$IPAD_ID" -b
           mkdir -p "$RUNNER_TEMP/shots/ipad"
-          SHOTS_DIR="$RUNNER_TEMP/shots/ipad" flutter test integration_test/ios_smoke_test.dart -d "$IPAD_ID"
+          SHOTS_DIR="$RUNNER_TEMP/shots/ipad" python3 tool/ci_ios_smoke.py "$IPAD_ID" "$RUNNER_TEMP/shots/hang-ipad"
       # the iPhone is a second opinion: its result is shown but does not fail the run
       - name: Test on the iPhone
         continue-on-error: true
@@ -84,7 +84,7 @@ jobs:
           xcrun simctl boot "$IPHONE_ID"
           xcrun simctl bootstatus "$IPHONE_ID" -b
           mkdir -p "$RUNNER_TEMP/shots/iphone"
-          SHOTS_DIR="$RUNNER_TEMP/shots/iphone" flutter test integration_test/ios_smoke_test.dart -d "$IPHONE_ID"
+          SHOTS_DIR="$RUNNER_TEMP/shots/iphone" python3 tool/ci_ios_smoke.py "$IPHONE_ID" "$RUNNER_TEMP/shots/hang-iphone"
       # the simulator's own picture of its screen as a last resort (shows at least that it booted, and what was left on screen on a failure)
       - name: Screenshot of the simulators
         if: always()

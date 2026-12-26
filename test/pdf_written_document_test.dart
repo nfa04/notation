@@ -286,10 +286,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('add-target-document')));
     await settle(tester, () => find.byKey(const ValueKey('mode-document-label')).evaluate().isNotEmpty);
     await tester.pump(const Duration(seconds: 2));
-    final saved = (await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      return repo.loadNote(id);
-    }))!;
+    // (the page is written in the background: looked for until it is saved, up to 20 s on a slow machine)
+    var saved = (await tester.runAsync(() => repo.loadNote(id)))!;
+    for (var i = 0; i < 200 && (saved.pdfPageCount != 3 || saved.documentText.isEmpty); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 100));
+      saved = (await tester.runAsync(() => repo.loadNote(id)))!;
+    }
     expect(saved.pdfPageCount, 3, reason: 'a page was added after the two of the PDF');
     expect(saved.nativePages, {2});
     expect(saved.documentText, '## Summary\n\nCells divide.\n');
