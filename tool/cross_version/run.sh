@@ -21,5 +21,5 @@ wait $pa || bad=1
 wait $pb || bad=1
 rm -rf "$meet"
 echo "== $pair: $([ $bad = 0 ] && echo 'no problem' || echo 'PROBLEMS')"
-grep -h "PROBLEM\|Error:\|    here: \|    there: " "$out/$pair-a.log" "$out/$pair-b.log" | cut -c1-900
+grep -h "PROBLEM\|KNOWN\|the versions of\|Error:\|    here: \|    there: " "$out/$pair-a.log" "$out/$pair-b.log" | cut -c1-900
 exit $bad
