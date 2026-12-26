@@ -248,7 +248,10 @@ extension _Rounds on AssistantChat {
     // question is answered in one round; a model with tools searches again with its own words only when they do not answer it)
     const prefill = true;
     final roundImages = <AiImage>[];
-    final all = allNotes && !openToo ? [for (final t in agent.allTools) if (notesAgentTools.contains(t.name) || t.name.startsWith('ext_')) t] : [...agent.allTools, if (index != null) ..._noteTools(roundImages, answer)];
+    final all = [
+      if (allNotes && !openToo) ...[for (final t in agent.allTools) if (notesAgentTools.contains(t.name) || t.name.startsWith('ext_')) t] else ...[...agent.allTools, if (index != null) ..._noteTools(roundImages, answer)],
+      if (_tutoring) _askTool(choiceOnly: _textCalls || !ai.canCallTools),
+    ];
     final names = {for (final t in all) t.name};
     String? groupOf(String name) => allNotes && notesAgentCore.contains(name) ? null : agentGroupOf(name);
     final open = <String>{};
@@ -263,7 +266,7 @@ extension _Rounds on AssistantChat {
     String moreText() => readOnly ? '' : agentMoreTools(open, only: names);
     final userSystem = ai.template(AiTask.assistant).system;
     final canView = ai.canSeeImages && (!allNotes || openToo) && (pageImages != null || imageById != null);
-    final follow = readOnly && ai.contextChars >= _roomyChars;
+    final follow = readOnly && !_tutoring && ai.contextChars >= _roomyChars;
     String bare(bool native) => readOnly
         ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes, prefilled: prefill, canViewImages: canView)
         : allNotes && !openToo
@@ -272,7 +275,7 @@ extension _Rounds on AssistantChat {
                 native ? agentSystemNative(more: moreText(), canViewImages: canView) : agentSystem(usable(), more: moreText(), canViewImages: canView),
                 if (openToo) AiTexts.besideNote.fill(),
               ].join('\n\n');
-    String systemFor(bool native) => follow ? [bare(native), AiTexts.nextQuestions.fill()].join('\n\n') : bare(native);
+    String systemFor(bool native) => [bare(native), if (_tutoring) AiTexts.tutorRole.fill(), if (follow) AiTexts.nextQuestions.fill()].join('\n\n');
 
     final used = history.fold<int>(0, (sum, t) => sum + t.text.length) + systemFor(_textCalls || !ai.canCallTools).length;
     var budget = (ai.contextChars - used).clamp(1000, 1 << 30);
@@ -294,11 +297,12 @@ extension _Rounds on AssistantChat {
         lead = whole?.lead ?? const [];
         user = [
           if (given.isNotEmpty) 'Passages of the notes:\n$given',
-          agentRequest(whole?.text ?? read.text, request, whereAmI == null ? agent.selected?.call()?.trim() : null),
+          agentRequest(_withStudent(whole?.text ?? read.text), request, whereAmI == null ? agent.selected?.call()?.trim() : null),
         ].join('\n\n');
         _citable(answer, await index!(), read.excerpts.text);
       } else if (allNotes) {
-        final given = await _readNotes(knowledge, request, previous, budget, answer);
+        final found = await _readNotes(knowledge, request, previous, budget, answer);
+        final given = _withStudent(found);
         user = readOnly ? ai.converseNotesPrompt(given, request).user : notesAgentRequest(given, request);
         if (readOnly) answer.prompt = ai.converseNotesPrompt(given, request, history: history, images: userImages);
       } else {
@@ -309,7 +313,7 @@ extension _Rounds on AssistantChat {
         answer.known = read.marks;
         final whole = _noteFirst(read);
         lead = whole?.lead ?? const [];
-        final body = whole?.text ?? read.text;
+        final body = _withStudent(whole?.text ?? read.text);
         // (what is selected is in what was read, when there is a [whereAmI] to say it)
         user = readOnly ? ai.conversePrompt(body, request).user : agentRequest(body, request, whereAmI == null ? agent.selected?.call()?.trim() : null);
         if (readOnly) answer.prompt = ai.conversePrompt(body, request, history: [...lead, ...history], images: userImages);
@@ -446,6 +450,18 @@ extension _Rounds on AssistantChat {
         if (at >= most) {
           results.add('${calls[at++].name}: not done, there were too many calls at once.');
           continue;
+        }
+        if (_tutoring && calls[at].name == 'tutor.ask') {
+          final call = calls[at++];
+          final refused = call.error ?? _askQuestion(answer, call.args, choiceOnly: !native && !ai.canCallTools, seen: results.join('\n'));
+          if (refused != null) {
+            results.add('${call.name}: $refused');
+            continue;
+          }
+          // (the turn ends with the question: what else was asked for is not done)
+          answer.text = split.text.replaceAll('```', '').trim();
+          if (words.isNotEmpty && answer.steps.lastOrNull?.isNote == true) answer.steps = answer.steps.sublist(0, answer.steps.length - 1);
+          return false;
         }
         final turn = _Turn(tools, answer, done, readOnly: readOnly, directly: directly, openNote: !allNotes || openToo, beside: openToo, open: open, groupOf: groupOf);
         final together = _together(agent, turn, calls, at, most);

@@ -99,6 +99,7 @@ import '../citations/lookup.dart';
 import '../citations/source.dart';
 import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
+import '../ai/tutor.dart' show TutorDesk;
 import '../ai/chat_scope.dart';
 import '../ai/cite_places.dart';
 import '../ai/citations.dart' show CitedSource, citedInk, quoteQuery;

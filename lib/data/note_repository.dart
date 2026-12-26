@@ -764,7 +764,7 @@ class NoteRepository {
       final goneMastery = await txn.delete('mastery_log', where: 'note_id = ?', whereArgs: [id]) > 0;
       await txn.delete('reminders', where: 'kind = ? AND ref_id = ?', whereArgs: ['note', id]);
       await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [id]);
-      await txn.delete('settings', where: 'key IN (?, ?)', whereArgs: ['assistant_chat:$id', 'hidden_study:$id']);
+      await txn.delete('settings', where: 'key IN (?, ?, ?)', whereArgs: ['assistant_chat:$id', 'hidden_study:$id', 'tutor_on:$id']);
       await LearningRepository.forgetCoach(txn, id);
       await txn.delete('sync_stubs', where: 'id = ?', whereArgs: [id]);
       final pendingBlobs = <String>[];

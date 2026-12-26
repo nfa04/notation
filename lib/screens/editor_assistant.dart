@@ -86,6 +86,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       ),
       // (whether it may edit is kept, for every note alike)
       settings: repo.settings,
+      tutorDesk: TutorDesk.of(repo, widget.masteryLog, 'tutor_on:$id', noteId: id),
     )
       ..restoreCards()
       ..restoreChat();
