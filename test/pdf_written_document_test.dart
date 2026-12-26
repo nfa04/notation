@@ -287,11 +287,11 @@ void main() {
     await settle(tester, () => find.byKey(const ValueKey('mode-document-label')).evaluate().isNotEmpty);
     await tester.pump(const Duration(seconds: 2));
     // (the page is written in the background: looked for until it is saved, up to 20 s on a slow machine)
-    var saved = (await tester.runAsync(() => repo.loadNote(id)))!;
+    var saved = (await tester.runAsync<NoteData?>(() => repo.loadNote(id)))!;
     for (var i = 0; i < 200 && (saved.pdfPageCount != 3 || saved.documentText.isEmpty); i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(milliseconds: 100));
-      saved = (await tester.runAsync(() => repo.loadNote(id)))!;
+      saved = (await tester.runAsync<NoteData?>(() => repo.loadNote(id)))!;
     }
     expect(saved.pdfPageCount, 3, reason: 'a page was added after the two of the PDF');
     expect(saved.nativePages, {2});

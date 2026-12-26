@@ -207,6 +207,7 @@ void main() {
           await swap('$at.end');
           return taken;
         }
+        // ignore: close_sinks (the channel closes it)
         final Socket socket;
         if (isA) {
           final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
