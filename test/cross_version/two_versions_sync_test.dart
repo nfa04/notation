@@ -8,7 +8,7 @@
 // KNOWN in the log: what cannot work between these versions and is no failure. A note locked by 0.3.0 or later has a lock (Argon2id) that
 // 0.2.2 cannot read: 0.2.2 leaves it out without a word, and a note it had already stays readable there until it is updated.
 //
-// XV_DIR: a folder both processes use. XV_ROLE: `a` (offers the link) or `b`. XV_PAIR: a name for the log.
+// XV_DIR: a folder both processes use. XV_ROLE: `a` (offers the link) or `b`; `updated` for the second part. XV_PAIR: a name for the log.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -108,6 +108,7 @@ class _SocketChannel implements PeerChannel {
 void main() {
   final base = Platform.environment['XV_DIR'];
   final role = Platform.environment['XV_ROLE'] ?? 'a';
+  final updated = role == 'updated'; // (the second part: one process, both devices)
   setUpAll(AppDatabase.initFfi);
 
   // (direct: device to device; sealed and plain: through a cloud folder, with and without encryption)
@@ -448,6 +449,102 @@ void main() {
       await d.db.close();
     }
     expect(problems, isEmpty, reason: problems.join('\n'));
-  }, skip: base == null ? 'started by tool/cross_version/run.sh' : false, timeout: const Timeout(Duration(minutes: 6)));
+  }, skip: base == null || updated ? 'started by tool/cross_version/run.sh' : false, timeout: const Timeout(Duration(minutes: 6)));
+
+  // Then both devices have this version (the earlier one was updated, with the database it had) and sync again: what the earlier version
+  // could not take has to come in now.
+  test('after the update of both: $way', () async {
+    final dir = Directory('${base!}/$way');
+    final problems = <String>[];
+    void say(String s) => debugPrint('XV ${Platform.environment['XV_PAIR'] ?? ''} $way updated: $s');
+    void check(bool ok, String what) {
+      say('${ok ? 'ok     ' : 'PROBLEM'} $what');
+      if (!ok) problems.add(what);
+    }
+
+    Object? read(String name) => (jsonDecode(File('${dir.path}/$name').readAsStringSync()) as Map)['v'];
+    final secret = SyncSecret(base64.decode(read('secret') as String));
+    final room = (await secret.roomKeys()).room;
+    final devices = <String, Device>{}, locks = <String, NoteLockService>{};
+    for (final role in ['a', 'b']) {
+      final d = devices[role] = await Device.create(role == 'a' ? 'Laptop' : 'Tablet', Directory('${dir.path}/dev_$role'), profileId: 'aaaaaaaaaaaaaaaa');
+      d.withAudio();
+      if (_isNew) (d as dynamic).withHistory();
+      check(d.identity.id == (read('identity.$role') as Map)['id'], 'device $role is the one it was');
+      locks[role] = NoteLockService(d.repo, d.files, deviceAuth: _NoDevice(), vault: _Vault());
+    }
+    final a = devices['a']!, b = devices['b']!;
+    addTearDown(a.db.close);
+    addTearDown(b.db.close);
+    for (final d in [a, b]) {
+      for (final o in [a, b]) {
+        await d.book.add(PairedDevice(id: o.identity.id, name: o.name, publicKey: o.identity.publicKey, addedAt: 1));
+      }
+    }
+    Future<void> sync() async {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      if (way == 'direct') {
+        final (c1, c2) = await pipe();
+        final r = await Future.wait([a.session(c1, secret, room).run(), b.session(c2, secret, room).run()]);
+        check(r.every((x) => x.ok), 'the meeting ends well ${r[0].problem ?? ''} ${r[1].problem ?? ''}');
+        return;
+      }
+      for (final d in [a, b, a]) {
+        final r = await FolderSync(folder: DirectoryCloudFolder(Directory('${dir.path}/cloud')), library: d.library, book: d.book, settings: d.settings, deviceId: d.identity.id, deviceName: d.name, key: secret.cloudKey, encrypted: way == 'sealed', place: 'test/folder', layout: FolderLayout.shared).run();
+        check(r.problems.isEmpty, 'the run on the folder ends well ${r.problems}');
+      }
+    }
+
+    await sync();
+    await sync();
+    Future<int> lockedOn(Device d) async => (await d.db.query('notes', columns: ['id'], where: 'lock_mode != 0')).length;
+    final early = [await lockedOn(a), await lockedOn(b)];
+    if (early.any((n) => n < 4)) {
+      // (devices that sync directly tell each other only what is new, and all of it once a day: `SyncPeers.fullEvery`)
+      say('KNOWN   right after the update not every lock has come in (a has ${early[0]} of 4, b ${early[1]}): the direct sync brings the rest within a day');
+      check(way == 'direct', 'through the folder they come in at once');
+      for (final d in [a, b]) {
+        await d.db.update('sync_peers', {'full_at': 0});
+      }
+      await sync();
+      await sync();
+    }
+    for (final maker in ['a', 'b']) {
+      final ids = read('ids.$maker') as Map;
+      for (final what in ['fresh', 'secret']) {
+        final id = ids[what] as String;
+        for (final role in ['a', 'b']) {
+          final d = devices[role]!;
+          final row = (await d.db.query('notes', columns: ['lock_mode', 'document_text'], where: 'id = ?', whereArgs: [id])).firstOrNull;
+          check(row?['lock_mode'] == 2 && row?['document_text'] == '', 'the $what note that $maker locked is locked on $role (${row == null ? 'not there' : 'lock ${row['lock_mode']}, text "${row['document_text']}"'})');
+          if (row?['lock_mode'] != 2) continue;
+          final opens = await locks[role]!.unlock(id, 'pass $maker');
+          final text = opens ? await d.text(id) : null;
+          final expected = what == 'fresh' ? 'locked before the first sync' : 'edited under the lock by ${maker == 'a' ? 'b' : 'a'}';
+          final plain = what == 'secret' && text == 'plain words of $maker'; // (the other side could not read the lock, and made no edit)
+          check(opens && (text == expected || plain), 'and opens there with its passphrase (it says: "$text")');
+          await locks[role]!.seal(id);
+        }
+      }
+    }
+
+    // Two changes with the very same version (made in the same millisecond, or counted up from the same version on two clocks that are
+    // behind it): what happens to them. Written down, not judged.
+    final id = await a.note('Same', 'start');
+    await sync();
+    await a.edit(id, 'by a');
+    await b.edit(id, 'by b');
+    final v = (await a.db.query('notes', columns: ['hlc'], where: 'id = ?', whereArgs: [id])).single['hlc'];
+    await b.db.update('notes', {'hlc': v}, where: 'id = ?', whereArgs: [id]);
+    await sync();
+    await sync();
+    say('KNOWN   two changes with the same version: a has "${await a.text(id)}", b has "${await b.text(id)}"');
+    await a.edit(id, 'by a, again');
+    await sync();
+    await sync();
+    Future<List<String>> all(Device d) async => [for (final r in await d.db.query('notes', where: "title LIKE 'Same%'")) '${r['document_text']}'];
+    say('KNOWN   and after another change on a: a has ${await all(a)}, b has ${await all(b)}');
+    expect(problems, isEmpty, reason: problems.join('\n'));
+  }, skip: base == null || !updated ? 'started by tool/cross_version/run.sh' : false, timeout: const Timeout(Duration(minutes: 3)));
   }
 }

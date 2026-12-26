@@ -19,7 +19,9 @@ side b "$b" & pb=$!
 bad=0
 wait $pa || bad=1
 wait $pb || bad=1
+# then this version opens both libraries, as after an update of the other device
+side updated "$here" || bad=1
 rm -rf "$meet"
 echo "== $pair: $([ $bad = 0 ] && echo 'no problem' || echo 'PROBLEMS')"
-grep -h "PROBLEM\|KNOWN\|the versions of\|Error:\|    here: \|    there: " "$out/$pair-a.log" "$out/$pair-b.log" | cut -c1-900
+grep -h "PROBLEM\|KNOWN\|the versions of\|Error:\|    here: \|    there: " "$out/$pair-a.log" "$out/$pair-b.log" "$out/$pair-updated.log" | cut -c1-900
 exit $bad
