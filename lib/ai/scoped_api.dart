@@ -5,7 +5,7 @@ import 'note_agent.dart';
 /// The one place where the sources the person chose for a conversation are kept to by the tools of the assistant. While the sources are a
 /// choice, the tools work through this and nothing else. It passes on only the calls named here, each with its check: every other call of
 /// [ExtensionApi], also one added later, is refused by the class it extends, until it is written down here.
-class ScopedNotesApi extends ExtensionApi {
+class ScopedNotesApi extends ExtensionApi implements WorkCheckApi {
   final ExtensionApi inner;
 
   /// The notes that may be read. A note the assistant makes is added.
@@ -27,7 +27,7 @@ class ScopedNotesApi extends ExtensionApi {
 
   /// The tools that work inside the open note, offered beside them in a turn that may change it.
   static const openNoteTools = {
-    'note.get', 'note.insertText', 'note.replaceText', 'note.format', 'note.inspect', 'note.setTitle', 'note.resolveChanges', 'note.addTags', //
+    'work.check', 'note.get', 'note.insertText', 'note.replaceText', 'note.format', 'note.inspect', 'note.setTitle', 'note.resolveChanges', 'note.addTags', //
     'note.moveToFolder', 'cards.add', 'pages.list', 'pages.add', 'pages.delete', 'pages.move', 'pages.setup', 'textBoxes.list', 'textBoxes.add', //
     'textBoxes.move', 'textBoxes.delete', 'images.list', 'images.move', 'images.delete', 'draw.shape', 'draw.strokes',
   };
@@ -131,6 +131,14 @@ class ScopedNotesApi extends ExtensionApi {
   Future<void> copy(String text) => inner.copy(text);
 
   // ---- what works inside the open note (offered only when it is one of the sources, see [openNoteTools])
+
+  @override
+  Future<String> checkWork(int? page) async {
+    _check(null);
+    final api = inner;
+    if (api is! WorkCheckApi) throw ExtensionError('No note is open whose work could be checked.');
+    return (api as WorkCheckApi).checkWork(page);
+  }
 
   @override
   Future<void> insertText(String text) async {

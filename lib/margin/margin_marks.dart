@@ -29,6 +29,7 @@ const marginKinds = <MarginKind>[
   MarginKind('said', 'Said', 'What was being said when this was written'),
   MarginKind('question', 'Question marks', 'A question mark written by hand beside something: tap it to ask about that'),
   MarginKind('cards', 'Cards to make', 'Definitions and formulas of a lecture note that look worth a card'),
+  MarginKind('work', 'Check my work', 'Right and wrong beside each line you asked to have checked'),
 ];
 
 /// How a mark looks: quiet (the ink), active (the accent: something the person can act on or has chosen) or a warning (orange: unsure

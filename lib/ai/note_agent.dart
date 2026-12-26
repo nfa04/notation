@@ -96,7 +96,7 @@ class AgentTool {
 }
 
 const _readingTools = {
-  'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.view', 'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'notes.list', //
+  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.view', 'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'notes.list', //
   'folders.list', 'pages.list', 'textBoxes.list', 'images.list', 'tasks.list', 'study.list', 'calendar.events', 'reminders.list', 'tools.more',
 };
 
@@ -183,9 +183,27 @@ List<Map<String, Object?>> _strokeList(Map<String, Object?> args) {
 
 String _shortened(String text, [int max = 60]) => text.length > max ? '${text.substring(0, max)}...' : text;
 
+/// What can check the handwritten work of the open note ("Check my work").
+abstract class WorkCheckApi {
+  /// The lines of [page] (from 1; null: the one in view) and whether each is right, as text.
+  Future<String> checkWork(int? page);
+}
+
 /// What the assistant can do with a note. Writing to the network, keeping data and drawing are left out on purpose: the text of a note
 /// is what the model reads, and text that was put in a note (a PDF, a page copied from somewhere) must not be able to send it elsewhere.
 final agentTools = <AgentTool>[
+  AgentTool(
+    name: 'work.check',
+    usage: 'work.check {"page"?} : checks the handwritten work on a page of the open note (the one in view by default), line by line, and marks the lines beside the page. '
+        'Use it when the user asks to check their work. A verdict "checked by the app" is certain: never contradict it.',
+    parameters: _schema({'page': {'type': 'integer', 'description': 'The page, from 1.'}}),
+    describe: (args) => AgentAction(tr('Check the work on the page')),
+    run: (api, args) async {
+      final page = _int(args, 'page');
+      if (api is! WorkCheckApi) throw ExtensionError('No note is open whose work could be checked.');
+      return (api as WorkCheckApi).checkWork(page);
+    },
+  ),
   AgentTool(
     name: 'note.get',
     usage: 'note.get {} : the title and the text of the note (the start of it, for a long one: for the pages of a PDF use pdf.read). Use it when the passages are not enough.',
@@ -1263,7 +1281,7 @@ const documentSyntax = 'What the written document understands (Markdown): # head
 /// The tools the assistant has at hand from the start; the others come in [agentToolGroups], told about only by name until the model
 /// asks for a group (a small model reads a long list of tools slowly and picks worse from it; a service is paid by the token).
 const agentCoreTools = {
-  'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.replaceText', 'note.format', 'note.setTitle', //
+  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.replaceText', 'note.format', 'note.setTitle', //
   'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'tasks.add',
 };
 
