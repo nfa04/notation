@@ -63,6 +63,28 @@ void newStudyPlan(BuildContext context, StudyPlanner planner, NoteRepository rep
   Navigator.push(context, MaterialPageRoute<void>(builder: (_) => StudyPlanSetup(planner: planner, repository: repository, entry: draft, isNew: true, clock: clock)));
 }
 
+/// Opens the setup of a new plan with what a course knows of it filled in: the [name], the day of the [exam] (and its time) and the
+/// notes of the folder [folderId] and of those below it; all of it can be changed. [onSaved] is told the plan's id when it is kept for
+/// the first time.
+Future<void> newStudyPlanFor(BuildContext context, StudyPlanner planner, NoteRepository repository,
+    {required String name, required DateTime exam, int? examTime, required String folderId, required Future<void> Function(String planId) onSaved, DateTime Function()? clock}) async {
+  final draft = planner.draft(name: name, exam: exam).copyWith(examTime: () => examTime);
+  Future<void>? saved;
+  void check() {
+    if (planner.plans.any((p) => p.id == draft.id)) saved ??= onSaved(draft.id);
+  }
+
+  // (kept is seen at the planner, not at the way back from this page: the page of the tab can go away before the setup does)
+  planner.addListener(check);
+  try {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => StudyPlanSetup(planner: planner, repository: repository, entry: draft, isNew: true, folderId: folderId, clock: clock)));
+    check();
+    await saved;
+  } finally {
+    planner.removeListener(check);
+  }
+}
+
 /// The plans for exams: how far each is, its next session, and what wants it made again (missed sessions, a new event at the time of
 /// one). A new plan is made on [StudyPlanSetup] and shown as a proposal ([StudyProposalPage]) before anything goes in the calendar.
 class StudyPlanScreen extends StatefulWidget {
@@ -288,7 +310,10 @@ class StudyPlanSetup extends StatefulWidget {
   final bool isNew;
   final DateTime Function()? clock;
 
-  const StudyPlanSetup({super.key, required this.planner, required this.repository, required this.entry, this.isNew = false, this.clock});
+  /// The folder whose notes a new plan starts with (a course's); null: none.
+  final String? folderId;
+
+  const StudyPlanSetup({super.key, required this.planner, required this.repository, required this.entry, this.isNew = false, this.folderId, this.clock});
 
   @override
   State<StudyPlanSetup> createState() => _StudyPlanSetupState();
@@ -372,6 +397,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
       _loaded = true;
       // (a new plan is in no calendar: putting it in one is a choice)
     });
+    if (widget.folderId case final folder?) await _addNotesOf(folder, await widget.repository.listFolders());
   }
 
   /// The calendar the sessions go to when the person chooses to put them in one: the "Study" calendar, else a new one, else the first.
@@ -432,6 +458,12 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     final picked = await pickFolder(context, folders: folders, title: tr('A folder to study'), offerTopLevel: false);
     final folderId = picked?.$1;
     if (folderId == null || !mounted) return;
+    await _addNotesOf(folderId, folders, say: true);
+  }
+
+  /// Adds the notes of [folderId] and of the folders below it; [say]: tells what was left out.
+  Future<void> _addNotesOf(String folderId, List<FolderEntry> folders, {bool say = false}) async {
+    if (!mounted) return;
     final taken = _noteIds.toSet();
     final ids = <String>[];
     void collect(String folder) {
@@ -458,11 +490,12 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     if (added.isEmpty) {
+      if (!say) return;
       messenger.showSnackBar(SnackBar(content: Text(ids.isEmpty ? 'That folder has no notes to add.' : 'Nothing to study was found in the notes of that folder.')));
       return;
     }
     setState(() => _e = _e.copyWith(units: [..._e.units, ...added]));
-    if (empty > 0) messenger.showSnackBar(SnackBar(content: Text.verbatim(trCount(empty, 'Nothing to study was found in 1 note; it was left out.', 'Nothing to study was found in {n} notes; they were left out.'))));
+    if (say && empty > 0) messenger.showSnackBar(SnackBar(content: Text.verbatim(trCount(empty, 'Nothing to study was found in 1 note; it was left out.', 'Nothing to study was found in {n} notes; they were left out.'))));
   }
 
   bool _canSplit(String noteId) => (widget.planner.topics?.ready ?? false) && StudyTopicSplitter.canSplit(_e.units, noteId);
@@ -1293,7 +1326,9 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
     // (a part renamed or marked as done may leave every session as it is, and still has to be kept)
     final stored = widget.planner.plans.where((x) => x.id == e.id).firstOrNull;
     final partsChanged = stored != null && !listEquals([for (final x in stored.edits) x.key], [for (final x in e.edits) x.key]);
-    final canApprove = !_existing || _p.hasChanges || partsChanged || e.target.make != null;
+    // (another day of the exam is a change to keep, also when the sessions stay as they are)
+    final examMoved = stored != null && stored.exam != e.exam;
+    final canApprove = !_existing || _p.hasChanges || partsChanged || examMoved || e.target.make != null;
     return PopScope(
       canPop: !widget.unsaved && !_edited,
       onPopInvokedWithResult: (popped, _) {
@@ -1328,7 +1363,7 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
                   scheme.surfaceContainerHighest, scheme.onSurface),
             if (_p.calendarUnread)
               _note('study-unread', tr('The calendars could not be read, so their events were not taken into account.'), scheme.tertiaryContainer, scheme.onTertiaryContainer),
-            if (_existing && !_p.hasChanges && !partsChanged) _note('study-unchanged', tr('Nothing changes.'), scheme.surfaceContainerHighest, scheme.onSurface),
+            if (_existing && !_p.hasChanges && !partsChanged && !examMoved) _note('study-unchanged', tr('Nothing changes.'), scheme.surfaceContainerHighest, scheme.onSurface),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: Padding(

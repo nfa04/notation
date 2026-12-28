@@ -835,7 +835,8 @@ class NoteHistory extends ChangeNotifier {
       {required Future<NoteData> Function() current,
       required Future<void> Function(NoteVersion version) applyVersion,
       required Future<void> Function(List<CollabOp> changes) applyChanges,
-      required String tag}) async {
+      required String tag,
+      void Function() Function(Map<int, int> oursPages)? keepPages}) async {
     final branch = await activeBranch(noteId);
     if (branch == onto) throw StateError(tr('The note is on that branch already.'));
     await current();
@@ -891,7 +892,9 @@ class NoteHistory extends ChangeNotifier {
         final result = prepared[i].run(await current());
         if (result.conflicts.isNotEmpty) throw StateError(tr('The note changed while this was done: nothing was moved.'));
         if (result.ops.isEmpty) continue;
+        final keep = keepPages?.call(result.oursPages);
         await applyChanges(result.ops);
+        keep?.call();
         await snapshot(noteId, reason: VersionReason.picked, manual: steps[i].manual, label: steps[i].label);
         made++;
       }

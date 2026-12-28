@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import '../ai/cloze.dart';
 import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
+import '../data/page_move_repository.dart';
 import '../data/picture_refs.dart';
+import '../core/page_moves.dart';
 
 /// The kinds of questions of a saved quiz.
 enum QuizType {
@@ -126,6 +128,11 @@ class QuizItem {
 
   QuizItem copyWith({String? id, double? order}) =>
       QuizItem(id: id ?? this.id, type: type, prompt: prompt, options: options, correct: correct, answer: answer, explanation: explanation, noteId: noteId, page: page, anchor: anchor, order: order ?? this.order);
+
+  /// This question on page [page].
+  QuizItem onPage(int? page) => page == this.page
+      ? this
+      : QuizItem(id: id, type: type, prompt: prompt, options: options, correct: correct, answer: answer, explanation: explanation, noteId: noteId, page: page, anchor: anchor, order: order);
 }
 
 /// How one question went in an attempt.
@@ -194,6 +201,15 @@ class QuizRepository {
   /// Fires after a quiz changed, here or by a sync.
   Stream<void> get changes => store.changes.where((g) => g.any((x) => x.startsWith('q:')));
 
+  late final PageMoveStore _moves = PageMoveStore(store.database);
+
+  /// The question of the row [r], on the page its page is now.
+  static QuizItem _read(LearningItem r, Map<String, PageMoves> moves) {
+    final q = QuizItem.fromItem(r);
+    final of = moves[q.noteId];
+    return of == null ? q : q.onPage(of.current(q.page, LearningRepository.pagesSince(r.data, r.updatedAt)));
+  }
+
   /// Every quiz that is there, by name.
   Future<List<SavedQuiz>> all() async {
     final out = <SavedQuiz>[];
@@ -209,7 +225,8 @@ class QuizRepository {
     final rows = await store.list(LearningRepository.quizGroup(quizId));
     final header = rows.where((r) => r.kind == 'quiz' && r.id == quizId).firstOrNull;
     if (header == null) return null;
-    final questions = [for (final r in rows) if (r.kind == 'question') QuizItem.fromItem(r)]
+    final moves = await _moves.all();
+    final questions = [for (final r in rows) if (r.kind == 'question') _read(r, moves)]
       ..sort((a, b) {
         final c = a.order.compareTo(b.order);
         return c != 0 ? c : a.id.compareTo(b.id);
@@ -268,12 +285,31 @@ class QuizRepository {
   Future<QuizItem> addQuestion(String quizId, QuizItem q) async {
     final last = (await load(quizId))?.questions.lastOrNull?.order ?? 0;
     final data = _clean(q.copyWith(order: last.floorToDouble() + 1).toData());
-    return QuizItem.fromItem(await store.put(LearningRepository.quizGroup(quizId), 'question', data));
+    // (where pages of the note were moved before, the question says it was written after that)
+    if (data['page'] != null && !(await _moves.of(q.noteId!)).isEmpty) {
+      data['pt'] = await PageMoveStore.stampIn(store.database, q.noteId!, DateTime.now().millisecondsSinceEpoch);
+    }
+    return _read(await store.put(LearningRepository.quizGroup(quizId), 'question', data), await _moves.all());
   }
 
   /// Writes the content of an existing question (its place stays; [move] changes that).
   Future<void> updateQuestion(QuizItem q) async {
-    await store.update(q.id, q.toData()..remove('order'));
+    final data = q.toData()..remove('order');
+    final old = q.noteId == null ? null : await store.get(q.id);
+    final moves = old == null ? PageMoves.empty : await _moves.of(q.noteId!);
+    if (old != null && !moves.isEmpty) {
+      final since = LearningRepository.pagesSince(old.data, old.updatedAt);
+      final was = QuizItem.fromItem(old);
+      if (was.noteId == q.noteId && moves.current(was.page, since) == q.page) {
+        // (the page was not changed by hand: what the row says of it stays, also while that page is gone)
+        data
+          ..remove('page')
+          ..['pt'] = since;
+      } else {
+        data['pt'] = await PageMoveStore.stampIn(store.database, q.noteId!, DateTime.now().millisecondsSinceEpoch);
+      }
+    }
+    await store.update(q.id, data);
   }
 
   Future<void> removeQuestion(String questionId) => store.remove(questionId);
@@ -284,7 +320,8 @@ class QuizRepository {
     final at = questions.indexWhere((q) => q.id == questionId);
     final row = at < 0 ? null : await store.get(questionId);
     if (row == null) return;
-    final copy = await store.put(row.grp, 'question', row.data);
+    // (the copy means the same pages as of the same time)
+    final copy = await store.put(row.grp, 'question', {...row.data, if (row.data['page'] != null) 'pt': LearningRepository.pagesSince(row.data, row.updatedAt)});
     final order = [for (final q in questions) q.id]..insert(at + 1, copy.id);
     await _arrange(order, {for (final q in questions) q.id: q.order, copy.id: questions[at].order}, copy.id);
   }

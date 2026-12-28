@@ -126,10 +126,13 @@ class HistoryPanel extends StatefulWidget {
 
   /// [applyChanges] where the PDF or its pages change with them.
   final Future<void> Function(List<CollabOp> changes, PdfPagesChange pages)? applyPages;
+  /// Called before the changes of another line of the history are put in, with where the pages of the note go by them
+  /// ([MergeResult.oursPages]); what it gives is called once they are in.
+  final VoidCallback Function(Map<int, int> oursPages)? keepPages;
   final VoidCallback onClose;
 
   const HistoryPanel(
-      {super.key, required this.history, required this.noteId, required this.current, required this.restore, this.apply, this.applyChanges, this.applyPages, required this.onClose});
+      {super.key, required this.history, required this.noteId, required this.current, required this.restore, this.apply, this.applyChanges, this.applyPages, this.keepPages, required this.onClose});
 
   @override
   State<HistoryPanel> createState() => _HistoryPanelState();
@@ -321,7 +324,9 @@ class _HistoryPanelState extends State<HistoryPanel> {
       if (result.conflicts.any((c) => !choice.choices.containsKey(c.key)) || (result.pages?.conflict == true && !choice.choices.containsKey(PreparedMerge.pagesKey))) throw StateError(tr('The note changed while you were looking: please look again.'));
       final reason = switch (operation) { HistoryOperation.merge => VersionReason.merge, HistoryOperation.cherryPick => VersionReason.picked, HistoryOperation.revert => VersionReason.reverted };
       await widget.history.safetySnapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.merge : VersionReason.restore, who: source);
+      final keep = widget.keepPages?.call(result.oursPages);
       await _apply(result.ops, ready.pagesChange(now, result));
+      keep?.call();
       // (a merge of which only a part was taken is not a merge: the rest is offered again the next time)
       if (operation == HistoryOperation.merge && choice.only == null) {
         await widget.history.completeMerge(widget.noteId, source!, ready.version);
@@ -360,7 +365,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     if (ok != true || !mounted) return;
     await _guarded(() async {
       final made = await widget.history.rebase(widget.noteId, onto,
-          current: widget.current, applyVersion: widget.apply!, applyChanges: widget.applyChanges!, tag: tr('before rebase'));
+          current: widget.current, applyVersion: widget.apply!, applyChanges: widget.applyChanges!, tag: tr('before rebase'), keepPages: widget.keepPages);
       if (!mounted) return;
       setState(() => _shown = null);
       _snack(trCount(made, '1 version was put on top', '{n} versions were put on top'));
@@ -396,7 +401,9 @@ class _HistoryPanelState extends State<HistoryPanel> {
         return;
       }
       await widget.history.safetySnapshot(widget.noteId, reason: VersionReason.merge, who: source);
+      final keep = widget.keepPages?.call(merge.result.oursPages);
       await _apply(merge.changes, merge.pages);
+      keep?.call();
       await widget.history.completeMerge(widget.noteId, source, merge.head);
       if (!mounted) return;
       setState(() => _shown = null);

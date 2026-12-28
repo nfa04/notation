@@ -6,6 +6,7 @@ import 'package:notes/collab/replica.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/layers.dart';
+import 'package:notes/core/page_moves.dart';
 
 DrawingStroke line(String id, double y, {String? layer}) =>
     DrawingStroke(id: id, color: Colors.black, width: 3, points: [for (var i = 0; i < 6; i++) Offset(10.0 + i * 5, y + i)])..layer = layer ?? '';
@@ -35,6 +36,16 @@ void main() {
     // and the other way round: taking in mine where the page was put in
     final back = threeWay(base, theirs, ours());
     expect(pages(apply(theirs, back.ops)), {'a': 0, 'new': 1, 'b': 2, 'mine': 2});
+  });
+
+  test('a merge says where the pages went, for what is kept by page number', () {
+    final base = note({0: [line('a', 10)], 1: [line('b', 10)]});
+    final theirs = note({0: [line('a', 10)], 1: [line('new', 10)], 2: [line('b', 10)]});
+    final to = pageMapOf(threeWay(base, note({0: [line('a', 10)], 1: [line('b', 10)]}), theirs).oursPages);
+    // (also the pages after the last one with something on it)
+    expect([to(0), to(1), to(2)], [0, 2, 3]);
+    expect(pageMapOf(const {})(4), 4);
+    expect([for (var i = 0; i < 4; i++) pageMapOf(const {0: 0, 1: -1, 2: 1})(i)], [0, null, 1, 2]);
   });
 
   test('both sides writing on a new page: one page if they do not cover each other, else two', () {

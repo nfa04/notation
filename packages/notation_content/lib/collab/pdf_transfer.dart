@@ -95,6 +95,30 @@ class PdfTransfer {
   /// Called while no screen shows the note, when somebody gave its PDFs another order of pages.
   Future<void> Function(NoteData note, PdfLayoutChange change)? onHeadlessLayout;
 
+  /// Called while no screen shows the note, when somebody moved the pages of a notebook: the note [noteId] is to keep where they went.
+  Future<void> Function(NoteData note, String id, Object? move)? onHeadlessRenumber;
+
+  /// Tells the others that pages of a notebook went elsewhere here ([move]: by how they are numbered; what is on them goes to them with
+  /// the other changes). It is for what each of them keeps by page number, beside the note. An older version passes it by.
+  void announceRenumber(String id, Map<String, Object?> move) => _announce({'t': 'renumber', 'id': id, 'a': move});
+
+  /// Takes a change of page numbers somebody else made. False when it is not one, and so not to be passed on.
+  Future<bool> takeRenumber(Object? id, Object? move) async {
+    if (id is! String || id.isEmpty || id.length > 100 || move is! Map) return false;
+    final binding = hub.holder.binding;
+    final note = hub.holder.headless;
+    try {
+      if (binding != null) {
+        await binding.onRenumber?.call(id, move);
+      } else if (note != null) {
+        await onHeadlessRenumber?.call(note, id, move);
+      }
+    } catch (e) {
+      contentLog('[live] the numbers of the pages could not be taken: $e'); // (the others still get them)
+    }
+    return true;
+  }
+
   /// Tells the others that the pages of the PDF were arranged here (see [PageArrangement]); the same is done to their copy of the file.
   void announcePages(PageArrangement arrangement) => _announce({'t': 'pages', 'a': arrangement.toJson()});
 

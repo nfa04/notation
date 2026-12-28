@@ -48,6 +48,9 @@ const _months = <String, int>{
   'janv': 1, 'févr': 2, 'avr': 4, 'juil': 7, 'déc': 12,
 };
 
+/// The names of the months this reads (English, German, French; in lower case), by number.
+const monthNumbers = _months;
+
 final _monthNames = (_months.keys.toList()..sort((a, b) => b.length.compareTo(a.length))).join('|');
 
 final _iso = RegExp(r'(?<![\d.])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d])');

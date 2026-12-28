@@ -680,6 +680,14 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     }
   }
 
+  /// The course to show in the folders page (asked from the calendar or the dashboard), taken by it.
+  final _folderRequest = ValueNotifier<String?>(null);
+
+  void _openCourse(String folderId) {
+    _folderRequest.value = folderId;
+    _go(index: 1);
+  }
+
   /// The weekly review lives in the learning hub (the card "Your week" on its Today tab); without the hub it opens as its own dialog.
   bool _hubReview = false;
   bool _takeHubReview() {
@@ -1881,6 +1889,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     switch (place) {
       case 1:
         return FolderView(
+          openFolder: _folderRequest,
           exporter: _app.exporter,
           publisher: _app.publisher,
           collab: _app.collab,
@@ -1962,7 +1971,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           ),
         );
       case 2:
-        return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style, app: _app);
+        return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style, app: _app, onOpenCourse: _openCourse, onOpenNoteAt: (id, page) => _openAtPage(id, page));
       case 10:
         if (!_learnOn) return const SizedBox.shrink();
         return LearningHub(
@@ -2021,6 +2030,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           firstWin: _firstWin,
           onCommands: _app.extensions == null ? null : _openCommands,
           onOpenFolders: () => _go(index: 1),
+          courses: _learnOn ? _app.courses : null,
+          onOpenCourse: _openCourse,
           reminders: _app.reminders,
           audio: _app.audio,
           capture: _app.capture,
@@ -2320,6 +2331,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           splitBelow: _stacked,
           onCloseSplit: _visible.length > 1 ? () => _unshow(id) : null,
           locks: _app.locks,
+          planner: _studyOn ? _app.planner : null,
           onLeave: () => _closeTab(id),
           paneActive: _visible.length < 2 ? null : () => _focused == id,
           onPdfImported: () => _scanDates(id),

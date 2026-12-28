@@ -124,6 +124,7 @@ const _tables = <_Table>[
   _Table('review_cards', ['id'], time: ['last_review', 'created_at'], tomb: 'card'),
   _Table('review_log', ['card_id', 'at']),
   _Table('mastery_log', ['id']),
+  _Table('page_moves', ['id']),
   _Table('learning_items', ['id'], time: ['updated_at']),
   _Table('card_meta', ['card_id'], time: ['updated_at']),
   _Table('card_pictures', ['id']),

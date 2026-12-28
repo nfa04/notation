@@ -125,16 +125,29 @@ class Course {
       );
 }
 
+/// Which graded part a study plan of a course is for, and the day that part was last known to be due (what a plan was made for, or
+/// what the person kept it at): when the part's day is another one since, the plan is offered to move.
+class PlanLink {
+  final String part;
+  final DateTime day;
+
+  const PlanLink(this.part, this.day);
+}
+
 /// The courses, kept in the settings (see [Course]).
+///
+/// That a study plan is a course's is in [Course.plans]. Which part it is for is kept beside the course, as `planpart:<plan id>`: a
+/// version of the app that does not know this drops what it does not know inside a course when it saves it, but leaves this alone.
 class CourseRepository extends ChangeNotifier {
   static const keyPrefix = 'course:';
+  static const linkPrefix = 'planpart:';
 
   final SettingsRepository settings;
   StreamSubscription<String>? _sync;
 
   CourseRepository(this.settings) {
     _sync = settings.changedBySync.listen((key) {
-      if (key.startsWith(keyPrefix)) unawaited(load());
+      if (key.startsWith(keyPrefix) || key.startsWith(linkPrefix)) unawaited(load());
     });
   }
 
@@ -145,18 +158,57 @@ class CourseRepository extends ChangeNotifier {
 
   Course? of(String? folderId) => folderId == null ? null : _courses[folderId];
 
+  Map<String, PlanLink> _links = const {};
+
+  /// The graded part each linked plan is for, by plan id. A plan that was deleted may still be here: ask only of plans there are.
+  Map<String, PlanLink> get links => _links;
+
+  /// Links the plan [planId] to the course of [folderId] and to its graded part [partId], due on [day].
+  Future<void> linkPlan(String folderId, String partId, String planId, DateTime day) async {
+    final course = of(folderId);
+    if (course == null) return;
+    await _keepLink(planId, PlanLink(partId, day));
+    if (course.plans.contains(planId)) {
+      notifyListeners();
+    } else {
+      await save(course.copyWith(plans: [...course.plans, planId]));
+    }
+  }
+
+  /// The plan [planId] has been seen with its part due on [day]: the person is not asked about that day again.
+  Future<void> seenDay(String planId, DateTime day) async {
+    final link = _links[planId];
+    if (link == null) return;
+    await _keepLink(planId, PlanLink(link.part, day));
+    notifyListeners();
+  }
+
+  Future<void> _keepLink(String planId, PlanLink link) async {
+    final day = DateTime(link.day.year, link.day.month, link.day.day);
+    await settings.set('$linkPrefix$planId', jsonEncode({'part': link.part, 'day': day.toIso8601String()}));
+    _links = {..._links, planId: PlanLink(link.part, day)};
+  }
+
   Future<void> load() async {
-    final all = await settings.allWhere((k) => k.startsWith(keyPrefix));
+    final all = await settings.allWhere((k) => k.startsWith(keyPrefix) || k.startsWith(linkPrefix));
     final out = <String, Course>{};
+    final links = <String, PlanLink>{};
     for (final e in all.entries) {
       try {
-        final c = Course.fromJson(jsonDecode(e.value.value));
+        final j = jsonDecode(e.value.value);
+        if (e.key.startsWith(linkPrefix)) {
+          final day = j is Map && j['day'] is String ? DateTime.tryParse(j['day'] as String) : null;
+          if (day != null && j['part'] is String) links[e.key.substring(linkPrefix.length)] = PlanLink(j['part'] as String, day);
+          continue;
+        }
+        final c = Course.fromJson(j);
         if (c != null && !c.removed) out[c.folderId] = c;
       } on FormatException {
         // (a broken line is left out)
       }
     }
     _courses = out;
+    _links = links;
     notifyListeners();
   }
 

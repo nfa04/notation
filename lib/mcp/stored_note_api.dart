@@ -8,6 +8,7 @@ import '../models/rich_text.dart';
 import '../ai/flashcards.dart' show Flashcard;
 import '../data/bookmark_repository.dart';
 import '../data/card_repository.dart';
+import '../data/page_move_repository.dart';
 import '../data/note_activity.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
@@ -316,11 +317,14 @@ class StoredNoteApi extends ExtensionApi {
       return out;
     }
 
+    final count = _pageCount(n);
     n.strokes = moved(n.strokes);
     n.textBoxes = moved(n.textBoxes);
     n.images = moved(n.images);
     n.highlights = moved(n.highlights);
     await _save(n);
+    // (cards, evidence and study plans follow their pages)
+    await PageMoveStore(repository.database).record(noteId, count, to);
     final marks = bookmarks;
     if (marks != null) await marks.replace(noteId, moveBookmarks(await marks.list(noteId), to));
   }

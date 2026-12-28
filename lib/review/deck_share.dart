@@ -7,10 +7,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../ai/flashcards.dart';
 import '../ai/fsrs.dart';
 import '../data/card_repository.dart';
+import '../data/page_move_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/card_sync.dart';
 import '../data/picture_refs.dart';
+import '../util/whole_number.dart';
 
 /// A deck of flashcards as it is shared with other people: what the cards say (front, back, kind, occlusion regions and their
 /// pictures), never how well anyone knows them. A person's schedule (FSRS state), their answers and their mastery stay on their own
@@ -231,6 +233,7 @@ class DeckShare {
   Future<DeckBundle?> bundleOf(String group, {required String folder, required bool course, required String owner, DeckBundle? kept}) async {
     final rows = await CardRepository.contentIn(db, group);
     if (rows.isEmpty) return null;
+    final moves = await PageMoveStore(db).all(); // (the pages as they are now)
     final cards = [
       for (final r in rows)
         {
@@ -238,7 +241,7 @@ class DeckShare {
           'f': r['front'],
           'b': r['back'],
           'k': r['kind'] ?? CardKind.basic,
-          if (r['page'] is int) 'p': r['page'],
+          'p': ?moves[r['source']]?.current(r['page'] as int?, r['created_at'] as int) ?? (moves.containsKey(r['source']) ? null : r['page'] as int?),
           // (what the person wrote when they got a card wrong is theirs and is not given away with the deck)
           if (r['media'] is String) 'm': ?_withoutInk(r['media'] as String),
         },
@@ -374,6 +377,7 @@ class DeckShare {
   /// start unanswered. The original keeps following its owner. The answer is the group of the copy.
   Future<String> privateCopy(String group, String name, {String? course}) async {
     final rows = await CardRepository.contentIn(db, group);
+    final moves = await PageMoveStore(db).all();
     final item = await _learning.put(LearningRepository.decksGroup, 'deck', {'name': name.trim(), 'course': ?course});
     final copy = '${CardRepository.handPrefix}${item.id}';
     final at = DateTime.now().millisecondsSinceEpoch;
@@ -384,7 +388,7 @@ class DeckShare {
           'source': copy,
           'front': r['front'],
           'back': r['back'],
-          'page': r['page'],
+          'page': moves.containsKey(r['source']) ? moves[r['source']]!.current(r['page'] as int?, wholeNumber(r['created_at'])) : r['page'],
           'kind': r['kind'] ?? CardKind.basic,
           'media': r['media'],
           'due': at,

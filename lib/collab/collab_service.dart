@@ -9,6 +9,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../data/note_data.dart';
+import '../data/page_move_repository.dart';
+import '../core/page_moves.dart';
 import '../data/safe_names.dart';
 import '../models/canvas_models.dart';
 import '../pdf/pdf_pages.dart';
@@ -525,6 +527,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
       onPages: (arrangement) => _arrangePdfOf(note, arrangement),
       onPdf: (pdf) => _replacePdfOf(note, pdf),
       onLayout: (change) => _relayoutPdfOf(note, change),
+      onRenumber: (id, move) => _renumberPagesOf(note, id, move),
     );
     final session = await startHosting(noteId, binding, title: note.title, invite: invite);
     session.detach(note);
@@ -680,6 +683,10 @@ class CollabService extends ChangeNotifier implements LiveSource {
   Future<void> _arrangePdfOf(NoteData note, PageArrangement arrangement) async {
     final path = note.pdfPath;
     if (path == null || (note.pdfPageCount ?? 0) != arrangement.from) return;
+    // (only this person's own study data follows the pages, here)
+    final to = {for (var n = 0; n < arrangement.order.length; n++) if (arrangement.order[n] != null) arrangement.order[n]!: n};
+    Future<void> followed() => PageMoveStore(_notes.database)
+        .record(note.id, arrangement.from, (i) => i < arrangement.from ? to[i] : i + arrangement.order.length - arrangement.from, live: true);
     final table = note.pdfs;
     if (table != null) {
       // (several PDFs: only the table of their pages changes)
@@ -687,6 +694,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
         ..pdfs = table.withLayout([for (final i in arrangement.order) i == null ? const PdfPageRef.blank() : table.layout[i]])
         ..pdfPageCount = arrangement.order.length;
       await _notes.saveNote(note);
+      await followed();
       return;
     }
     final moved = await arrangePdfFile(path, arrangement.order,
@@ -696,17 +704,24 @@ class CollabService extends ChangeNotifier implements LiveSource {
       ..pdfSha256 = moved.sha256
       ..pdfPageCount = moved.pages;
     await _notes.saveNote(note);
+    await followed();
     File(path).delete().catchError((Object _) => File(path));
   }
+
+  /// Keeps where somebody moved the pages of the notebook [note] (nobody has it open).
+  Future<void> _renumberPagesOf(NoteData note, String id, Object? move) => PageMoveStore(_notes.database).take(note.id, id, move);
 
   /// Gives the PDFs of [note] (a note nobody has open) the order of pages somebody else gave theirs, when they are the same files.
   Future<void> _relayoutPdfOf(NoteData note, PdfLayoutChange change) async {
     final table = note.pdfs;
     if (table == null || !change.fits(table)) return;
+    Object? key(PdfPageRef r) => r.isBlank ? null : r;
+    final to = pageMapBetween([for (final r in table.layout) key(r)], [for (final r in change.layout) key(r)]);
     note
       ..pdfs = table.withLayout(change.layout)
       ..pdfPageCount = change.layout.length;
     await _notes.saveNote(note);
+    await PageMoveStore(_notes.database).record(note.id, table.layout.length, to, live: true);
   }
 
   /// Puts the PDF somebody else sent in the place of the PDF of [note] (a note nobody has open), and keeps the note. A note that had several PDFs
@@ -749,6 +764,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
     session.onHeadlessPages = _arrangePdfOf;
     session.onHeadlessPdf = _replacePdfOf;
     session.onHeadlessLayout = _relayoutPdfOf;
+    session.onHeadlessRenumber = _renumberPagesOf;
     session.addListener(() {
       notifyListeners();
     });

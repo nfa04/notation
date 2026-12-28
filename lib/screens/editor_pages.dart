@@ -55,10 +55,38 @@ extension _EditorPages on _FixedPageNoteEditorState {
     );
   }
 
+  /// Writes down that page `i` went to page `to(i)`, so that what is kept by page number (cards, evidence, study plans) follows its
+  /// page (see `PageMove`). Gives what takes that back and does it again, for the step to take back. To be called before the pages
+  /// change. [live]: somebody changed them in a live session; only the person's own study data moves, here.
+  VoidCallback _keepPageMove(int? Function(int page) to, {bool live = false}) {
+    final store = PageMoveStore(widget.repository.database);
+    var last = PageMoveStore.newId();
+    unawaited(store.record(widget.noteId, _pageCount, to, id: last, live: live));
+    // (a notebook says nothing else of where its pages went; a PDF's arrangement goes to the others by itself)
+    void tell(PageMove move) {
+      if (!live && _isBlank && !move.isIdentity) _live?.announceRenumber(move.id, move.dataJson());
+    }
+
+    tell(PageMove.of(id: last, noteId: widget.noteId, at: 0, count: _pageCount, page: to));
+    return () {
+      final id = PageMoveStore.newId();
+      unawaited(store.reverse(widget.noteId, last, id: id));
+      if (!live && _isBlank) _live?.announceRenumber(id, PageMove(id: id, noteId: widget.noteId, at: 0, undoes: last).dataJson());
+      last = id;
+    };
+  }
+
   /// Gives everything on page `i` the page `to(i)` (null: it goes away), as one step to take back.
   ///
   /// [onUndo] and [onRedo] do what else goes with the step (the PDF is swapped for the one with the pages the other way).
-  void _reshapePages(int? Function(int page) to, {VoidCallback? onUndo, VoidCallback? onRedo}) {
+  /// [relit]: the highlights of some pages (numbered as before) as they are from now on. [marks]: what else becomes of the bookmarks.
+  void _reshapePages(
+    int? Function(int page) to, {
+    VoidCallback? onUndo,
+    VoidCallback? onRedo,
+    Map<int, List<PdfHighlight>> relit = const {},
+    List<PageBookmark> Function(List<PageBookmark> moved)? marks,
+  }) {
     final before = _pageContents();
     Map<int, List<T>> moved<T>(Map<int, List<T>> m) {
       final out = <int, List<T>>{};
@@ -69,6 +97,8 @@ extension _EditorPages on _FixedPageNoteEditorState {
       return out;
     }
 
+    // (undoing takes the move back, redoing takes that back)
+    final turnMove = _keepPageMove(to);
     setState(() {
       _clearSelection();
       _activeSelectedBox = null;
@@ -77,21 +107,24 @@ extension _EditorPages on _FixedPageNoteEditorState {
         strokes: moved(before.strokes),
         boxes: moved(before.boxes),
         images: moved(before.images),
-        highlights: moved(before.highlights),
+        highlights: moved({...before.highlights, ...relit}),
       ));
       final after = _pageContents();
       // the bookmarks stay on the pages they were on
-      final marksBefore = _bookmarks.value, marksAfter = moveBookmarks(marksBefore, to);
+      final marksBefore = _bookmarks.value, movedMarks = moveBookmarks(marksBefore, to);
+      final marksAfter = marks?.call(movedMarks) ?? movedMarks;
       _applyBookmarks(marksAfter);
       _undoStack.push(UndoStep(
         () {
           _setPageContents(before);
           _applyBookmarks(marksBefore);
+          turnMove();
           onUndo?.call();
         },
         () {
           _setPageContents(after);
           _applyBookmarks(marksAfter);
+          turnMove();
           onRedo?.call();
         },
       ));
@@ -520,6 +553,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
             child: Text.rich(TextSpan(text: table.files[f].name, children: [TextSpan(text: '  ${tr('{n} pages', {'n': table.layout.where((r) => r.file == f).length})}', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant))])),
           ),
         const PopupMenuDivider(),
+        for (var f = 0; f < table.files.length; f++) _replaceSlidesItem(f, key: ValueKey('replace-pdf-$f'), label: tr('Replace {name}...', {'name': table.files[f].name})),
         for (var f = 0; f < table.files.length; f++)
           PopupMenuItem(key: ValueKey('remove-pdf-$f'), value: () => _removePdfFile(f), enabled: table.files.length > 1, child: Text(tr('Remove {name}...', {'name': table.files[f].name}))),
       ],
@@ -648,6 +682,9 @@ extension _EditorPages on _FixedPageNoteEditorState {
   }
 
   /// Gives the PDFs the order of pages somebody else gave theirs in the live session (what is on the pages comes with their other changes).
+  /// Somebody moved pages of the notebook: the person's own cards and evidence follow them.
+  Future<void> _takeRemoteRenumber(String id, Object? move) => PageMoveStore(widget.repository.database).take(widget.noteId, id, move);
+
   Future<void> _takeRemoteLayout(PdfLayoutChange change) async {
     for (var i = 0; i < 100 && _pdfEditBusy && mounted; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -655,6 +692,8 @@ extension _EditorPages on _FixedPageNoteEditorState {
     final table = _pdfTable;
     if (!mounted || table == null || _pdfEditBusy || !change.fits(table)) return;
     _endPdfInlineEdit(apply: true);
+    Object? key(PdfPageRef r) => r.isBlank ? null : r;
+    _keepPageMove(pageMapBetween([for (final r in table.layout) key(r)], [for (final r in change.layout) key(r)]), live: true);
     await _applyTable(table.withLayout(change.layout), announce: false);
   }
 
@@ -678,6 +717,8 @@ extension _EditorPages on _FixedPageNoteEditorState {
         return;
       }
       _pdfShaped.addAll([oldPath, moved.path]);
+      final to = {for (var n = 0; n < arrangement.order.length; n++) if (arrangement.order[n] != null) arrangement.order[n]!: n};
+      _keepPageMove((i) => i < arrangement.from ? to[i] : i + arrangement.order.length - arrangement.from, live: true);
       _discardEditedPdfs(keep: null);
       _closePdfEditor();
       _showPdf(moved.path, moved.sha256, doc);
@@ -709,6 +750,16 @@ extension _EditorPages on _FixedPageNoteEditorState {
       if (pdf.isTable) {
         final table = await keepSharedTable(pdf, dir, stem);
         written.addAll([for (final f in table.files) f.path]);
+        // (pages of the files that are the same ones are known by their file and number)
+        final before = _pdfTable;
+        final was = <Object?>[
+          if (before != null)
+            for (final r in before.layout) r.isBlank ? null : '${before.files[r.file].sha256}:${r.page}'
+          else if (_pdfSha256 != null)
+            for (var i = 0; i < _totalPages; i++) '$_pdfSha256:$i',
+        ];
+        final now = <Object?>[for (final r in table.layout) r.isBlank ? null : '${table.files[r.file].sha256}:${r.page}'];
+        if (was.any((k) => k != null && now.contains(k))) _keepPageMove(pageMapBetween(was, now), live: true);
         _discardEditedPdfs(keep: null);
         // (the blank pages of the table are the written pages the note has)
         _nativePages = {..._nativePages, for (var i = 0; i < table.layout.length; i++) if (table.layout[i].isBlank) i};
@@ -843,6 +894,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
           if (!_isBlank) PopupMenuItem(key: const ValueKey('insert-pdf-after'), value: () => _addPdfs(at: page + 1), enabled: _canShapePages, child: Text(tr('Insert PDFs after this page...'))),
           const PopupMenuDivider(),
         ],
+        if (!_isBlank && !_infinite && _pdfTable == null && _pdfFilePath != null) _replaceSlidesItem(null, key: const ValueKey('replace-slides'), label: tr('Replace the slides...')),
         PopupMenuItem(key: const ValueKey('replay-writing'), value: _replayWriting, child: Text(tr('Replay writing'))),
         if (_canShapePages) PopupMenuItem(value: () => _deletePage(page), enabled: !document, child: Text(tr('Delete page'))),
         if (_cardsOn) ...[

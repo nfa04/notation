@@ -10,6 +10,7 @@ import '../ai/flashcards.dart' show Flashcard;
 import '../coach/coach_state.dart';
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
+import '../data/page_move_repository.dart';
 import '../data/settings_repository.dart';
 import '../data/task_repository.dart';
 import '../graph/study.dart';
@@ -17,6 +18,7 @@ import '../l10n/language.dart';
 import '../sync/caldav_remote.dart';
 import 'mastery.dart';
 import 'mastery_service.dart';
+import '../core/page_moves.dart';
 import 'routine.dart';
 import 'study_calendar.dart';
 import 'study_edits.dart';
@@ -702,6 +704,13 @@ class StudyPlanner extends ChangeNotifier {
   Future<void> load() => _loading = _load();
 
   Future<void> _load() async {
+    // (pages of a note were moved, here or on another device: the parts follow them)
+    _movedSub ??= _pageMoves.changes.listen((_) {
+      _work = _work.then((_) async {
+        await _save();
+        notifyListeners();
+      }).catchError((Object err) => debugPrint('following moved pages in the study plans failed: $err'));
+    });
     _device = await _settings.get(_deviceKey) ?? '';
     if (_device.isEmpty) {
       _device = NoteRepository.newId();
@@ -797,8 +806,68 @@ class StudyPlanner extends ChangeNotifier {
     unawaited(refresh());
   }
 
+  late final PageMoveStore _pageMoves = PageMoveStore(_cards.database);
+  StreamSubscription<void>? _movedSub;
+
+  /// [e] with its parts on the pages their pages are now. A part keeps where it was ([StudyUnit.base]) and is worked out from that, so
+  /// that doing it twice, or on two devices, gives the same, and a move taken back gives the part its pages again. A part whose pages are
+  /// all gone keeps the numbers it has.
+  static StudyPlanEntry onPagesNow(StudyPlanEntry e, Map<String, PageMoves> moves) {
+    var changed = false;
+    final units = [
+      for (final u in e.units)
+        () {
+          final of = moves[u.noteId];
+          if (of == null || !u.hasPages) return u;
+          final base = u.base ?? (u.fromPage!, u.toPage!, 0);
+          final now = of.range(base.$1, base.$2, base.$3);
+          if (now == null || (now.$1 == u.fromPage && now.$2 == u.toPage)) return u;
+          changed = true;
+          return u.onPages(now.$1, now.$2, base);
+        }(),
+    ];
+    return changed ? e.copyWith(units: units) : e;
+  }
+
+  /// [e] whose parts without a [StudyUnit.base] that are not as they are in [was] (made or cut just now) say that their pages are
+  /// meant as of now; one that is as it was keeps what that one had. Only for notes whose pages were moved.
+  StudyPlanEntry _stamped(StudyPlanEntry e, StudyPlanEntry? was, Map<String, PageMoves> moves) {
+    var changed = false;
+    final units = [
+      for (final u in e.units)
+        () {
+          final of = moves[u.noteId];
+          if (of == null || !u.hasPages || u.base != null) return u;
+          final old = was?.unit(u.id);
+          if (old != null && old.noteId == u.noteId) {
+            final base = old.base;
+            // (as it was, or as it was before the pages moved: a device of an older version drops the base)
+            if (old.fromPage == u.fromPage && old.toPage == u.toPage || base != null && base.$1 == u.fromPage && base.$2 == u.toPage) {
+              if (base == null) return u;
+              changed = true;
+              return u.onPages(u.fromPage, u.toPage, base);
+            }
+          }
+          changed = true;
+          return u.onPages(u.fromPage, u.toPage, (u.fromPage!, u.toPage!, math.max(_now().millisecondsSinceEpoch, of.latest + 1)));
+        }(),
+    ];
+    return changed ? e.copyWith(units: units) : e;
+  }
+
+  /// Puts the parts of the plans on the pages their pages are now.
+  Future<void> _followPages() async {
+    final moves = await _pageMoves.all();
+    if (moves.isEmpty) return;
+    _plans = [
+      for (final p in _plans)
+        onPagesNow(_stamped(p, _keptJson[p.id] == null ? null : StudyPlanEntry.fromJson(_decode(_keptJson[p.id]!)), moves), moves),
+    ];
+  }
+
   /// Keeps the plans that changed (each under its key), and marks those that are gone as deleted.
   Future<void> _save() async {
+    await _followPages();
     final ids = <String>{};
     for (final p in _plans) {
       ids.add(p.id);
@@ -964,7 +1033,11 @@ class StudyPlanner extends ChangeNotifier {
       }
     } else {
       final tasks = {for (final t in await _tasks.listTasks()) t.id: t};
-      var e = _credit(mine == null ? theirs : _merge(mine, theirs), tasks);
+      // (both on the pages as they are here before they are put together)
+      final moves = await _pageMoves.all();
+      final came = moves.isEmpty ? theirs : onPagesNow(_stamped(theirs, mine, moves), moves);
+      final here = mine == null || moves.isEmpty ? mine : onPagesNow(mine, moves);
+      var e = _credit(here == null ? came : _merge(here, came, moves), tasks);
       if (mine != null && _atOnce(mine, theirs)) e = await _reviveEvents(e, mine, theirs);
       await _followRunning(mine, e);
       _plans = [...[for (final p in _plans) if (p.id != id) p], e]..sort((a, b) => a.id.compareTo(b.id));
@@ -986,14 +1059,14 @@ class StudyPlanner extends ChangeNotifier {
   /// [mine] and [theirs] (two versions of one plan) put together. The newer approval wins (on the same approval, the version that came);
   /// the reports of sessions only one of them has are kept, and so are the times kept free on either. When the two were approved at the
   /// same time, the sessions of the one that lost lose their events too.
-  StudyPlanEntry _merge(StudyPlanEntry mine, StudyPlanEntry theirs) {
+  StudyPlanEntry _merge(StudyPlanEntry mine, StudyPlanEntry theirs, [Map<String, PageMoves> moves = const {}]) {
     // (a plan from before plans synced has no approval: it counts as the first)
     String of(String? approval) => approval ?? '';
     final keepMine = of(mine.approval) != of(theirs.approval) && mine.approvedAfter != null && mine.approvedAfter == of(theirs.approval);
     final (win, lose) = keepMine ? (mine, theirs) : (theirs, mine);
     final reports = {for (final s in lose.sessions) if (s.report != null && s.taskId != null) s.taskId!: s.report!};
     // the parts changed on the side that lost are changed here too
-    var e = replayEdits(win, lose);
+    var e = replayEdits(win, lose, moves: moves);
     if (reports.isNotEmpty) {
       final items = {for (final s in lose.sessions) if (s.taskId != null) s.taskId!: s.session.items};
       SessionReport on(BookedSession s) {
@@ -2017,6 +2090,7 @@ class StudyPlanner extends ChangeNotifier {
   @override
   void dispose() {
     _syncSub?.cancel();
+    _movedSub?.cancel();
     _mastery?.removeListener(_masteryChanged);
     _sub?.cancel();
     _soon?.cancel();

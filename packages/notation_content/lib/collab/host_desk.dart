@@ -158,6 +158,9 @@ class HostDesk {
       case 'pages':
         if (!peer.admitted) return;
         if (await hub.pdfs.takePages(m['a'])) await hub.broadcast({'t': 'pages', 'a': m['a']}, except: peer);
+      case 'renumber':
+        if (!peer.admitted) return;
+        if (await hub.pdfs.takeRenumber(m['id'], m['a'])) await hub.broadcast({'t': 'renumber', 'id': m['id'], 'a': m['a']}, except: peer);
       case 'pdf':
         if (!peer.admitted) return;
         if (await hub.pdfs.takePdf(m['f'])) await hub.broadcast({'t': 'pdf', 'f': m['f']}, except: peer);

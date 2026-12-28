@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import '../ai/flashcards.dart';
 import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
+import '../data/page_move_repository.dart';
 import '../data/settings_repository.dart';
+import '../core/page_moves.dart';
 
 /// How a question was marked after the exam.
 enum Mark {
@@ -260,6 +262,17 @@ Future<void> deleteMockExam(CardRepository cards, MockExamRepository exams, Mock
   await cards.prunePictures();
 }
 
+/// [question] with the page of its note where it is now ([made]: when the page was written down).
+ExamQuestion _onPagesNow(ExamQuestion question, Map<String, PageMoves> moves, DateTime made) {
+  final card = question.card;
+  final region = RegionCard.of(card);
+  final of = moves[region?.note ?? question.source];
+  final page = region?.page ?? card.page;
+  if (of == null || page == null) return question;
+  final now = of.current(page, made.millisecondsSinceEpoch);
+  return ExamQuestion(question.source, Flashcard(card.front, card.back, page: now, kind: card.kind, media: region == null || card.media == null ? card.media : ({...card.media!, 'page': now}..removeWhere((k, v) => v == null))));
+}
+
 /// Makes an exam of [picks] and saves it. [from], while it is not handed in, is changed in place (its answers to the questions that
 /// stay are kept); else a new exam is made, started [now], and [from] and its result stay as they are. A question whose card is gone is
 /// made again from the copy the exam keeps, with a new id (the old one stays deleted on every device). [writtenDeck] names the deck
@@ -295,6 +308,8 @@ Future<MockExam?> composeExam(
       continue;
     }
     var question = id == null ? ExamQuestion('${CardRepository.handPrefix}${_writtenDeckId(course)}', pick.card) : from?.inline[id];
+    // (the copy the exam keeps names pages as they were when it was made)
+    if (question != null && from?.startedAt != null && id != null) question = _onPagesNow(question, await PageMoveStore(cards.database).all(), from!.startedAt!);
     if (question == null) continue;
     final region = RegionCard.of(question.card);
     if (region != null && await cards.picture(region.picture) == null) {

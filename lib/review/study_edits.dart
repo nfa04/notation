@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 
+import '../core/page_moves.dart';
 import 'study_generate.dart';
 import 'study_material.dart';
 import 'study_planner.dart';
@@ -412,7 +413,9 @@ Set<int> tickedAfter(List<SessionItem> before, List<SessionItem> after, Set<int>
 
 /// [win] with the changes of [lose] that it does not have (made on another device before the two heard of each other). Where both changed
 /// the same thing the later change stays; a part that was cut or put together on [win]'s side is not cut again.
-StudyPlanEntry replayEdits(StudyPlanEntry win, StudyPlanEntry lose) {
+///
+/// [moves]: the changes of pages of the notes; what a change says by page number is meant as of when it was made.
+StudyPlanEntry replayEdits(StudyPlanEntry win, StudyPlanEntry lose, {Map<String, PageMoves> moves = const {}}) {
   final have = {for (final x in win.edits) x.key};
   final theirs = {for (final x in lose.edits) x.key};
   final missing = [for (final x in lose.edits) if (!have.contains(x.key)) x]..sort((a, b) => a.at.compareTo(b.at));
@@ -436,9 +439,25 @@ StudyPlanEntry replayEdits(StudyPlanEntry win, StudyPlanEntry lose) {
       case UnitEditKind.add || UnitEditKind.remove:
         break;
     }
+    if (moves.isNotEmpty) edit = _onPagesNow(edit, out, moves);
     out = applyEdit(out, edit);
   }
   return out;
+}
+
+/// [edit] with the pages it names where they are now: where a part is split, and the pages of a part that was added.
+UnitEdit _onPagesNow(UnitEdit edit, StudyPlanEntry e, Map<String, PageMoves> moves) {
+  if (edit.kind == UnitEditKind.add) {
+    final u = StudyUnit.fromJson(edit.data);
+    // (the part keeps where it was, and is worked out from that like every other, see `StudyPlanner.onPagesNow`)
+    if (u == null || !u.hasPages || u.base != null || moves[u.noteId] == null) return edit;
+    return UnitEdit(edit.key, edit.at, edit.kind, edit.unit, {...edit.data, 'base': [u.fromPage, u.toPage, edit.at]});
+  }
+  if (edit.kind != UnitEditKind.split) return edit;
+  final of = moves[e.unit(edit.unit)?.noteId], page = edit.data['page'];
+  if (of == null || page is! num) return edit;
+  final since = edit.data['pt'] is int ? edit.data['pt'] as int : edit.at;
+  return UnitEdit(edit.key, edit.at, edit.kind, edit.unit, {...edit.data, 'page': of.current(page.toInt(), since), 'pt': math.max(since, of.latest + 1)});
 }
 
 /// [all] with the parts of the note [noteId] read again ([fresh]): the parts that were changed by hand stay as they are, the others are

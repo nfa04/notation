@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 89;
+const int schemaVersion = 90;
 
 const List<String> createStatements = [
   _createFolders,
@@ -193,6 +193,8 @@ const List<String> createStatements = [
   _indexNoteProperties,
   _createMasteryLog,
   _indexMasteryLog,
+  _createPageMoves,
+  _indexPageMoves,
   _createLearningItems,
   _indexLearningItems,
   _createLockedStudy,
@@ -298,6 +300,19 @@ const String _createMasteryLog = '''
   )
   ''';
 const String _indexMasteryLog = 'CREATE INDEX IF NOT EXISTS idx_mastery_log_note ON mastery_log(note_id)';
+
+/// The changes of the pages of notes (see `PageMove`), so that what is kept by page number (cards, evidence, cited places, quiz questions,
+/// study plans) is found where its page is now. [data] is the move as JSON. Rows are never changed, only added, and go with their note; the
+/// sync is the union of both sides' rows. No foreign key to the notes: a row may come from another device before its note does.
+const String _createPageMoves = '''
+  CREATE TABLE IF NOT EXISTS page_moves (
+    id      TEXT PRIMARY KEY,
+    note_id TEXT NOT NULL,
+    at      INTEGER NOT NULL,
+    data    TEXT NOT NULL
+  )
+  ''';
+const String _indexPageMoves = 'CREATE INDEX IF NOT EXISTS idx_page_moves_note ON page_moves(note_id)';
 
 /// Study content the person makes and changes by hand (see `LearningRepository`): decks, quizzes with their questions and attempts, and
 /// edits of graphs, a row each in a group ([grp]: `decks`, `q:<quizId>`, `g:<graphUid>`) with the content as JSON in [data]. Each row has
@@ -1153,6 +1168,8 @@ const List<String> _citedPlaceExtras = [
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // what is kept by page number follows its page: every change of the pages is written down
+  89: [_createPageMoves, _indexPageMoves],
   // the version of a note that is changed has a random part; and every other device is asked once for all it has (`got_hlc` 0: nothing of it was
   // taken in), as an earlier version of the app left out what it could not read (the locks made with Argon2id, for 0.2.2) and was not told again
   88: [

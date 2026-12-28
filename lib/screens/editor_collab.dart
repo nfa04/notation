@@ -24,6 +24,7 @@ extension _EditorCollab on _FixedPageNoteEditorState {
         onPages: _takeRemotePages,
         onPdf: _takeRemotePdf,
         onLayout: _takeRemoteLayout,
+        onRenumber: _takeRemoteRenumber,
         onReadings: (r) => _reader.takeShared(r),
       );
 

@@ -52,6 +52,10 @@ class StudyUnit {
   /// The pages (zero-based, inclusive) it covers; null for a section of the written document.
   final int? fromPage, toPage;
 
+  /// The pages as they were at a time, `[from, to, time]`: what [fromPage] and [toPage] are worked out from after pages of the note were
+  /// moved (see `StudyPlanner.onPages`), so that a move taken back gives the part its pages again. Null: they were never moved.
+  final (int, int, int)? base;
+
   /// How long it takes to work through once at a medium pace.
   final int minutes;
   final Difficulty difficulty;
@@ -86,6 +90,7 @@ class StudyUnit {
     this.timed = false,
     this.sections = const [],
     this.hidden = false,
+    this.base,
   });
 
   /// Its note was locked since: it goes by a name that says nothing of it (see `StudyPlanner.hideLocked`).
@@ -118,6 +123,25 @@ class StudyUnit {
         timed: timed ?? this.timed,
         sections: sections ?? this.sections,
         hidden: hidden ?? this.hidden,
+        base: base,
+      );
+
+  /// This part with the pages [from]..[to], worked out from [base].
+  StudyUnit onPages(int? from, int? to, (int, int, int)? base) => StudyUnit(
+        id: id,
+        noteId: noteId,
+        title: title == (hasPages ? pagesTitle(fromPage!, toPage!) : null) ? pagesTitle(from!, to!) : title,
+        fromPage: from,
+        toPage: to,
+        minutes: minutes,
+        difficulty: difficulty,
+        included: included,
+        plain: plain,
+        edited: edited,
+        timed: timed,
+        sections: sections,
+        hidden: hidden,
+        base: base,
       );
 
   Map<String, Object?> toJson() => {
@@ -126,6 +150,7 @@ class StudyUnit {
         'title': title,
         if (fromPage != null) 'from': fromPage,
         if (toPage != null) 'to': toPage,
+        if (base case (final a, final b, final at)) 'base': [a, b, at],
         'min': minutes,
         'diff': difficulty.name,
         if (!included) 'off': true,
@@ -152,6 +177,7 @@ class StudyUnit {
       timed: j['timed'] == true,
       hidden: j['hid'] == true,
       sections: [for (final s in (j['sec'] as List?) ?? const []) if (s is String) s],
+      base: switch (j['base']) { [final num a, final num b, final num at] => (a.toInt(), b.toInt(), at.toInt()), _ => null },
       minutes: math.max(1, (j['min'] as num?)?.toInt() ?? 10),
       difficulty: Difficulty.byName(j['diff']),
       included: j['off'] != true,

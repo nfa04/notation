@@ -200,6 +200,8 @@ class GuestLink {
         hub.setParticipants(m['peers']);
       case 'pages':
         if (hub.state == SessionState.live) await hub.pdfs.takePages(m['a']);
+      case 'renumber':
+        if (hub.state == SessionState.live) await hub.pdfs.takeRenumber(m['id'], m['a']);
       case 'pdf':
         if (hub.state == SessionState.live) await hub.pdfs.takePdf(m['f']);
       case 'layout':

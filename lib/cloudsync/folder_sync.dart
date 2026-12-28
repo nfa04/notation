@@ -84,6 +84,9 @@ typedef _Theirs = ({
   /// The files of the study content (group -> file, see LearningSync).
   Map<String, String> learnFiles,
 
+  /// The files of the changes of pages (note -> file, see PageMoveSync).
+  Map<String, String> moveFiles,
+
   /// The lecture recordings: note -> the file of the description (recordings and marks) and the ids of the recordings the device says are up
   /// there (where they are is worked out from the description, see [FolderSync._recordingName]; the manifest says nothing a reader trusts).
   Map<String, ({String file, Set<String> recordings})> audioFiles,
@@ -321,6 +324,11 @@ class FolderSync {
   String _masteryName(String noteId, String digest) => _shared
       ? (encrypted ? '$syncDir/m/${_mac('mastery:$noteId').substring(0, 24)}' : '$syncDir/m/${_mac('mastery:$noteId').substring(0, 16)}.json')
       : (encrypted ? 'm/${_mac('mastery:$noteId:$digest').substring(0, 24)}' : 'm/${_mac('mastery:$noteId').substring(0, 16)}.$digest.json');
+  /// The file of the changes of pages of a note: beside the evidence files, so that an app of an older version takes it for one of the
+  /// app's own.
+  String _movesName(String noteId, String digest) => _shared
+      ? (encrypted ? '$syncDir/m/${_mac('moves:$noteId').substring(0, 24)}' : '$syncDir/m/${_mac('moves:$noteId').substring(0, 16)}.json')
+      : (encrypted ? 'm/${_mac('moves:$noteId:$digest').substring(0, 24)}' : 'm/${_mac('moves:$noteId').substring(0, 16)}.$digest.json');
   String _learnName(String grp, String digest) => _shared
       ? (encrypted ? '$syncDir/l/${_mac('learn:$grp').substring(0, 24)}' : '$syncDir/l/${_mac('learn:$grp').substring(0, 16)}.json')
       : (encrypted ? 'l/${_mac('learn:$grp:$digest').substring(0, 24)}' : 'l/${_mac('learn:$grp').substring(0, 16)}.$digest.json');
@@ -661,6 +669,10 @@ class FolderSync {
           for (final e in (json['masteryFiles'] as Map? ?? const {}).entries)
             if (e.key is String && e.value is String) e.key as String: e.value as String,
         },
+        moveFiles: {
+          for (final e in (json['moveFiles'] as Map? ?? const {}).entries)
+            if (e.key is String && e.value is String) e.key as String: e.value as String,
+        },
         learnFiles: {
           for (final e in (json['learnFiles'] as Map? ?? const {}).entries)
             if (e.key is String && e.value is String) e.key as String: e.value as String,
@@ -898,6 +910,29 @@ class FolderSync {
       } catch (err, st) {
         _trace('taking in ${info.id}', err, st);
         _problems.add('${_titleOf(info)}: ${_why(err)}'); // (the other notes are still taken in)
+      }
+    }
+    // the changes of pages, the same way (see PageMoveSync); after the notes, so that a note taken in is compared with the
+    // moves that were here (see keepMovesInStep)
+    for (final noteId in plan.moveNotes) {
+      if (stop?.call() ?? false) return taken;
+      final file = theirs.moveFiles[noteId];
+      try {
+        final raw = file == null ? null : await _readShared(theirs, file);
+        if (raw == null) {
+          _incomplete = true; // not up there (yet): the next run
+          continue;
+        }
+        final plain = await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed);
+        final rows = jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain));
+        if (rows is! List) continue;
+        await library.moves.applyRows(noteId, rows);
+        if (theirs.rooted && theirs.manifest.moves?[noteId] != null) _adopted['v:$noteId'] = {'v': theirs.manifest.moves![noteId], 'f': file, 'h': await _hashOf(raw)};
+        taken++;
+      } catch (err, st) {
+        if (err is CloudAccountMissing) rethrow;
+        _trace('taking in the changes of pages of $noteId', err, st);
+        _problems.add('${tr('Flashcards')}: ${_why(err)}');
       }
     }
     for (final s in theirs.manifest.settings) {
@@ -1376,6 +1411,31 @@ class FolderSync {
         _problems.add('${tr('Flashcards')}: ${_why(e)}');
       }
     }
+    // the changes of pages: a file for each note that has some
+    final moveFiles = <String, String>{};
+    final failedMoves = <String>{};
+    for (final MapEntry(key: noteId, value: digest) in (manifest.moves ?? const <String, String>{}).entries) {
+      if (stop?.call() ?? false) break;
+      final have = published['v:$noteId'];
+      if (have != null && have['v'] == digest && have['f'] is String) {
+        moveFiles[noteId] = have['f'] as String;
+        nextPublished['v:$noteId'] = have;
+        continue;
+      }
+      try {
+        final name = _movesName(noteId, digest);
+        final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await library.moves.rows(noteId))));
+        final h = await putShared(name, encrypted ? await packMessage(bytes) : bytes);
+        put++;
+        moveFiles[noteId] = name;
+        nextPublished['v:$noteId'] = {'v': digest, 'f': name, 'h': ?h};
+      } catch (e, st) {
+        if (e is CloudAccountMissing) rethrow;
+        _trace('publishing the changes of pages of $noteId', e, st);
+        failedMoves.add(noteId);
+        _problems.add('${tr('Flashcards')}: ${_why(e)}');
+      }
+    }
     // the study content made by hand: a file for each group (written again when its digest changes)
     final learnFiles = <String, String>{};
     final failedLearn = <String>{};
@@ -1550,7 +1610,7 @@ class FolderSync {
       'name': deviceName,
       if (library.carriesLocks) 'locks': SealedLock.versionArgon2,
       if (encrypted && book != null) 'devices': [for (final d in book!.all) d.toJson()],
-      'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty && failedLearn.isEmpty && failedAudio.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
+      'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty && failedMoves.isEmpty && failedLearn.isEmpty && failedAudio.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
                       lockedNotes: [for (final n in manifest.lockedNotes) if (!failed.contains(n.id)) n],
                       graphs: [
                         for (final g in manifest.graphs)
@@ -1559,6 +1619,7 @@ class FolderSync {
                       cards: manifest.cards == null ? null : {for (final e in manifest.cards!.entries) if (!failedDecks.contains(e.key)) e.key: e.value},
                       cardPictures: manifest.cardPictures,
                       mastery: manifest.mastery == null ? null : {for (final e in manifest.mastery!.entries) if (!failedMastery.contains(e.key)) e.key: e.value},
+                      moves: manifest.moves == null ? null : {for (final e in manifest.moves!.entries) if (!failedMoves.contains(e.key)) e.key: e.value},
                       learn: manifest.learn == null ? null : {for (final e in manifest.learn!.entries) if (!failedLearn.contains(e.key)) e.key: e.value},
                       audio: manifest.audio == null ? null : {for (final e in manifest.audio!.entries) if (!failedAudio.contains(e.key)) e.key: e.value},
                       transcripts: manifest.transcripts == null ? null : {for (final e in manifest.transcripts!.entries) if (!failedAudio.contains(e.key)) e.key: e.value})).toJson(),
@@ -1567,6 +1628,7 @@ class FolderSync {
       if (cardFiles.isNotEmpty) 'cardFiles': cardFiles,
       if (cardPicFiles.isNotEmpty) 'cardPicFiles': cardPicFiles,
       if (masteryFiles.isNotEmpty) 'masteryFiles': masteryFiles,
+      if (moveFiles.isNotEmpty) 'moveFiles': moveFiles,
       if (learnFiles.isNotEmpty) 'learnFiles': learnFiles,
       if (audioFiles.isNotEmpty) 'audioFiles': {for (final e in audioFiles.entries) e.key: {'f': e.value['f'], 'r': (e.value['r'] as Map).keys.toList()}},
       if (blobRefs.isNotEmpty) 'blobs': blobRefs,
@@ -1589,6 +1651,7 @@ class FolderSync {
         for (final g in manifest.graphs) 'g:${g.uid}',
         for (final k in manifest.cards?.keys ?? const <String>[]) 'k:$k',
         for (final k in manifest.mastery?.keys ?? const <String>[]) 'm:$k',
+        for (final k in manifest.moves?.keys ?? const <String>[]) 'v:$k',
         for (final k in manifest.learn?.keys ?? const <String>[]) 'l:$k',
         for (final k in manifest.audio?.keys ?? const <String>[]) 'a:$k',
         for (final f in manifest.folders) 'i:${f.id}',
@@ -1678,14 +1741,14 @@ class FolderSync {
     // files no manifest points to any more (older versions, deleted notes). Only looked for when something was written: the folder is
     // listed then, and an idle run - most of them - asks for nothing but the manifests of the others.
     if (put > 0 && !_shared) {
-      final keep = {...noteFiles.values, ...graphFiles.values, ...cardFiles.values, ...masteryFiles.values, ...learnFiles.values,
+      final keep = {...noteFiles.values, ...graphFiles.values, ...cardFiles.values, ...masteryFiles.values, ...moveFiles.values, ...learnFiles.values,
         for (final a in audioFiles.values) a['f'] as String,
         for (final p in cardPicFiles.values) p['f'] as String,
         ...images.values.map((i) => i.file),
         for (final refs in blobRefs.values) for (final ref in refs.values) ref['f'] as String,};
       // (the folders of cards only where there are or were cards; at most four listed at once)
       final cardsUp = cardFiles.isNotEmpty || cardPicFiles.isNotEmpty || published.keys.any((k) => k.startsWith('k:') || k.startsWith('q:'));
-      final masteryUp = masteryFiles.isNotEmpty || published.keys.any((k) => k.startsWith('m:'));
+      final masteryUp = masteryFiles.isNotEmpty || moveFiles.isNotEmpty || published.keys.any((k) => k.startsWith('m:') || k.startsWith('v:'));
       final learnUp = learnFiles.isNotEmpty || published.keys.any((k) => k.startsWith('l:'));
       // (and those of recordings only where there are or were recordings)
       final audioUp = audioFiles.isNotEmpty || published.keys.any((k) => k.startsWith('a:') || k.startsWith('x:')) || (await _orphans()).isNotEmpty;

@@ -59,7 +59,11 @@ class MergeResult {
   /// numbered for these pages; they are not ops themselves).
   final PageMergeResult? pages;
 
-  const MergeResult(this.ops, this.changes, this.pulledIn, {this.pages});
+  /// The number each page of `ours` has in the result (negative: it is not in it); empty where the pages stay as they are. For what
+  /// is kept by page number beside the note (see `page_moves`).
+  final Map<int, int> oursPages;
+
+  const MergeResult(this.ops, this.changes, this.pulledIn, {this.pages, this.oursPages = const {}});
 
   bool get changesPages => pages?.changesOurs ?? false;
 
@@ -206,7 +210,7 @@ MergeResult threeWay(
   for (final e in eo.entries) {
     if (!result.containsKey(e.key) && e.value.kind != ElementKind.note) ops.add(CollabOp(e.value.kind, e.value.id, version, deleted: true));
   }
-  return MergeResult(ops, changes, pulled, pages: pages != null && (pages.changesOurs || pages.conflict) ? pages : null);
+  return MergeResult(ops, changes, pulled, oursPages: map.ours, pages: pages != null && (pages.changesOurs || pages.conflict) ? pages : null);
 }
 
 /// [elements] with what was filled into forms under the numbers the files have in the result (a field is named `file:name`, the

@@ -140,6 +140,8 @@ import 'audio_panel.dart';
 import '../data/audio_repository.dart';
 import '../transcript/recording_transcription.dart';
 import '../data/bookmark_repository.dart';
+import '../data/page_move_repository.dart';
+import '../core/page_moves.dart';
 import 'outline_panel.dart';
 import '../data/card_repository.dart';
 import '../graph/echo_prefs.dart';
@@ -321,6 +323,14 @@ import '../review/vocabulary.dart';
 import '../review/focus.dart';
 import 'focus_widgets.dart';
 import '../review/mastery_repository.dart' show MasteryEntry, MasteryRepository;
+import '../review/study_planner.dart' show StudyPlanEntry, StudyPlanner;
+import '../import/pptx_convert.dart' show pptxToPdf;
+import '../pdf/slide_highlights.dart';
+import '../pdf/slide_match.dart';
+import '../pdf/slide_mine.dart';
+import '../pdf/slide_read.dart';
+import '../pdf/slide_replace.dart';
+import 'replace_slides_dialog.dart';
 import '../review/mastery_service.dart' show MasteryService;
 import '../margin/margin_cards.dart';
 import '../margin/margin_marks.dart';
@@ -399,6 +409,7 @@ part 'editor_zoom.dart';
 part 'editor_images.dart';
 part 'editor_undo.dart';
 part 'editor_pages.dart';
+part 'editor_replace_slides.dart';
 part 'editor_draw_bar.dart';
 part 'editor_symmetry.dart';
 part 'editor_layers.dart';
@@ -720,6 +731,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Opens the recall of the Learning hub; null: there is no way there.
   final VoidCallback? onOpenLearning;
 
+  /// The study plans, to say when slides that were replaced belong to one; null: nothing is said.
+  final StudyPlanner? planner;
+
   /// The bookmarked pages and the notes that link here (the Outline in the top bar); null: not offered.
   final BookmarkRepository? bookmarks;
   final LinkRepository? links;
@@ -792,6 +806,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.stylus,
     this.shortcuts,
     this.locks,
+    this.planner,
     this.onLeave,
     this.onOpenBeside,
     this.splitBelow = false,

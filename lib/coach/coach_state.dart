@@ -1,10 +1,17 @@
 /// Where the coach is in a note and what was said, asked and answered there: rows of the group `coach:<noteId>` of `learning_items`,
 /// so that it can be gone on with on another device. A page's row goes by the text of the page, so that moving pages keeps it and a
 /// changed page is taught again. Nothing is written for a locked note (see [CoachStore.memory]).
+///
+/// Where a row says a page by number, that is meant as of when it was written (`pt`, else when the row was), and read as the page it is
+/// on now (see `PageMoves`). A row keeps its id when its page moves: the number is then in `n`.
 library;
+
+import 'dart:math' as math;
 
 import '../automations/note_sorter.dart';
 import '../data/learning_repository.dart';
+import '../data/page_move_repository.dart';
+import '../core/page_moves.dart';
 import 'coach_lesson.dart';
 
 const _maxAnswer = 4000, _maxQuestions = 12;
@@ -68,6 +75,65 @@ Set<int> _pagesOf(String key, CoachPageState state) {
   return number == null ? const {} : {int.parse(number)};
 }
 
+/// The number in a key that goes by its page: what follows it (depth, focus), and what tells two rows of one number apart.
+final _numbered = RegExp(r'^p(\d+)((?::[^~]*)?)(?:~\d+)?$');
+
+/// A row of the coach as the pages are now: what it goes by (null: its page is gone for now) and what it says.
+({String? key, CoachPageState state, int? number}) _rowNow(String slot, LearningItem item, PageMoves moves) {
+  final state = CoachPageState.fromJson(item.data);
+  final since = LearningRepository.pagesSince(item.data, item.updatedAt);
+  final numbered = _numbered.firstMatch(slot);
+  final kept = numbered == null ? null : (item.data['n'] is int ? item.data['n'] as int : int.parse(numbered[1]!));
+  final number = moves.current(kept, since);
+  if (!moves.isEmpty && state.on.isNotEmpty) {
+    final on = {for (final p in state.on) ?moves.current(p, since)};
+    state.on
+      ..clear()
+      ..addAll(on);
+  }
+  return (key: numbered == null ? slot : (number == null ? null : 'p$number${numbered[2]}'), state: state, number: kept);
+}
+
+/// The rows of the pages of the note [noteId] as the pages are now, by what they go by. (Of two rows of one page the newer counts.)
+Future<Map<String, ({CoachPageState state, LearningItem item})>> _rowsNow(LearningRepository repo, String noteId) async {
+  final group = LearningRepository.coachGroup(noteId);
+  final moves = await PageMoveStore(repo.database).of(noteId);
+  final items = [for (final i in await repo.list(group)) if (i.kind == 'page') i]..sort((a, b) => a.updatedAt.compareTo(b.updatedAt));
+  final out = <String, ({CoachPageState state, LearningItem item})>{};
+  for (final item in items) {
+    final row = _rowNow(item.id.substring(group.length + 1), item, moves);
+    if (row.key != null) out[row.key!] = (state: row.state, item: item);
+  }
+  return out;
+}
+
+/// The pages of [noteId] on which the coach kept something of the person's: a page they had in front, asked about or answered. (What was
+/// only taught ahead is made again.) [texts]: the text of each page, for the old rows that go by it and do not say their pages.
+Future<Set<int>> coachPagesOfPerson(LearningRepository repo, String noteId, Map<int, String> texts) async {
+  final group = LearningRepository.coachGroup(noteId);
+  final moves = await PageMoveStore(repo.database).of(noteId);
+  final out = <int>{};
+  for (final item in await repo.list(group, kind: 'page')) {
+    final slot = item.id.substring(group.length + 1);
+    final row = _rowNow(slot, item, moves);
+    final s = row.state;
+    final key = row.key;
+    if (key == null || !(s.visited || s.questions.isNotEmpty || s.picked != null || s.more.isNotEmpty)) continue;
+    final on = _pagesOf(key, s);
+    if (on.isNotEmpty) {
+      out.addAll(on);
+      continue;
+    }
+    final base = key.split(RegExp('[:~]')).first;
+    out.addAll([for (final e in texts.entries) if (coachPageKey(e.value, e.key) == base) e.key]);
+  }
+  return out;
+}
+
+/// The page the `place` row [item] names, where it is now.
+int? _placeNow(LearningItem item, PageMoves moves) =>
+    item.data['page'] is int ? moves.current(item.data['page'] as int, LearningRepository.pagesSince(item.data, item.updatedAt)) : null;
+
 /// What a page goes by: its text, or (a page with next to none) its number.
 String coachPageKey(String text, int page, {String focusTopic = '', CoachDepth depth = CoachDepth.standard}) {
   final base = isThinPage(text) ? 'p$page' : 't${NoteSorter.hashOf(text.trim()).toRadixString(36)}';
@@ -99,6 +165,9 @@ class CoachStore {
   final LearningRepository? _repo;
   final String noteId;
   final _pages = <String, CoachPageState>{};
+  final _rows = <String, LearningItem>{}; // the row each page that was read came from, by what it goes by
+  final _taken = <String>{}; // the ids of rows there are, without the group
+  final _slots = <String, String>{}; // the id (without the group) each page was last read from or written to
   int? _place;
   String? _focusTopic;
   CoachDepth _depth = CoachDepth.standard;
@@ -113,15 +182,19 @@ class CoachStore {
   Future<void> load() async {
     final repo = _repo;
     if (repo == null) return;
+    final moves = await PageMoveStore(repo.database).of(noteId);
     for (final item in await repo.list(_group)) {
-      final key = item.id.substring(_group.length + 1);
+      _taken.add(item.id.substring(_group.length + 1));
       if (item.kind == 'place') {
-        _place = item.data['page'] is int ? item.data['page'] as int : null;
+        _place = _placeNow(item, moves);
         _focusTopic = item.data['f'] is String && (item.data['f'] as String).trim().isNotEmpty ? (item.data['f'] as String).trim() : null;
         _depth = CoachDepth.values.where((d) => d.name == item.data['d']).firstOrNull ?? CoachDepth.standard;
-      } else {
-        _pages[key] = CoachPageState.fromJson(item.data);
       }
+    }
+    for (final MapEntry(key: key, value: row) in (await _rowsNow(repo, noteId)).entries) {
+      _pages[key] = row.state;
+      _rows[key] = row.item;
+      _slots[key] = row.item.id.substring(_group.length + 1);
     }
   }
 
@@ -153,7 +226,18 @@ class CoachStore {
     _place = page;
     _focusTopic = nextFocus;
     _depth = nextDepth;
-    await _repo?.putCoach(noteId, 'place', _placeData(), id: '$_group:place');
+    await _putPlace();
+  }
+
+  Future<void> _putPlace() async {
+    final repo = _repo;
+    if (repo == null) return;
+    final data = _placeData();
+    // (where pages of the note were moved, the row says as of when its number is meant)
+    if (_place != null && !(await PageMoveStore(repo.database).of(noteId)).isEmpty) {
+      data['pt'] = await PageMoveStore.stampIn(repo.database, noteId, DateTime.now().millisecondsSinceEpoch);
+    }
+    await repo.putCoach(noteId, 'place', data, id: '$_group:place');
   }
 
   Future<void> setPreferences({String? focusTopic, bool clearFocus = false, CoachDepth? depth}) async {
@@ -166,7 +250,7 @@ class CoachStore {
     if (nextFocus == _focusTopic && nextDepth == _depth) return;
     _focusTopic = nextFocus;
     _depth = nextDepth;
-    await _repo?.putCoach(noteId, 'place', _placeData(), id: '$_group:place');
+    await _putPlace();
   }
 
   static Future<List<CoachNoteProgress>> listActive(LearningRepository repo) async {
@@ -175,6 +259,7 @@ class CoachStore {
     for (final g in groups) {
       final noteId = g.substring(LearningRepository.coachPrefix.length);
       final items = await repo.list(g);
+      final moves = await PageMoveStore(repo.database).of(noteId);
       int? lastPage;
       String? focusTopic;
       final visitedPages = <int>{};
@@ -184,17 +269,18 @@ class CoachStore {
       for (final item in items) {
         if (item.updatedAt > updatedAt) updatedAt = item.updatedAt;
         if (item.kind == 'place') {
-          if (item.data['page'] is int) lastPage = item.data['page'] as int;
+          lastPage = _placeNow(item, moves) ?? lastPage;
           final f = item.data['f'];
           focusTopic = f is String && f.trim().isNotEmpty ? f.trim() : null;
-        } else if (item.kind == 'page') {
-          final state = CoachPageState.fromJson(item.data);
-          if (state.visited) {
-            final pages = _pagesOf(item.id.substring(g.length + 1), state);
-            pages.isEmpty ? unplaced++ : visitedPages.addAll(pages);
-          }
-          if (state.missed) missedCount++;
         }
+      }
+      for (final MapEntry(key: key, value: row) in (await _rowsNow(repo, noteId)).entries) {
+        final state = row.state;
+        if (state.visited) {
+          final pages = _pagesOf(key, state);
+          pages.isEmpty ? unplaced++ : visitedPages.addAll(pages);
+        }
+        if (state.missed) missedCount++;
       }
       final visitedCount = visitedPages.length + unplaced;
       if (visitedCount == 0 && lastPage == null) continue;
@@ -227,11 +313,9 @@ class CoachStore {
 
   /// The pages of the note that were in front, as far as the rows say (what was made before they were kept goes by the text only).
   static Future<Set<int>> visitedPages(LearningRepository repo, String noteId) async {
-    final group = LearningRepository.coachGroup(noteId);
     final out = <int>{};
-    for (final item in await repo.list(group, kind: 'page')) {
-      final state = CoachPageState.fromJson(item.data);
-      if (state.visited) out.addAll(_pagesOf(item.id.substring(group.length + 1), state));
+    for (final MapEntry(key: key, value: row) in (await _rowsNow(repo, noteId)).entries) {
+      if (row.state.visited) out.addAll(_pagesOf(key, row.state));
     }
     return out;
   }
@@ -243,6 +327,33 @@ class CoachStore {
     for (final (i, q) in state.questions.indexed) {
       if (q.answer.length > _maxAnswer) state.questions[i] = CoachQuestion(q.question, q.answer.substring(0, _maxAnswer));
     }
-    await _repo.putCoach(noteId, 'page', state.toJson(), id: '$_group:$key');
+    final data = state.toJson();
+    final moves = await PageMoveStore(_repo.database).of(noteId);
+    final old = _rows[key];
+    var slot = _slots[key] ?? '';
+    if (slot.isEmpty) {
+      slot = key;
+      // (the row of this number is that of a page that is elsewhere now)
+      for (var i = 2; _taken.contains(slot); i++) {
+        slot = '$key~$i';
+      }
+    }
+    final number = _numbered.firstMatch(key)?[1];
+    final was = old == null ? null : _rowNow(old.id.substring(_group.length + 1), old, moves);
+    if (was != null && was.key == key && was.state.on.length == state.on.length && was.state.on.containsAll(state.on)) {
+      // (its pages are as they were: what the row says of them stays, also of one that is gone for now)
+      for (final k in ['g', 'n', 'pt']) {
+        old!.data[k] == null ? data.remove(k) : data[k] = old.data[k];
+      }
+      if (!moves.isEmpty) data['pt'] = LearningRepository.pagesSince(old!.data, old.updatedAt);
+    } else {
+      if (!moves.isEmpty) {
+        data['pt'] = math.max(await PageMoveStore.stampIn(_repo.database, noteId, DateTime.now().millisecondsSinceEpoch), moves.latest + 1);
+      }
+      if (number != null && _numbered.firstMatch(slot)![1] != number) data['n'] = int.parse(number);
+    }
+    await _repo.putCoach(noteId, 'page', data, id: '$_group:$slot');
+    _taken.add(slot);
+    _slots[key] = slot;
   }
 }

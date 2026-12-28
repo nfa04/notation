@@ -9,6 +9,8 @@ import '../../l10n/language.dart';
 import '../../l10n/text.dart';
 import '../../style/platform_dialog.dart';
 import '../../review/course.dart';
+import '../../review/course_plans.dart';
+import '../../review/deadlines.dart';
 import '../../review/mock_exam.dart';
 import '../../review/study_planner.dart';
 import '../exam_questions.dart';
@@ -63,7 +65,7 @@ class _HubExamsTabState extends State<HubExamsTab> {
     final past = [for (final e in _past) if ((scope.all || e.courseId == scope.courseId) && hubMatches('${examName(e)} ${e.title}', _query)) e];
     final ways = <HubNew>[
       if (planner != null) (key: 'new-study-plan', icon: Symbols.event_note, label: tr('New plan'), onPressed: () => newStudyPlan(context, planner, widget.repository, clock: widget.clock)),
-      if (_examsOn) (key: 'new-mock-exam', icon: Symbols.quiz, label: tr('New practice exam'), onPressed: _newPracticeExam),
+      if (_examsOn) (key: 'new-mock-exam', icon: Symbols.quiz, label: tr('New practice exam'), onPressed: () => _newPracticeExam()),
     ];
     return HubList(children: [
       HubToolbar(name: 'exams', onSearch: (q) => setState(() => _query = q), newButton: ways.isEmpty ? null : HubNewButton(name: 'exams', ways: ways)),
@@ -73,7 +75,7 @@ class _HubExamsTabState extends State<HubExamsTab> {
               key: const ValueKey('study-plans-empty'))
         else if (plans.isEmpty)
           HubQuiet(tr('Nothing matches')),
-        for (final p in plans)
+        for (final p in plans) ...[
           StudyPlanCard(
               key: ValueKey('hub-plan-${p.id}'),
               planner: planner,
@@ -84,6 +86,8 @@ class _HubExamsTabState extends State<HubExamsTab> {
               cards: widget.cards,
               onOpenNoteAt: widget.onOpenNoteAt,
               onView: () => widget.onViewPlan(p.id)),
+          ?_practiceOf(p),
+        ],
       ],
       if (_examsOn) ...[
         Padding(padding: const EdgeInsets.only(top: 16, bottom: 4), child: Text.verbatim(tr('Practice exams'), style: Theme.of(context).textTheme.titleSmall)),
@@ -95,7 +99,7 @@ class _HubExamsTabState extends State<HubExamsTab> {
             leading: const Icon(Symbols.quiz),
             title: Text.verbatim(examName(e), maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text.verbatim(
-                '${e.startedAt == null ? '' : '${MaterialLocalizations.of(context).formatMediumDate(e.startedAt!)} · '}${e.score == null ? (e.finished ? tr('Not marked yet') : e.started ? tr('Under way') : tr('Not started')) : '${(e.score! * 100).round()} %'}',
+                '${_planNameFor(e)}${e.startedAt == null ? '' : '${MaterialLocalizations.of(context).formatMediumDate(e.startedAt!)} · '}${e.score == null ? (e.finished ? tr('Not marked yet') : e.started ? tr('Under way') : tr('Not started')) : '${(e.score! * 100).round()} %'}',
                 key: ValueKey('hub-mock-line-${e.id}'),
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
             trailing: PopupMenuButton<String>(
@@ -118,6 +122,38 @@ class _HubExamsTabState extends State<HubExamsTab> {
           ),
       ],
     ]);
+  }
+
+  /// Under a plan of a course: its latest practice exam, or the way to start one; null when there are none to offer.
+  Widget? _practiceOf(StudyPlanEntry plan) {
+    final course = _examsOn ? widget.courses!.courses.values.where((c) => c.plans.contains(plan.id)).firstOrNull : null;
+    if (course == null) return null;
+    final latest = _past.where((e) => e.courseId == course.folderId).firstOrNull;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TextButton.icon(
+        key: ValueKey('hub-plan-practice-${plan.id}'),
+        icon: const Icon(Symbols.quiz),
+        onPressed: () => latest == null
+            ? unawaited(_newPracticeExam(course))
+            : unawaited(_then(openMockExam(context, exam: latest, cards: widget.cards!, exams: widget.exams!, courses: widget.courses!, tools: widget.examTools, clock: widget.clock))),
+        label: Text.verbatim(latest == null
+            ? tr('Practice exam')
+            : tr('Latest practice exam: {result}', {'result': latest.score == null ? (latest.finished ? tr('Not marked yet') : latest.started ? tr('Under way') : tr('Not started')) : '${(latest.score! * 100).round()} %'})),
+      ),
+    );
+  }
+
+  /// Before the line of a practice exam of a course: the name of the plan for the course's next exam ('' when there is none).
+  String _planNameFor(MockExam e) {
+    final planner = widget.planner, course = widget.courses?.of(e.courseId);
+    if (planner == null || course == null) return '';
+    final now = (widget.clock ?? DateTime.now)();
+    for (final d in deadlinesOf([course])) {
+      final plan = d.part.kind == 'exam' && daysUntil(d.due, now) >= 0 ? linkedPlan(course, d.part, widget.courses!.links, planner.plans) : null;
+      if (plan != null) return '${tr('For {name}', {'name': plan.name})} · ';
+    }
+    return '';
   }
 
   /// Reads the exams again once [work] is done.
@@ -161,7 +197,7 @@ class _HubExamsTabState extends State<HubExamsTab> {
   }
 
   /// Starts a practice exam for the course the hub is narrowed to, else for the course or the decks that are asked for.
-  Future<void> _newPracticeExam() async {
+  Future<void> _newPracticeExam([Course? of]) async {
     final courses = widget.courses!.courses.values.toList();
     final names = widget.scope.folderNames;
     final notes = await widget.repository.listNotes();
@@ -173,7 +209,7 @@ class _HubExamsTabState extends State<HubExamsTab> {
       return [for (final n in notes) if (scope.hasNote(n.id)) n.id];
     }
 
-    var course = widget.scope.course;
+    var course = of ?? widget.scope.course;
     var decks = const <String>{};
     if (course == null) {
       final loaded = await loadHubDecks(widget.cards!, (widget.clock ?? DateTime.now)());

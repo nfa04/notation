@@ -125,7 +125,7 @@ class _CardBrowserState extends State<CardBrowser> {
         suspended: meta[c.id]?.suspended ?? false,
         lost: lost,
         note: titles.containsKey(note) ? note : null,
-        page: region?.page ?? c.card.page,
+        page: c.card.page ?? region?.page,
       ));
     }
     setState(() {

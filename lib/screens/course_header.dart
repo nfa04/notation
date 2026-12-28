@@ -9,6 +9,13 @@ import '../data/card_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/course.dart';
+import '../review/course_outline.dart';
+import '../review/course_plans.dart';
+import '../review/deadlines.dart';
+import '../review/study_progress.dart';
+import '../style/paper_tokens.dart';
+import 'course_outline_screen.dart';
+import 'course_plan_actions.dart';
 import '../review/grades.dart';
 import '../review/mastery_service.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
@@ -74,10 +81,13 @@ class CourseHeader extends StatefulWidget {
   /// Asks the assistant with the course's notes as what it looks in ("Ask this course"); null: not offered.
   final VoidCallback? onAsk;
 
+  /// The study plans of the course's exams ("Make a study plan", "Open the study plan"); null: none.
+  final CoursePlanning? planning;
+
   /// What to say when the folder of the course is shared with people (see [sharedCourseLabel]); null: it is not.
   final String? shared;
 
-  const CourseHeader({super.key, this.shared, required this.course, required this.courses, required this.noteIds, this.onStudyNow, this.onAsk, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools(), this.mastery});
+  const CourseHeader({super.key, this.shared, required this.course, required this.courses, required this.noteIds, this.onStudyNow, this.onAsk, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools(), this.mastery, this.planning});
 
   @override
   State<CourseHeader> createState() => _CourseHeaderState();
@@ -182,6 +192,51 @@ class _CourseHeaderState extends State<CourseHeader> {
         },
       );
 
+  /// Under an exam of "Next up": the way to make its study plan, or the plan with its readiness (as the plan's own screens work it out),
+  /// and the question whether to move it when the exam's day changed.
+  Widget _plan(BuildContext context, CoursePlanning planning, Assessment p, TextStyle quiet) => ListenableBuilder(
+        listenable: Listenable.merge([planning.courses, planning.planner, ?planning.planner.mastery]),
+        builder: (context, _) {
+          final planner = planning.planner;
+          final course = planning.courses.of(widget.course.folderId) ?? widget.course;
+          final plan = linkedPlan(course, p, planning.courses.links, planner.plans);
+          final now = planning.now();
+          if (plan == null) {
+            if (!canPlanFor(course, p, now)) return const SizedBox.shrink();
+            return TextButton.icon(
+                key: ValueKey('course-plan-make-${p.id}'),
+                onPressed: () => planning.make(context, course, p, widget.name),
+                icon: const Icon(Symbols.event_note),
+                label: const Text('Make a study plan'));
+          }
+          final current = planner.current();
+          final progress = PlanProgress.of(plan, now, current: current?.plan.id == plan.id ? current!.session : null, index: planner.mastery?.index);
+          final moved = movedDay(plan, p, planning.courses.links[plan.id], now);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: Paper.gapS),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: Paper.gapM, children: [
+                TextButton.icon(
+                    key: ValueKey('course-plan-open-${p.id}'),
+                    onPressed: () => planning.open(context, plan.id),
+                    icon: const Icon(Symbols.event_note),
+                    label: const Text('Open the study plan')),
+                if (progress.hasParts)
+                  Text.verbatim(tr('Readiness {r} %', {'r': (progress.readiness * 100).round()}), key: ValueKey('course-plan-readiness-${p.id}'), style: quiet),
+              ]),
+              if (moved != null) ...[
+                Text.verbatim(tr('The exam moved to {day}. Change the study plan too?', {'day': MaterialLocalizations.of(context).formatMediumDate(moved)}),
+                    key: ValueKey('course-plan-moved-${p.id}')),
+                Wrap(spacing: Paper.gapM, children: [
+                  TextButton(key: ValueKey('course-plan-move-${p.id}'), onPressed: () => planning.move(context, plan, moved), child: const Text('Change the plan')),
+                  TextButton(key: ValueKey('course-plan-keep-${p.id}'), onPressed: () => planning.courses.seenDay(plan.id, moved), child: const Text('Keep the plan')),
+                ]),
+              ],
+            ]),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
     final c = widget.course;
@@ -203,16 +258,22 @@ class _CourseHeaderState extends State<CourseHeader> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(Symbols.school, color: scheme.primary),
-            const SizedBox(width: 8),
-            Expanded(child: Text.verbatim(facts.isEmpty ? tr('Course') : facts.join(' · '), style: theme.textTheme.titleSmall)),
-            TextButton(
-              key: const ValueKey('course-details'),
-              onPressed: () => showCourseDialog(context, widget.courses, c, onAddTask: widget.onAddTask),
-              child: const Text('Course details'),
-            ),
-          ]),
+          // (the button goes on a line of its own, and breaks its words, where large text leaves no room beside the facts)
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Symbols.school, color: scheme.primary),
+                const SizedBox(width: 8),
+                Flexible(child: Text.verbatim(facts.isEmpty ? tr('Course') : facts.join(' · '), style: theme.textTheme.titleSmall)),
+              ]),
+              TextButton(
+                key: const ValueKey('course-details'),
+                onPressed: () => showCourseDialog(context, widget.courses, c, onAddTask: widget.onAddTask),
+                child: const Text('Course details'),
+              ),
+            ]),
+          ),
           if (widget.shared case final label?)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -257,8 +318,10 @@ class _CourseHeaderState extends State<CourseHeader> {
                 width: math.min(260, box.maxWidth),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Next up', style: quiet),
-                  for (final p in next)
+                  for (final p in next) ...[
                     Text.verbatim(p.due == null ? p.name : '${p.name} · ${l.formatShortDate(p.due!)}', key: ValueKey('course-next-${p.id}')),
+                    if (widget.planning case final planning? when !isPracticePart(p)) _plan(context, planning, p, quiet),
+                  ],
                 ]),
               ),
             // the cards
@@ -298,16 +361,25 @@ class _CourseHeaderState extends State<CourseHeader> {
 
 /// The details of a course: the term, the credits, how it is graded, its graded parts, its lectures in the calendar. Saved when closed
 /// with Save.
-Future<void> showCourseDialog(BuildContext context, CourseRepository courses, Course course, {Future<void> Function(String title, DateTime due)? onAddTask}) async {
-  final saved = await showDialog<Course>(context: context, builder: (_) => _CourseDialog(course: course, onAddTask: onAddTask));
-  if (saved != null) await courses.save(saved);
+/// The details of [course]; [outline] is what reading a course outline needs (as the app's services give it when it is left out).
+Future<void> showCourseDialog(BuildContext context, CourseRepository courses, Course course,
+    {Future<void> Function(String title, DateTime due)? onAddTask, CourseOutlineHost? outline}) async {
+  final host = outline ?? CourseOutlineHost.of(context, courses);
+  final saved = await showDialog<_Saved>(context: context, builder: (_) => _CourseDialog(course: course, onAddTask: onAddTask, outline: host));
+  if (saved == null) return;
+  await courses.save(saved.course);
+  if (saved.read case final read? when context.mounted) await afterOutline(context, host!, saved.course, read);
 }
+
+typedef _Saved = ({Course course, OutlineReading? read});
 
 class _CourseDialog extends StatefulWidget {
   final Course course;
   final Future<void> Function(String title, DateTime due)? onAddTask;
 
-  const _CourseDialog({required this.course, this.onAddTask});
+  final CourseOutlineHost? outline;
+
+  const _CourseDialog({required this.course, this.onAddTask, this.outline});
 
   @override
   State<_CourseDialog> createState() => _CourseDialogState();
@@ -344,6 +416,13 @@ class _CourseDialogState extends State<_CourseDialog> {
         eventPattern: _events.text.trim(),
       );
 
+  /// What the outline says is confirmed on its own screen, which saves; leaving it changes nothing here.
+  Future<void> _readOutline() async {
+    final read = await readCourseOutline(context, widget.outline!, _course);
+    if (read == null || !mounted) return;
+    Navigator.pop<_Saved>(context, (course: read.course, read: read.reading));
+  }
+
   Future<void> _editPart([Assessment? part]) async {
     final edited = await showDialog<Assessment>(context: context, builder: (_) => _PartDialog(part: part, scale: _scale));
     if (edited == null) return;
@@ -370,6 +449,11 @@ class _CourseDialogState extends State<_CourseDialog> {
       content: SizedBox(
         width: 520,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (widget.outline != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(key: const ValueKey('course-outline'), icon: const Icon(Symbols.document_scanner), label: const Text('Read a course outline'), onPressed: _readOutline),
+            ),
           _field(_term, 'Term', key: const ValueKey('course-term'), hint: 'Autumn 2026'),
           Row(children: [
             Expanded(child: _field(_credits, 'Credits', key: const ValueKey('course-credits'), keyboard: const TextInputType.numberWithOptions(decimal: true))),
@@ -430,7 +514,7 @@ class _CourseDialogState extends State<_CourseDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(key: const ValueKey('course-save'), onPressed: () => Navigator.pop(context, _course), child: const Text('Save')),
+        FilledButton(key: const ValueKey('course-save'), onPressed: () => Navigator.pop<_Saved>(context, (course: _course, read: null)), child: const Text('Save')),
       ],
     );
   }

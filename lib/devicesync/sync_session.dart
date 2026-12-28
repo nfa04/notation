@@ -476,6 +476,7 @@ class SyncSession {
         if (theirs.cards != null) 'cards': plan.cardDecks,
         // (likewise: the key is only there for a device that syncs the evidence log)
         if (theirs.mastery != null) 'mastery': plan.masteryNotes,
+        if (theirs.moves != null) 'moves': plan.moveNotes,
         if (theirs.learn != null) 'learn': plan.learnGroups,
         if (theirs.audio != null) 'audio': wantAudio,
         'notes': {for (final e in plan.notes.entries) e.key: {'data': e.value.data, 'meta': e.value.meta}},
@@ -546,6 +547,11 @@ class SyncSession {
           await _send({'t': 'cards', 'src': source, 'deck': deck, 'pics': pictures});
         }
       }
+      if (want['moves'] is List && mine.moves != null) {
+        for (final noteId in [for (final n in want['moves'] as List) if (n is String) n]) {
+          await _send({'t': 'moves', 'note': noteId, 'rows': await library.moves.rows(noteId)});
+        }
+      }
       if (want['mastery'] is List && mine.mastery != null) {
         for (final noteId in [for (final n in want['mastery'] as List) if (n is String) n]) {
           await _send({'t': 'mastery', 'note': noteId, 'rows': await library.mastery.rows(noteId)});
@@ -583,7 +589,7 @@ class SyncSession {
 
       var taken = 0;
       final expected = plan.folders.length + plan.notes.length + plan.settings.length +
-          plan.graphs.length + plan.cardDecks.length + plan.masteryNotes.length + plan.learnGroups.length + plan.audioNotes.length;
+          plan.graphs.length + plan.cardDecks.length + plan.masteryNotes.length + plan.moveNotes.length + plan.learnGroups.length + plan.audioNotes.length;
       while (true) {
         final m = await _nextAny();
         final t = m['t'];
@@ -618,6 +624,8 @@ class SyncSession {
             await library.cards.applyDeck(m['src'] as String, m['deck'] as List);
             await takePictures(m['pics']);
           }
+        } else if (t == 'moves') {
+          if (m['note'] is String && m['rows'] is List) await library.moves.applyRows(m['note'] as String, m['rows'] as List);
         } else if (t == 'mastery') {
           if (m['note'] is String && m['rows'] is List) await library.mastery.applyRows(m['note'] as String, m['rows'] as List);
         } else if (t == 'learn') {

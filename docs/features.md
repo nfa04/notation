@@ -1362,6 +1362,12 @@ Copying only a part that runs across the edge of a span does not mark the copy. 
 * The events of the server are kept in the database (`event_cache`): the calendar shows them at once, asks the server again when it
   is opened, and shows what was kept when the server cannot be reached.
 * **Timetable layer**: the weekly slots of the courses (see *Class timetable* under *Courses, practice exams and study plans*) are shown in the calendar view as a read-only layer called *Timetable*, with a switch (*Hide the timetable* / *Show the timetable*) that is a setting of this device. The layer writes nothing to a calendar; *Add to my calendar* in the timetable does, as repeating events.
+* **Deadlines layer**: every graded part of a course that has a date and no grade yet is shown as *Course · part*, read-only, with its own
+  switch (a setting of this device). Tapping one says how much it counts, opens the course and, for an exam, makes or opens its study plan. A part that is already on the calendar
+  as a task or an event of the same name on that day is not shown a second time; practice exams are results, not deadlines.
+  `lib/review/deadlines.dart`, `lib/screens/deadline_sheet.dart`.
+* **Due next** (dashboard): the next four deadlines of all courses with the days left. A part that is past and has no grade stays for two
+  weeks (at most two of them). Nothing is shown when there are no deadlines. `lib/screens/due_next.dart`.
 
 ## The graph
 
@@ -1418,7 +1424,16 @@ Tapping a notification opens the note, or the calendar for a task.
 
 The *Outline* button in a note's top bar opens three lists. **Contents**: the headings (`#`, `##`...) written in the document and in the text
 boxes, in page order, and the outline of an imported PDF. **Bookmarks**: mark the page in view, name it, jump to it; the marks stay on
-their pages when pages are added, moved or deleted (and come back with Undo). **Links**: the notes that link here (the `@` mentions) with
+their pages when pages are added, moved or deleted (and come back with Undo). So does what you study from the
+pages: cards, quiz questions, what you have shown you know, and the parts of a study plan follow their page; while a page is deleted, what
+was known of it counts for the note as a whole.
+
+**Corrected slides.** *Replace the slides...* (in the Pages menu, or *Replace ...* in the menu of a note with several PDFs) puts a new PDF or
+PowerPoint file in the place of an old one: you see which slide is which and can change it, and your writing, highlights, bookmarks and study
+data move with their slide, as one step to undo. An old slide with something of yours on it that the new file lacks stays in the note with the
+bookmark “old slide”; a study plan is not changed by this, so read the note again in the plan to take in new slides.
+
+**Links**: the notes that link here (the `@` mentions) with
 the words around the link and the page, and the notes that only write this note's title without a link. Locked notes, and notes in the
 trash, are not read. `lib/outline/`, `lib/data/bookmark_repository.dart`, `lib/data/link_repository.dart`.
 
@@ -1561,6 +1576,23 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   removed when nothing shows them any more, and are not given away with a shared deck. An older version of the app ignores them; one
   that changes a practice exam drops the pictures it named.
   `lib/widgets/writing_pad.dart`, `lib/ink/pad_reading.dart`, `lib/screens/written_answer.dart`, `lib/data/picture_refs.dart`.
+* **A course's exams and their plans**: *Make a study plan* (in the course header under *Next up*, and in the sheet of a deadline) opens the
+  usual setup with the name, the exam day and the course's notes filled in. The plan is linked to the course and to that graded part when it
+  is approved; then the action is *Open the study plan* and the header shows its readiness. A plan made by hand for the same day is offered
+  instead of a second one. When the exam's day changes, you are asked whether to move the plan; nothing changes unasked.
+  In the hub's **Exams** tab a plan of a course shows the course's latest practice exam (or starts one), and a practice exam names the plan
+  of the course's next exam.
+  `lib/review/course_plans.dart`, `lib/screens/course_plan_actions.dart`.
+* **Read a course outline** (in the course details, so also when a folder is made a course): from a note of the course, a PDF or
+  pasted text to the term, teacher, room, credits, graded parts (kind, weight, date) and weekly times. A table shows every row with the
+  line it came from; each can be corrected, switched off or removed, and nothing is saved before *Save*. It reads by rules in English,
+  German, French, Spanish and Italian. A date without a year takes the year of the term; a guessed year, an unclear "03/04" or a range
+  says so in its row. With AI on and a model ready, the model reads it instead (after asking, if the text would leave the device); a row
+  is kept only if the line it names is in the outline, and if it fails the rules are used and the screen says so. The instruction is
+  editable in the AI settings. A part with the same or nearly the same name is offered as a change, so its grade and the study plan
+  linked to it stay. Weights that do not add up to 100 % are pointed out. Weekly times go into the timetable without doubling. An exam
+  with a date and no plan is offered one, once. A scan has no text to read: paste it instead.
+  `lib/review/course_outline.dart`, `lib/screens/course_outline_screen.dart`.
 * **Study plans**: for an exam, the sessions from today up to it are planned from the material (in parts), the cards and the hours you give. The plan is shown first and only put on a *Study* calendar and in the to-dos once you approve it. Sessions
   that were missed, clash with a new event or whose to-do was deleted are noticed, and the plan is proposed again. A session has a screen with a checklist and a clock; at its end you say what you did and how it went, which counts towards the plan's pace.
   The plan page shows how ready you are, whether you are on track and what to focus on.

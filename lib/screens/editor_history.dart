@@ -27,8 +27,16 @@ extension _EditorHistory on _FixedPageNoteEditorState {
         apply: _applyVersion,
         applyChanges: _applyChanges,
         applyPages: (changes, pages) => _applyChanges(changes, pages: pages),
+        keepPages: _keepMergedPages,
         onClose: onClose,
       );
+
+  /// Gives what writes down where pages went by changes taken from another line of the history, once they are in (the move is of the
+  /// pages there are now, before).
+  VoidCallback _keepMergedPages(Map<int, int> oursPages) {
+    final count = _pageCount;
+    return () => unawaited(PageMoveStore(widget.repository.database).record(widget.noteId, count, pageMapOf(oursPages)));
+  }
 
   /// Makes the note what it was in [version]. The note as it is now is kept as a version first. In a live session
   /// the others get the change like any other.
@@ -45,6 +53,8 @@ extension _EditorHistory on _FixedPageNoteEditorState {
     await _saveNow();
     final plan = await history.restorePlan(version, _snapshot());
     await _applyChanges(plan.changes, pages: plan.pages);
+    // (the pages are what they were then: what is kept by page number too)
+    if (plan.changes.isNotEmpty || plan.pages != null) await PageMoveStore(widget.repository.database).reverseSince(widget.noteId, version.at);
   }
 
   /// Puts changes into the note (a restored version, a merged branch). In a live session the others get them like any other change.

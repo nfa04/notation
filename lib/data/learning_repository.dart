@@ -142,6 +142,10 @@ class LearningRepository {
 
   static const _maxDepth = 32;
 
+  /// As of when the pages named in the content [data] of a row, last written at [updatedAt], are meant (see `PageMoves`): `pt` where
+  /// the row keeps it, else when it was written.
+  static int pagesSince(Map<String, Object?> data, int updatedAt) => data['pt'] is int ? data['pt'] as int : updatedAt;
+
   /// A random id for a new row.
   static String newId() => MasteryEntry.newId();
 

@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/flashcards.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/page_background.dart';
@@ -25,6 +27,59 @@ void main() {
 
   // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
   final pdfium = pdfiumLibrary();
+
+  testWidgets('a card follows its page of a PDF when a page is put in front, and comes back with Undo', skip: !pdfium.existsSync(), (tester) async {
+    Pdfrx.pdfiumModulePath = pdfium.absolute.path;
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late NoteRepository repo;
+    late CardRepository cards;
+    late String id;
+    late Directory dir;
+    await tester.runAsync(() async {
+      dir = await Directory.systemTemp.createTemp('pp_');
+      final doc = pw.Document();
+      for (final text in ['one', 'two']) {
+        doc.addPage(pw.Page(build: (_) => pw.Text(text)));
+      }
+      final file = File('${dir.path}/a.pdf')..writeAsBytesSync(await doc.save());
+      final db = await AppDatabase.open(path: inMemoryDatabasePath);
+      repo = NoteRepository(db);
+      cards = CardRepository(db);
+      id = await repo.createNote();
+      final note = (await repo.loadNote(id))!;
+      note.pdfName = 'a.pdf';
+      note.pdfPath = file.path;
+      note.pdfPageCount = 2;
+      await repo.saveNote(note);
+      await cards.addAll(id, const [Flashcard('about two', 'a', page: 1)]);
+    });
+    addTearDown(() => deleteTree(dir));
+
+    Future<void> settle() async {
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<int?> page() async => tester.runAsync<int?>(() async => (await cards.all()).single.card.page);
+
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo)));
+    await settle();
+    await tester.tap(find.byKey(const ValueKey('pages-menu')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Insert a blank page before'));
+    await settle();
+    expect(await page(), 2);
+
+    await tester.tap(find.byKey(const ValueKey('undo-any')));
+    await settle();
+    expect(await page(), 1);
+  });
 
   testWidgets('the pages of a PDF can be inserted and deleted, with their drawings, and each is taken back', skip: !pdfium.existsSync(), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;

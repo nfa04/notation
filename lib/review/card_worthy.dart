@@ -216,7 +216,7 @@ bool hasCard(CardCandidate c, List<ReviewCard> cards, {Set<String> anchored = co
     if (b == null) continue;
     final region = RegionCard.of(card.card);
     final a = region?.area;
-    if (a == null || a.length < 4 || (region!.page ?? card.card.page) != c.page) continue;
+    if (a == null || a.length < 4 || (card.card.page ?? region!.page) != c.page) continue;
     final shared = Rect.fromLTWH(a[0], a[1], a[2], a[3]).intersect(b.inflate(1));
     final size = b.inflate(1);
     if (shared.width > 0 && shared.height > 0 && shared.width * shared.height >= 0.6 * size.width * size.height) return true;

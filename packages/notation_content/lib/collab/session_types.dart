@@ -83,6 +83,9 @@ class CollabBinding {
   /// Gives a note with several PDFs the order of pages somebody else gave it.
   final Future<void> Function(PdfLayoutChange change)? onLayout;
 
+  /// Keeps where somebody else moved the pages of a notebook (see [CollabSession.announceRenumber]).
+  final Future<void> Function(String id, Object? move)? onRenumber;
+
   /// Gives the note what the host read of its handwriting (see [CollabSession.announceReadings]): the guests do not read it themselves.
   final void Function(Map<String, Object?> readings)? onReadings;
 
@@ -97,6 +100,7 @@ class CollabBinding {
     this.onPages,
     this.onPdf,
     this.onLayout,
+    this.onRenumber,
     this.onReadings,
   });
 }

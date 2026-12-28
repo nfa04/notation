@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/page_moves.dart';
+import '../util/whole_number.dart';
+import 'learning_repository.dart';
 import 'locked_study.dart';
 import 'note_data.dart';
+import 'page_move_repository.dart';
 
 /// One row of `cited_places`: the made item ([madeKind], [madeId]) and a place it rests on.
 typedef CitedRow = ({String madeKind, String madeId, CitedPlace place});
@@ -28,6 +32,7 @@ class CitedPlacesRepository {
   /// Says that rows of [db] changed.
   static void announce(Database db) => _feedOf(db).add(null);
 
+  /// Fires also when pages of a note were moved: what is cited there is on another page now (see [citing]).
   Stream<void> get changes => _feedOf(_db).stream;
 
   static CitedRow _read(Map<String, Object?> r) => (
@@ -80,6 +85,34 @@ class CitedPlacesRepository {
     return out;
   }
 
-  /// Everything that cites note [noteId].
-  Future<List<CitedRow>> citing(String noteId) async => [for (final r in await _db.query('cited_places', where: 'note_id = ?', whereArgs: [noteId], orderBy: 'made_kind, made_id, page, anchor')) _read(r)];
+  /// Everything that cites note [noteId], on the pages as they are now. ([of] and the others give the places as they are kept, which is
+  /// what travels with their items.)
+  Future<List<CitedRow>> citing(String noteId) async {
+    final rows = [for (final r in await _db.query('cited_places', where: 'note_id = ?', whereArgs: [noteId], orderBy: 'made_kind, made_id, page, anchor')) _read(r)];
+    final moves = await PageMoveStore(_db).of(noteId);
+    if (moves.isEmpty) return rows;
+    final out = <CitedRow>[];
+    for (final row in rows) {
+      final p = row.place;
+      out.add((madeKind: row.madeKind, madeId: row.madeId, place: CitedPlace(p.noteId, page: await _now(moves, row.madeKind, row.madeId, p.page), anchor: p.anchor)));
+    }
+    return out;
+  }
+
+  /// Where [page], as the item ([madeKind], [madeId]) says it, is now: it says it as of when it was made.
+  Future<int?> _now(PageMoves moves, String madeKind, String madeId, int? page) async {
+    if (page == null) return null;
+    int? since;
+    if (madeKind == card) {
+      final rows = await _db.query('review_cards', columns: ['created_at'], where: 'id = ?', whereArgs: [madeId]);
+      if (rows.isNotEmpty) since = wholeNumber(rows.single['created_at']);
+    } else if (madeKind == ai) {
+      final rows = await _db.query('note_ai', columns: ['created_at'], where: "note_id || '/' || kind || '/' || key = ?", whereArgs: [madeId]);
+      if (rows.isNotEmpty) since = wholeNumber(rows.single['created_at']);
+    } else {
+      final rows = await _db.query('learning_items', columns: ['data', 'updated_at'], where: 'id = ?', whereArgs: [madeId]);
+      if (rows.isNotEmpty) since = LearningRepository.pagesSince(LearningRepository.decodeData(rows.single['data']), wholeNumber(rows.single['updated_at']));
+    }
+    return since == null ? page : moves.current(page, since);
+  }
 }

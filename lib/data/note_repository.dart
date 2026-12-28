@@ -768,6 +768,7 @@ class NoteRepository {
       await txn.delete('notes', where: 'id = ?', whereArgs: [id]);
       // (what quizzes showed of it goes with it; the note's tombstone keeps the other devices from bringing it back, see MasterySync)
       final goneMastery = await txn.delete('mastery_log', where: 'note_id = ?', whereArgs: [id]) > 0;
+      await txn.delete('page_moves', where: 'note_id = ?', whereArgs: [id]);
       await txn.delete('reminders', where: 'kind = ? AND ref_id = ?', whereArgs: ['note', id]);
       await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [id]);
       await txn.delete('settings', where: 'key IN (?, ?, ?)', whereArgs: ['assistant_chat:$id', 'hidden_study:$id', 'tutor_on:$id']);
@@ -1076,7 +1077,7 @@ class NoteRepository {
 
   Future<_WriteResult> _writeNote(DatabaseExecutor txn, NoteData n, List<(DrawingStroke, _StoredStroke)> written, {int? expectedUpdatedAt}) async {
     {
-      final filesBefore = (await txn.query('notes', columns: ['pdf_files'], where: 'id = ?', whereArgs: [n.id])).firstOrNull?['pdf_files'];
+      final before = (await txn.query('notes', columns: ['pdf_files', 'pdf_sha256'], where: 'id = ?', whereArgs: [n.id])).firstOrNull;
       final updated = await txn.update(
         'notes',
         {
@@ -1114,7 +1115,8 @@ class NoteRepository {
         return _WriteResult.missing; // deleted meanwhile: do not resurrect its rows
       }
       // (the text read from the pages of the PDFs is by page: when the files or the order of their pages changed it is read again)
-      if (filesBefore != n.pdfs?.toJsonText()) await txn.delete('pdf_text', where: 'note_id = ?', whereArgs: [n.id]);
+      // (and of the one PDF of a note: replaced slides must not leave the old words behind)
+      if (before?['pdf_files'] != n.pdfs?.toJsonText() || before?['pdf_sha256'] != n.pdfSha256) await txn.delete('pdf_text', where: 'note_id = ?', whereArgs: [n.id]);
 
       for (final table in const ['text_boxes', 'highlights', 'images']) {
         await txn.delete(table, where: 'note_id = ?', whereArgs: [n.id]);

@@ -23,7 +23,14 @@ import '../style/style_dialog.dart';
 import '../style/style_service.dart';
 import '../style/styled_box.dart';
 import '../app_services.dart';
+import '../data/note_data.dart';
+import '../features/feature.dart';
+import '../review/course.dart';
+import '../review/deadlines.dart';
 import '../review/timetable.dart';
+import 'course_plan_actions.dart';
+import 'deadline_sheet.dart';
+import 'study_session_screen.dart' show OpenNoteAt;
 import 'timetable_screen.dart';
 import 'calendar_customize_screen.dart';
 import 'caldav_settings_screen.dart';
@@ -64,7 +71,13 @@ class CalendarView extends StatefulWidget {
   /// The app's services, for the timetable of the courses (shown as a read-only layer, with "Add to my calendar"); null: no timetable.
   final AppServices? app;
 
-  const CalendarView({super.key, required this.repository, this.local, this.caldav, this.device, this.ics, this.style, this.mirror, this.reminders, this.app});
+  /// Opens a course (its folder) from a deadline; null: not offered.
+  final void Function(String folderId)? onOpenCourse;
+
+  /// Opens a note at a page (an item of a study plan opened from a deadline); null: not offered.
+  final OpenNoteAt? onOpenNoteAt;
+
+  const CalendarView({super.key, required this.repository, this.local, this.caldav, this.device, this.ics, this.style, this.mirror, this.reminders, this.app, this.onOpenCourse, this.onOpenNoteAt});
 
   @override
   State<CalendarView> createState() => _CalendarViewState();
@@ -75,6 +88,12 @@ const timetableKeyPrefix = 'timetable:';
 
 /// Whether the timetable layer is shown in the calendar ('0': hidden). A setting of this device (it is not synced).
 const timetableLayerKey = 'calendar_timetable_layer';
+
+/// The calendar key of the events of the deadlines layer (followed by the course's folder id).
+const deadlineKeyPrefix = 'deadline:';
+
+/// Whether the deadlines layer is shown in the calendar ('0': hidden). A setting of this device (it is not synced).
+const deadlineLayerKey = 'calendar_deadline_layer';
 
 String _formatDay(DateTime d) => tr('{weekday}, {day} {month} {year}',
     {'weekday': weekdayName(d.weekday), 'day': d.day, 'month': monthName(d.month), 'year': d.year});
@@ -113,6 +132,11 @@ class _CalendarViewState extends State<CalendarView> {
     widget.ics?.addListener(_loadEvents);
     widget.app?.timetable?.addListener(_loadEvents);
     unawaited(_readTimetableLayer());
+    _courses?.addListener(_loadFolderNames);
+    if (_courses != null) {
+      _folderLive.start();
+      unawaited(_readDeadlineLayer());
+    }
     _localLive = widget.local?.changes.listen((_) {
       if (mounted) _loadEvents();
     });
@@ -139,6 +163,8 @@ class _CalendarViewState extends State<CalendarView> {
     widget.device?.removeListener(_loadEvents);
     widget.ics?.removeListener(_loadEvents);
     widget.app?.timetable?.removeListener(_loadEvents);
+    _courses?.removeListener(_loadFolderNames);
+    if (_courses != null) _folderLive.dispose();
     _style.removeListener(_onStyleChanged);
     _newTask.dispose();
     super.dispose();
@@ -286,6 +312,89 @@ class _CalendarViewState extends State<CalendarView> {
     setState(() => _showTimetable = !_showTimetable);
     unawaited(widget.app!.timetable!.settings.set(timetableLayerKey, _showTimetable ? '1' : '0'));
     await _loadEvents();
+  }
+
+  /// The courses whose deadlines are shown; null: none (courses go with learning, and are not there when that is switched off).
+  CourseRepository? get _courses {
+    final app = widget.app;
+    if (app == null) return null;
+    final learning = app.planner != null || (app.cards != null && (app.features?.on(Feature.flashcards) ?? true));
+    return learning ? app.courses : null;
+  }
+
+  /// What the sheet of a deadline needs for study plans; null: there are none.
+  CoursePlanning? get _planning {
+    final app = widget.app, courses = _courses;
+    if (app == null || courses == null || app.planner == null) return null;
+    return CoursePlanning(
+        planner: app.planner!,
+        courses: courses,
+        repository: app.repository,
+        cards: app.cards,
+        onOpenNoteAt: widget.onOpenNoteAt);
+  }
+
+  /// The names of the folders, for the names of the courses (a course whose folder is gone shows nothing).
+  Map<String, String> _folderNames = const {};
+
+  /// Reads the folders again when they change (a course renamed, here or by a sync).
+  late final LiveQuery<void> _folderLive = LiveQuery<void>(query: _loadFolderNames, onResult: (_) {}, relevant: LiveQuery.ofKinds(const {RepoKind.folder}));
+
+  Future<void> _loadFolderNames() async {
+    final List<FolderEntry> folders = await widget.app!.repository.listFolders();
+    if (mounted) setState(() => _folderNames = {for (final f in folders) f.id: f.name});
+  }
+
+  bool _showDeadlines = true;
+
+  Future<void> _readDeadlineLayer() async {
+    final saved = await widget.app!.repository.settings.get(deadlineLayerKey);
+    if (saved == '0' && mounted) setState(() => _showDeadlines = false);
+  }
+
+  void _toggleDeadlineLayer() {
+    setState(() => _showDeadlines = !_showDeadlines);
+    unawaited(widget.app!.repository.settings.set(deadlineLayerKey, _showDeadlines ? '1' : '0'));
+  }
+
+  /// The deadlines of the read-only "Deadlines" layer. One that is on the calendar already, as a task or an event of the same name on
+  /// the same day (the part's name, or "course · part"), is not shown a second time.
+  List<DayEvent> _deadlineEvents() {
+    final courses = _courses;
+    if (courses == null || !_showDeadlines) return const [];
+    String key(String title, DateTime day) => '${title.trim().toLowerCase()}|${day.year}-${day.month}-${day.day}';
+    final there = {
+      for (final t in _tasks)
+        if (t.dueDate != null) key(t.title, t.dueDate!),
+      for (final e in _events) key(e.title, e.start),
+    };
+    final out = <DayEvent>[];
+    for (final d in deadlinesOf(courses.courses.values)) {
+      final course = _folderNames[d.course.folderId];
+      if (course == null) continue;
+      final title = '$course · ${d.part.name}';
+      if (there.contains(key(title, d.due)) || there.contains(key(d.part.name, d.due))) continue;
+      out.add(DayEvent(
+        title: title,
+        start: d.due,
+        allDay: !d.timed,
+        calendarName: tr('Deadlines'),
+        calendarKey: '$deadlineKeyPrefix${d.course.folderId}',
+        uid: d.part.id,
+      ));
+    }
+    return out;
+  }
+
+  /// What the page shows: the events of the calendars with the deadlines among them (made again at every build, so that a task or a
+  /// course that changed counts at once).
+  List<DayEvent> _shownEvents = const [];
+
+  Future<void> _deadlineDetails(DayEvent e) async {
+    final folderId = e.calendarKey.substring(deadlineKeyPrefix.length);
+    final deadline = deadlinesOf([?_courses?.of(folderId)]).where((d) => d.part.id == e.uid).firstOrNull;
+    if (deadline == null) return;
+    await showDeadlineSheet(context, deadline: deadline, courseName: _folderNames[folderId] ?? '', onOpenCourse: widget.onOpenCourse, planning: _planning);
   }
 
   /// The slots of the courses' timetables in [from, to) as events of the read-only "Timetable" layer.
@@ -586,6 +695,8 @@ class _CalendarViewState extends State<CalendarView> {
   @override
   Widget build(BuildContext context) {
     if (!_loaded) return const Center(child: CircularProgressIndicator.adaptive());
+    final deadlines = _deadlineEvents();
+    _shownEvents = deadlines.isEmpty ? _events : ([..._events, ...deadlines]..sort((a, b) => a.start.compareTo(b.start)));
     return Appear(rise: 0, child: Scaffold(
       backgroundColor: _style.backgroundFor(Theme.of(context).brightness),
       appBar: AppBar(
@@ -605,6 +716,13 @@ class _CalendarViewState extends State<CalendarView> {
               icon: Icon(_showTimetable ? Symbols.visibility : Symbols.visibility_off),
               tooltip: tr(_showTimetable ? 'Hide the timetable' : 'Show the timetable'),
               onPressed: _toggleTimetableLayer,
+            ),
+          if (_courses != null)
+            IconButton(
+              key: const ValueKey('deadline-layer-toggle'),
+              icon: Icon(Symbols.flag, fill: _showDeadlines ? 1 : 0),
+              tooltip: tr(_showDeadlines ? 'Hide the deadlines' : 'Show the deadlines'),
+              onPressed: _toggleDeadlineLayer,
             ),
           if (widget.app?.timetable != null) IconButton(key: const ValueKey('open-timetable'), icon: const Icon(Symbols.calendar_view_week), tooltip: tr('Timetable'), onPressed: _openTimetable),
           IconButton(
@@ -673,6 +791,7 @@ class _CalendarViewState extends State<CalendarView> {
             if (widget.mirror != null) PopupMenuItem(value: () => mirrorDialog(context, widget.mirror!), child: Text(tr('Put tasks on a calendar'))),
             if (widget.app?.timetable != null) PopupMenuItem(value: _openTimetable, child: Text(tr('Timetable'))),
             if (widget.app?.timetable != null) PopupMenuItem(value: _toggleTimetableLayer, child: Text(tr(_showTimetable ? 'Hide the timetable' : 'Show the timetable'))),
+            if (_courses != null) PopupMenuItem(value: _toggleDeadlineLayer, child: Text(tr(_showDeadlines ? 'Hide the deadlines' : 'Show the deadlines'))),
             PopupMenuItem(value: _openCustomize, child: Text(tr('Make it cute'))),
             if (_caldav != null) PopupMenuItem(value: _openSettings, child: Text(tr('Calendar sync settings'))),
           ],
@@ -749,7 +868,7 @@ class _CalendarViewState extends State<CalendarView> {
                 weekStart: _weekStart,
                 selected: _selected,
                 today: today,
-                events: _events,
+                events: _shownEvents,
                 tasks: _tasks,
                 onSelectDay: (day) => setState(() => _selected = day),
                 onToggleTask: (task, done) => _run(() => _repo.setDone(task.id, done)),
@@ -794,7 +913,7 @@ class _CalendarViewState extends State<CalendarView> {
     const radius = 0.0; // (one ruled grid, not a field of boxes: the lines are between the days)
 
     // what to show in the cell: all-day events, timed events, then tasks
-    final events = _events.where((e) => e.occursOn(day)).toList()
+    final events = _shownEvents.where((e) => e.occursOn(day)).toList()
       ..sort((a, b) => a.allDay == b.allDay ? a.start.compareTo(b.start) : (a.allDay ? -1 : 1));
     final tasks = _on(day);
     final total = events.length + tasks.length;
@@ -948,7 +1067,7 @@ class _CalendarViewState extends State<CalendarView> {
 
   Widget _buildTaskPanel() {
     final selected = _on(_selected);
-    final dayEvents = _events.where((e) => e.occursOn(_selected)).toList();
+    final dayEvents = _shownEvents.where((e) => e.occursOn(_selected)).toList();
     final overdue = _overdue.where((t) => t.dueDate != _selected).toList();
     final undated = _undated;
 
@@ -1069,6 +1188,7 @@ class _CalendarViewState extends State<CalendarView> {
 
   /// What an event is (tapped in the list of the day), with a way to delete it.
   Future<void> _eventDetails(DayEvent e) async {
+    if (e.calendarKey.startsWith(deadlineKeyPrefix)) return _deadlineDetails(e);
     final canDelete = _canDelete(e);
     final canEdit = _canEdit(e);
     var edit = false;

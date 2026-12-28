@@ -224,6 +224,12 @@ class CollabSession extends ChangeNotifier implements SessionHub {
   /// Tells the others that the pages of the note's several PDFs are in another order (the files are the same: see [PdfLayoutChange]).
   void announceLayout(PdfLayoutChange change) => pdfs.announceLayout(change);
 
+  /// Tells the others that pages of a notebook went elsewhere here (see [PdfTransfer.announceRenumber]).
+  void announceRenumber(String id, Map<String, Object?> move) => pdfs.announceRenumber(id, move);
+
+  Future<void> Function(NoteData note, String id, Object? move)? get onHeadlessRenumber => pdfs.onHeadlessRenumber;
+  set onHeadlessRenumber(Future<void> Function(NoteData note, String id, Object? move)? f) => pdfs.onHeadlessRenumber = f;
+
   /// Called while no screen shows the note, when somebody arranged the pages of its PDF: the file of [note] is to get them.
   Future<void> Function(NoteData note, PageArrangement arrangement)? get onHeadlessPages => pdfs.onHeadlessPages;
   set onHeadlessPages(Future<void> Function(NoteData note, PageArrangement arrangement)? f) => pdfs.onHeadlessPages = f;
