@@ -194,8 +194,11 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   final Set<String> _noVision = {};
   final Set<String> _thinking = {};
 
-  /// Models that refuse to be told how much to think (Gemma at Google AI Studio), and those that take some level but not "none".
+  /// Models that refuse to think "low" (Gemma at Google AI Studio takes no level at all), and those that refuse "none".
   final Set<String> _noEffort = {}, _noNone = {};
+
+  /// Models that think at length even when asked for "low": they are asked for "none".
+  final Set<String> _longThinkers = {};
 
   static bool _isCutOffReason(Object? reason) {
     if (reason is! String) return false;
@@ -266,6 +269,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     _thinking.remove('${clean.baseUrl}|${clean.model}');
     _noEffort.remove('${clean.baseUrl}|${clean.model}');
     _noNone.remove('${clean.baseUrl}|${clean.model}');
+    _longThinkers.remove('${clean.baseUrl}|${clean.model}');
     notifyListeners();
     await _persist();
     await _writeKey(id, _keys[id]!);
@@ -577,17 +581,22 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   bool get _gemini => config.chatUrl.host == 'generativelanguage.googleapis.com';
 
   /// The `reasoning_effort` that goes with [prompt]; null: none is sent. Other than to Gemini, only to a model that was seen thinking,
-  /// for an answer thinking adds nothing to: "none", else "low" where that is refused, else nothing.
+  /// for an answer thinking adds little to: "low", or "none" for a model that thinks at length in spite of it; the other of the two
+  /// where one is refused, and nothing where both are.
   String? _effortFor(AiPrompt prompt) {
     final low = _noEffort.contains(_modelStamp) ? null : 'low';
     if (_gemini) return low;
     if (!prompt.noThinking || !_thinking.contains(_modelStamp)) return null;
-    return _noNone.contains(_modelStamp) ? low : 'none';
+    final none = _noNone.contains(_modelStamp) ? null : 'none';
+    return _longThinkers.contains(_modelStamp) ? none ?? low : low ?? none;
   }
 
   /// What Gemini may think on top of the answer: its thinking counts against the
   /// limit, and without room for it answers are cut short or empty.
   static const _geminiThinking = 2048;
+
+  /// More thinking than this (characters) in spite of "low" is at length. An estimate, not measured.
+  static const _longThinking = 6000;
 
   static Map<String, Object?> _userMessage(String text, List<AiImage> images) {
     if (images.isEmpty) return {'role': 'user', 'content': text};
@@ -664,17 +673,19 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     final other = StringBuffer(); // an answer that is not a stream: one JSON document
     var pending = '';
     var sawThinking = false;
+    var reasoned = 0; // characters of thinking in the reasoning field
     var hitLimit = false;
     // the calls come in pieces (a name, then the arguments bit by bit), by their place in the list
     final pieces = <int, ({String id, StringBuffer name, StringBuffer args, Object? extra})>{};
 
-    bool hasReasoningText(Map? map) {
-      if (map == null) return false;
+    // (some services send the same text under two names: the longest counts)
+    int reasoningLength(Map? map) {
+      var longest = 0;
       for (final key in const ['reasoning', 'reasoning_content', 'thought']) {
-        final v = map[key];
-        if (v is String && v.isNotEmpty) return true;
+        final v = map?[key];
+        if (v is String && v.length > longest) longest = v.length;
       }
-      return false;
+      return longest;
     }
 
     bool hasReasoningTokens(Map<String, dynamic> json) {
@@ -712,7 +723,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
           hitLimit = true;
           cancel?.cutOff = true;
         }
-        if (hasReasoningText(delta)) sawThinking = true;
+        final thought = reasoningLength(delta);
+        reasoned += thought;
+        if (thought > 0) sawThinking = true;
         final piece = delta?['content'];
         if (piece is String && piece.isNotEmpty) {
           if (piece.contains(_thoughtOpens)) sawThinking = true;
@@ -750,7 +763,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
           cancel?.cutOff = true;
         }
         final message = choice['message'] as Map;
-        if (hasReasoningText(message)) sawThinking = true;
+        final thought = reasoningLength(message);
+        reasoned += thought;
+        if (thought > 0) sawThinking = true;
         final content = message['content'];
         if (content is String) {
           if (content.contains(_thoughtOpens)) sawThinking = true;
@@ -766,10 +781,17 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     final visible = _withoutThinking(text.toString()).trim();
     if (hitLimit && visible.isEmpty && calls.isEmpty) sawThinking = true;
     if (sawThinking) _thinking.add(_modelStamp);
+    final cancelled = cancel?.cancelled ?? false;
+    final allThought = sawThinking && visible.isEmpty && calls.isEmpty;
+    // (the <think> part of the text is what is not shown of it)
+    final thought = reasoned + text.length - _withoutThinking(text.toString()).length;
+    final little = !gemini && prompt.noThinking;
+    if (little && !cancelled && effort == 'low' && (allThought || thought > _longThinking)) _longThinkers.add(stamp);
     // Asked again: an answer cut short before there was room for the thinking, and one that was all thinking where the model can now
-    // be asked not to (it was not known to think when the request went out).
-    final allThought = prompt.noThinking && effort == null && sawThinking && visible.isEmpty && calls.isEmpty && _effortFor(prompt) != null;
-    if ((allThought || (!withThinkingRoom && hitLimit && _thinking.contains(_modelStamp))) && !(cancel?.cancelled ?? false)) {
+    // be asked to think less (it was not known to think when the request went out, or it thought on in spite of "low").
+    final next = _effortFor(prompt);
+    final again = little && allThought && next != null && next != effort && (effort == null || next == 'none');
+    if ((again || (!withThinkingRoom && hitLimit && _thinking.contains(_modelStamp))) && !cancelled) {
       cancel?.cutOff = false;
       return _ask(prompt, tools, limitName, maxTokens, onPartial, cancel);
     }
