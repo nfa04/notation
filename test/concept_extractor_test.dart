@@ -153,6 +153,62 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     }
   });
 
+  test('words of naming make another name of any relation', () {
+    for (final (text, kind, a, b) in [
+      ('Dabei wird der Abstand synonym auch als Entfernung bezeichnet.', 'related to', 'Abstand', 'Entfernung'),
+      ('Quicksort, sometimes called partition-exchange sort.', 'used for', 'Quicksort', 'partition-exchange sort'),
+    ]) {
+      expect(said(text, 'R | $a | $kind | $b | $text'), [(a, ConceptRelation.alsoCalled, b)], reason: text);
+    }
+    for (final (text, a, b) in [
+      ('Heaps are sometimes also used for sorting.', 'Heap', 'Sorting'),
+      ('Der Stapel wird auch als Puffer verwendet.', 'Stapel', 'Puffer'),
+      ('A hash table needs a good hash function, also called a digest.', 'Hash table', 'digest'),
+      ('A max-heap, or a min-heap, respectively (a.k.a. peek).', 'Heap', 'peek'),
+      ('Heaps support peek, also known as find-max.', 'Heap', 'find-max'),
+    ]) {
+      expect(said(text, 'R | $a | used for | $b | $text'), [(a, ConceptRelation.usedFor, b)], reason: text);
+    }
+  });
+
+  test('a line whose words give another name of something they do not name is left out', () {
+    const also = 'also called an ordered or sorted binary tree';
+    const text = 'A binary search tree (BST), $also, is a rooted binary tree.';
+    const lines = 'C | Binary search tree (BST) | concept | | $text\nR | Binary search tree | is a | Ordered binary tree | $also\nR | Binary search tree | is a | Sorted binary tree | $also';
+    expect(said(text, lines), isEmpty);
+    const sort = 'For this reason, it is sometimes called partition-exchange sort.';
+    expect(said('Quicksort divides. $sort', 'C | Quicksort | concept | | Quicksort divides\nR | Quicksort | used for | partition-exchange sort | $sort'), isEmpty);
+    expect(said('Quicksort divides. $sort', 'C | Quicksort | concept | | Quicksort divides\nR | partition-exchange sort | used for | Quicksort | $sort'), isEmpty);
+    const known = 'It is a method known as Quicksort.';
+    expect(said('Sorting. $known', 'C | Sorting | concept | | Sorting\nC | Quicksort | concept | | $known\nR | Sorting | used for | Quicksort | $known'), hasLength(1));
+  });
+
+  test('an abbreviation is another name', () {
+    for (final (text, a, b) in [
+      ('Ein binärer Suchbaum, häufig abgekürzt als BST.', 'BST', 'Binärer Suchbaum'),
+      ('The binary search tree, abbreviated BST.', 'Binary search tree', 'BST'),
+      ('Ein Stapelspeicher (kurz Stack).', 'Stapelspeicher', 'Stack'),
+    ]) {
+      expect(said(text, 'R | $a | is a | $b | $text').map((r) => r.$2), [ConceptRelation.alsoCalled], reason: text);
+    }
+    for (final (text, a, b) in [
+      ('Die Suche wird abgekürzt durch eine Heuristik.', 'Suche', 'Heuristik'),
+      ('Der Stapel speichert kurz Werte.', 'Stapel', 'Werte'),
+    ]) {
+      expect(said(text, 'R | $a | used for | $b | $text'), [(a, ConceptRelation.usedFor, b)], reason: text);
+    }
+  });
+
+  test('what the words deny is no relation, a contrast aside', () {
+    const text = 'The Gale-Shapley algorithm is not a greedy algorithm.';
+    expect(said(text, 'R | Gale-Shapley algorithm | related to | Greedy algorithm | $text'), isEmpty);
+    expect(said(text, 'R | Gale-Shapley algorithm | contrasts with | Greedy algorithm | $text'), hasLength(1));
+    const de = 'Ein Heap ist kein Suchbaum.';
+    expect(said(de, 'R | Heap | is a | Suchbaum | $de'), isEmpty);
+    const only = 'A heap is not only a tree.';
+    expect(said(only, 'R | Heap | is a | Tree | $only'), [('Heap', ConceptRelation.isA, 'Tree')]);
+  });
+
   test('a relation word is never a name, and a doubled one is read as the second', () {
     final parsed = parseConcepts('R | Queue | is a | example of | Linear data structure | A queue is an example\n'
         'C | example of | concept | x | y\n'

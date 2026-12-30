@@ -212,7 +212,7 @@ void main() {
       final store = ConceptRepository(repo.database);
       final provider = _Records(inner, log, model);
       final names = <String, String>{};
-      final count = <String, int>{'pages': 0, 'relationsWritten': 0, 'relationsQuoteNotFound': 0, 'relationsKept': 0, 'conceptsWritten': 0, 'conceptsQuoteNotFound': 0, 'conceptsKept': 0, 'unreadWindows': 0, 'otherNamesWritten': 0, 'otherNamesKept': 0, 'relationsChecked': 0, 'relationsTurned': 0, 'relationsDroppedByCheck': 0, 'relationsUnanswered': 0};
+      final count = <String, int>{'pages': 0, 'relationsWritten': 0, 'relationsQuoteNotFound': 0, 'relationsKept': 0, 'conceptsWritten': 0, 'conceptsQuoteNotFound': 0, 'conceptsKept': 0, 'unreadWindows': 0, 'otherNamesWritten': 0, 'otherNamesKept': 0, 'relationsChecked': 0, 'relationsTurned': 0, 'relationsDroppedByCheck': 0, 'relationsUnanswered': 0, 'relationsDroppedUnclear': 0, 'relationsDroppedNegated': 0};
       void add(String key, int n) => count[key] = count[key]! + n;
 
       final files = folder.listSync().whereType<File>().where((f) => f.path.endsWith('.txt')).toList()..sort((a, b) => a.path.compareTo(b.path));
@@ -232,6 +232,8 @@ void main() {
         add('relationsTurned', extractor.turnedRelations);
         add('relationsDroppedByCheck', extractor.droppedRelations);
         add('relationsUnanswered', extractor.unansweredRelations);
+        add('relationsDroppedUnclear', extractor.unclearRelations);
+        add('relationsDroppedNegated', extractor.negatedRelations);
         final finder = QuoteFinder([for (final c in await chunksOfNote(repo, id)) (text: c.text, page: c.page)]);
         for (final answer in provider.answers) {
           final written = parseConcepts(answer);

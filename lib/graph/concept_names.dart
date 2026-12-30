@@ -56,6 +56,20 @@ final _naming = _phrases([
 final _plainNaming = _phrases(['known as', 'referred to as', 'bekannt als', 'connu sous le nom', 'conocido como', 'conocida como', 'noto come', 'nota come']);
 const _alsoWords = {'also', 'sometimes', 'auch', 'aussi', 'egalement', 'tambien', 'anche'};
 
+/// Those of [_naming] that are as often a plain "or also", "also as" or "sometimes also": enough beside an "is a", not to make another
+/// name of a relation that says something else.
+const _loose = {'also sometimes', 'sometimes also', 'or sometimes', 'auch als', 'oder auch', 'ou encore', 'o tambien', 'o anche'};
+final _surelyNaming = [for (final p in _naming) if (!_loose.contains(p.join(' '))) p];
+
+/// Words that give the abbreviation, which follows at once ("abgekürzt durch" shortens something else).
+final _abbreviating = _phrases([
+  'abbreviated', 'abbreviated as', 'abbreviated to', 'abgekurzt', 'abgekurzt als', 'abrege', 'abrege en', 'abregee', 'abregee en', //
+  'abreviado', 'abreviado como', 'abreviada', 'abreviada como', 'abbreviato', 'abbreviato in', 'abbreviata', 'abbreviata in',
+]);
+
+/// "(kurz BST)", ", kurz BST": elsewhere "kurz" is an everyday word.
+final _kurz = RegExp(r'[(,]\s*kurz:?\s+', caseSensitive: false);
+
 /// Words that may as well explain as name: enough for a line that says "other name", not to turn an "is a" into one.
 final _explaining = _phrases(['i e', 'that is', 'd h', 'das heisst', 'cest a dire', 'es decir', 'cioe', 'ossia', 'ovvero']);
 
@@ -84,17 +98,100 @@ bool _afterIsA(List<String> t, int at) {
 /// Whether "a" or "an" stands before [at], with at most two words between.
 bool _afterAOne(List<String> t, int at) => t.sublist(at < 3 ? 0 : at - 3, at).any(_aOne.contains);
 
+/// Whether [name] is what follows a "(kurz" or ", kurz" of [quote].
+bool _afterKurz(String quote, String name) => _kurz.allMatches(quote).any((m) => _places(conceptWords(quote.substring(m.end)), name).any((p) => p.start == 0));
+
+/// Where one of [_abbreviating] ends right before [at] (a bracket may stand between).
+bool _abbreviatedBefore(List<String> t, int at) {
+  final end = at > 0 && t[at - 1] == '(' ? at - 1 : at;
+  return _abbreviating.any((p) => p.length <= end && _standsAt(t, p, end - p.length));
+}
+
+bool _standsAt(List<String> t, List<String> phrase, int start) {
+  if (start < 0 || start + phrase.length > t.length) return false;
+  for (var k = 0; k < phrase.length; k++) {
+    if (t[start + k] != phrase[k]) return false;
+  }
+  return true;
+}
+
+/// What may stand between a name and the words that give it another one: "X is also called", "X, which is often called".
+const _filler = {'is', 'are', 'was', 'which', 'also', 'often', 'sometimes', 'ist', 'sind', 'wird', 'werden', 'auch', 'oft', 'haufig', 'est', 'sont', 'aussi', 'es', 'son', 'tambien', 'e', 'sono', 'anche'};
+
+/// Whether only [_filler], and at most two of it, stands from [from] to [to], a closed bracket ("(BST)") aside.
+bool _onlyFiller(List<String> t, int from, int to) {
+  var at = from;
+  if (at < to && t[at] == '(') {
+    final end = t.indexOf(')', at);
+    // (a bracket right after the name may hold the cue itself: "Abstand (auch ...")
+    at = end < 0 || end >= to ? at + 1 : end + 1;
+  }
+  return to - at <= 2 && t.sublist(at, to).every(_filler.contains);
+}
+
 /// Whether one of [phrases] stands between [from] and [to], ending at most 3 words before [to] and beginning at most 6 after [from].
-/// With [alsoOnly], only where one of [_alsoWords] stands among the two words before it.
-bool _cueBetween(List<String> t, int from, int to, List<List<String>> phrases, {bool alsoOnly = false}) {
+/// With [alsoOnly], only where one of [_alsoWords] stands among the two words before it; with [close], only where nothing but
+/// [_filler] stands after [from].
+bool _cueBetween(List<String> t, int from, int to, List<List<String>> phrases, {bool alsoOnly = false, bool close = false}) {
   for (final p in phrases) {
     for (var start = from; start + p.length <= to && start - from <= 6; start++) {
       if (to - (start + p.length) > 3) continue;
-      var all = true;
-      for (var k = 0; all && k < p.length; k++) {
-        all = t[start + k] == p[k];
+      if (_standsAt(t, p, start) && (!close || _onlyFiller(t, from, start)) && (!alsoOnly || t.sublist(start - from < 2 ? from : start - 2, start).any(_alsoWords.contains))) return true;
+    }
+  }
+  return false;
+}
+
+/// Whether [name] stands in [quote] right after words that give another name or an abbreviation, at most 3 words between, whatever it
+/// is the other name of. "Also called an ordered or sorted binary tree" gives "Ordered binary tree" too.
+bool namedAsOther(String name, String quote) {
+  if (_afterKurz(quote, name)) return true;
+  final t = _tokens(quote);
+  final split = splitAcronym(name);
+  const and = {'or', 'oder', 'ou', 'o', 'oppure', 'and', 'und', 'et', 'y', 'e'};
+  bool startsAt(int at) {
+    if (_places(t, name).any((p) => p.start == at)) return true;
+    final n = conceptWords(split.base);
+    return n.length > 1 && at + n.length + 2 <= t.length && sameForm(n.first, t[at]) && and.contains(t[at + 1]) && [for (var k = 1; k < n.length; k++) sameForm(n[k], t[at + 2 + k])].every((same) => same);
+  }
+
+  for (var at = 0; at < t.length; at++) {
+    if (!startsAt(at)) continue;
+    if (_abbreviatedBefore(t, at)) return true;
+    for (var end = at; end >= 0 && end >= at - 3; end--) {
+      if (_surelyNaming.any((p) => _standsAt(t, p, end - p.length))) return true;
+      if (_plainNaming.any((p) => _standsAt(t, p, end - p.length) && t.sublist(end - p.length < 2 ? 0 : end - p.length - 2, end - p.length).any(_alsoWords.contains))) return true;
+    }
+  }
+  return false;
+}
+
+/// "is not", with the words that may stand before it ("n'est pas").
+final _isNot = _phrases(['is not', 'are not', 'isn t', 'aren t', 'ist kein', 'ist keine', 'ist keinen', 'ist nicht', 'sind kein', 'sind keine', 'sind nicht', 'n est pas', 'est pas', 'ne sont pas', 'sont pas', 'no es', 'no son', 'non e', 'non sono']);
+const _articles = {'a', 'an', 'the', 'ein', 'eine', 'einen', 'einem', 'einer', 'der', 'die', 'das', 'un', 'une', 'le', 'la', 'les', 'el', 'los', 'las', 'una', 'uno', 'il', 'lo', 'gli', 'i'};
+
+/// "not only", "nicht nur": no negation.
+const _only = {'only', 'just', 'merely', 'unlike', 'nur', 'bloss', 'lediglich', 'seulement', 'solo', 'solamente', 'soltanto'};
+
+/// Whether [quote] says of [a] that it is not [b], or the other way round: "is not" right between the two, with nothing but articles
+/// and at most one adverb.
+bool saidNotToBe(String a, String b, String quote) {
+  final t = _tokens(quote);
+  final of = [_places(t, a), _places(t, b)];
+  for (var i = 0; i < 2; i++) {
+    for (final x in of[i]) {
+      for (final y in of[1 - i]) {
+        if (y.start < x.end) continue;
+        final between = t.sublist(x.end, y.start);
+        for (final p in _isNot) {
+          for (var at = 0; at + p.length <= between.length; at++) {
+            if (!_standsAt(between, p, at)) continue;
+            final rest = [...between.sublist(0, at), ...between.sublist(at + p.length)];
+            if (rest.any(_only.contains)) continue;
+            if (rest.where((w) => !_articles.contains(w) && w != 'n' && w != 'ne').length <= 1) return true;
+          }
+        }
       }
-      if (all && (!alsoOnly || t.sublist(start - from < 2 ? from : start - 2, start).any(_alsoWords.contains))) return true;
     }
   }
   return false;
@@ -102,8 +199,8 @@ bool _cueBetween(List<String> t, int from, int to, List<List<String>> phrases, {
 
 /// Whether the words of [quote] call [a] and [b] two names of one thing: both stand in it, with words that say so between or beside
 /// them, or one in brackets right after the other. With [relation], only what turns an "is a" into another name: words of naming
-/// before the second of the two.
-bool saidAsNames(String a, String b, String quote, {bool relation = false}) {
+/// before the second of the two. With [anyKind] (a relation other than "is a"), only words that surely name, close after the first.
+bool saidAsNames(String a, String b, String quote, {bool relation = false, bool anyKind = false}) {
   final t = _tokens(quote);
   final of = [_places(t, a), _places(t, b)];
   for (var i = 0; i < 2; i++) {
@@ -114,6 +211,14 @@ bool saidAsNames(String a, String b, String quote, {bool relation = false}) {
         if (of[1 - i].any((p) => p.start >= x.end && _afterIsA(t, p.start))) continue;
         final between = t.sublist(x.end, y.start);
         if (between.any(_negations.contains)) continue;
+        if (between.length <= 6 && (_abbreviatedBefore(t, y.start) || _afterKurz(quote, i == 0 ? b : a))) return true;
+        if (anyKind) {
+          if (_cueBetween(t, x.end, y.start, _surelyNaming, close: true) || _cueBetween(t, x.end, y.start, _plainNaming, alsoOnly: true, close: true)) return true;
+          // ("Warteschlange (englisch queue)", "wird auch Entfernung genannt")
+          if (y.start > x.end && _languages.contains(t[y.start - 1]) && (between.length == 1 || (y.start >= 2 && t[y.start - 2] == '('))) return true;
+          if (between.length <= 4 && between.contains('auch') && (t[y.start - 1] == 'auch' || t[y.start - 1] == 'als') && y.end < t.length && (t[y.end].startsWith('genannt') || t[y.end].startsWith('bezeichnet'))) return true;
+          continue;
+        }
         if (_cueBetween(t, x.end, y.start, _naming) || _cueBetween(t, x.end, y.start, _plainNaming, alsoOnly: true)) return true;
         // (any place of the first name: in "a X (XY) known as Y" the article stands before X, not before XY)
         if (!relation && _cueBetween(t, x.end, y.start, _plainNaming) && !of[i].any((p) => p.end <= y.start && _afterAOne(t, p.start))) return true;

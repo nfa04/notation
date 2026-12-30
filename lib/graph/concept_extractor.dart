@@ -235,10 +235,12 @@ const _relatedPerConcept = 3, _relatedPerNote = 3;
 /// What of the answers of a note's windows is kept: a line counts only when its quote is in its window (whose place gives the page), and
 /// a relation only between two concepts of this note - one that is missing is made (without a definition) when the quote names it.
 ///
-/// Another name (`alsoCalled`) counts only when the quote itself says so (see [saidAsNames]); an "is a" whose quote does is one too.
+/// Another name (`alsoCalled`) counts only when the quote itself says so (see [saidAsNames]); a relation whose quote does is one too.
+/// What the quote itself speaks against is left out and told to [onDrop]: "unclear" when it gives one end as another name of
+/// something it does not name, "negated" when it says that the one is not the other.
 /// "Related to" is what a model writes for anything, so both names must stand in its quote, the two must have no other relation, and
 /// there are only so many of them.
-({List<ConceptMention> mentions, List<ConceptRelationRow> relations}) gateConcepts(String noteId, List<({List<ConceptPiece> pieces, ParsedConcepts answer})> windows) {
+({List<ConceptMention> mentions, List<ConceptRelationRow> relations}) gateConcepts(String noteId, List<({List<ConceptPiece> pieces, ParsedConcepts answer})> windows, {void Function(String why)? onDrop}) {
   final finders = [for (final w in windows) QuoteFinder(w.pieces)];
   final mentions = <ConceptMention>[];
   final at = <String, int>{}; // norm and page -> the mention of it
@@ -287,12 +289,18 @@ const _relatedPerConcept = 3, _relatedPerNote = 3;
       final found = finders[w].find(r.quote);
       if (found == null) continue;
       var kind = r.relation;
-      if (kind == ConceptRelation.isA && saidAsNames(r.from, r.to, r.quote, relation: true)) {
+      var from = resolve(r.from), to = resolve(r.to);
+      if (kind == ConceptRelation.alsoCalled) {
+        if (!saidAsNames(r.from, r.to, r.quote)) continue;
+      } else if (saidAsNames(r.from, r.to, r.quote, relation: true, anyKind: kind != ConceptRelation.isA)) {
         kind = ConceptRelation.alsoCalled;
-      } else if (kind == ConceptRelation.alsoCalled && !saidAsNames(r.from, r.to, r.quote)) {
+      } else if ((!_quoted(r.from, from, r.quote) && namedAsOther(r.to, r.quote)) || (!_quoted(r.to, to, r.quote) && namedAsOther(r.from, r.quote))) {
+        onDrop?.call('unclear');
+        continue;
+      } else if (kind != ConceptRelation.contrastsWith && saidNotToBe(r.from, r.to, r.quote)) {
+        onDrop?.call('negated');
         continue;
       }
-      var from = resolve(r.from), to = resolve(r.to);
       if (kind == ConceptRelation.relatedTo && !(_quoted(r.from, from, r.quote) && _quoted(r.to, to, r.quote))) continue;
       bool named(String end) => namedInQuote(end, r.quote) && (finders[w].find(end) != null || conceptNorm(end).length < 4);
       if ((from == null && !named(r.from)) || (to == null && !named(r.to))) continue;
@@ -484,6 +492,9 @@ class ConceptExtractor {
   /// What became of the relations that were looked at again, in the runs of this extractor.
   int checkedRelations = 0, turnedRelations = 0, droppedRelations = 0, unansweredRelations = 0;
 
+  /// The lines the quote itself spoke against (see [gateConcepts]).
+  int unclearRelations = 0, negatedRelations = 0;
+
   /// Reads note [id] unless that is up to date. Returns how many mentions are kept of it. Throws when there is no model or the model
   /// fails; what was kept stays then, as it does when the run is cancelled.
   Future<int> extract(String id, {AiCancel? cancel, AiPool? pool}) async {
@@ -533,7 +544,7 @@ class ConceptExtractor {
       found = gateConcepts(id, [
         for (var k = 0; k < windows.length; k++)
           if (answers[k] != null) (pieces: windows[k], answer: answers[k]!),
-      ]);
+      ], onDrop: (why) => why == 'negated' ? negatedRelations++ : unclearRelations++);
 
       // the relations that claim something are looked at again, with the same retries: a failure keeps nothing of the note
       Future<Map<int, ConceptVerdict>> check(List<ConceptRelationRow> batch) async {
