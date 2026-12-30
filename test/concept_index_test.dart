@@ -117,7 +117,8 @@ void main() {
     final store = ConceptRepository(db);
     final rows = await store.allRelations();
     final graph = conceptGraphData(mergeConcepts(await store.allMentions(), said: rows).concepts, rows);
-    expect((graph.inputs.map((i) => i.label).toList(), graph.relations), (['Abstand'], isEmpty));
+    expect(graph.inputs.map((i) => i.label), ['Abstand']);
+    expect(graph.relations, isEmpty);
     await db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [a]);
     ConceptIndex.of(repo).clear();
     expect(await look('Entfernung'), contains('No concept called "Entfernung"'));
