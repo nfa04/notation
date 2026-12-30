@@ -81,6 +81,100 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     expect(kept.relations.map((r) => (r.from, r.kind, r.to, r.page)), [('Heap', ConceptRelation.isA, 'Binary tree', 1), ('Heap', ConceptRelation.usedFor, 'Priority queue', 2)]);
   });
 
+  ({List<ConceptMention> mentions, List<ConceptRelationRow> relations}) gated(String text, String answer) => gateConcepts('n', [(pieces: [(text: text, page: 0)], answer: parseConcepts(answer))]);
+  List<(String, ConceptRelation, String)> said(String text, String answer) => [for (final r in gated(text, answer).relations) (r.from, r.kind, r.to)];
+
+  test('another name counts only when the text calls it so', () {
+    const de = 'Abstand wird synonym auch als Entfernung, Kosten oder Gewicht bezeichnet.';
+    final lines = [for (final other in ['Entfernung', 'Kosten', 'Gewicht']) 'A | Abstand | $other | $de'].join('\n');
+    expect(said(de, lines), [for (final other in ['Entfernung', 'Kosten', 'Gewicht']) ('Abstand', ConceptRelation.alsoCalled, other)]);
+    expect(gated(de, lines).mentions.map((m) => m.name), ['Abstand', 'Entfernung', 'Kosten', 'Gewicht']);
+    for (final (text, a, b) in [
+      ('The left subtree and the right subtree.', 'Left subtree', 'Right subtree'),
+      ('Operations: insert, delete, search.', 'Delete', 'Search'),
+      ('Link state protocols: IS-IS, OSPF.', 'IS-IS', 'OSPF'),
+      ('Der linke Teilbaum und der rechte Teilbaum.', 'Linker Teilbaum', 'Rechter Teilbaum'),
+    ]) {
+      expect(said(text, 'A | $a | $b | $text'), isEmpty, reason: text);
+    }
+    const tree = 'A tree (German: Baum) has no cycle.';
+    expect(said(tree, 'A | Tree | Baum | $tree'), [('Tree', ConceptRelation.alsoCalled, 'Baum')]);
+  });
+
+  test('an "is a" that the text means as another name is one; a stated kind stays', () {
+    const edges = 'These are also known as edges but also sometimes arrows or arcs.';
+    expect(said(edges, 'R | Edge | is a | Arrow | $edges'), [('Edge', ConceptRelation.alsoCalled, 'Arrow')]);
+    const de = 'Eine Kante, auch Bogen genannt, verbindet zwei Knoten.';
+    expect(said(de, 'R | Kante | is a | Bogen | $de'), [('Kante', ConceptRelation.alsoCalled, 'Bogen')]);
+    const bst = 'BST, also called a sorted binary tree, is a binary tree.';
+    expect(said(bst, 'R | BST | is a | Binary tree | $bst'), [('BST', ConceptRelation.isA, 'Binary tree')]);
+  });
+
+  test('a relation word is never a name, and a doubled one is read as the second', () {
+    final parsed = parseConcepts('R | Queue | is a | example of | Linear data structure | A queue is an example\n'
+        'C | example of | concept | x | y\n'
+        'R | Queue | is a | is a | q\n'
+        'A | Queue | FIFO | a queue, also called FIFO');
+    expect(parsed.concepts, isEmpty);
+    expect(parsed.relations.map((r) => (r.from, r.relation, r.to)), [
+      ('Queue', ConceptRelation.exampleOf, 'Linear data structure'),
+      ('Queue', ConceptRelation.alsoCalled, 'FIFO'),
+    ]);
+  });
+
+  test('"related to" needs both names in its words, no other relation and there are only so many', () {
+    const text = 'Heap, stack, queue, list, tree and graph belong together. A heap is a tree. Dijkstra invented it.';
+    const all = 'Heap, stack, queue, list, tree and graph belong together';
+    final concepts = [for (final n in ['Heap', 'Stack', 'Queue', 'List', 'Tree', 'Graph', 'Dijkstra']) 'C | $n | concept | | $text'].join('\n');
+    final kept = said(text, '$concepts\n'
+        'R | Heap | related to | Tree | $all\n'
+        'R | Heap | is a | Tree | A heap is a tree\n'
+        'R | Heap | related to | Dijkstra | Dijkstra invented it\n'
+        'R | Heap | related to | Stack | $all\n'
+        'R | Heap | related to | Queue | $all\n'
+        'R | Heap | related to | List | $all\n'
+        'R | Heap | related to | Graph | $all\n'
+        'R | Stack | related to | Queue | $all\n'
+        'R | List | related to | Tree | $all');
+    // (no more than three of them in all, as there is only one relation that says more)
+    expect(kept.where((r) => r.$2 == ConceptRelation.relatedTo).map((r) => (r.$1, r.$3)), [('Heap', 'Stack'), ('Heap', 'Queue'), ('Heap', 'List')]);
+    expect(kept.first, ('Heap', ConceptRelation.isA, 'Tree'));
+  });
+
+  test('the check turns a relation round, drops it, or leaves it as a connection only', () {
+    ConceptRelationRow row(String from, ConceptRelation kind, String to) => ConceptRelationRow(noteId: 'n', from: from, kind: kind, to: to, quote: 'q');
+    final rows = [
+      row("Dijkstra's algorithm", ConceptRelation.usedFor, 'Priority queue'),
+      row('BST', ConceptRelation.isA, 'Self-balancing BST'),
+      row('Merge sort', ConceptRelation.partOf, 'Top-down merge sort'),
+      row('Heap', ConceptRelation.isA, 'Tree'),
+      row('Heap', ConceptRelation.contrastsWith, 'Stack'),
+    ];
+    final prompt = conceptCheckPrompt(rows.sublist(0, 4));
+    expect(prompt.user, allOf(contains("1. Dijkstra's algorithm is used for Priority queue\nWords: \"q\""), contains('4. Heap is a Tree')));
+    expect(prompt.system, contains('number | swapped'));
+    final verdicts = parseConceptChecks('1 | swapped\n**2** | no\n4. yes\n9 | yes', 4);
+    expect(verdicts, {0: ConceptVerdict.swapped, 1: ConceptVerdict.no, 3: ConceptVerdict.yes});
+    final checked = applyConceptChecks(rows, {for (final e in verdicts.entries) rows[e.key]: e.value});
+    expect(checked.relations.map((r) => (r.from, r.kind, r.to)), [
+      ('Priority queue', ConceptRelation.usedFor, "Dijkstra's algorithm"),
+      ('Merge sort', ConceptRelation.relatedTo, 'Top-down merge sort'),
+      ('Heap', ConceptRelation.isA, 'Tree'),
+      ('Heap', ConceptRelation.contrastsWith, 'Stack'),
+    ]);
+    expect((checked.turned, checked.dropped, checked.unanswered), (1, 1, 1));
+    final there = [row('A thing', ConceptRelation.isA, 'B thing'), row('B thing', ConceptRelation.isA, 'A thing')];
+    expect(applyConceptChecks(there, {there[0]: ConceptVerdict.yes, there[1]: ConceptVerdict.swapped}).relations, [there[0]]);
+  });
+
+  test('the checks of a note take no more than a request for every two windows, thirty lines at least', () {
+    final rows = List.filled(100, const ConceptRelationRow(noteId: 'n', from: 'a', kind: ConceptRelation.isA, to: 'b'));
+    expect(conceptCheckBatches(rows, 1).map((b) => b.length), [100]);
+    expect(conceptCheckBatches(rows, 5).map((b) => b.length), [34, 34, 32]);
+    expect(conceptCheckBatches(rows, 40).map((b) => b.length), [30, 30, 30, 10]);
+    expect(conceptCheckBatches(const [], 3), isEmpty);
+  });
+
   Future<(NoteRepository, String)> noteWith(String line) async {
     final dir = await Directory.systemTemp.createTemp('concepts_');
     addTearDown(() => deleteTree(dir));
@@ -92,11 +186,11 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
 
   test('an unchanged note asks nothing; a cancelled or failed run keeps what was there', () async {
     final (repo, id) = await noteWith(_heap);
-    final writer = FactWriter()..answer = (_) => _answer;
+    final writer = FactWriter()..answer = (document) => document.startsWith('Statements:') ? '1 | yes' : _answer;
     final extractor = ConceptExtractor(repo, const LexicalEmbedder(), ai: factWriterService(writer));
     expect(await extractor.extract(id), 2);
     expect(await extractor.extract(id), 2);
-    expect(writer.calls, 1);
+    expect(writer.calls, 2, reason: 'the note, and the check of its relation');
     final read = await extractor.concepts.state(id);
     expect(await extractor.concepts.allRelations(), hasLength(1));
 
@@ -115,6 +209,11 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     writer.answer = (_) => 'Sorry, I cannot.';
     expect(await extractor.extract(id), 0);
     expect((await extractor.concepts.allMentions()).map((m) => m.name), ['Heap', 'Binary tree']);
+    expect(await extractor.concepts.state(id), read);
+
+    // (a check that fails keeps nothing of the note either)
+    writer.answer = (document) => document.startsWith('Statements:') ? throw StateError('the service is down') : _answer;
+    await expectLater(extractor.extract(id), throwsStateError);
     expect(await extractor.concepts.state(id), read);
   });
 }

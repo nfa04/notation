@@ -194,8 +194,8 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   final Set<String> _noVision = {};
   final Set<String> _thinking = {};
 
-  /// Models that refuse to be told how much to think (Gemma at Google AI Studio).
-  final Set<String> _noEffort = {};
+  /// Models that refuse to be told how much to think (Gemma at Google AI Studio), and those that take some level but not "none".
+  final Set<String> _noEffort = {}, _noNone = {};
 
   static bool _isCutOffReason(Object? reason) {
     if (reason is! String) return false;
@@ -265,6 +265,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     _noVision.remove('${clean.baseUrl}|${clean.model}');
     _thinking.remove('${clean.baseUrl}|${clean.model}');
     _noEffort.remove('${clean.baseUrl}|${clean.model}');
+    _noNone.remove('${clean.baseUrl}|${clean.model}');
     notifyListeners();
     await _persist();
     await _writeKey(id, _keys[id]!);
@@ -552,7 +553,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       try {
         return await _ask(prompt, tools, limitName, maxTokens, onPartial, cancel);
       } on _Refused catch (e) {
-        if (e.status == 400 && RegExp(r'thinking.?(level|budget)|reasoning.?effort', caseSensitive: false).hasMatch(e.message) && _noEffort.add(_modelStamp)) {
+        final asked = e.asked;
+        if (asked != null && e.status == 400 && _refusesEffort(e.message, asked.gemini)) {
+          (asked.effort == 'none' ? _noNone : _noEffort).add(asked.stamp);
           attempt--; // asked again without it: not one of the tries after a 429
           continue;
         }
@@ -563,6 +566,23 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         if (cancel?.cancelled ?? false) return const AiToolReply('');
       }
     }
+  }
+
+  /// Whether a 400 is about the thinking level that was sent. Gemini names it; other services are many and word it in their own ways.
+  static bool _refusesEffort(String message, bool gemini) => gemini
+      ? RegExp(r'thinking.?(level|budget)|reasoning.?effort', caseSensitive: false).hasMatch(message)
+      : RegExp(r'reasoning|effort|think(ing)?\b', caseSensitive: false).hasMatch(message) && !message.contains('max_completion_tokens');
+
+  // Google AI Studio: Gemini thinks before it answers (unseen, and nothing comes meanwhile), so it is asked to think little
+  bool get _gemini => config.chatUrl.host == 'generativelanguage.googleapis.com';
+
+  /// The `reasoning_effort` that goes with [prompt]; null: none is sent. Other than to Gemini, only to a model that was seen thinking,
+  /// for an answer thinking adds nothing to: "none", else "low" where that is refused, else nothing.
+  String? _effortFor(AiPrompt prompt) {
+    final low = _noEffort.contains(_modelStamp) ? null : 'low';
+    if (_gemini) return low;
+    if (!prompt.noThinking || !_thinking.contains(_modelStamp)) return null;
+    return _noNone.contains(_modelStamp) ? low : 'none';
   }
 
   /// What Gemini may think on top of the answer: its thinking counts against the
@@ -614,14 +634,13 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     // (whoever counts the requests is told before each one, and may stop it by throwing. Here, before anything of the service or its key
     // is read: nothing may be waited for between reading them and sending, or the key of one service could go to the address of another)
     await aiRequestSending();
-    // Google AI Studio: Gemini thinks before it answers (unseen, and nothing comes meanwhile), so it is asked to think little
-    final gemini = config.chatUrl.host == 'generativelanguage.googleapis.com';
+    final gemini = _gemini, effort = _effortFor(prompt), stamp = _modelStamp;
     final withThinkingRoom = gemini || _thinking.contains(_modelStamp);
     final body = jsonEncode({
       'model': config.model,
       'stream': true,
       limitName: withThinkingRoom ? maxTokens + _geminiThinking : maxTokens,
-      if (gemini && !_noEffort.contains(_modelStamp)) 'reasoning_effort': 'low',
+      'reasoning_effort': ?effort,
       'messages': _messages(prompt),
       if (tools.isNotEmpty)
         'tools': [
@@ -715,6 +734,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       }
     } on DioException catch (e) {
       throw _Refused(tr('Could not reach {host}: {error}', {'host': config.chatUrl.host, 'error': e.message ?? e.error ?? e.type.name}));
+    } on _Refused catch (e) {
+      if (effort != null) e.asked = (effort: effort, stamp: stamp, gemini: gemini);
+      rethrow;
     }
     if (pending.trim().isNotEmpty) line(pending.trim());
 
@@ -744,7 +766,10 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     final visible = _withoutThinking(text.toString()).trim();
     if (hitLimit && visible.isEmpty && calls.isEmpty) sawThinking = true;
     if (sawThinking) _thinking.add(_modelStamp);
-    if (!withThinkingRoom && hitLimit && _thinking.contains(_modelStamp) && !(cancel?.cancelled ?? false)) {
+    // Asked again: an answer cut short before there was room for the thinking, and one that was all thinking where the model can now
+    // be asked not to (it was not known to think when the request went out).
+    final allThought = prompt.noThinking && effort == null && sawThinking && visible.isEmpty && calls.isEmpty && _effortFor(prompt) != null;
+    if ((allThought || (!withThinkingRoom && hitLimit && _thinking.contains(_modelStamp))) && !(cancel?.cancelled ?? false)) {
       cancel?.cutOff = false;
       return _ask(prompt, tools, limitName, maxTokens, onPartial, cancel);
     }
@@ -858,6 +883,10 @@ class _Refused implements Exception {
   /// The HTTP status, and for 429 how long the service said to wait (when it did).
   final int? status;
   final Duration? retryAfter;
+
+  /// The `reasoning_effort` the refused request carried, and for which model and address.
+  ({String effort, String stamp, bool gemini})? asked;
+
   _Refused(this.message, {this.status, this.retryAfter});
   @override
   String toString() => message;

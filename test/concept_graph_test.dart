@@ -149,9 +149,11 @@ void main() {
     note.textBoxes[0] = [TextBoxWidgetModel(id: 'b', position: const Offset(10, 10), initialText: line)];
     await repo.saveNote(note);
     final writer = FactWriter()
-      ..answer = (_) => 'C | Heap | concept | A tree with the largest element on top. | A heap is a binary tree\n'
-          'C | Binary tree | concept | A tree with at most two children per node. | a binary tree in which every parent\n'
-          'R | Heap | is a | Binary tree | A heap is a binary tree';
+      ..answer = (document) => document.startsWith('Statements:')
+          ? '1 | yes'
+          : 'C | Heap | concept | A tree with the largest element on top. | A heap is a binary tree\n'
+              'C | Binary tree | concept | A tree with at most two children per node. | a binary tree in which every parent\n'
+              'R | Heap | is a | Binary tree | A heap is a binary tree';
     final service = GraphService(repo, ai: factWriterService(writer))..nameTopics = false;
     addTearDown(service.dispose);
     final g = (await service.generate('concepts'))!;

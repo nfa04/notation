@@ -116,15 +116,25 @@ measure it. None of the numbers in this section (shares, similarity bars) is tun
 *part of*, *requires*, *causes*, *used for*, *contrasts with*, *example of*, *related to*, to, a quote). A window with nothing usable is
 asked again twice.
 
+A third kind of line gives **another name** of a concept, when the text itself says so.
+
 **The quote check** (`QuoteFinder`, `gateConcepts`). A line counts only when its quote is found in the window it came from: at least 75 %
 of its words, in order and close together (a quote of up to three words whole), a few wrong letters in a longer word allowed (misread
 handwriting). The place found gives the page. A relation is kept between two concepts of the note; an end that was not listed as a concept
-is made, without a definition, only when the quote names it.
+is made, without a definition, only when the quote names it. Another name is kept only when both names stand in the quote and words there
+say so (*also called*, *synonym*, a translation in brackets, and the like, in the five languages of the app; `concept_names.dart`); an *is a*
+whose quote says that becomes another name. *Related to* needs both names in its quote and no other relation between the two, and a note
+keeps at most as many of them as it has other relations (three at least), a concept at most three.
+
+**The second look.** Every kept relation that claims a direction (all but *related to* and *contrasts with*) is put to the model again with
+its quote, as a sentence, at least 30 in one request and at most one request for every two windows of the note: it stays, is turned round,
+is dropped, or, with no answer, becomes *related to*. If the request fails or is stopped, nothing of the note is kept.
 
 **Merging** (`concept_merge.dart`, pure and repeatable). Mentions are one concept by their name, without case, accents and punctuation; a
-plural joins its singular only where the singular is written too; an abbreviation written beside a name joins it. One name with
+plural joins its singular only where the singular is written too; an abbreviation written beside a name joins it; what a note calls by
+another name joins it, unless the person said no. One name with
 definitions far apart (cosine below 0.35) is two concepts (a *kernel* twice). Names that differ but whose definitions are close (0.82, or
-0.65 when one name is inside the other) are put to the model as "are these the same?": at most 3 questions per concept, 20 per request, 10
+0.65 when one name is inside the other), both with a definition and never mentioned in one same note, are put to the model as "are these the same?": at most 3 questions per concept, 20 per request, 10
 requests a run, the closest first. The answers are kept, so a pair is asked once. Without a sentence model no name is split into two, and
 only names inside one another are asked about.
 

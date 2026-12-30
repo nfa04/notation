@@ -23,7 +23,7 @@ class _Writer extends FactWriter implements OffDevice, ContextSized {
 
   /// The service elsewhere that is chosen (null: the model is on this device).
   String? cloud;
-  bool fail = false;
+  bool fail = false, relates = false;
   ProviderState now = ProviderState.ready;
   Future<void> Function()? during;
 
@@ -45,7 +45,9 @@ class _Writer extends FactWriter implements OffDevice, ContextSized {
       if (i == 0) await during?.call();
     }
     if (fail) throw StateError('the service is down');
-    return 'C | Heap | concept | A tree with the largest element on top. | A heap is a binary tree';
+    if (prompt.user.startsWith('Statements:')) return '1 | yes';
+    return 'C | Heap | concept | A tree with the largest element on top. | A heap is a binary tree'
+        '${relates ? '\nR | Heap | is a | Binary tree | A heap is a binary tree' : ''}';
   }
 }
 
@@ -144,7 +146,8 @@ void main() {
       await note(t);
     }
     await conceptsGraph();
-    await turnOn(limit: 2);
+    // (a note of one window may take two requests: none is begun with room for one)
+    await turnOn(limit: 3);
     final r = reader();
     expect([await r.tick(), await r.tick(), await r.tick()], [true, true, false]);
     r.dispose();
@@ -252,20 +255,42 @@ void main() {
     // (long enough to be read in three windows, which a service with room for much is asked about at once)
     await note('long', 130);
     await conceptsGraph();
-    await turnOn(limit: 4);
+    // (three windows may take two more requests for the check, so that a note is begun only with room for five)
+    await turnOn(limit: 5);
     writer
       ..context = 40000
       ..sends = 2;
     var waiting = 0;
     final all = Completer<void>();
-    writer.during = () {
-      if (++waiting == 3) all.complete();
-      return all.future;
+    writer.during = () async {
+      if (++waiting == 3) {
+        // (room for one more, as if the rest had gone meanwhile)
+        final d = clock;
+        await repo.settings.set(graphReadingUsedSetting, '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}|4');
+        all.complete();
+      }
+      await all.future;
     };
     final r = reader();
     await r.tick();
     expect(writer.calls, 3);
-    expect((writer.sent, await r.usedToday()), (4, 4));
+    expect((writer.sent, await r.usedToday()), (4, 5));
+  });
+
+  test('the requests that check the relations are counted, and the limit stops them in the middle of a note', () async {
+    await note('a');
+    await note('b');
+    await conceptsGraph();
+    await turnOn(limit: 3);
+    writer.relates = true;
+    final r = reader();
+    expect(await r.tick(), isTrue);
+    expect((writer.calls, await r.usedToday(), await mentions()), (2, 2, 2));
+    // (the second note is begun with room for both, and the room goes while it is read)
+    await repo.settings.set(graphReadingLimitSetting, '4');
+    writer.during = () => repo.settings.set(graphReadingLimitSetting, '3');
+    expect(await r.tick(), isFalse);
+    expect((writer.calls, await r.usedToday(), await mentions()), (3, 3, 2), reason: 'the check did not go out, and nothing of the note was kept');
   });
 
   test('after failures it waits longer each time', () async {

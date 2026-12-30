@@ -107,6 +107,24 @@ void main() {
     expect(await look('Glycolisis'), contains('"Glycolysis"'));
   });
 
+  test('another name a note states is one concept for the look-up and the graph alike, and goes with its note when that is locked', () async {
+    final a = await note('Wege', 'Abstand wird auch als Entfernung bezeichnet.');
+    final b = await note('Graphen', 'Der Abstand zweier Knoten.');
+    await keep(a, [('Abstand', 'Die Länge eines Weges.'), ('Entfernung', '')], [('Abstand', ConceptRelation.alsoCalled, 'Entfernung', 'Abstand wird auch als Entfernung')]);
+    await keep(b, [('Abstand', '')]);
+    final found = await look('Entfernung');
+    expect(found, allOf(contains('Concept: Abstand'), contains('Also written: Entfernung'), isNot(contains('also called'))));
+    final store = ConceptRepository(db);
+    final rows = await store.allRelations();
+    final graph = conceptGraphData(mergeConcepts(await store.allMentions(), said: rows).concepts, rows);
+    expect((graph.inputs.map((i) => i.label).toList(), graph.relations), (['Abstand'], isEmpty));
+    await db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [a]);
+    ConceptIndex.of(repo).clear();
+    expect(await look('Entfernung'), contains('No concept called "Entfernung"'));
+    expect(await look('Abstand'), isNot(contains('Entfernung')));
+    expect(await store.allRelations(), isEmpty);
+  });
+
   test('a locked note states nothing', () async {
     final (_, b) = await two();
     await db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [b]);

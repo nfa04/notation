@@ -27,7 +27,11 @@ enum ConceptRelation {
   usedFor,
   contrastsWith,
   exampleOf,
-  relatedTo;
+  relatedTo,
+
+  /// The text itself calls the two the same thing. Not a relation of the graph: it only joins them into one concept (`mergeConcepts`)
+  /// and is left out wherever relations are shown or counted. Last, so that the others keep their order.
+  alsoCalled;
 
   static ConceptRelation of(String name) => values.where((r) => r.name == name).firstOrNull ?? relatedTo;
 }

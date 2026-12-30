@@ -58,15 +58,25 @@ On Colab (`colab new --high-mem`, a GPU for a local model), not on a laptop. It 
   answers the app uses with a model on the device.
 - A new `OUT` for each model; a run does not write over sheets.
 
+## Measuring again without the model
+
+Each run writes every request and its raw answer to `OUT/answers.jsonl`. With `BENCH_REPLAY=that file` a request whose system and user
+text are the same is answered from it (identical requests in their order), so a change of the parser, the gate or the merge is measured
+without a GPU. Other requests go to the model, so a changed prompt asks only what changed; without `BENCH_LLM` the run fails at the first
+of them. `BENCH_OUT` is a new folder all the same. The file holds the text of the pages, so it is shared under their licences.
+
+    BENCH_PAGES=PAGES BENCH_OUT=OUT2 BENCH_REPLAY=OUT/answers.jsonl flutter test tool/concept_bench/run_test.dart
+
 ## Judging
 
-`relations.csv`, `concepts.csv` and `merges.csv` have an empty first column, `verdict`: write `right` or `wrong`. Judge with the page open.
+`relations.csv`, `concepts.csv`, `aliases.csv` and `merges.csv` have an empty first column, `verdict`: write `right` or `wrong`. Judge with the page open.
 
 - A **relation** is right when the page states it, between these two, of this kind and in this direction. True but not said there is wrong.
   A quote that is on the page but says something else is wrong.
 - A **concept** is right when the page speaks of it as a thing of its own and the definition, if any, says what the page says.
+- An **other name** (`aliases.csv`) is right when the page says that both names mean the same thing.
 - A **merge** (one line: two ways a concept was found) is wrong when `a` and `b` are different things. The column `how` says what joined
-  them: the same name, a plural or abbreviation, or the model's yes.
+  them: the same name, a plural or abbreviation, the text saying so, or the model's yes.
 
 Then:
 

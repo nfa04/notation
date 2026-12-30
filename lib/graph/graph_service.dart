@@ -678,7 +678,7 @@ class GraphService extends ChangeNotifier {
     var answers = await store.answers();
     final provider = ai?.provider;
     if (provider != null && canWrite && mentions.isNotEmpty) {
-      final questions = await _mergeApart(mentions, answers, thresholds);
+      final questions = await _mergeApart(mentions, answers, relations, thresholds);
       final asked = questions.questions.take(_sameRequestsPerRun * conceptQuestionsPerRequest).toList();
       final batches = [for (var at = 0; at < asked.length; at += conceptQuestionsPerRequest) asked.skip(at).take(conceptQuestionsPerRequest).toList()];
       var done = 0;
@@ -881,8 +881,8 @@ class GraphService extends ChangeNotifier {
 // (What goes to another isolate is in functions of its own, outside the class: a closure made inside a method shares its scope with
 // all the others there, and would take the service along.)
 
-Future<MergedConcepts> _mergeApart(List<ConceptMention> mentions, List<ConceptAnswer> answers, ConceptThresholds thresholds) =>
-    runApart(() => mergeConcepts(mentions, answers: answers, thresholds: thresholds));
+Future<MergedConcepts> _mergeApart(List<ConceptMention> mentions, List<ConceptAnswer> answers, List<ConceptRelationRow> said, ConceptThresholds thresholds) =>
+    runApart(() => mergeConcepts(mentions, answers: answers, said: said, thresholds: thresholds));
 
 /// The graph built and laid out, as it is kept; null when nothing is left to put in it.
 Future<String?> _placeApart(String mode, List<GraphInput> inputs, List<StoredFact> facts, ({List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers, List<ConceptWrong> wrong}) found, ConceptThresholds thresholds,
@@ -891,7 +891,7 @@ Future<String?> _placeApart(String mode, List<GraphInput> inputs, List<StoredFac
       var nodes = inputs;
       var relations = const <GraphLink>[];
       if (GraphMode.of(mode) == GraphMode.concepts) {
-        final merged = mergeConcepts(found.mentions, answers: found.answers, thresholds: thresholds);
+        final merged = mergeConcepts(found.mentions, answers: found.answers, said: found.relations, thresholds: thresholds);
         final data = conceptGraphData(merged.concepts, found.relations, wrong: found.wrong);
         nodes = data.inputs;
         relations = data.relations;

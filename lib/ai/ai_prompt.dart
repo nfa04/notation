@@ -24,18 +24,22 @@ class AiPrompt {
   /// penalty for repeated words that keeps prose from going round in circles but breaks such a form.
   final bool exact;
 
+  /// Thinking adds nothing to this answer; a model that does it is asked not to.
+  final bool noThinking;
+
   /// Pictures attached to [user], when the model can inspect images.
   final List<AiImage> images;
 
-  const AiPrompt({required this.system, required this.user, this.history = const [], this.exact = false, this.images = const []});
+  const AiPrompt({required this.system, required this.user, this.history = const [], this.exact = false, this.noThinking = false, this.images = const []});
 
-  AiPrompt withImages(List<AiImage> images) => AiPrompt(system: system, user: user, history: history, exact: exact, images: images);
+  AiPrompt withImages(List<AiImage> images) => AiPrompt(system: system, user: user, history: history, exact: exact, noThinking: noThinking, images: images);
 
   /// The same request as text only, for a model that cannot view pictures.
   AiPrompt withoutImages() => AiPrompt(
         system: system,
         user: user,
         exact: exact,
+        noThinking: noThinking,
         history: [for (final t in history) t.images.isEmpty ? t : AiTurn(t.fromUser, t.text, calls: t.calls, resultOf: t.resultOf)],
       );
 }
@@ -223,25 +227,38 @@ const _conceptExtractionSystem = r'''You read a piece of a student's notes and l
 - Name: the shortest usual form, in the singular and in the language of the notes. When the text gives an abbreviation, write it after the name in brackets: Binary search tree (BST).
 - Definition: one sentence that is understood on its own, saying what the concept is according to the text, in the language of the notes. When the text does not say what it is, leave the definition empty.
 
-2. RELATIONS. Only those the text itself states; never add what you know from elsewhere. "requires" only when the one cannot be understood without the other.
+2. RELATIONS. Only those the text itself states; never add what you know from elsewhere. Read each as a sentence, "from relation to", and put each name on its own side:
+- "is a": from is the special one, to the general one. "A queue is a data structure" -> Queue | is a | Data structure.
+- "part of": from is the piece, to the whole.
+- "used for": from is the tool, to is what it serves. "Heaps are used for Dijkstra's algorithm" -> Heap | used for | Dijkstra's algorithm, never the other way round.
+- "requires": from cannot be understood without to. Only then.
+- "example of": from is the example.
+- "related to": only when the text states a connection that none of the other words fits. Never because two things are mentioned near each other, and not for a person who only invented something.
+Two names of one thing ("also called", "known as", a translation) are not a relation: write them as another name.
 
 3. QUOTES. For every concept and relation, copy from the text the words that show it, exactly as they are written there, at most about 15 words.''';
 
 /// The form of the answer of [AiTask.conceptExtraction], which the app reads (not to be changed by the user).
-const conceptsFormat = '''4. THE ANSWER. One item per line, exactly in one of these two forms, and nothing else (no introduction, no numbering):
+const conceptsFormat = '''4. THE ANSWER. One item per line, exactly in one of these three forms, and nothing else (no introduction, no numbering):
 C | name | kind | one-sentence definition | quote
 R | from | relation | to | quote
+A | name | other name | quote
+An A line only when the text itself says that both names mean the same thing (also called, known as, a synonym, or a translation in brackets). Its quote holds both names and the words that say so. Two entries of a list are not the same thing.
 The kind is one of these words: concept, method, theorem, person, event, term.
 The relation is one of these words, read as "from relation to": is a, part of, requires, causes, used for, contrasts with, example of, related to. Write the kind and the relation in English, whatever the language of the notes.
 If the text has nothing worth listing, answer with an empty line.
 
-Example. Input: "A heap is a binary tree in which every parent is at least as large as its children. Heaps are used for priority queues."
+Example. Input: "A heap is a binary tree in which every parent is at least as large as its children. Heaps are used for priority queues. A heap is also called a partially ordered tree."
 Answer:
 C | Heap | concept | A heap is a binary tree in which every parent is at least as large as its children. | A heap is a binary tree in which every parent
 C | Binary tree | concept | | A heap is a binary tree
 C | Priority queue | concept | | used for priority queues
 R | Heap | is a | Binary tree | A heap is a binary tree
-R | Heap | used for | Priority queue | Heaps are used for priority queues''';
+R | Heap | used for | Priority queue | Heaps are used for priority queues
+A | Heap | Partially ordered tree | A heap is also called a partially ordered tree''';
+
+/// The form of the answer of [AiTask.conceptCheck], which the app reads.
+const conceptCheckFormat = '''Answer with one line for each statement, exactly in the form "number | yes", "number | swapped" or "number | no", and nothing else. Write yes, swapped or no in English.''';
 
 /// The form of the answer of [AiTask.conceptMerge], which the app reads.
 const conceptMergeFormat = '''Answer with one line for each pair, exactly in the form "number | yes" or "number | no", and nothing else. Write yes or no in English.''';
@@ -530,12 +547,29 @@ enum AiTask {
     formatted: true,
   ),
 
+  /// Looking again at the relations read from a note: whether its words say each one, and which way round.
+  conceptCheck(
+    'Check of concept relations (graph view)',
+    'You check statements that were read from a student\'s notes. Under each statement stand the words of the notes it was read from. '
+        'Answer yes when those words say the statement, swapped when they say it with its two sides the other way round, and no when they '
+        'do not say it. Go only by the words given, never by what you know. "Heaps are used for Dijkstra\'s algorithm" says "Heap is used '
+        'for Dijkstra\'s algorithm" (yes), so "Dijkstra\'s algorithm is used for Heap" is swapped. Say no when the words only give two '
+        'names of one thing, or only mention both.',
+    'Statements:\n{relations}',
+    'ai_concept_check_config',
+    group: AiTaskGroup.study,
+    helper: '{relations} is the numbered statements with their words',
+    inputs: ['relations'],
+    formatted: true,
+  ),
+
   /// Deciding whether two names found in the notes are one concept.
   conceptMerge(
     'Same concept? (graph view)',
     'You decide, for pairs of concepts taken from a student\'s notes, whether the two are the same concept under two names: synonyms, a '
         'translation or another way of writing it. Say no when one is only a part, a kind or an example of the other, when they are '
-        'opposites or merely related, and when you are not sure.',
+        'opposites or merely related, and when you are not sure. Say no, too, for two neighbours of one list, two operations, two sides or '
+        'two products of one kind.',
     'Pairs:\n{pairs}',
     'ai_concept_merge_config',
     group: AiTaskGroup.study,
@@ -974,7 +1008,7 @@ class PromptTemplate {
   /// The prompt with [values] put in for their `{placeholders}` (in both texts, in one pass: a value is never read for placeholders
   /// itself; a placeholder with no value stays as it is). An input of the task ([AiTask.inputs]) that neither text names is added at
   /// the end of the request. [format], the form of the answer the app reads, follows the standing instructions.
-  AiPrompt fill(Map<String, String> values, {String format = '', bool exact = false, List<AiTurn> history = const []}) {
+  AiPrompt fill(Map<String, String> values, {String format = '', bool exact = false, bool noThinking = false, List<AiTurn> history = const []}) {
     String put(String s) => s.replaceAllMapped(_placeholder, (m) => values[m[1]] ?? m[0]!);
     var user = put(instruction);
     for (final key in task.inputs) {
@@ -984,7 +1018,7 @@ class PromptTemplate {
     }
     var sys = put(system).trimRight();
     if (format.isNotEmpty) sys = sys.isEmpty ? format : '$sys\n\n$format';
-    return AiPrompt(system: sys, user: user, history: history, exact: exact);
+    return AiPrompt(system: sys, user: user, history: history, exact: exact, noThinking: noThinking);
   }
 }
 

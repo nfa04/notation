@@ -12,6 +12,7 @@ import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../llm/embedding_service.dart';
 import 'concept_model.dart';
+import 'concept_names.dart';
 
 typedef ParsedConcept = ({String name, ConceptKind kind, String definition, String quote});
 typedef ParsedRelation = ({String from, ConceptRelation relation, String to, String quote});
@@ -57,13 +58,25 @@ const _relationWords = {
   'relatedto': ConceptRelation.relatedTo,
 };
 const _backwards = {'prerequisiteof', 'isprerequisiteof', 'prerequisitefor', 'isprerequisitefor', 'requiredby', 'isrequiredby', 'requiredfor', 'isrequiredfor'};
+const _otherName = {'alsocalled', 'alsoknownas', 'synonym', 'synonymof'};
+
+/// Relation words that are also things a note may be about.
+const _alsoNouns = {'contrast', 'contrasts', 'cause', 'causes', 'prerequisite', 'needs', 'require', 'requires', 'synonym'};
+
+String _squashed(String s) => s.toLowerCase().replaceAll(RegExp(r'[\s_\-]'), '');
+
+/// Whether [s] is a word for a relation, as a broken line puts it where a name belongs.
+bool _isRelationWord(String s) {
+  final w = _squashed(s);
+  return !_alsoNouns.contains(w) && (_relationWords.containsKey(w) || _backwards.contains(w) || _otherName.contains(w));
+}
 
 /// The most words of a name: longer is a sentence or a heading, not something of an index.
 const _maxNameWords = 8;
 
 bool _isName(String s) {
   final words = conceptWords(s);
-  return words.isNotEmpty && words.length <= _maxNameWords && s.length <= 80;
+  return words.isNotEmpty && words.length <= _maxNameWords && s.length <= 80 && !_isRelationWord(s);
 }
 
 String _unquoted(String s) {
@@ -77,8 +90,8 @@ String _unquoted(String s) {
   return t;
 }
 
-/// The concepts and relations the model wrote, in `C | name | kind | definition | quote` and `R | from | relation | to | quote` lines.
-/// Every other line is left out.
+/// The concepts and relations the model wrote, in `C | name | kind | definition | quote`, `R | from | relation | to | quote` and
+/// `A | name | other name | quote` lines (the last as a relation `alsoCalled`). Every other line is left out.
 ParsedConcepts parseConcepts(String text) {
   final concepts = <ParsedConcept>[];
   final relations = <ParsedRelation>[];
@@ -91,8 +104,15 @@ ParsedConcepts parseConcepts(String text) {
         .replaceFirst(RegExp(r'^\|'), '')
         .replaceFirst(RegExp(r'\|$'), '');
     final parts = line.split('|').map((p) => p.trim()).toList();
-    if (parts.length < 5) continue;
+    if (parts.length < 4) continue;
     final type = parts[0].toLowerCase();
+    if (type == 'a' || type == 'alias') {
+      final name = _unquoted(parts[1]), other = _unquoted(parts[2]);
+      if (!_isName(name) || !_isName(other) || name.toLowerCase() == 'name') continue;
+      relations.add((from: name, relation: ConceptRelation.alsoCalled, to: other, quote: _unquoted(parts.sublist(3).join(' | '))));
+      continue;
+    }
+    if (parts.length < 5) continue;
     // (a quote may itself hold a bar, as a formula does)
     final quote = _unquoted(parts.sublist(4).join(' | '));
     if (type == 'c' || type == 'concept') {
@@ -100,15 +120,21 @@ ParsedConcepts parseConcepts(String text) {
       if (!_isName(name) || name.toLowerCase() == 'name') continue;
       concepts.add((name: name, kind: ConceptKind.of(parts[2]), definition: parts[3], quote: quote));
     } else if (type == 'r' || type == 'relation') {
-      var from = _unquoted(parts[1]), to = _unquoted(parts[3]);
+      var word = _squashed(parts[2]), target = parts[3], said = quote;
+      // (a line with two relation words, as "a | is a | example of | b": the second is the one meant)
+      if (parts.length >= 6 && _isRelationWord(parts[3])) {
+        word = _squashed(parts[3]);
+        target = parts[4];
+        said = _unquoted(parts.sublist(5).join(' | '));
+      }
+      var from = _unquoted(parts[1]), to = _unquoted(target);
       if (!_isName(from) || !_isName(to) || from.toLowerCase() == 'from') continue;
-      final word = parts[2].toLowerCase().replaceAll(RegExp(r'[\s_\-]'), '');
-      var relation = _relationWords[word] ?? ConceptRelation.relatedTo;
+      var relation = _otherName.contains(word) ? ConceptRelation.alsoCalled : _relationWords[word] ?? ConceptRelation.relatedTo;
       if (_backwards.contains(word)) {
         relation = ConceptRelation.requires;
         (from, to) = (to, from);
       }
-      relations.add((from: from, relation: relation, to: to, quote: quote));
+      relations.add((from: from, relation: relation, to: to, quote: said));
     }
   }
   return (concepts: concepts, relations: relations);
@@ -203,24 +229,15 @@ class QuoteFinder {
   }
 }
 
-bool _sameForm(String a, String b) => a == b || singularCandidates(a).contains(b) || singularCandidates(b).contains(a);
-
-/// Whether the words of [name] stand together in [quote], singular or plural.
-bool _namedIn(String name, String quote) {
-  final n = conceptWords(name), q = conceptWords(quote);
-  if (n.isEmpty) return false;
-  for (var start = 0; start + n.length <= q.length; start++) {
-    var all = true;
-    for (var k = 0; all && k < n.length; k++) {
-      all = _sameForm(n[k], q[start + k]);
-    }
-    if (all) return true;
-  }
-  return false;
-}
+/// The most "related to" relations a concept is in, and the least a note may have of them.
+const _relatedPerConcept = 3, _relatedPerNote = 3;
 
 /// What of the answers of a note's windows is kept: a line counts only when its quote is in its window (whose place gives the page), and
 /// a relation only between two concepts of this note - one that is missing is made (without a definition) when the quote names it.
+///
+/// Another name (`alsoCalled`) counts only when the quote itself says so (see [saidAsNames]); an "is a" whose quote does is one too.
+/// "Related to" is what a model writes for anything, so both names must stand in its quote, the two must have no other relation, and
+/// there are only so many of them.
 ({List<ConceptMention> mentions, List<ConceptRelationRow> relations}) gateConcepts(String noteId, List<({List<ConceptPiece> pieces, ParsedConcepts answer})> windows) {
   final finders = [for (final w in windows) QuoteFinder(w.pieces)];
   final mentions = <ConceptMention>[];
@@ -258,7 +275,7 @@ bool _namedIn(String name, String quote) {
     final direct = names[norm];
     if (direct != null) return direct;
     for (final e in names.entries) {
-      if (_sameForm(norm, e.key)) return e.value;
+      if (sameForm(norm, e.key)) return e.value;
     }
     return null;
   }
@@ -269,21 +286,141 @@ bool _namedIn(String name, String quote) {
     for (final r in windows[w].answer.relations) {
       final found = finders[w].find(r.quote);
       if (found == null) continue;
+      var kind = r.relation;
+      if (kind == ConceptRelation.isA && saidAsNames(r.from, r.to, r.quote, relation: true)) {
+        kind = ConceptRelation.alsoCalled;
+      } else if (kind == ConceptRelation.alsoCalled && !saidAsNames(r.from, r.to, r.quote)) {
+        continue;
+      }
       var from = resolve(r.from), to = resolve(r.to);
-      bool named(String end) => _namedIn(end, r.quote) && (finders[w].find(end) != null || conceptNorm(end).length < 4);
+      if (kind == ConceptRelation.relatedTo && !(_quoted(r.from, from, r.quote) && _quoted(r.to, to, r.quote))) continue;
+      bool named(String end) => namedInQuote(end, r.quote) && (finders[w].find(end) != null || conceptNorm(end).length < 4);
       if ((from == null && !named(r.from)) || (to == null && !named(r.to))) continue;
       final a = from ?? r.from, b = to ?? r.to;
-      if (_sameForm(conceptNorm(splitAcronym(a).base), conceptNorm(splitAcronym(b).base))) continue;
+      if (sameForm(conceptNorm(splitAcronym(a).base), conceptNorm(splitAcronym(b).base))) continue;
       for (final missing in [if (from == null) r.from, if (to == null) r.to]) {
         final m = ConceptMention(noteId: noteId, page: found.page, name: missing, quote: r.quote);
         keep(m);
         know(m);
       }
-      if (!seen.add('${conceptNorm(a)}\u0000${r.relation.name}\u0000${conceptNorm(b)}')) continue;
-      relations.add(ConceptRelationRow(noteId: noteId, page: found.page, from: a, kind: r.relation, to: b, quote: r.quote));
+      // (two names of one thing are the same said either way round)
+      final ends = [conceptNorm(a), conceptNorm(b)];
+      if (kind == ConceptRelation.alsoCalled) ends.sort();
+      if (!seen.add('${ends[0]}\u0000${kind.name}\u0000${ends[1]}')) continue;
+      relations.add(ConceptRelationRow(noteId: noteId, page: found.page, from: a, kind: kind, to: b, quote: r.quote));
     }
   }
-  return (mentions: mentions, relations: relations);
+  return (mentions: mentions, relations: _fewRelated(relations));
+}
+
+/// Whether [quote] holds the name of an end, as written by the model or as the concept goes.
+bool _quoted(String written, String? resolved, String quote) => namedInQuote(written, quote) || (resolved != null && namedInQuote(resolved, quote));
+
+(String, String) _pair(ConceptRelationRow r) {
+  final a = conceptNorm(splitAcronym(r.from).base), b = conceptNorm(splitAcronym(r.to).base);
+  return a.compareTo(b) <= 0 ? (a, b) : (b, a);
+}
+
+bool _isSpecific(ConceptRelation kind) => kind != ConceptRelation.relatedTo && kind != ConceptRelation.alsoCalled;
+
+/// [relations] without the "related to" ones of pairs that have another relation, and with no more of them than a note and a concept
+/// may have, the first written first.
+List<ConceptRelationRow> _fewRelated(List<ConceptRelationRow> relations) {
+  final specific = [for (final r in relations) if (_isSpecific(r.kind)) r];
+  final taken = {for (final r in specific) _pair(r)};
+  final most = math.max(_relatedPerNote, specific.length);
+  final of = <String, int>{};
+  var count = 0;
+  final out = <ConceptRelationRow>[];
+  for (final r in relations) {
+    if (r.kind == ConceptRelation.relatedTo) {
+      final (a, b) = _pair(r);
+      if (count >= most || (of[a] ?? 0) >= _relatedPerConcept || (of[b] ?? 0) >= _relatedPerConcept || !taken.add((a, b))) continue;
+      of[a] = (of[a] ?? 0) + 1;
+      of[b] = (of[b] ?? 0) + 1;
+      count++;
+    }
+    out.add(r);
+  }
+  return out;
+}
+
+/// What the model says of a relation it is asked to look at again.
+enum ConceptVerdict { yes, swapped, no }
+
+/// Whether a relation is looked at again: the ones that claim something in one direction.
+bool isChecked(ConceptRelation kind) => _isSpecific(kind) && kind != ConceptRelation.contrastsWith;
+
+const _asSentence = {
+  ConceptRelation.isA: 'is a',
+  ConceptRelation.partOf: 'is part of',
+  ConceptRelation.requires: 'requires',
+  ConceptRelation.causes: 'causes',
+  ConceptRelation.usedFor: 'is used for',
+  ConceptRelation.exampleOf: 'is an example of',
+};
+
+/// The least relations one request looks at.
+const conceptChecksPerRequest = 30;
+
+/// [relations] (those to check) in the requests that look at them: at most one for every two windows of the note, rounded up.
+List<List<ConceptRelationRow>> conceptCheckBatches(List<ConceptRelationRow> relations, int windows) {
+  if (relations.isEmpty) return const [];
+  final size = math.max(conceptChecksPerRequest, (relations.length / math.max(1, (windows + 1) ~/ 2)).ceil());
+  return [for (var at = 0; at < relations.length; at += size) relations.sublist(at, math.min(relations.length, at + size))];
+}
+
+AiPrompt conceptCheckPrompt(List<ConceptRelationRow> relations) => AiTask.conceptCheck.template.fill(
+    {'relations': [for (final (i, r) in relations.indexed) '${i + 1}. ${r.from} ${_asSentence[r.kind]} ${r.to}\nWords: "${r.quote.replaceAll(RegExp(r'\s+'), ' ')}"'].join('\n\n')},
+    format: AiTexts.conceptCheckFormat.fill(), exact: true, noThinking: true);
+
+final _verdictLine = RegExp(r'^\|?\s*(?:[-*•]\s*)?(?:\d+[.)]\s+(?=\d))?(\d+)\s*[.):]?\s*[|:\-–]?\s*(yes|swapped|no)\b', caseSensitive: false);
+
+/// The `number | yes/swapped/no` lines of [text] about [count] relations: place -> what was said (the first line of a number counts).
+Map<int, ConceptVerdict> parseConceptChecks(String text, int count) {
+  final out = <int, ConceptVerdict>{};
+  for (final raw in text.split('\n')) {
+    final m = _verdictLine.firstMatch(raw.replaceAll('**', '').trim());
+    if (m == null) continue;
+    final i = (int.tryParse(m[1]!) ?? 0) - 1;
+    if (i >= 0 && i < count) out.putIfAbsent(i, () => ConceptVerdict.values.byName(m[2]!.toLowerCase()));
+  }
+  return out;
+}
+
+/// [relations] after the check: [verdicts] by the relations that were looked at. A yes stays; a swapped one is turned round, and goes
+/// when that is there already; a no goes; one with no answer says only that the two are connected ("related to"), unless the pair has
+/// something else.
+({List<ConceptRelationRow> relations, int turned, int dropped, int unanswered}) applyConceptChecks(List<ConceptRelationRow> relations, Map<ConceptRelationRow, ConceptVerdict> verdicts) {
+  String said(String from, ConceptRelation kind, String to) => '${conceptNorm(from)}\u0000${kind.name}\u0000${conceptNorm(to)}';
+  final there = {for (final r in relations) if (!isChecked(r.kind) || verdicts[r] == ConceptVerdict.yes) said(r.from, r.kind, r.to)};
+  // the pairs that keep a relation of their own, or are "related to" already
+  final taken = {for (final r in relations) if (r.kind == ConceptRelation.relatedTo || (_isSpecific(r.kind) && (!isChecked(r.kind) || verdicts[r] == ConceptVerdict.yes || verdicts[r] == ConceptVerdict.swapped))) _pair(r)};
+  var turned = 0, dropped = 0, unanswered = 0;
+  final out = <ConceptRelationRow>[];
+  for (final r in relations) {
+    if (!isChecked(r.kind)) {
+      out.add(r);
+      continue;
+    }
+    switch (verdicts[r]) {
+      case ConceptVerdict.yes:
+        out.add(r);
+      case ConceptVerdict.swapped:
+        if (there.add(said(r.to, r.kind, r.from))) {
+          turned++;
+          out.add(ConceptRelationRow(noteId: r.noteId, page: r.page, from: r.to, kind: r.kind, to: r.from, quote: r.quote));
+        } else {
+          dropped++;
+        }
+      case ConceptVerdict.no:
+        dropped++;
+      case null:
+        unanswered++;
+        if (taken.add(_pair(r))) out.add(ConceptRelationRow(noteId: r.noteId, page: r.page, from: r.from, kind: ConceptRelation.relatedTo, to: r.to, quote: r.quote));
+    }
+  }
+  return (relations: out, turned: turned, dropped: dropped, unanswered: unanswered);
 }
 
 /// What the person is told when there is no model to find the concepts.
@@ -307,20 +444,22 @@ class ConceptExtractor {
   /// The notes this extractor found read as they are, or read: note -> the hash of the text.
   final readHashes = <String, int>{};
 
-  /// How many requests reading note [id] would take (0: something to write down without asking); null: it is read as it is.
+  /// The most requests reading note [id] would take, those that check the relations included (0: something to write down without
+  /// asking); null: it is read as it is.
   Future<int?> pendingRequests(String id) async {
     final chunks = await chunksOfNote(_notes, id);
     final text = chunks.map((c) => c.text).join('\n');
     final state = await concepts.state(id);
     if (state != null && state.textHash == NoteSorter.hashOf(text) && state.extractor == version) return null;
     if (text.trim().length < NoteSorter.minText) return 0;
-    return _windows(chunks).where(_worth).length;
+    final windows = _windows(chunks).where(_worth).length;
+    return windows + (windows + 1) ~/ 2;
   }
 
   static bool _worth(List<ConceptPiece> window) => window.fold<int>(0, (n, p) => n + p.text.length) >= 40;
 
   /// What `concept_state.extractor` says of what was read with this prompt and this gate.
-  static const version = 'c1';
+  static const version = 'c2';
 
   /// How many times a window the model gave nothing usable for is asked again.
   static const retries = 2;
@@ -328,7 +467,7 @@ class ConceptExtractor {
   /// The most windows of one note that are read.
   static const maxWindows = 40;
 
-  static AiPrompt promptFor(String text) => AiTask.conceptExtraction.template.fill({'text': text}, format: AiTexts.conceptsFormat.fill(), exact: true);
+  static AiPrompt promptFor(String text) => AiTask.conceptExtraction.template.fill({'text': text}, format: AiTexts.conceptsFormat.fill(), exact: true, noThinking: true);
 
   /// The length of a window of a note given to the model at once (characters), after what the provider can read.
   int get windowLength {
@@ -341,6 +480,9 @@ class ConceptExtractor {
 
   /// How many windows the model gave nothing usable for in the runs of this extractor (after the retries).
   int unreadWindows = 0;
+
+  /// What became of the relations that were looked at again, in the runs of this extractor.
+  int checkedRelations = 0, turnedRelations = 0, droppedRelations = 0, unansweredRelations = 0;
 
   /// Reads note [id] unless that is up to date. Returns how many mentions are kept of it. Throws when there is no model or the model
   /// fails; what was kept stays then, as it does when the run is cancelled.
@@ -392,6 +534,35 @@ class ConceptExtractor {
         for (var k = 0; k < windows.length; k++)
           if (answers[k] != null) (pieces: windows[k], answer: answers[k]!),
       ]);
+
+      // the relations that claim something are looked at again, with the same retries: a failure keeps nothing of the note
+      Future<Map<int, ConceptVerdict>> check(List<ConceptRelationRow> batch) async {
+        for (var attempt = 0; attempt <= retries; attempt++) {
+          if (cancel?.cancelled ?? false) break;
+          try {
+            Future<String> ask() => AiService.completeWhole(provider, conceptCheckPrompt(batch), maxTokens: math.max(big ? 2400 : 1200, 16 * batch.length + 100), cancel: cancel);
+            final verdicts = parseConceptChecks(await (pool == null ? ask() : pool.run(ask)), batch.length);
+            if (verdicts.isNotEmpty) return verdicts;
+          } catch (_) {
+            if (cancel?.cancelled ?? false) break;
+            if (attempt == retries) rethrow;
+          }
+        }
+        return const {};
+      }
+
+      final batches = conceptCheckBatches([for (final r in found.relations) if (isChecked(r.kind)) r], windows.length);
+      final checks = await runParallel(batches, width, (b, _) => check(b), cancel: cancel);
+      if (cancel?.cancelled ?? false) return 0;
+      final checked = applyConceptChecks(found.relations, {
+        for (var k = 0; k < batches.length; k++)
+          for (final e in (checks[k] ?? const <int, ConceptVerdict>{}).entries) batches[k][e.key]: e.value,
+      });
+      checkedRelations += batches.fold(0, (n, b) => n + b.length);
+      turnedRelations += checked.turned;
+      droppedRelations += checked.dropped;
+      unansweredRelations += checked.unanswered;
+      found = (mentions: found.mentions, relations: checked.relations);
     }
     return _keep(id, hash, found.mentions, found.relations, cancel);
   }
