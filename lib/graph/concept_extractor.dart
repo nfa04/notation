@@ -289,7 +289,9 @@ const _relatedPerConcept = 3, _relatedPerNote = 3;
       final found = finders[w].find(r.quote);
       if (found == null) continue;
       var kind = r.relation;
+      if (isNotation(r.from) || isNotation(r.to)) continue;
       var from = resolve(r.from), to = resolve(r.to);
+      if (kind != ConceptRelation.alsoCalled && oneWordTwice(r.from, r.to)) continue;
       if (kind == ConceptRelation.alsoCalled) {
         if (!saidAsNames(r.from, r.to, r.quote)) continue;
       } else if (saidAsNames(r.from, r.to, r.quote, relation: true, anyKind: kind != ConceptRelation.isA)) {
@@ -428,6 +430,9 @@ Map<int, ConceptVerdict> parseConceptChecks(String text, int count) {
         if (taken.add(_pair(r))) out.add(ConceptRelationRow(noteId: r.noteId, page: r.page, from: r.from, kind: ConceptRelation.relatedTo, to: r.to, quote: r.quote));
     }
   }
+  // (one says the other: "push is used for the stack" and "push requires the stack")
+  final used = {for (final r in out) if (r.kind == ConceptRelation.usedFor) said(r.from, r.kind, r.to)};
+  out.removeWhere((r) => r.kind == ConceptRelation.requires && used.contains(said(r.from, ConceptRelation.usedFor, r.to)));
   return (relations: out, turned: turned, dropped: dropped, unanswered: unanswered);
 }
 

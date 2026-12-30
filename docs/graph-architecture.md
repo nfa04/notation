@@ -124,7 +124,7 @@ handwriting). The place found gives the page. A relation is kept between two con
 is made, without a definition, only when the quote names it. Another name is kept only when both names stand in the quote and words there
 say so (*also called*, *synonym*, a translation in brackets, and the like, in the five languages of the app; `concept_names.dart`;
 *known as* without *also* or *sometimes* does not count after *a X*, and a bare *or* never does; an abbreviation counts); an *is a*
-whose quote says that becomes another name, as does any other relation where the words are sure and close. A line whose words give one end as another name of something they do not name, or say that the one is not the other (*contrasts with* aside), is left out. *Related to* needs both names in its quote and no other relation between the two, and a note
+whose quote says that becomes another name, as does any other relation where the words are sure and close. A line whose words give one end as another name of something they do not name, or say that the one is not the other (*contrasts with* aside), is left out, as is one between two forms of one word, one with a single letter or a running time at an end, and *requires* where *used for* says the same of the same two. *Related to* needs both names in its quote and no other relation between the two, and a note
 keeps at most as many of them as it has other relations (three at least), a concept at most three.
 
 **The second look.** Every kept relation that claims a direction (all but *related to* and *contrasts with*) is put to the model again with

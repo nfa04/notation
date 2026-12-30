@@ -36,6 +36,48 @@ List<({int start, int end})> _places(List<String> words, String name) {
   return out;
 }
 
+/// Whether two names differ only by an ending of their last word ("Algorithmus", "Algorithmen"), with at least five letters of it in
+/// common: one thing, whatever a model says of the two.
+bool oneWordTwice(String a, String b) {
+  final x = conceptWords(splitAcronym(a).base), y = conceptWords(splitAcronym(b).base);
+  if (x.isEmpty || x.length != y.length) return false;
+  for (var k = 0; k < x.length - 1; k++) {
+    if (x[k] != y[k]) return false;
+  }
+  final p = x.last.length <= y.last.length ? x.last : y.last, q = identical(p, x.last) ? y.last : x.last;
+  if (p.length >= 5 && q.startsWith(p) && const {'n', 'en', 'e', 's', 'es', 'er'}.contains(q.substring(p.length))) return true;
+  bool ends(String one, String other) => one.length >= 7 && one.endsWith('us') && other == '${one.substring(0, one.length - 2)}en';
+  return ends(p, q) || ends(q, p);
+}
+
+final _runningTime = RegExp(r'^\s*(?:[OoΘΩθω]|𝒪)\s*\(.*\)\s*$', unicode: true);
+final _oneLetter = RegExp(r'^\s*\p{L}\s*$', unicode: true);
+
+/// Whether a name is notation and no concept to relate: a single letter (but for the languages C and R) or a running time, "O(n log n)".
+bool isNotation(String name) => (_oneLetter.hasMatch(name) && !const {'C', 'R'}.contains(name.trim())) || _runningTime.hasMatch(name);
+
+/// "(englisch depth-first search, DFS)": the words before a bracket, the language that opens it and its entries.
+final _translated = RegExp(r'[(\[]([^()\[\]]*)[)\]]');
+
+/// Whether [a] and [b] are both names of one thing by a bracket that follows the one directly and begins with a language word: the
+/// name before it and every entry of it.
+bool _namedByBracket(String a, String b, String quote) {
+  for (final m in _translated.allMatches(quote)) {
+    final inside = m[1]!.split(RegExp(r'[,;]'));
+    if (!_languages.contains(conceptWords(inside.first).firstOrNull)) continue;
+    final before = _tokens(quote.substring(0, m.start));
+    final entries = [for (final e in inside) conceptWords(e).skipWhile((w) => _languages.contains(w) || w == 'kurz').join(' ')];
+    bool head(String name) => _places(before, name).any((p) => p.end == before.length);
+    bool entry(String name) {
+      final split = splitAcronym(name);
+      return entries.any((e) => sameForm(e, conceptNorm(split.base)) || (split.acronym != null && e == conceptNorm(split.acronym!)));
+    }
+
+    if ((head(a) && entry(b)) || (head(b) && entry(a)) || (entry(a) && entry(b))) return true;
+  }
+  return false;
+}
+
 /// Whether the words of [name] stand together in [quote].
 bool namedInQuote(String name, String quote) => _places(_tokens(quote), name).isNotEmpty;
 
@@ -201,6 +243,7 @@ bool saidNotToBe(String a, String b, String quote) {
 /// them, or one in brackets right after the other. With [relation], only what turns an "is a" into another name: words of naming
 /// before the second of the two. With [anyKind] (a relation other than "is a"), only words that surely name, close after the first.
 bool saidAsNames(String a, String b, String quote, {bool relation = false, bool anyKind = false}) {
+  if (_namedByBracket(a, b, quote)) return true;
   final t = _tokens(quote);
   final of = [_places(t, a), _places(t, b)];
   for (var i = 0; i < 2; i++) {

@@ -209,6 +209,35 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     expect(said(only, 'R | Heap | is a | Tree | $only'), [('Heap', ConceptRelation.isA, 'Tree')]);
   });
 
+  test('two forms of one word, letters and running times are not related', () {
+    for (final (text, a, b) in [
+      ('Greedy-Algorithmen oder gierige Algorithmen: ein Greedy-Algorithmus wählt.', 'Greedy-Algorithmus', 'Greedy-Algorithmen'),
+      ('Mergesort runs in O(n⋅log n).', 'Mergesort', 'O(n⋅log n)'),
+      ('Insertion sort is O(n2) on a list.', 'Insertion sort', 'O(n2)'),
+      ('The node n of a tree.', 'n', 'Tree'),
+    ]) {
+      expect(said(text, 'C | $a | concept | | $text\nR | $a | is a | $b | $text'), isEmpty, reason: text);
+    }
+    const c = 'C is a programming language.';
+    expect(said(c, 'C | C | concept | | $c\nR | C | is a | Programming language | $c'), [('C', ConceptRelation.isA, 'Programming language')]);
+    const bf = 'BF(t) is used for the AVL tree.';
+    expect(said(bf, 'C | BF(t) | term | | $bf\nC | AVL tree | concept | | $bf\nR | BF(t) | used for | AVL tree | $bf'), hasLength(1));
+  });
+
+  test('every entry of a bracket that opens with a language is a name', () {
+    const text = 'Tiefensuche (englisch depth-first search, DFS) ist ein Verfahren.';
+    expect(said(text, 'R | DFS | is a | Tiefensuche | $text'), [('DFS', ConceptRelation.alsoCalled, 'Tiefensuche')]);
+    const list = 'Ein Verfahren (etwa depth-first search, DFS) hilft.';
+    expect(said(list, 'R | DFS | is a | Verfahren | $list'), [('DFS', ConceptRelation.isA, 'Verfahren')]);
+  });
+
+  test('"used for" and "requires" of the same two in one direction: "used for" stays', () {
+    ConceptRelationRow row(ConceptRelation kind, String from, String to) => ConceptRelationRow(noteId: 'n', from: from, kind: kind, to: to, quote: 'push pop peek');
+    final rows = [row(ConceptRelation.requires, 'push', 'Stack'), row(ConceptRelation.usedFor, 'push', 'Stack'), row(ConceptRelation.requires, 'Stack', 'push')];
+    final checked = applyConceptChecks(rows, {for (final r in rows) r: ConceptVerdict.yes});
+    expect(checked.relations, [rows[1], rows[2]]);
+  });
+
   test('a relation word is never a name, and a doubled one is read as the second', () {
     final parsed = parseConcepts('R | Queue | is a | example of | Linear data structure | A queue is an example\n'
         'C | example of | concept | x | y\n'
