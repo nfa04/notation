@@ -122,7 +122,8 @@ A third kind of line gives **another name** of a concept, when the text itself s
 of its words, in order and close together (a quote of up to three words whole), a few wrong letters in a longer word allowed (misread
 handwriting). The place found gives the page. A relation is kept between two concepts of the note; an end that was not listed as a concept
 is made, without a definition, only when the quote names it. Another name is kept only when both names stand in the quote and words there
-say so (*also called*, *synonym*, a translation in brackets, and the like, in the five languages of the app; `concept_names.dart`); an *is a*
+say so (*also called*, *synonym*, a translation in brackets, and the like, in the five languages of the app; `concept_names.dart`;
+*known as* without *also* or *sometimes* does not count after *a X*, and a bare *or* never does); an *is a*
 whose quote says that becomes another name. *Related to* needs both names in its quote and no other relation between the two, and a note
 keeps at most as many of them as it has other relations (three at least), a concept at most three.
 

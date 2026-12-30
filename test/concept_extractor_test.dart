@@ -110,6 +110,49 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     expect(said(bst, 'R | BST | is a | Binary tree | $bst'), [('BST', ConceptRelation.isA, 'Binary tree')]);
   });
 
+  test('"a X known as Y" says what Y is, not a second name for X', () {
+    for (final (text, a, b) in [
+      ('This is a partial differential equation known as the Hamilton–Jacobi–Bellman equation.', 'Partial differential equation', 'Hamilton–Jacobi–Bellman equation'),
+      ('We get a second-order partial differential equation known as the HJB equation.', 'Partial differential equation', 'HJB equation'),
+      ('Ein Verfahren, bekannt als Quicksort.', 'Verfahren', 'Quicksort'),
+      ('Un algoritmo conocido como Quicksort.', 'Algoritmo', 'Quicksort'),
+    ]) {
+      expect(said(text, 'A | $a | $b | $text'), isEmpty, reason: text);
+    }
+    for (final (text, a, b) in [
+      ('The Hamiltonian, known as the total energy.', 'Hamiltonian', 'Total energy'),
+      ('A vertex, also known as a node.', 'Vertex', 'Node'),
+      ('Ein Knoten, auch bekannt als Ecke.', 'Knoten', 'Ecke'),
+      ('Un nodo, también conocido como vértice.', 'Nodo', 'Vértice'),
+    ]) {
+      expect(said(text, 'A | $a | $b | $text'), [(a, ConceptRelation.alsoCalled, b)], reason: text);
+    }
+    for (final (text, a, b) in [
+      ('The HJB equation is referred to as a partial differential equation.', 'HJB equation', 'Partial differential equation'),
+      ('Die Wurzel, bekannt als Knoten.', 'Wurzel', 'Knoten'),
+      ('La raíz, conocida como nodo.', 'Raíz', 'Nodo'),
+    ]) {
+      expect(said(text, 'R | $a | is a | $b | $text'), [(a, ConceptRelation.isA, b)], reason: text);
+    }
+  });
+
+  test('"or" alone joins two things, not two names', () {
+    for (final (text, a, b) in [
+      ('Choose Extract Min or Extract Max.', 'Extract Min', 'Extract Max'),
+      ('Extract Min oder Extract Max.', 'Extract Min', 'Extract Max'),
+      ('Extract Min ou Extract Max.', 'Extract Min', 'Extract Max'),
+    ]) {
+      expect(said(text, 'A | $a | $b | $text'), isEmpty, reason: text);
+    }
+    for (final (text, a, b) in [
+      ('An edge, or sometimes an arc.', 'Edge', 'Arc'),
+      ('Eine Kante oder auch Bogen.', 'Kante', 'Bogen'),
+      ('Un arc ou encore une flèche.', 'Arc', 'Flèche'),
+    ]) {
+      expect(said(text, 'A | $a | $b | $text'), [(a, ConceptRelation.alsoCalled, b)], reason: text);
+    }
+  });
+
   test('a relation word is never a name, and a doubled one is read as the second', () {
     final parsed = parseConcepts('R | Queue | is a | example of | Linear data structure | A queue is an example\n'
         'C | example of | concept | x | y\n'

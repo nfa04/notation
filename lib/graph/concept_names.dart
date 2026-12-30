@@ -43,13 +43,18 @@ List<List<String>> _phrases(List<String> written) => [for (final w in written) w
 
 /// Words that call what follows by another name (as [conceptWords] has them), in the five languages of the app.
 final _naming = _phrases([
-  'also called', 'also known as', 'known as', 'also referred to as', 'referred to as', 'also termed', 'also named', 'aka', 'a k a', //
+  'also called', 'also known as', 'also referred to as', 'also termed', 'also named', 'aka', 'a k a', //
   'sometimes called', 'also sometimes', 'sometimes also', 'or sometimes', 'synonym', 'synonyms', 'synonymous', 'synonymously',
-  'auch genannt', 'auch als', 'bekannt als', 'synonyme', 'synonymen', 'oder auch',
-  'aussi appele', 'aussi appelee', 'egalement appele', 'egalement appelee', 'appele aussi', 'appelee aussi', 'aussi connu sous le nom', 'connu sous le nom', 'aussi connu comme', 'ou encore', 'synonyme de',
-  'tambien llamado', 'tambien llamada', 'tambien conocido como', 'tambien conocida como', 'conocido como', 'conocida como', 'o tambien', 'sinonimo', 'sinonimos',
-  'detto anche', 'detta anche', 'anche detto', 'anche detta', 'chiamato anche', 'chiamata anche', 'anche chiamato', 'anche chiamata', 'noto anche come', 'nota anche come', 'noto come', 'nota come', 'o anche', 'sinonimi',
+  'auch genannt', 'auch als', 'synonyme', 'synonymen', 'oder auch',
+  'aussi appele', 'aussi appelee', 'egalement appele', 'egalement appelee', 'appele aussi', 'appelee aussi', 'aussi connu sous le nom', 'aussi connu comme', 'ou encore', 'synonyme de',
+  'tambien llamado', 'tambien llamada', 'tambien conocido como', 'tambien conocida como', 'o tambien', 'sinonimo', 'sinonimos',
+  'detto anche', 'detta anche', 'anche detto', 'anche detta', 'chiamato anche', 'chiamata anche', 'anche chiamato', 'anche chiamata', 'noto anche come', 'nota anche come', 'o anche', 'sinonimi',
 ]);
+
+/// Words of naming that say less: "a X known as Y" says what Y is (an X), not that X has a second name. They never turn an "is a" into
+/// another name, and do not count after "a X". With one of [_alsoWords] just before them they are as good as [_naming].
+final _plainNaming = _phrases(['known as', 'referred to as', 'bekannt als', 'connu sous le nom', 'conocido como', 'conocida como', 'noto come', 'nota come']);
+const _alsoWords = {'also', 'sometimes', 'auch', 'aussi', 'egalement', 'tambien', 'anche'};
 
 /// Words that may as well explain as name: enough for a line that says "other name", not to turn an "is a" into one.
 final _explaining = _phrases(['i e', 'that is', 'd h', 'das heisst', 'cest a dire', 'es decir', 'cioe', 'ossia', 'ovvero']);
@@ -58,11 +63,9 @@ final _explaining = _phrases(['i e', 'that is', 'd h', 'das heisst', 'cest a dir
 const _languages = {'english', 'englisch', 'engl', 'anglais', 'ingles', 'inglese', 'german', 'deutsch', 'allemand', 'aleman', 'tedesco', 'french', 'franzosisch', 'francais', 'latin', 'latein', 'lateinisch'};
 
 const _synonymWords = {'synonym', 'synonyms', 'synonymous', 'synonymously', 'synonyme', 'synonymes', 'synonymen', 'sinonimo', 'sinonimos', 'sinonimi'};
-const _or = {'or', 'oder', 'ou', 'o', 'oppure'};
-const _articles = {'a', 'an', 'the', 'ein', 'eine', 'einen', 'einem', 'einer', 'der', 'die', 'das', 'den', 'dem', 'un', 'une', 'una', 'uno', 'le', 'la', 'les', 'el', 'los', 'las', 'il', 'lo', 'gli'};
 const _negations = {'not', 'nicht', 'kein', 'keine', 'pas', 'non', 'no', 'never', 'nie'};
 const _isVerbs = {'is', 'are', 'ist', 'sind', 'est', 'sont', 'es', 'son', 'e', 'sono'};
-const _aOne = {'a', 'an', 'ein', 'eine', 'un', 'une', 'una', 'uno'};
+const _aOne = {'a', 'an', 'ein', 'eine', 'einen', 'einem', 'einer', 'eines', 'un', 'une', 'una', 'uno'};
 
 /// Words after "is a" that still speak of names: "is a synonym for", "ist ein anderes Wort für".
 const _aboutNames = {'another', 'anderes', 'anderer', 'andere', 'autre', 'otro', 'otra', 'altro', 'altra', 'name', 'word', 'wort', 'term', 'begriff', 'bezeichnung', 'nom', 'mot', 'nombre', 'nome'};
@@ -78,8 +81,12 @@ bool _afterIsA(List<String> t, int at) {
   return false;
 }
 
+/// Whether "a" or "an" stands before [at], with at most two words between.
+bool _afterAOne(List<String> t, int at) => t.sublist(at < 3 ? 0 : at - 3, at).any(_aOne.contains);
+
 /// Whether one of [phrases] stands between [from] and [to], ending at most 3 words before [to] and beginning at most 6 after [from].
-bool _cueBetween(List<String> t, int from, int to, List<List<String>> phrases) {
+/// With [alsoOnly], only where one of [_alsoWords] stands among the two words before it.
+bool _cueBetween(List<String> t, int from, int to, List<List<String>> phrases, {bool alsoOnly = false}) {
   for (final p in phrases) {
     for (var start = from; start + p.length <= to && start - from <= 6; start++) {
       if (to - (start + p.length) > 3) continue;
@@ -87,7 +94,7 @@ bool _cueBetween(List<String> t, int from, int to, List<List<String>> phrases) {
       for (var k = 0; all && k < p.length; k++) {
         all = t[start + k] == p[k];
       }
-      if (all) return true;
+      if (all && (!alsoOnly || t.sublist(start - from < 2 ? from : start - 2, start).any(_alsoWords.contains))) return true;
     }
   }
   return false;
@@ -107,15 +114,15 @@ bool saidAsNames(String a, String b, String quote, {bool relation = false}) {
         if (of[1 - i].any((p) => p.start >= x.end && _afterIsA(t, p.start))) continue;
         final between = t.sublist(x.end, y.start);
         if (between.any(_negations.contains)) continue;
-        if (_cueBetween(t, x.end, y.start, _naming)) return true;
+        if (_cueBetween(t, x.end, y.start, _naming) || _cueBetween(t, x.end, y.start, _plainNaming, alsoOnly: true)) return true;
+        // (any place of the first name: in "a X (XY) known as Y" the article stands before X, not before XY)
+        if (!relation && _cueBetween(t, x.end, y.start, _plainNaming) && !of[i].any((p) => p.end <= y.start && _afterAOne(t, p.start))) return true;
         if (y.start > x.end && y.start - x.end <= 6 && _languages.contains(t[y.start - 1])) return true;
         // (German puts the verb last: "wird auch Entfernung genannt")
         if (between.length <= 6 && between.contains('auch') && t.sublist(y.end, y.end + 3 > t.length ? t.length : y.end + 3).any((w) => w.startsWith('genannt') || w.startsWith('bezeichnet'))) return true;
         if (relation) continue;
         if (_cueBetween(t, x.end, y.start, _explaining)) return true;
         if (between.length == 1 && between.first == '(' && y.end < t.length && t[y.end] == ')') return true;
-        // ("or" alone says it only when nothing else stands between the two)
-        if (between.isNotEmpty && between.length <= 2 && _or.contains(between.first) && (between.length == 1 || _articles.contains(between[1]))) return true;
         if (between.length > 6) continue;
         // ("Synonyms: a, b" and "a, b (synonyms)")
         if (between.length <= 3 && (t.sublist(x.start < 2 ? 0 : x.start - 2, x.start).any(_synonymWords.contains) || t.sublist(y.end, y.end + 2 > t.length ? t.length : y.end + 2).any(_synonymWords.contains))) return true;
