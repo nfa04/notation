@@ -16,7 +16,18 @@ This volume documents Notation's extensibility and integration layer: the `Autom
 
 ## 1. Automations Engine (`lib/automations/`)
 
-`AutomationService` (`automation_service.dart`) implements `AutomationHub` (`automation_hub.dart`), holding rules (`automations` synced without status; per-device `automations_status`), `_fired` dedup keys (`automations_fired`), and `_seen` timestamps (`automations_seen`, max 4000).
+`AutomationService` (`automation_service.dart`) implements `AutomationHub` (`automation_hub.dart`), holding rules (one synced setting each, `automation:<id>`, without status, see below; per-device `automations_status`), `_fired` dedup keys (`automations_fired`), and `_seen` timestamps (`automations_seen`, max 4000).
+
+**Where the rules are kept** (`AutomationRules`, `lib/data/automation_rules.dart`, used by the service, the device sync and a restore). Each rule is its own setting `automation:<id>`: the rule as canonical JSON, or empty once deleted. So rules made or changed on two devices at once are all kept, and of an edit and a deletion of one rule the later counts. Versions up to 0.3 know only the setting `automations` with the whole list, which is still written (`publish`) as a copy for them. What arrives there is read into the rules (`take`), never stored over them. Every rule of the copy has two entries in `params`, which an old version keeps in a rule it did not edit: `_was` (a digest of the rule) and `_mirror` (the digests of all rules of that list).
+
+| In a list from a device | What happens here |
+|---|---|
+| a rule that looks as `_was` says | nothing (not touched there); if this device never had it, it is taken with the oldest version there is, so that a tombstone from a new device wins |
+| a new rule, or one changed there later than here | taken over |
+| a rule `_mirror` names that is missing | deleted, unless it was changed here since or has an action old versions do not know |
+| a differing rule in a list without the two entries | the later one wins and what it replaces is kept as a switched-off copy `<id>~<digest>`; nothing is deleted |
+
+The list is taken over at the start (`takeStored`), when it arrives from a sync, and from a backup that has no entries in it (`restore`: rules that are missing or were deleted come back). Limits: an old version that deletes every rule it has leaves nothing to compare, so the rules stay; through a cloud folder an old device that takes a newer list before it has uploaded a rule of its own loses that rule on its side, as before.
 
 ```mermaid
 classDiagram

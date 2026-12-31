@@ -16,6 +16,7 @@ bool _bySyncList(String key) =>
 const _madePrefixes = [
   'a11y_', 'study_plan:', 'course:', 'planpart:', 'handin:', 'course_ai:', 'course_colors:', 'quote_source:', 'quote_headings:', 'quote_text:', 'mock_exam:', 'focus:', 'timetable:',
   'timetable_alarm:', 'deckpub:', 'deckshare:', 'deckin:', 'courseshare:', 'brush:', 'view:', 'stylus_', 'cite:', 'citation_style',
+  'automation:',
 ];
 
 bool _byNameExcluded(String key) {
@@ -33,7 +34,7 @@ const _known = [
     'acct_fp_x1', 'adapter_auto_new_lines', 'adapter_auto_train', 'adapter_trained_at', 'adapter_trained_lines', 'ai_enabled', 'ai_input_size',
     'ai_on_device_model', 'ai_openai_config', 'ai_openai_key', 'ai_openai_profiles', 'ai_openai_token', 'ai_own_actions', 'ai_provider',
     'ai_selection_solve_config', 'ai_summary_config', 'ai_text:', 'ai_text:x1', 'ai_x1_config', 'api_key', 'app_accent', 'app_language',
-    'app_platform_look', 'assistant_agent_mode', 'assistant_chat:', 'assistant_chat:x1', 'assistant_may_edit', 'automations', 'automations_ask',
+    'app_platform_look', 'assistant_agent_mode', 'assistant_chat:', 'assistant_chat:x1', 'assistant_may_edit', 'automation:x1', 'automations', 'automations_ask',
     'automations_fired', 'automations_log', 'automations_meetings', 'automations_seen', 'automations_status', 'brush:ext-token-1', 'brush:x1',
     'caldav_event_calendars', 'caldav_last_sync', 'caldav_password', 'caldav_task_calendar', 'caldav_url', 'caldav_user', 'calendar_deadline_layer',
     'calendar_theme', 'calendar_timetable_layer', 'card_new_per_day', 'card_retention', 'card_write:x1', 'citation_style',

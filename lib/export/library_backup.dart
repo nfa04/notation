@@ -13,6 +13,7 @@ import '../history/history_archive.dart';
 import '../history/note_history.dart';
 import '../ai/text_provider.dart' show AiCancel;
 import '../app_version.dart';
+import '../data/automation_rules.dart';
 import '../data/content_store.dart';
 import '../data/learning_repository.dart';
 import '../data/lock_repository.dart';
@@ -748,6 +749,12 @@ class LibraryBackup {
     }
 
     rowCount += await applyTables(false);
+    // (a backup of a version that kept the automation rules in one list only: its rules become rules here)
+    if (columnsOf.containsKey('settings')) {
+      for (final r in _rowsOf(files, 'settings')) {
+        if (r['key'] == AutomationRules.listKey && r['value'] is String) await AutomationRules(_notes.settings).restore(r['value'] as String);
+      }
+    }
 
     var notes = 0, lockedNotes = 0, keptLocal = 0, copies = 0;
     final folderIds = {for (final r in await db.query('folders', columns: ['id'])) r['id'] as String};

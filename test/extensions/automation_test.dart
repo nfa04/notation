@@ -40,7 +40,7 @@ void main() {
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('extauto');
     final db = await AppDatabase.open(path: inMemoryDatabasePath);
-    await db.delete('settings', where: "key = 'automations'");
+    await db.delete('settings', where: "key = 'automations' OR key LIKE 'automation:%'");
     await db.delete('tasks');
     notes = NoteRepository(db);
     tasks = TaskRepository(db);

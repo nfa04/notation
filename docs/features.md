@@ -385,6 +385,9 @@ The Automations tab holds rules: *when* something happens, *do* something. The w
   a task, a text box, a title, a reminder, flashcards, a note that was made), a *Take back* button.
 * **Describe a rule**: say in your own words what should happen; the assistant writes the rule, which comes switched off, with a sentence that says
   what it does and what it would have touched among your notes now. Needs the assistant.
+* Rules travel with the sync profile one by one, so rules made on two devices at once are all kept. A device with version 0.3 or older can
+  still add, change and delete rules; where it cannot be told what it meant, the rule is kept (a changed one may show up twice, the older
+  copy switched off).
 * Code: `lib/automations/` (rules, the service, `todo_finder.dart`, `meeting.dart`, `rule_writer.dart`), `lib/events/event_sources.dart` (where events come from),
   UI in `lib/screens/automations_view.dart`, `automation_log.dart`, `rule_writer_dialog.dart` and `ask_card.dart`.
 
