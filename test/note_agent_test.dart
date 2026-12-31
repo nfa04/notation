@@ -361,6 +361,10 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(await named('note.arrange').run(o, {'text': '- a\n- b\nhome 34\nhome 41\ntodo\nexam'}), contains('2 lines changed their place: "home 34", "todo"'));
       final one = _Editor('- a\nhome 34\ntodo\n- b\nhome 41\nexam');
       expect(await named('note.arrange').run(one, {'text': '- a\n- b\nhome 34\ntodo\nhome 41\nexam'}), isNot(contains('changed their place')));
+      // (an order moves lines and leaves their words: a line that was written otherwise is named)
+      final club = _Editor('## Decided\n- play: Our Town\n## Open\n- posters\n- budget: 300 euros?');
+      expect(await named('note.arrange').run(club, {'text': '## Decided\n- play: Our Town\n- budget: 300 euros\n## Open\n- posters'}), allOf(contains('"- budget: 300 euros?" still reads like this'), contains('note.replaceText')));
+      expect(await named('note.arrange').run(club, {'text': '## Decided\n- budget: 300 euros?\n- play: Our Town\n## Open\n- posters'}), isNot(contains('still read')));
       // (a table without the signs at its ends, and code that was named with the marks around it)
       final open = _Editor('Prices');
       await named('note.insertText').run(open, {'text': 'Price | Sold\n--- | ---\n2 | 100\n\na | b', 'after': 'Prices'});

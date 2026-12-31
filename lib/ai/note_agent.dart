@@ -840,6 +840,20 @@ String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
   return (text: _plainHeadings(text), ink: ink);
 }
 
+/// The lines of the order [text] that the note has with other marks ("300 euros?" for "300 euros"), as they stand in [note]: an order
+/// moves lines, it does not write them anew, and a model that settled a question with it takes that for done.
+List<String> _keptAsWas(String text, String note) {
+  String bare(String l) => l.trim().replaceFirst(RegExp(r'^(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] |#{1,6} |> )'), '').replaceAll(RegExp(r'[*_~=`\\|]|\s+'), ' ').replaceAll(RegExp(r' +'), ' ').trim();
+  String letters(String l) => bare(l).replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '').toLowerCase();
+  final there = [for (final l in note.split('\n')) if (letters(l).isNotEmpty) l.trim()];
+  final same = {for (final l in there) bare(l)};
+  return [
+    for (final l in text.split('\n'))
+      if (letters(l).isNotEmpty && !same.contains(bare(l)))
+        if (there.where((t) => letters(t) == letters(l)).toList() case [final one]) one,
+  ];
+}
+
 /// The headings that the order [text] leaves out, when nothing else is wrong with it ([e]): two sections that are put together need one
 /// heading less. Null when more is missing, or when such a heading cannot be told from other text of the [note].
 List<String>? _headingsLeftOut(String note, ArrangeError e) {
@@ -1551,11 +1565,14 @@ final agentTools = <AgentTool>[
       try {
         final was = await _noteText(api);
         final (:changed, :apart) = await (api as PlacingApi).arrangeText(text);
-        final moved = changed ? _movedLines(was, await _noteText(api)) : const <String>[];
+        final now = await _noteText(api);
+        final moved = changed ? _movedLines(was, now) : const <String>[];
+        final kept = _keptAsWas(text, now);
+        final words = kept.isEmpty ? '' : ' Only the order was changed, not the words: ${kept.take(5).map((l) => '"${_shortened(l)}"').join(', ')} still ${kept.length == 1 ? 'reads' : 'read'} like this. If it is to read as you wrote it, change it with note.replaceText.';
         // (a line that was moved along, which nobody asked for: a model sees it when it is named)
         final along = moved.length == 2 || moved.length == 3 ? ' ${moved.length} lines changed their place: ${moved.map((l) => '"${_shortened(l)}"').join(', ')}. If the user named only one of them, the others were to stay: put them back with note.moveText.' : '';
         final rest = apart.isEmpty ? '' : ' These lines were not in your text and stand where they stood, above or below it:\n${apart.take(15).map((l) => '- ${_shortened(l)}').join('\n')}${apart.length > 15 ? '\n- ...' : ''}\n';
-        return '${changed ? 'Done: the lines stand in the new order, none is lost.' : 'Nothing changed: the lines stand in this order already.'}$along$rest${ink ? _inkStays : ''}';
+        return '${changed ? 'Done: the lines stand in the new order, none is lost.' : 'Nothing changed: the lines stand in this order already.'}$along$words$rest${ink ? _inkStays : ''}';
       } on ArrangeError catch (e) {
         // (a line or two that are new, and all the others are there: the order is made, and the new ones are put in)
         if (_newIn(text, e) case final split?) {
