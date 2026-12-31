@@ -221,7 +221,9 @@ void main() {
       });
 
       test('and that it does not have any more are asked for once: the session goes on', () async {
-        server.leaveOut[b.site] = 1;
+        server
+          ..keepsSnapshots = false // (the line would come back with one)
+          ..leaveOut[b.site] = 1;
         final lost = await draw();
         server.opLog.removeWhere((o) => o.seq == server.currentSeq);
         final next = await draw();

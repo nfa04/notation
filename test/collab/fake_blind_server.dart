@@ -73,6 +73,9 @@ class FakeBlindServer {
   /// How many of the next changes are not sent to a peer (by its id), as when the server's queue for it is full; later ones are.
   final Map<String, int> leaveOut = {};
 
+  /// Whether snapshots are kept (false: as when the file of one is gone from the disk).
+  bool keepsSnapshots = true;
+
   final List<LoggedBlindOp> opLog = [];
   final List<_ServerPeer> _peers = [];
   final List<Uint8List> allWireFrames = [];
@@ -210,7 +213,7 @@ class FakeBlindServer {
           }
         case 'snapshot':
           final seq = (hdr['seq'] as num?)?.toInt() ?? 0;
-          if (seq > currentSeq || frame.payload.isEmpty) return;
+          if (seq > currentSeq || frame.payload.isEmpty || !keepsSnapshots) return;
           if (seq <= snapshotSeq) {
             me.channel.sendToPeer(encodeBlindFrame({'t': 'snapshot_ok', 'seq': snapshotSeq}));
             return;
