@@ -1,4 +1,4 @@
-import '../markdown/mention.dart' show noteLink;
+import 'note_link.dart';
 
 /// A note card on a board: a text box whose whole text is one link to a note, `[title](note:id)`. Nothing new is stored for it, so
 /// cards are saved, synced, merged and exported like any text box, and the notes that are on a board count it as a backlink (see

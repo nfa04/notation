@@ -315,6 +315,7 @@ Each channel uses a broadcast `StreamController<String>` plus pending per-note s
 | `cloze.dart` | `clozePattern` (`{{c1::answer::hint}}`), `hasCloze`, `clozeNumbers`, `clozeSides`, `clozeFaces`, `hideAsCloze`, `clozeAround`. |
 | `card_stats.dart` | `CardStats { unseen, seen, due, weak, total }`. |
 | `lock_crypto.dart` | `LockKdf` (`pbkdf2` or `argon2id`, `standardArgon2id`: 19456 KiB / 2 passes / 1 lane), `randomBytes`, `deriveKey`, `deriveKeyWithKdf`, `passcodeVerifier` (`'verify:$passcode'`), AES-256-GCM `encrypt`/`decrypt` with `aad`, constant-time `sameBytes`. Runs via `runApart` unless `platformPbkdf2On` or `platformCryptoOn && len <= 4 MiB`. |
+| `native_crypto.dart` | `platformCryptoOn`, `platformPbkdf2On` (Android only, `platformCryptoMostBytes = 4 MiB`). |
 | `pbkdf2_native_{io,web}.dart` | Linux OpenSSL FFI (`libcrypto.so.3/1.1/.so`: `PKCS5_PBKDF2_HMAC` + `EVP_sha256`); web stub returns `false`/`null`. |
 | `page_moves.dart` | `PageMove`, `PageMoves` (`sameLiveMove = 10 min`), `pageMapBetween`, `pageMapOf` — maps historical page references across insertions/deletions/reorders. |
 | `new_id.dart` | `newTimedId()` — base36 timestamp + 64 random bits hex. |
@@ -356,7 +357,6 @@ Note: `lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `ex
 - `StreamingZipWriter` (`backup_zip.dart`): streaming ZIP writer with UTF-8 flag `0x0800`, deflate/store, and ZIP64 support (`>= 0xFFFFFFFF` bytes or `>= 65535` entries).
 - `public_host.dart`: `isPrivateAddress`, `resolvePublicAddress`, `checkPublicHost`, `publicPinnedHttpClient` — DNS-pinning SSRF guard bypassing proxies.
 - `request_meter.dart`: Zone-scoped AI request metering (`meteringRequests`, `aiRequestSending`).
-- `native_crypto.dart`: `platformCryptoOn`, `platformPbkdf2On` (Android only, `platformCryptoMostBytes = 4 MiB`).
 - `TabVisibility.hidden`, `userAgentHeader` (`{}` on web for CORS), `userMessage` / `AiServiceError`, `wholeNumber` / `realNumber` (web/Wasm BigInt safety), `openInBrowser`.
 - `lib/net/extra_roots.dart`: Windows Mozilla CA bundle (`assets/certs/ca-bundle.pem`).
 - `lib/legal/bundled_licenses.dart`: 16 bundled non-pub license entries.
@@ -454,7 +454,9 @@ Scans every `.dart` file in the lower layers (fails if total scanned files `<= 1
 - **`lib/core/`** MUST NOT import: `ai`, `automations`, `cloudsync`, `data`, `devicesync`, `export`, `lock`, `mcp`, `nativeshare`, `review`, `screens`, `transcript`, `widgets`.
 - **`lib/data/`** MUST NOT import: `ai`, `automations`, `cloudsync`, `devicesync`, `export`, `lock`, `mcp`, `nativeshare`, `review`, `screens`, `transcript`, `widgets`.
 - **`lib/export/`, `lib/widgets/`, `lib/editor/`, `lib/margin/`** MUST NOT import: `screens`.
-- **Current exceptions (`_still`)**: **EMPTY (`<String>{}`)** — zero upward imports remain.
+- **Current exceptions (`_still`)**: **EMPTY (`<String>{}`)** — none of the imports listed above remain. The list says nothing about other directories.
+
+The same file holds an **allow list** for every directory of `lib/`: `test/layer_edges.txt` records which directory imports which (imports, exports, parts, both sides of conditional imports) and the size of the largest import cycle. The list only gets shorter. A new edge fails the test, and so does an edge that is gone but still listed. `dart run tool/layer_edges.dart` takes out what is gone; it adds an edge only with `--allow-new-edges` (and lets the cycle grow only with `--allow-bigger-cycle`). The walk is in `tool/import_graph.dart`.
 
 ### `test/core_imports_test.dart`
 Runs two transitive-closure checks:

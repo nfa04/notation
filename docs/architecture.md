@@ -22,7 +22,8 @@ flowchart TD
 ```
 
 Automated guards enforce these rules on every push:
-- **`test/layer_imports_test.dart`:** `core/` and `data/` import no service/UI layer; `export/`, `widgets/`, `editor/`, and `margin/` import no `screens/`. Current exception list (`_still`): **empty** (zero violations).
+- **`test/layer_imports_test.dart`:** `core/` and `data/` import no service/UI layer; `export/`, `widgets/`, `editor/`, and `margin/` import no `screens/`. Current exception list (`_still`): **empty**.
+- **The allow list `test/layer_edges.txt`** (same test): every directory-to-directory import there is today. It only gets shorter, and the largest import cycle must not grow; see [volume 01](architecture/01-bootstrap-core-di.md#testlayer_imports_testdart).
 - **`test/core_imports_test.dart`:** Verifies (1) the transitive closure of **23 headless note-content entry files** (`lib/collab/` + `lib/data/file_digest.dart`, `note_file.dart`) never reaches Flutter UI libraries, `screens/`, `widgets/`, `editor/`, `block_editor/`, `spelling/`, or `l10n/`, and (2) `packages/notation_content/lib` contains zero `package:flutter` or `dart:ui` imports (outside its 2 thin shim files).
 - **`test/paper_look_rules_test.dart`:** Enforces the flat, hairline-ruled **Paper Look** (`DESIGN.md`: `Inter`, `Symbols.*` weight 300, no `Icons.*`, no splash).
 

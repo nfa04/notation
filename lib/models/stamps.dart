@@ -5,7 +5,7 @@ import 'dart:ui';
 
 import 'package:path/path.dart' as p;
 
-import '../data/note_file.dart';
+import 'package:notation_content/data/note_file.dart';
 import 'canvas_models.dart';
 
 /// A drawing kept to be put on pages again and again: a symbol, a logo, a flourish, a stick figure. Its lines are placed with the

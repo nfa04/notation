@@ -1,5 +1,9 @@
 import 'package:flutter/widgets.dart' show TextEditingValue, TextSelection;
 
+import '../models/note_link.dart';
+
+export '../models/note_link.dart';
+
 /// An `@` typed in some text, with what follows it: the start of a link to
 /// another note, [query] being the part of the title typed so far.
 class Mention {
@@ -23,11 +27,6 @@ Mention? mentionAt(TextEditingValue value) {
   return Mention(m.start + m.group(1)!.length, m.group(2)!);
 }
 
-/// `[title](note:id)`, the way a link to a note is written.
-String noteLink(String id, String title) {
-  final label = title.trim().isEmpty ? 'Untitled' : title.trim().replaceAll('[', '(').replaceAll(']', ')');
-  return '[$label](note:$id)';
-}
 
 /// [value] with the mention replaced by a link to the note, and the cursor after it.
 TextEditingValue withNoteLink(TextEditingValue value, Mention mention, String id, String title) {

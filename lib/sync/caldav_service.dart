@@ -376,7 +376,7 @@ class CalDavService extends ChangeNotifier {
       debugPrint('reading the raw events of ${calendar.displayName} failed, using the package: $e');
     }
     final found = await client.getEvents(calendar, start: from.toUtc(), end: to.toUtc());
-    return [for (final e in found) DayEvent.from(e, calendar)];
+    return [for (final e in found) dayEventFrom(e, calendar)];
   }
 
   // ---- writing events -------------------------------------------------------

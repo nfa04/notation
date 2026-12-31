@@ -4,7 +4,7 @@ import 'dart:ui' as ui show Image;
 import 'dart:ui' show ClipOp, Picture, PictureRecorder, PointMode;
 
 import 'package:flutter/material.dart';
-import '../collab/wet_ink.dart';
+import 'package:notation_content/collab/wet_ink.dart';
 import '../models/brush.dart';
 import '../models/pdf_models.dart';
 import '../models/canvas_models.dart';
