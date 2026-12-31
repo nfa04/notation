@@ -15,6 +15,19 @@ class SettingsRepository {
 
   SettingsRepository(this._db);
 
+  /// The table as [readAhead] read it, for every repository of the same database, until [dropReadAhead].
+  static final _ahead = Expando<Map<String, String>>();
+
+  /// Reads the whole table once, so that the many reads of a start are not a query each: until [dropReadAhead], [get] and [withPrefix]
+  /// answer from memory. What is written through a [SettingsRepository] is seen there at once. What is written to the table past it (a
+  /// restore, a transaction of another repository) is not: only for a stretch in which nothing of that kind runs.
+  Future<void> readAhead() async {
+    final rows = await _db.query('settings');
+    _ahead[_db] = {for (final r in rows) r['key'] as String: r['value'] as String};
+  }
+
+  void dropReadAhead() => _ahead[_db] = null;
+
   final _fromSync = StreamController<String>.broadcast();
 
   /// The keys of settings that were replaced by a value from another device (a sync), for what holds a copy of one in memory.
@@ -30,12 +43,16 @@ class SettingsRepository {
   void announceChanged(String key) => _fromSync.add(key);
 
   Future<String?> get(String key) async {
+    final ahead = _ahead[_db];
+    if (ahead != null) return ahead[key];
     final rows = await _db.query('settings', where: 'key = ?', whereArgs: [key]);
     return rows.isEmpty ? null : rows.single['value'] as String;
   }
 
   /// Every setting whose key starts with [prefix].
   Future<Map<String, String>> withPrefix(String prefix) async {
+    final ahead = _ahead[_db];
+    if (ahead != null) return {for (final e in ahead.entries) if (e.key.startsWith(prefix)) e.key: e.value};
     final rows = await _db.query('settings', where: 'substr(key, 1, ?) = ?', whereArgs: [prefix.length, prefix]);
     return {for (final r in rows) r['key'] as String: r['value'] as String};
   }
@@ -45,6 +62,7 @@ class SettingsRepository {
     // The sync's version of the value moves on from the one it had, as Hlc.tick does: the later of "the old one plus one" (the old one
     // counted no further than a day ahead of this clock) and "this clock".
     final now = DateTime.now().millisecondsSinceEpoch;
+    _ahead[_db]?[key] = value;
     return _db.rawInsert(
       'INSERT INTO settings (key, value, changed_at, hlc) VALUES (?, ?, ?, ?) '
       'ON CONFLICT(key) DO UPDATE SET value = excluded.value, changed_at = excluded.changed_at, '
@@ -56,6 +74,7 @@ class SettingsRepository {
   /// A value that came from another device, with the time it was set there ([hlc]: its version there; none: from a device that sends only
   /// the time).
   Future<void> setFromSync(String key, String value, int changedAt, {int? hlc}) async {
+    _ahead[_db]?[key] = value;
     await _db.insert('settings', {'key': key, 'value': value, 'changed_at': changedAt, 'hlc': hlc ?? Hlc.fromMs(changedAt)}, conflictAlgorithm: ConflictAlgorithm.replace);
     _fromSync.add(key);
   }
@@ -74,7 +93,10 @@ class SettingsRepository {
     };
   }
 
-  Future<void> remove(String key) => _db.delete('settings', where: 'key = ?', whereArgs: [key]);
+  Future<void> remove(String key) {
+    _ahead[_db]?.remove(key);
+    return _db.delete('settings', where: 'key = ?', whereArgs: [key]);
+  }
 
   /// Pen colours the user added to the palette (most recent last).
   Future<List<Color>> penColors() async {
