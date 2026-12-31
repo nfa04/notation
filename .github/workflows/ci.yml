@@ -170,7 +170,7 @@ jobs:
         run: |
           mkdir -p build
           dart compile js -O2 -o build/kdf.js tool/web_kdf_timing.dart
-          (echo 'var self=globalThis;'; cat build/kdf.js) > build/kdf_node.js
+          (echo 'var self=globalThis; self.window=self; self.isSecureContext=true;'; cat build/kdf.js) > build/kdf_node.js
           node build/kdf_node.js
 
   # How long the real app takes to its first frame (tool/profile_app.dart, PROFILE_ONLY=startup, an empty database, no network). A number
