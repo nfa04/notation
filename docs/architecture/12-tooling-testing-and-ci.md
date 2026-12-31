@@ -1,6 +1,6 @@
 # 12 — Developer Tooling, Test Suite Architecture & CI/CD Pipelines
 
-This volume catalogs Notation's developer tools (`tool/`), automated test suite and architectural guards (`test/`, `integration_test/`), all 12 GitHub Actions workflows, Fastlane metadata, and packaging pipelines (F-Droid, Flathub, AltStore, Inno Setup).
+This volume catalogs Notation's developer tools (`tool/`), automated test suite and architectural guards (`test/`, `integration_test/`), the GitHub Actions workflows ([listed](inventory.md#ci-workflows) by the generator), Fastlane metadata, and packaging pipelines (F-Droid, Flathub, AltStore, Inno Setup).
 
 **Key source locations:** `tool/`, `test/`, `integration_test/`, `.github/workflows/`, `.github/actions/android-room/`, `fastlane/`, `fdroid/`, `flathub/`.
 
@@ -25,6 +25,8 @@ This volume catalogs Notation's developer tools (`tool/`), automated test suite 
 | `tool/web_search_check/` | Manual live web-search check (never run in CI). |
 
 ### Top-Level Scripts
+- **`docs_inventory.dart`:** Writes [`inventory.md`](inventory.md) from the code; `--check` fails when the page is out of date (run by CI in `analyze`).
+- **`layer_edges.dart` (with `import_graph.dart`):** Rewrites the allow list `test/layer_edges.txt` of imports between the directories of `lib/`.
 - **`profile_app.dart`:** AOT profile benchmark (`PROFILE_ONLY=data,code,frames,sweep,doconly,save,export,pdfscroll,startup`; uses isolated `PROFILE_DIR`).
 - **`slide_probe.dart`:** Frame-by-frame scroll/bar-slide logger.
 - **`build_extensions.dart`, `ext_runner.dart`, `ext_test.dart`:** Builds checksummed `extensions/dist/` zips + `index.json` and runs extension `tests.json` suites.
@@ -51,7 +53,7 @@ flowchart TD
     T --> P["Subpackage Pure-Dart Tests\n(notation_content, pdf_overlay, pure_audio)"]
     IT["integration_test/"] --> RM["Real-Model & Platform Smoke\n(LLM, Whisper, CoreML, MIGraphX, Android/iOS)"]
 
-    G --> G1["layer_imports_test.dart (zero exceptions)"]
+    G --> G1["layer_imports_test.dart (deny list and shrinking allow list)"]
     G --> G2["core_imports_test.dart (23 entries + pure pkg)"]
     G --> G3["paper_look_rules_test.dart (no Icons.*)"]
     G --> G4["german_coverage_test.dart + l10n_languages_test.dart\n(ARB schema, ICU syntax, generated sync) + l10n_icu_test.dart"]

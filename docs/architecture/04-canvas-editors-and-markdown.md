@@ -1,6 +1,6 @@
 # 04 — Canvas, Document Models, Painting, Editors & Markdown
 
-This volume covers Notation's visual and textual editing engines: pure-Dart document/stroke/brush models, the hardware-accelerated painting & native `FastInk` pipeline, `FixedPageNoteEditor` (and its 32 `part` files, 9 coordinators, and 14 controllers, backed by `EditorDocumentSession` in `lib/editor/`), the virtualized `BlockEditor`, the incremental Markdown engine and embeds, plus outline, margin notes, diagrams, palettes, stroke replay, and spelling.
+This volume covers Notation's visual and textual editing engines: pure-Dart document/stroke/brush models, the hardware-accelerated painting & native `FastInk` pipeline, `FixedPageNoteEditor` (with its `part` files and coordinators, listed in the [inventory](inventory.md#note-editor), and its controllers, backed by `EditorDocumentSession` in `lib/editor/`), the virtualized `BlockEditor`, the incremental Markdown engine and embeds, plus outline, margin notes, diagrams, palettes, stroke replay, and spelling.
 
 **Key source locations:** `packages/notation_content/lib/models/`, `lib/models/`, `lib/painters/`, `lib/editor/`, `lib/block_editor/`, `lib/markdown/`, `lib/outline/`, `lib/margin/`, `lib/diagram/`, `lib/palette/`, `lib/replay/`, `lib/spelling/`, `lib/screens/fixed_page_note_editor.dart`, `lib/screens/editor_*.dart`, `lib/screens/editor/`.
 

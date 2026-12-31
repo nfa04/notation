@@ -1,6 +1,6 @@
 # 02 — Data Schema, Repositories, Archive Formats & `notation_content`
 
-This volume documents Notation's complete persistence layer: the SQLite v93 schema (all 62 active tables and 10 triggers), repository hierarchy, optimistic concurrency, reactive `RepoChanges` / `LiveQuery` data flow, `.notation` ZIP format, `ContentStore`, `FileGc`, full library backups, Git-like note history, properties/views, tags, FTS5 search, templates, images, previews, and the pure-Dart `packages/notation_content/` package.
+This volume documents Notation's complete persistence layer: the SQLite schema (its version, tables and triggers are listed in the [inventory](inventory.md#database)), repository hierarchy, optimistic concurrency, reactive `RepoChanges` / `LiveQuery` data flow, `.notation` ZIP format, `ContentStore`, `FileGc`, full library backups, Git-like note history, properties/views, tags, FTS5 search, templates, images, previews, and the pure-Dart `packages/notation_content/` package.
 
 **Key source locations:** `lib/data/`, `lib/history/`, `lib/properties/`, `lib/tags/`, `lib/search/`, `lib/templates/`, `lib/images/`, `lib/previews/`, `lib/export/library_backup.dart`, `lib/export/backup_seal.dart`, `packages/notation_content/`.
 
@@ -23,7 +23,7 @@ This volume documents Notation's complete persistence layer: the SQLite v93 sche
 
 ---
 
-## 2. Entity-Relationship Diagrams (All 62 Active Tables)
+## 2. Entity-Relationship Diagrams
 
 ### Part A — Core Notes, Canvas, Media, Locks, History & Properties
 
@@ -535,17 +535,19 @@ erDiagram
     }
 ```
 
-### Complete Table Count & Notable Constraints (62 Tables)
-- **Core & canvas (16):** `folders`, `notes` (CHECK `background IN ('blank','grid','lines')`, CHECK `(pdf_path IS NULL) = (pdf_name IS NULL)`, 8 partial/covering indexes), `strokes` (packed LE float32 `points`, 1 byte/pt `pressure`, indexes on `(note_id,page_index)`, `ink_link`, `(note_id,uid)`), `text_boxes`, `highlights`, `images`, `note_tags`, `note_properties`, `page_bookmarks`, `note_audio`, `audio_marks`, `note_locks`, `templates`, `settings`, `styles`, `page_moves` (no FK — may arrive before note).
-- **Tasks, reminders & calendars (7):** `tasks`, `reminders`, `ics_calendars`, `event_cache`, `task_events`, `local_calendars`, `local_events`.
-- **Text extraction, search & links (5):** `pdf_text`, `ink_text`, `ink_reads`, `note_fts` (**FTS5 virtual table**: `note_id UNINDEXED, place UNINDEXED, page UNINDEXED, text, tokenize='unicode61 remove_diacritics 2'`), `note_links` (no PK; 3 partial indexes).
-- **AI, embeddings, facts, concepts & graphs (13):** `note_embeddings`, `note_chunks`, `note_chunk_state`, `note_ai`, `facts`, `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `saved_graphs` (UNIQUE `uid`), `graph_versions`.
-- **History / VCS (3):** `note_versions`, `note_branches`, `note_refs`.
-- **Learning, flashcards & citations (8):** `review_cards`, `review_log`, `card_pictures`, `card_meta`, `learning_items`, `mastery_log`, `locked_study`, `cited_places`.
-- **Sync & sharing (10):** `sync_tombstones`, `sync_marks`, `sync_bases`, `sync_lineage`, `sync_peers`, `sync_told`, `sync_digest`, `sync_stubs`, `native_shares`, `native_share_items`.
-- **Total: 16 + 7 + 5 + 13 + 3 + 8 + 10 = 62 active tables.** (Legacy tables only created in old steps: `graph_snapshots` replaced by `saved_graphs` at v50; `citation_sources` at v34 migrated to settings by `CitationRepository.adoptLegacy`.)
+### Tables by Area & Notable Constraints
+The full list, generated from the schema, is in the [inventory](inventory.md#database).
 
-### All 10 Triggers
+- **Core & canvas:** `folders`, `notes` (CHECK `background IN ('blank','grid','lines')`, CHECK `(pdf_path IS NULL) = (pdf_name IS NULL)`, 8 partial/covering indexes), `strokes` (packed LE float32 `points`, 1 byte/pt `pressure`, indexes on `(note_id,page_index)`, `ink_link`, `(note_id,uid)`), `text_boxes`, `highlights`, `images`, `note_tags`, `note_properties`, `page_bookmarks`, `note_audio`, `audio_marks`, `note_locks`, `templates`, `settings`, `styles`, `page_moves` (no FK — may arrive before note).
+- **Tasks, reminders & calendars:** `tasks`, `reminders`, `ics_calendars`, `event_cache`, `task_events`, `local_calendars`, `local_events`.
+- **Text extraction, search & links:** `pdf_text`, `ink_text`, `ink_reads`, `note_fts` (**FTS5 virtual table**: `note_id UNINDEXED, place UNINDEXED, page UNINDEXED, text, tokenize='unicode61 remove_diacritics 2'`), `note_links` (no PK; 3 partial indexes).
+- **AI, embeddings, facts, concepts & graphs:** `note_embeddings`, `note_chunks`, `note_chunk_state`, `note_ai`, `facts`, `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `saved_graphs` (UNIQUE `uid`), `graph_versions`.
+- **History / VCS:** `note_versions`, `note_branches`, `note_refs`.
+- **Learning, flashcards & citations:** `review_cards`, `review_log`, `card_pictures`, `card_meta`, `learning_items`, `mastery_log`, `locked_study`, `cited_places`.
+- **Sync & sharing:** `sync_tombstones`, `sync_marks`, `sync_bases`, `sync_lineage`, `sync_peers`, `sync_told`, `sync_digest`, `sync_stubs`, `native_shares`, `native_share_items`.
+- Legacy tables only created in old steps: `graph_snapshots` replaced by `saved_graphs` at v50; `citation_sources` at v34 migrated to settings by `CitationRepository.adoptLegacy`.
+
+### Triggers
 - **HLC Triggers (`_createHlcTriggers`):**
   1. `notes_hlc_new` (`AFTER INSERT ON notes WHEN NEW.hlc IS NULL`): `hlc = NEW.updated_at * 2048`.
   2. `notes_hlc_tick` (`AFTER UPDATE OF updated_at ON notes WHEN NEW.hlc IS OLD.hlc`): `hlc = max(min(COALESCE(OLD.hlc,0), (NEW.updated_at+86400000)*2048+2047)+1, NEW.updated_at*2048) + (random() & 1023)` — 10-bit random jitter avoids same-ms cross-device collisions.
@@ -639,7 +641,7 @@ classDiagram
 ```
 
 - **Sub-repositories** owned by `NoteRepository(db)` share the same `Database` instance so tests can construct `NoteRepository(db)` and reach all 8 concerns.
-- **Standalone repositories (13):** `AudioRepository`, `BookmarkRepository`, `CardRepository` (+ `CardSync`), `ConceptRepository`, `EventRepository`, `LearningRepository` (+ `LearningSync`), `LinkRepository`, `PageMoveStore`, `ReminderRepository`, `StyleRepository`, `TagRepository`, `TaskRepository`, `ViewRepository` (`view:<id>` in `settings`).
+- **Standalone repositories:** `AudioRepository`, `BookmarkRepository`, `CardRepository` (+ `CardSync`), `ConceptRepository`, `EventRepository`, `LearningRepository` (+ `LearningSync`), `LinkRepository`, `PageMoveStore`, `ReminderRepository`, `StyleRepository`, `TagRepository`, `TaskRepository`, `ViewRepository` (`view:<id>` in `settings`).
 - **Helpers:** `BrushLibrary`, `NoteActivity`/`NoteHeld`, `folderCuts` (`folder_circles.dart`), `NoteSort`/`NoteKind`.
 - **Incremental stroke writes:** `Expando<_StoredStroke> _stored` maps each live stroke object to its DB row so only inserted/updated/deleted strokes hit SQLite (unless ordering changes, which rewrites the note's stroke list). Caches `_lastSavedUpdatedAt` (max 200) and `_held` (`NoteHeld`, max 100).
 

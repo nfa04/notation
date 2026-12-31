@@ -35,6 +35,9 @@ jobs:
       - run: dart pub get
         working-directory: pure_audio
       - run: flutter analyze
+      # docs/architecture/inventory.md (tables, tools, permissions, workflows...) is what the code gives
+      - name: Inventory in the docs is current
+        run: dart tool/docs_inventory.dart --check
       - name: Tests of pdf_overlay
         run: dart test
         working-directory: pdf_overlay
