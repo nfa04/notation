@@ -18,7 +18,7 @@ Run it on Colab (`colab new --high-mem`), not on a laptop on battery: it needs `
 `conceptBoostOn` (`lib/ai/note_knowledge.dart`) is off. It is turned on only if it gains at least 5 points on multi-hop questions ("multi-hop:
 every step reaches") and loses at most 0.5 on any line of the questions above. Run each set twice, `BENCH_BOOST=0` and `1`, and compare with
 `score.py off=FILE on=FILE`. The boost needs concepts: `concepts-SET.json` in `BENCH_DIR`, which the first run with `BENCH_BOOST=1` makes with the
-model at `BENCH_LLM` (an OpenAI-compatible address; `BENCH_LLM_MODEL`, `BENCH_LLM_KEY`). Without concepts the two runs are the same by construction.
+model at `BENCH_LLM` (an OpenAI-compatible address; `BENCH_LLM_MODEL`, `BENCH_LLM_KEY`, and `BENCH_PARALLEL` for several requests at a time). Without concepts the two runs are the same by construction.
 
 For the multi-hop set, `make_multihop.py MUSIQUE.jsonl DIR` makes `multihop.json` from a MuSiQue file (not downloaded by it, never committed);
 run with `BENCH_SET=multihop`. Its questions are in English only and written to need several paragraphs, unlike most that people ask.

@@ -14,13 +14,16 @@ import 'package:notes/graph/concept_model.dart';
 import 'package:notes/graph/graph_service.dart';
 import 'package:notes/llm/embedding_service.dart';
 
-/// A model behind an OpenAI-compatible address (BENCH_LLM, as http://localhost:11434/v1, with BENCH_LLM_MODEL and BENCH_LLM_KEY).
-class _Served extends ChangeNotifier implements TextModelProvider, ContextSized {
+/// A model behind an OpenAI-compatible address (BENCH_LLM, as http://localhost:11434/v1, with BENCH_LLM_MODEL and BENCH_LLM_KEY), asked
+/// BENCH_PARALLEL things at a time (1 when not set).
+class _Served extends ChangeNotifier implements TextModelProvider, ContextSized, ParallelRequests {
   final env = Platform.environment;
   final _client = HttpClient();
 
   @override
   int get contextChars => 16000;
+  @override
+  int get parallelRequests => int.tryParse(env['BENCH_PARALLEL'] ?? '') ?? 1;
   @override
   String get id => 'served';
   @override
@@ -43,6 +46,8 @@ class _Served extends ChangeNotifier implements TextModelProvider, ContextSized 
       'model': env['BENCH_LLM_MODEL'],
       'temperature': 0,
       'max_tokens': maxTokens,
+      // (a small model that thinks uses up the room for its answer)
+      if (prompt.noThinking) 'reasoning_effort': 'none',
       'messages': [
         if (prompt.system.isNotEmpty) {'role': 'system', 'content': prompt.system},
         {'role': 'user', 'content': prompt.user},
