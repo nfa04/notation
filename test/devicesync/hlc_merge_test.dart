@@ -383,6 +383,20 @@ void main() {
       expect(await b.settings.get('app_accent'), 'blue');
     });
 
+    test('a course edited on both devices keeps both edits', () async {
+      Future<void> save(Device d, Map<String, Object?> course) => d.settings.set('course:f', jsonEncode({'folder': 'f', ...course}));
+      await save(a, {'term': 'one'});
+      await rounds();
+      await save(a, {'term': 'two'});
+      await tick();
+      await save(b, {'term': 'one', 'teacher': 'x'});
+      await rounds();
+      final kept = (await a.settings.get('course:f'))!;
+      expect(jsonDecode(kept), containsPair('term', 'two'));
+      expect(jsonDecode(kept), containsPair('teacher', 'x'));
+      expect(await b.settings.get('course:f'), kept);
+    });
+
     test('a folder: the later version wins on both devices', () async {
       final f = await a.repo.createFolder('Old name');
       await rounds();

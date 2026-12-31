@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../core/deck_keys.dart';
-import '../core/quote_keys.dart';
+import '../core/field_merge.dart';
+import '../core/setting_registry.dart';
 import '../l10n/language.dart';
 import 'card_sync.dart';
 import 'learning_repository.dart';
@@ -35,7 +35,7 @@ class LockedOutgoing {
 
   static Future<LockedOutgoing> of(Database db) async => LockedOutgoing._(db, await lockedNotes(db));
 
-  static const _examPrefix = 'mock_exam:', _planPrefix = 'study_plan:', _bundlePrefix = 'deckshare:';
+  static const _examPrefix = 'mock_exam:';
 
   // ---- learning rows
 
@@ -100,7 +100,7 @@ class LockedOutgoing {
     for (final r in await _db.query('learning_items', columns: ['id', 'data'], where: "kind = 'attempt' AND removed = 0")) {
       if (!out.contains(r['id'])) used.addAll(answerPictures(r['data']));
     }
-    final exams = await SettingsRepository(_db).allWhere((k) => k.startsWith(_examPrefix));
+    final exams = await SettingsRepository(_db).under(_examPrefix);
     for (final MapEntry(:key, :value) in exams.entries) {
       used.addAll(examPictures(await setting(key, value.value)));
     }
@@ -132,8 +132,6 @@ class LockedOutgoing {
     final rows = await _db.query('review_cards', columns: ['id', 'source']);
     return {for (final r in rows) if (notes.contains(r['source'])) r['id'] as String};
   }();
-
-  late final Set<String> _bundles = {for (final n in notes) '$_bundlePrefix${deckBundleId(n)}'};
 
   static Map<String, Object?>? _json(String text) {
     try {
@@ -167,10 +165,13 @@ class LockedOutgoing {
   /// The value of the setting [key] as it is sent; null: the setting is not sent at all.
   Future<String?> setting(String key, String value) async {
     if (notes.isEmpty) return value;
-    if (notes.contains(quoteContentNote(key)) || _bundles.contains(key)) return null;
-    if (key.startsWith(_examPrefix)) return _exam(value);
-    if (key.startsWith(_planPrefix)) return _plan(value);
-    return value;
+    return switch (documentKindFor(key)?.holds) {
+      KeyedByNote(:final ofNotes) => ofNotes(key, notes) ? null : value,
+      Embeds(what: Embedded.exam) => _exam(value),
+      Embeds(what: Embedded.plan) => _plan(value),
+      // (what stays on its device is never asked for here)
+      HoldsNothing() || SealedOnDevice() || null => value,
+    };
   }
 
   Future<String> _exam(String value) async {
@@ -182,6 +183,9 @@ class LockedOutgoing {
       final kept = _map(exam[part])..removeWhere((k, _) => gone.contains(k));
       kept.isEmpty ? exam.remove(part) : exam[part] = kept;
     }
+    // (the clocks of what is left out go with it)
+    if (hasClocks(value)) return rewriteDocument(documentKindFor(_examPrefix)!.shape!, value, 0, exam);
+    exam.remove(clocksMember);
     return jsonEncode(exam);
   }
 
@@ -247,21 +251,26 @@ class LockedOutgoing {
   /// other device was not sent it, so its value saying nothing of it does not take it away.
   Future<String> keepLocal(String key, String incoming, String? local) async {
     if (notes.isEmpty || local == null || local == incoming) return incoming;
-    final exam = key.startsWith(_examPrefix);
-    if (!exam && !key.startsWith(_planPrefix)) return incoming;
+    final holds = documentKindFor(key)?.holds;
+    if (holds is! Embeds) return incoming;
+    final exam = switch (holds.what) { Embedded.exam => true, Embedded.plan => false };
     final mine = _json(local), theirs = _json(incoming);
     if (mine == null || theirs == null || theirs['removed'] == true || theirs['deleted'] == true) return incoming;
     final ids = exam ? await _examEntries(mine) : _planParts(mine);
     var changed = false;
+    final shape = documentKindFor(key)!.shape;
+    // (what the incoming value says was removed is not brought back: that is an edit it was told of)
+    final removed = shape == null ? const <String>{} : removedFields(shape, incoming);
     for (final part in exam ? const ['q', 'answers', 'pics'] : const ['material']) {
       final from = _map(mine[part]), to = _map(theirs[part]);
       for (final id in ids) {
-        if (from[id] == null || to.containsKey(id)) continue;
+        if (from[id] == null || to.containsKey(id) || removed.contains('$part/$id')) continue;
         to[id] = from[id];
         changed = true;
       }
       if (to.isNotEmpty) theirs[part] = to;
     }
-    return changed ? jsonEncode(theirs) : incoming;
+    if (!changed) return incoming;
+    return shape != null && hasClocks(incoming) ? rewriteDocument(shape, incoming, 0, theirs, from: local) : jsonEncode(theirs..remove(clocksMember));
   }
 }

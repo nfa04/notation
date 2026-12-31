@@ -173,7 +173,7 @@ class LockedStudy {
   /// where the exam keeps no question for it.
   Future<Map<String, Map<String, Object?>>> _exams(String noteId, Set<String> cards) async {
     final out = <String, Map<String, Object?>>{};
-    final rows = await SettingsRepository(_db).allWhere((k) => k.startsWith(_examPrefix));
+    final rows = await SettingsRepository(_db).under(_examPrefix);
     for (final MapEntry(:key, :value) in rows.entries) {
       final exam = _json(value.value);
       if (exam == null) continue;
@@ -194,7 +194,7 @@ class LockedStudy {
   /// The study plans that hold summary points of parts of [noteId]: plan id -> part id -> them.
   Future<Map<String, Map<String, Object?>>> _plans(String noteId) async {
     final out = <String, Map<String, Object?>>{};
-    final rows = await SettingsRepository(_db).allWhere((k) => k.startsWith(_planPrefix));
+    final rows = await SettingsRepository(_db).under(_planPrefix);
     for (final MapEntry(:key, :value) in rows.entries) {
       final plan = _json(value.value);
       final units = plan?['units'], material = plan?['material'];
@@ -210,7 +210,9 @@ class LockedStudy {
 
   /// The settings that hold words of [noteId] said about quotes: key -> value.
   Future<Map<String, String>> _quotes(String noteId) async => {
-        for (final e in (await SettingsRepository(_db).allWhere((k) => quoteContentNote(k) == noteId)).entries) e.key: e.value.value,
+        for (final prefix in const [quoteHeadingsPrefix, quoteTextPrefix])
+          for (final e in (await SettingsRepository(_db).under('$prefix$noteId')).entries)
+            if (quoteContentNote(e.key) == noteId) e.key: e.value.value,
       };
 
   static Map<String, Object?>? _json(String text) {
@@ -607,7 +609,9 @@ class LockedStudy {
     if (exam == null || exam['removed'] == true) return;
     Map<String, Object?> part(String key) => {...?(exam[key] as Map?)?.cast<String, Object?>()};
     final questions = part('q'), answers = part('answers'), pics = part('pics');
+    final before = jsonEncode([questions, answers, pics]);
     change(questions, answers, pics);
+    if (jsonEncode([questions, answers, pics]) == before) return;
     for (final (key, value) in [('q', questions), ('answers', answers), ('pics', pics)]) {
       if (value.isEmpty) {
         exam.remove(key);
@@ -615,8 +619,8 @@ class LockedStudy {
         exam[key] = value;
       }
     }
-    final next = jsonEncode(exam);
-    if (next != text) await settings.set('$_examPrefix$id', next);
+    // (taking a locked note's part out, or putting it back, is no edit of the exam)
+    await settings.setWithoutStamp('$_examPrefix$id', exam);
   }
 
   /// Changes the summary points kept in the study plan [id], if it is there and not deleted.

@@ -99,7 +99,7 @@ class AutomationRules {
   // ---- inside
 
   Future<Map<String, _Row>> _rows() async => {
-        for (final e in (await settings.allWhere((k) => k == listKey || k.startsWith(prefix))).entries) e.key: (value: e.value.value, hlc: e.value.hlc),
+        for (final e in {listKey: ?await settings.versioned(listKey), ...await settings.under(prefix)}.entries) e.key: (value: e.value.value, hlc: e.value.hlc),
       };
 
   Future<void> _take(Map<String, _Row> rows, String list, int hlc, {bool incoming = false}) async {

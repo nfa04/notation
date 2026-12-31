@@ -16,6 +16,7 @@ import '../util/whole_number.dart';
 import 'lock_repository.dart' show LockRepository;
 import 'note_repository.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
 import 'safe_names.dart';
 
 /// Where a piece of sound comes from.
@@ -87,13 +88,18 @@ class AudioRepository {
 
   /// Fires after a sound was added, renamed or removed.
   Stream<void> get changes => _changes.stream;
-  void _changed() {
-    if (!_changes.isClosed) _changes.add(null);
-    RepoChanges.shared.announce(RepoKind.audio);
+  void _changed(Changes changes) {
+    changes.after(() {
+      if (!_changes.isClosed) _changes.add(null);
+    });
+    changes.add(RepoKind.audio);
   }
 
+  /// [_changed] where no row was written here: a sound file, rows a caller wrote with [insertStaged], a sync.
+  void _tellNow() => _db.tellWritten(_changed);
+
   /// Tells the screens that sounds or marks changed (a sync took some in).
-  void announceChanged() => _changed();
+  void announceChanged() => _tellNow();
 
   final _added = StreamController<NoteAudio>.broadcast();
 
@@ -213,7 +219,7 @@ class AudioRepository {
 
   /// The second half of [add], once the row of a [stage]d sound is in the database: tells the screens.
   NoteAudio announce(StagedAudio staged, {required bool fromFile}) {
-    _changed();
+    _tellNow();
     final audio = staged.audio;
     if (!fromFile && audio.kind == AudioKind.recording && !_added.isClosed) _added.add(audio);
     return audio;
@@ -235,7 +241,7 @@ class AudioRepository {
           conflictAlgorithm: ConflictAlgorithm.replace);
     }
     await batch.commit(noResult: true);
-    _changed();
+    _tellNow();
   }
 
   // ---- transcripts: a file beside each sound (`<sound>.transcript.json`), no table of their own
@@ -309,7 +315,7 @@ class AudioRepository {
       changed = true;
       return true;
     });
-    if (changed && announce) _changed();
+    if (changed && announce) _tellNow();
     return done;
   }
 
@@ -449,25 +455,29 @@ class AudioRepository {
     final rows = await _db.query('note_audio', columns: ['hlc', 'created_at'], where: 'note_id = ? AND id = ?', whereArgs: [audio.noteId, audio.id]);
     if (rows.isEmpty) return;
     final was = rows.single['hlc'] == null ? Hlc.fromMs(rows.single['created_at'] as int) : wholeNumber(rows.single['hlc']);
-    await _db.update('note_audio', {'title': title.trim(), 'hlc': Hlc.tick(was)}, where: 'note_id = ? AND id = ?', whereArgs: [audio.noteId, audio.id]);
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.update('note_audio', {'title': title.trim(), 'hlc': Hlc.tick(was)}, where: 'note_id = ? AND id = ?', whereArgs: [audio.noteId, audio.id]);
+      _changed(changes);
+    });
   }
 
   /// Removes a sound. A recording leaves a tombstone ('audio', `<note>/<sound>`), so that the other devices of the profile remove it too.
   Future<void> remove(NoteAudio audio) async {
-    await _db.transaction((txn) async {
-      await txn.delete('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [audio.noteId, audio.id]);
-      await txn.delete('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [audio.noteId, audio.id]);
-      if (audio.kind == AudioKind.recording) {
-        await txn.insert('sync_tombstones', {'kind': tombKind, 'id': tombId(audio.noteId, audio.id), 'deleted_at': DateTime.now().millisecondsSinceEpoch},
-            conflictAlgorithm: ConflictAlgorithm.replace);
-      }
+    await _db.writeRow((db, changes) async {
+      await _db.transaction((txn) async {
+        await txn.delete('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [audio.noteId, audio.id]);
+        await txn.delete('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [audio.noteId, audio.id]);
+        if (audio.kind == AudioKind.recording) {
+          await txn.insert('sync_tombstones', {'kind': tombKind, 'id': tombId(audio.noteId, audio.id), 'deleted_at': DateTime.now().millisecondsSinceEpoch},
+              conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      });
+      final f = await _fileFor(audio.file);
+      if (f != null && await f.exists()) await f.delete();
+      await _deleteTranscript(audio.file);
+      _saidChanged(audio.noteId);
+      _changed(changes);
     });
-    final f = await _fileFor(audio.file);
-    if (f != null && await f.exists()) await f.delete();
-    await _deleteTranscript(audio.file);
-    _saidChanged(audio.noteId);
-    _changed();
   }
 
   /// The kind and id of the tombstone of a recording that was removed (see `AudioSync`).
@@ -476,16 +486,18 @@ class AudioRepository {
 
   /// Removes a sound that another device removed (no tombstone is made: it is there already).
   Future<void> removeSynced(String noteId, String audioId) async {
-    final rows = await _db.query('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [noteId, audioId]);
-    await _db.delete('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [noteId, audioId]);
-    await _db.delete('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [noteId, audioId]);
-    for (final r in rows) {
-      final f = await _fileFor(r['file'] as String);
-      if (f != null && await f.exists()) await f.delete();
-      await _deleteTranscript(r['file'] as String);
-    }
-    _saidChanged(noteId);
-    if (rows.isNotEmpty) _changed();
+    await _db.writeRow((db, changes) async {
+      final rows = await db.query('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [noteId, audioId]);
+      await db.delete('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [noteId, audioId]);
+      await db.delete('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [noteId, audioId]);
+      for (final r in rows) {
+        final f = await _fileFor(r['file'] as String);
+        if (f != null && await f.exists()) await f.delete();
+        await _deleteTranscript(r['file'] as String);
+      }
+      _saidChanged(noteId);
+      if (rows.isNotEmpty) _changed(changes);
+    });
   }
 
   /// Where a sound that is coming over is written until it is whole (never a name that counts: a cut leaves nothing that looks like a sound).
@@ -504,32 +516,36 @@ class AudioRepository {
     await part.rename(target.path);
     final length = await target.length();
     final row = {'id': id, 'note_id': noteId, 'kind': AudioKind.recording.name, 'title': title, 'file': name, 'duration_ms': duration.inMilliseconds, 'bytes': length, 'created_at': createdAt.millisecondsSinceEpoch, 'hlc': hlc, 'marks_hlc': marksHlc == 0 ? null : marksHlc};
-    await _db.insert('note_audio', row, conflictAlgorithm: ConflictAlgorithm.replace);
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.insert('note_audio', row, conflictAlgorithm: ConflictAlgorithm.replace);
+      _changed(changes);
+    });
     return fromRow(row);
   }
 
   /// Removes every sound of a note, rows and files (the note is encrypted, or its sounds were put into its sealed block).
   Future<void> removeAllFor(String noteId, {bool wipe = false}) async {
-    final rows = await _db.transaction((txn) async {
-      final rows = await txn.query('note_audio', where: 'note_id = ?', whereArgs: [noteId]);
-      await txn.delete('audio_marks', where: 'note_id = ?', whereArgs: [noteId]);
-      await txn.delete('note_audio', where: 'note_id = ?', whereArgs: [noteId]);
-      return rows;
-    });
-    for (final r in rows) {
-      final f = await _fileFor(r['file'] as String);
-      if (f != null && await f.exists()) {
-        if (wipe) {
-          await LockRepository.wipeFile(f.path);
-        } else {
-          await f.delete();
+    await _db.writeRow((_, changes) async {
+      final rows = await _db.transaction((txn) async {
+        final rows = await txn.query('note_audio', where: 'note_id = ?', whereArgs: [noteId]);
+        await txn.delete('audio_marks', where: 'note_id = ?', whereArgs: [noteId]);
+        await txn.delete('note_audio', where: 'note_id = ?', whereArgs: [noteId]);
+        return rows;
+      });
+      for (final r in rows) {
+        final f = await _fileFor(r['file'] as String);
+        if (f != null && await f.exists()) {
+          if (wipe) {
+            await LockRepository.wipeFile(f.path);
+          } else {
+            await f.delete();
+          }
         }
+        await _deleteTranscript(r['file'] as String, wipe: wipe);
       }
-      await _deleteTranscript(r['file'] as String, wipe: wipe);
-    }
-    _saidChanged(noteId);
-    if (rows.isNotEmpty) _changed();
+      _saidChanged(noteId);
+      if (rows.isNotEmpty) _changed(changes);
+    });
   }
 
   /// Deletes the files that no note has a row for any more (a note was deleted for good, and its rows with it). Answers how many.

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/setting_registry.dart';
 import 'app_database.dart';
 import 'content_store.dart';
 import 'hidden_text.dart';
@@ -105,7 +106,7 @@ class OpenNotesCopy {
 
   /// The settings that quote notes: conversations, practice exams and study plans.
   static Future<Map<String, Map<String, Object?>>> _settingsOf(Database copy) async => {
-        for (final prefix in const [HiddenText.chatPrefix, 'mock_exam:', 'study_plan:'])
+        for (final prefix in [HiddenText.chatPrefix, for (final k in documentKinds) if (k.holds is Embeds) k.prefix])
           for (final r in await copy.query('settings', where: 'substr(key, 1, ?) = ?', whereArgs: [prefix.length, prefix])) r['key'] as String: r,
       };
 }

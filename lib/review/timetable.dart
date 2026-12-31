@@ -281,8 +281,8 @@ class TimetableRepository extends ChangeNotifier {
   String nameOf(String folderId) => _names[folderId] ?? '';
 
   Future<void> load() async {
-    final all = await settings.allWhere((k) => k.startsWith(keyPrefix));
-    final alarms = await settings.allWhere((k) => k.startsWith(alarmPrefix));
+    final all = await settings.under(keyPrefix);
+    final alarms = await settings.under(alarmPrefix);
     final out = <String, Timetable>{};
     for (final e in all.entries) {
       try {
