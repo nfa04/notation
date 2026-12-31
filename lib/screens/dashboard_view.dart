@@ -548,8 +548,8 @@ class _DashboardViewState extends State<DashboardView> {
           return CustomScrollView(
             slivers: [
               SliverPadding(
-                // (a phone: less margin, and room under the last cards for the button)
-                padding: phone ? const EdgeInsets.fromLTRB(16, 12, 16, 96) : const EdgeInsets.fromLTRB(24, 24, 24, 96),
+                // (a phone: less margin; its buttons have a strip of their own, elsewhere they float and need room under the last cards)
+                padding: phone ? const EdgeInsets.fromLTRB(16, 12, 16, 16) : const EdgeInsets.fromLTRB(24, 24, 24, 96),
                 sliver: SliverMainAxisGroup(
                   slivers: [
                     SliverToBoxAdapter(
@@ -621,7 +621,27 @@ class _DashboardViewState extends State<DashboardView> {
       ),
       ),
       // (while there are no notes the box on the page has the buttons)
-      floatingActionButton: FutureBuilder<List<NoteSummary>>(future: _notes, builder: (context, snapshot) => snapshot.hasData && snapshot.data!.isEmpty ? const SizedBox.shrink() : _newNoteButton(makes)),
+      floatingActionButton: phone ? null : _unlessEmpty(() => _newNoteButton(makes)),
+      bottomNavigationBar: phone ? _unlessEmpty(() => _newNoteStrip(makes)) : null,
+    );
+  }
+
+  Widget _unlessEmpty(Widget Function() buttons) =>
+      FutureBuilder<List<NoteSummary>>(future: _notes, builder: (context, snapshot) => snapshot.hasData && snapshot.data!.isEmpty ? const SizedBox.shrink() : buttons());
+
+  /// The buttons of [_newNoteButton] on a phone: under the list and not over it, where they are as wide as the cards and hid their titles.
+  Widget _newNoteStrip(List<_DashboardTool> makes) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      key: const ValueKey('new-note-strip'),
+      decoration: BoxDecoration(color: scheme.surface, border: Border(top: BorderSide(color: scheme.outlineVariant))),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Align(alignment: AlignmentDirectional.centerEnd, heightFactor: 1, child: _newNoteButton(makes)),
+        ),
+      ),
     );
   }
 
@@ -720,7 +740,7 @@ class _DashboardViewState extends State<DashboardView> {
       );
 
   /// A note: its page (with the cover picture behind it, if it has one) and under it, on the plain ground, its title and when it changed.
-  /// Nothing is written over the page, so the handwriting stays clear.
+  /// The star and the badges are at the foot of the page: the top is where a heading is written.
   Widget _card(NoteSummary note, Color color) {
     final scheme = Theme.of(context).colorScheme;
     final selected = _selected.contains(note.id);
@@ -751,11 +771,11 @@ class _DashboardViewState extends State<DashboardView> {
                   BoundedFileImage(File(note.themeImage!), key: ValueKey(note.themeImage), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
                 if (widget.previews != null)
                   NotePreviewImage(previews: widget.previews, noteId: note.id, changed: note.updatedAt, locked: note.locked, opacity: note.themeImage != null ? 0.75 : 0.95, borderRadius: corners),
-                // the star on the page's corner: a target of 44 pixels, which the title line has no room for
+                // the star on the page's lower corner: a target of 44 pixels, which the title line has no room for
                 if (!_selecting)
                   PositionedDirectional(
-                    end: 0,
-                    top: 0,
+                    start: 0,
+                    bottom: 0,
                     child: IconButton(
                       key: ValueKey('star-${note.id}'),
                       tooltip: tr(note.favorite ? 'Remove from favourites' : 'Add to favourites'),

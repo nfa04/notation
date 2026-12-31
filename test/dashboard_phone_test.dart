@@ -51,6 +51,27 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('on a phone the buttons cover no note, and the star is off the part of the page where a heading is', (tester) async {
+    await open(tester, const Size(390, 844));
+    final strip = tester.getRect(find.byKey(const ValueKey('new-note-strip')));
+    expect(tester.getRect(find.byType(CustomScrollView)).bottom, lessThanOrEqualTo(strip.top), reason: 'the list ends where the buttons begin');
+    for (final key in ['new-note', 'new-from-pdf', 'new-note-more']) {
+      final button = tester.getRect(find.byKey(ValueKey(key)));
+      expect(strip.expandToInclude(button), strip, reason: key);
+    }
+    final page = tester.getRect(find.byType(Card).first);
+    final star = tester.getRect(find.descendant(of: find.byType(Card).first, matching: find.byWidgetPredicate((w) => w is IconButton && '${w.key}'.contains('star-'))));
+    expect(star.top, greaterThan(page.center.dy));
+    expect(star.width, greaterThanOrEqualTo(44));
+    // large text on a narrow phone: nothing runs over
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.physicalSize = const Size(320, 640) * 3;
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('on a wide screen the bar holds one More menu, and New Note has the other ways to start one', (tester) async {
     await open(tester, const Size(1200, 900));
     expect(find.byKey(const ValueKey('dashboard-more')), findsOneWidget);

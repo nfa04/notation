@@ -55,7 +55,7 @@ sequenceDiagram
 ```
 
 ### Major Non-Editor, Non-Hub Screens
-- **Shell Views:** `DashboardView`, `FolderView`, `SearchView`, `CalendarView` (+ `week_view`, `timetable_screen`, `caldav_settings_screen`), `LearningHub`, `GraphView`, `AutomationsView`, `ExtensionsPage`, `TrashView`, `SettingsScreen` (7 tabs: General, Tools and writing, Keyboard, AI and models, Extensions, Sync and sharing, Data — plus 26 dedicated settings sub-screens).
+- **Shell Views:** `DashboardView` (under 600 px its New note buttons are a strip under the list, `new-note-strip`; wider they float), `FolderView`, `SearchView`, `CalendarView` (+ `week_view`, `timetable_screen`, `caldav_settings_screen`), `LearningHub`, `GraphView`, `AutomationsView`, `ExtensionsPage`, `TrashView`, `SettingsScreen` (7 tabs: General, Tools and writing, Keyboard, AI and models, Extensions, Sync and sharing, Data — plus 26 dedicated settings sub-screens).
 - **Content/Study Flows:** `AssistantPanel`, `CoachPanel`, `CommandPalette`, `IntroScreen`, `FirstWinScreen`, `FlashcardView`, `CardBrowser`, `CardEditor`, `QuizEditor`/`QuizRunner`, `MockExamScreen`, `OralExamScreen`, `StudyPlanScreen`/`Detail`, `StudySessionScreen`, `RemindersScreen`, `ReviewView`, `ScanScreen`, `ReplayScreen`, `PresentationView`, `PrintPreview`, `OcclusionEditor`, `HistoryPanel`, `AudioPanel`, `JobDesk`, `McpApproval`.
 
 ---
