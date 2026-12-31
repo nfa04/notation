@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// several steps that are not one transaction, news of writes made elsewhere, and a few that cannot use the wrapper yet. A new write
 /// uses the wrapper; this list only gets shorter.
 const _byHand = {
-  'lib/data/audio_repository.dart': 1, // (to be moved: announces after its own writes)
+  'lib/data/audio_repository.dart': 1,
   'lib/data/card_repository.dart': 1,
   'lib/data/lock_repository.dart': 2,
   'lib/data/locked_graphs.dart': 1,
