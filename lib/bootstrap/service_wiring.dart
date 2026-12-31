@@ -6,43 +6,21 @@ import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 
-import '../ai/student_context.dart';
 import '../app_services.dart';
 import '../audio/lecture_recorder.dart';
 import '../collab/network_watch.dart';
 import '../collab/webrtc_transport.dart' show RtcChannel;
 import '../data/app_secure_storage.dart';
 import '../data/brush_library.dart';
-import '../data/card_repository.dart';
 import '../data/file_gc.dart';
 import '../data/link_repository.dart';
-import '../data/locked_outgoing.dart';
-import '../data/reminder_repository.dart';
 import '../devicesync/blob_exchange.dart' show BlobStore;
 import '../events/event_sources.dart';
 import '../export/note_publisher.dart';
 import '../extensions/extension_store.dart';
 import '../ink/note_ink_reader.dart';
-import '../reminders/local_notification_sink.dart';
-import '../reminders/reminder_service.dart';
-import '../review/ai_role.dart';
-import '../review/course.dart';
-import '../review/focus.dart';
-import '../review/mastery_repository.dart';
-import '../review/mastery_service.dart';
-import '../review/mock_paper.dart';
-import '../review/study_calendar.dart';
-import '../review/study_material_reader.dart';
-import '../review/study_planner.dart';
-import '../review/timetable.dart';
-import '../review/weekly_review.dart' show ReviewEvent;
-import '../review/weekly_review_service.dart';
-import '../screens/focus_widgets.dart';
 import '../screens/graph_study.dart';
 import '../search/background_ink_reader.dart';
-import '../sync/caldav_remote.dart' show DayEvent;
-import '../sync/local_events.dart';
-import '../sync/task_calendar_mirror.dart';
 import '../util/error_log.dart';
 import '../util/startup_loads.dart';
 import 'database_cleanup_schedule.dart';
@@ -61,6 +39,7 @@ import 'modules/library_module.dart';
 import 'modules/background_module.dart';
 import 'modules/automation_module.dart';
 import 'modules/sharing_module.dart';
+import 'modules/study_module.dart';
 
 /// Result of wiring all application services before the first frame.
 typedef WiredApp = ({AppServices services, Future<void> Function() startLate, VoidCallback dispose});
@@ -90,32 +69,11 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   final ExtensionsModule(:events, :extensions) = ExtensionsModule(settings: settings, tasks: tasks);
   final AiModule(:aiSwitch, :embeddings, :summaryModel, :cloudModel, :llm, :ai, :graphs, :knowledge) = AiModule(settings: settings, repository: repository, citations: citations);
   final ModelsModule(:memory, :models) = ModelsModule(speech: speech, math: math, handwriting: handwriting, subject: subject, llm: llm, summaryModel: summaryModel, embeddings: embeddings);
-  final cards = CardRepository(db, settings: settings);
-  final mastery = MasteryRepository(db);
-  final courses = CourseRepository(settings);
-  final aiRoles = AiRoleRepository(settings)..load();
-  final focus = FocusService(settings);
-  final timetable = TimetableRepository(settings, folderNames: () async => {for (final f in await repository.listFolders()) f.id: f.name});
-  final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id, texts: repository.text))
-    ..lockedNotes = (() => LockedOutgoing.lockedNotes(db))
-    ..noteRepository = repository;
-  locks.addListener(() => unawaited(planner.hideLocked()));
-  // (before the mirror's first run, which is after the planner is loaded: the to-dos of study sessions are kept off its calendar)
-  final mirror = TaskCalendarMirror(settings, tasks, caldav: caldav, device: device)..keepOff = planner.ownsTask;
+  final StudyModule(:cards, :mastery, :courses, :aiRoles, :focus, :timetable, :planner, :mirror, :reminders, :masteryService, :studentContext, :papers, :review) = StudyModule(db: db, settings: settings, repository: repository, tasks: tasks, locks: locks, navigation: navigation, caldav: caldav, device: device, ics: ics, eventRepository: eventRepository, ai: ai, aiSwitch: aiSwitch);
   final SharingModule(:s3, :notationServer, :oauthStorages, :ice, :nextcloud, :collab, :share, :sync, :cloudSync, :nativeShares) = SharingModule(db: db, settings: settings, repository: repository, noteFiles: noteFiles, history: history, audio: audio, locks: locks, authorship: authorship, profile: profile, features: features, citations: citations, appTheme: appTheme, accessibility: accessibility, stylus: stylus, caldav: caldav, events: events);
   final LibraryModule(:tags, :capture, :exporter, :bookmarks) = LibraryModule(db: db, repository: repository, noteFiles: noteFiles, events: events, citations: citations, stylus: stylus, handwriting: handwriting, aiSwitch: aiSwitch, features: features);
-  final reminders = ReminderService(reminders: ReminderRepository(db), tasks: tasks, sink: LocalNotificationSink(), read: settings.get, write: settings.set)
-    ..studyStart = planner.startOfTask // (a session's to-do is announced at the session's start)
-    ..eventAlarms = ((from, to) async => [...await localEventAlarms(eventRepository, from, to), ...timetable.alarms(from, to)]);
-  eventRepository.changes.listen((_) => unawaited(reminders.reconcile())); // (an event with alarms was made, moved or deleted)
-  planner.focusMinutes = focus.log.minutesForSession; // (the minutes of the focus timer count as time spent in a session)
-  focus.announce = (end) => announceFocusPhase(end, reminders, navigation);
-  timetable.addListener(() => unawaited(reminders.reconcile())); // (a course asked for reminders before its slots)
-  planner.addListener(() => unawaited(reminders.reconcile())); // (the plans' sessions change after their to-dos are made)
   // lifted app-level singletons (previously owned by MainShellNavigation)
   final userActivity = UserActivity.shared;
-  final masteryService = MasteryService(cards: cards, log: mastery);
-  final studentContext = StudentContextSource(notes: repository, mastery: masteryService, cards: cards, planner: planner);
   final AutomationModule(:automations) = AutomationModule(exporter: exporter, repository: repository, tasks: tasks, settings: settings, noteFiles: noteFiles, embeddings: embeddings, aiSwitch: aiSwitch, llm: llm, handwriting: handwriting, extensions: extensions, ai: ai, cards: cards, tags: tags, citations: citations, reminders: reminders, authorship: authorship, caldav: caldav, device: device, ics: ics, cloudAccounts: () => cloudSync?.providers ?? const [], events: events);
   final AgentModule(:mcp) = AgentModule(repository: repository, tasks: tasks, tags: tags, history: history, navigation: navigation, exporter: exporter, settings: settings, cards: cards, bookmarks: bookmarks, caldav: caldav, device: device, ics: ics, reminders: reminders, authorship: authorship);
   // A failure in one part is logged and leaves the others alone.
@@ -323,7 +281,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     focus: focus,
     timetable: timetable,
     aiRoles: aiRoles,
-    papers: PaperReader(db),
+    papers: papers,
     tags: tags,
     bookmarks: bookmarks,
     links: LinkRepository(db),
@@ -331,22 +289,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     audio: audio,
     capture: capture,
     mcp: mcp,
-    review: WeeklyReviewService(
-      repository: repository,
-      tasks: tasks,
-      cards: cards,
-      ai: ai,
-      aiEnabled: () => aiSwitch.enabled,
-      // the week ahead from every calendar there is; one that cannot be read is left out
-      events: (from, to) async {
-        final lists = await Future.wait([
-          if (caldav.isConnected) caldav.events(from, to).catchError((Object _) => <DayEvent>[]),
-          device.events(from, to).catchError((Object _) => <DayEvent>[]),
-          ics.events(from, to).catchError((Object _) => <DayEvent>[]),
-        ]);
-        return [for (final l in lists) for (final e in l) ReviewEvent(e.title, e.start, allDay: e.allDay)]..sort((a, b) => a.start.compareTo(b.start));
-      },
-    ),
+    review: review,
   );
   // (GraphStudyFacts lives under screens/ so it is attached here rather than in AppServices._connect)
   planner.facts ??= GraphStudyFacts(graphs, mastery: mastery);
