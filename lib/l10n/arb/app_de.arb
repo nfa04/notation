@@ -6749,6 +6749,7 @@
   "msg_written_text_added_lines_876dbe4b": "Geschriebener Text: {added} Zeilen neu, {removed} Zeilen weg",
   "msg_wrong_a633bed8": "Falsch",
   "msg_wrong_answers_become_car_0b66d87e": "Falsche Antworten werden zu Karten",
+  "msg_your_notes_database_is_d_6b01574d": "Die Datenbank deiner Notizen ist beschädigt. Exportiere eine Sicherung, bevor du Notation schließt: Möglicherweise startet die App nicht mehr.",
   "msg_yyyy_mm_dd_6c48580b": "JJJJ-MM-TT",
   "msg_year_89f68325": "Jahr",
   "msg_yellow_19dd83f1": "Gelb",

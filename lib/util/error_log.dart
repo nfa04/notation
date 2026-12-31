@@ -92,6 +92,11 @@ class ErrorLog {
     }
   }
 
+  /// Whether [start] saw that the run before was closed in the proper way. False when it was not, and when that cannot be told (the
+  /// log is off, or there is no file to look at).
+  bool get lastRunClosedProperly => _closedProperly;
+  bool _closedProperly = false;
+
   /// Looks at the marker of the run before and writes this run's marker. Never throws.
   Future<void> start() => _serial(() async {
         try {
@@ -103,7 +108,9 @@ class ErrorLog {
           final marker = await _marker;
           if (marker == null) return;
           DateTime? since;
-          if (await marker.exists()) {
+          final left = await marker.exists();
+          if (_markerPath == null) _closedProperly = !left; // (not the marker this run wrote itself)
+          if (left) {
             since = DateTime.tryParse((await marker.readAsString()).trim()) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
           }
           if (since != null) {

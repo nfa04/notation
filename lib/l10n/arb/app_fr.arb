@@ -6749,6 +6749,7 @@
   "msg_written_text_added_lines_876dbe4b": "Texte écrit : {added} lignes nouvelles, {removed} lignes disparues",
   "msg_wrong_a633bed8": "Faux",
   "msg_wrong_answers_become_car_0b66d87e": "Les mauvaises réponses deviennent des cartes",
+  "msg_your_notes_database_is_d_6b01574d": "La base de données de vos notes est endommagée. Exportez une sauvegarde avant de fermer Notation : l’application pourrait ne plus démarrer.",
   "msg_yyyy_mm_dd_6c48580b": "AAAA-MM-JJ",
   "msg_year_89f68325": "Année",
   "msg_yellow_19dd83f1": "Jaune",

@@ -13336,6 +13336,7 @@
   },
   "msg_wrong_a633bed8": "Wrong",
   "msg_wrong_answers_become_car_0b66d87e": "Wrong answers become cards",
+  "msg_your_notes_database_is_d_6b01574d": "Your notes database is damaged. Export a backup before you close Notation: it may not start again.",
   "msg_yyyy_mm_dd_6c48580b": "YYYY-MM-DD",
   "msg_year_89f68325": "Year",
   "msg_yellow_19dd83f1": "Yellow",

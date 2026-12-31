@@ -23,7 +23,9 @@ import '../navigation_requests.dart';
 import '../previews/note_preview.dart' show NotePreviews;
 import '../screens/advanced_section.dart';
 import '../style/refresh_rate.dart';
+import '../util/error_log.dart';
 import '../web/web_files_io.dart' if (dart.library.js_interop) '../web/web_files_web.dart';
+import '../widgets/database_banner.dart';
 import 'platform_init.dart';
 
 /// Core database handle and Wave-1 repositories/settings created before feature services are wired.
@@ -54,7 +56,13 @@ class BootstrapStorage {
 /// Phase B + Wave 1: opens SQLite, installs the content store, creates core repositories, and loads settings needed before Wave 2.
 Future<BootstrapStorage> openStorageAndCoreSettings({required void Function(String step) mark}) async {
   await prepareDatabaseRuntime();
-  final db = await AppDatabase.open();
+  final db = await AppDatabase.open(
+    uncleanExit: !ErrorLog.instance.lastRunClosedProperly,
+    onDamaged: (message) {
+      unawaited(ErrorLog.instance.record(StateError(message), null, context: 'database check'));
+      DatabaseBanner.damaged.value = true;
+    },
+  );
   if (!kIsWeb) await ContentStore.install(db); // (big blobs live in files named by their SHA-256; the web keeps them in SQLite)
   if (kIsWeb) await keepWebFiles(db); // (puts back the PDFs and pictures that were kept in the browser)
   mark('database');

@@ -6749,6 +6749,7 @@
   "msg_written_text_added_lines_876dbe4b": "Texto escrito: {added} líneas nuevas, {removed} líneas eliminadas",
   "msg_wrong_a633bed8": "Incorrecto",
   "msg_wrong_answers_become_car_0b66d87e": "Las respuestas incorrectas se convierten en tarjetas",
+  "msg_your_notes_database_is_d_6b01574d": "La base de datos de tus notas está dañada. Exporta una copia de seguridad antes de cerrar Notation: puede que no vuelva a iniciarse.",
   "msg_yyyy_mm_dd_6c48580b": "AAAA-MM-DD",
   "msg_year_89f68325": "Año",
   "msg_yellow_19dd83f1": "Amarillo",
