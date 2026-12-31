@@ -23,7 +23,8 @@ class AppDatabase {
   /// [inMemoryDatabasePath] in tests.
   ///
   /// The integrity check (`PRAGMA quick_check(1)`) reads the whole database, so it holds up the start only when something may have
-  /// happened to the file: the run before did not end properly ([uncleanExit], true when that is not known), an upgrade ran, or the
+  /// happened to the file: the run before did not end properly ([uncleanExit], true when that is not known; a phone that stopped the
+  /// app out of sight is no such case, see `ErrorLog.setAway`), an upgrade ran, or the
   /// last check failed. Otherwise it runs at most every [checkEvery], [checkDelay] after opening and off this isolate; [onDamaged] is
   /// then told of a failure, and the next start checks before it opens.
   static Future<Database> open({

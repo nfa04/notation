@@ -348,7 +348,8 @@ What the app tells a person is a short sentence in plain words ("The request too
 [docs/glossary.md](glossary.md).
 
 **Database check.** The database is checked for damage before the app opens when the last run did not end properly or an update
-changed it, and otherwise once a week after the start. A damaged database found by the weekly check is said in a note at the bottom of
+changed it, and otherwise once a week after the start. A phone that stopped the app while it was out of sight does not count as
+such a run. A damaged database found by the weekly check is said in a note at the bottom of
 the window, with the advice to export a backup: the next start does not open a damaged file.
 
 **The crash log** (`lib/util/error_log.dart`) is on by default. When something goes wrong, a short note (time, version, platform, the error

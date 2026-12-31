@@ -50,6 +50,24 @@ void main() {
     expect(off.lastRunClosedProperly, isFalse);
   });
 
+  test('a run that ended out of sight counts as closed properly, one that was back in front does not', () async {
+    final first = make(enabled: null);
+    first.setAway(true); // (before the start there is no marker to note it in)
+    await first.start();
+    await first.record(StateError('boom'), null);
+    first.setAway(true);
+    // (no cleanExit: the system stopped the app)
+    final second = make(enabled: null);
+    await second.start();
+    expect(second.lastRunClosedProperly, isTrue);
+    expect(second.pendingReport, contains('boom')); // (the report does not depend on where the app was)
+    second.setAway(true);
+    second.setAway(false);
+    final third = make(enabled: null);
+    await third.start();
+    expect(third.lastRunClosedProperly, isFalse);
+  });
+
   test('rotation keeps two files of at most the limit each', () async {
     final log = make(maxBytes: 2000);
     for (var i = 0; i < 60; i++) {
