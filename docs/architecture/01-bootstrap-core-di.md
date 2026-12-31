@@ -140,7 +140,7 @@ Finally, `runApp(NotationApp(services: AppServices(...)))` inline-constructs `No
 | `keystore` | `s3`, `notationServer`, the three OAuth storages, `ice`, `cloudModel`, `mcp` | the settings page, the sharing and sync step, the OAuth redirect |
 | `automations` | `automations.load`, after the three above (the keystore for 10 s at most), then `events.release()` | the automations and extensions pages, the date scan, the triggers |
 
-A page that waits is wrapped in `WhenLoaded` (`lib/widgets/when_loaded.dart`): a spinner until its parts are there, so that a service never looks off or empty while it is only not read; after 8 s it opens all the same with a notice. `AppServices.loads` is null in tests, where everything is there.
+A page that waits is wrapped in `WhenLoaded` (`lib/widgets/when_loaded.dart`): a spinner until its parts are there, so that a service never looks off or empty while it is only not read; after 8 s it opens all the same with a notice. `AppServices.loads` is null in tests, where everything is there. The intro starts a model download only once `loads.editor` is done (`IntroSmart.loaded`): before that a model that is on the device still says it is not.
 
 `EventBus.hold()` (at construction) keeps what is announced before the rules listen (a shared or clipped page, `appStarted`); `release()` delivers it in order, and `emit` completes only then. Closing a note does not wait for that (`AutomationService.noteClosing`): the event is kept with its title and folder but without the editor (`forgetEditor`), unless an enabled rule for closing reads from the editor (`sortIntoFolder`).
 

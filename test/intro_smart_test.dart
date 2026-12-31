@@ -177,6 +177,23 @@ void main() {
       expect(hand.installs, 0);
     });
 
+    test('a download waits until the models have been looked for, and two asks start one', () async {
+      final found = Completer<void>();
+      final there = _Model(61), missing = _Model(300)..hold = Completer<void>();
+      final smart = IntroSmart(aiSwitch: AiSwitch(), loaded: () => found.future, models: [
+        IntroModel(id: 'there', title: 't', description: 'd', icon: Symbols.edit, service: there),
+        IntroModel(id: 'missing', title: 'm', description: 'd', icon: Symbols.edit, service: missing),
+      ]);
+      await smart.apply(aiOn: true, download: {'there', 'missing'});
+      await smart.apply(aiOn: true, download: {'there', 'missing'});
+      expect(there.installs + missing.installs, 0);
+      there._status = HandwritingStatus.installed; // (the look found it)
+      found.complete();
+      await pumpEventQueue();
+      expect((there.installs, missing.installs), (0, 1));
+      missing.hold!.complete();
+    });
+
     testWidgets('skipping downloads nothing and leaves the AI features as they were', (tester) async {
       await start(tester);
       await tap(tester, 'intro-skip');
