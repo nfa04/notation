@@ -170,9 +170,9 @@ Native watches raw stylus events directly — no point coordinates cross `Method
 ```mermaid
 classDiagram
     class FixedPageNoteEditorState {
-        +34 editor_*.dart extension parts
-        +7 Coordinator objects via *Host adapters
-        +14 ChangeNotifier Controllers
+        +editor_*.dart extension parts
+        +Coordinator objects via *Host adapters
+        +ChangeNotifier Controllers
     }
     class Coordinators {
         +EditorExportCoordinator
@@ -182,6 +182,8 @@ classDiagram
         +EditorPanelActions
         +EditorInkFeatures
         +EditorMediaCoordinator
+        +EditorSemanticsCoordinator
+        +EditorTextChainCoordinator
     }
     class Controllers {
         +ToolController

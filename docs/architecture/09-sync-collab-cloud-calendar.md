@@ -154,7 +154,7 @@ flowchart TD
 - **Encryption:** `SecureBox(secret.cloudKey)` in worker isolate (`sealApart`/`openApart`) with path-bound AAD `notation-cloud-file-v1|<path>`.
 - **Audio orphan GC:** Interrupted uploads tracked in `cloud_audio_orphans`; piece groups lacking a `.i` marker deleted after `orphanGrace = 24 hours`.
 - **Rollback guard (`ManifestWatermarks`):** Rejects any sealed manifest whose newest HLC is `> 1 hour` behind the highest seen watermark (`sync_manifest_marks`).
-- **Locked notes (`SealedLock`):** Placed exclusively in manifest key `locked` (v1 PBKDF2, v2 Argon2id, v3 strict note-bound AAD). Never split into blobs or shared.
+- **Locked notes (`SealedLock`):** Placed exclusively in manifest key `locked` (v1 PBKDF2, v2 Argon2id, v3 strict note-bound AAD; new locks are v2, see [volume 03](03-security-and-locking.md#formats-what-is-written-and-what-is-read)). Never split into blobs or shared.
 - **Discovery:** `ServerDeviceDirectory` writes sealed device records under `.notation-devices/d-<hmac24>`.
 
 ---
