@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'repo_changes.dart';
+import 'repo_write.dart';
 
 /// A page the person marked to come back to.
 class PageBookmark {
@@ -31,9 +32,11 @@ class BookmarkRepository {
 
   /// Fires after a bookmark was added, renamed, moved or removed.
   Stream<void> get changes => _changes.stream;
-  void _changed() {
-    if (!_changes.isClosed) _changes.add(null);
-    RepoChanges.shared.announce(RepoKind.bookmark);
+  void _changed(Changes changes) {
+    changes.after(() {
+      if (!_changes.isClosed) _changes.add(null);
+    });
+    changes.add(RepoKind.bookmark);
   }
 
   /// The bookmarks of the note, first page first.
@@ -44,29 +47,33 @@ class BookmarkRepository {
 
   /// Marks the page, or takes the mark away when it is there. The answer is whether the page is marked now.
   Future<bool> toggle(String noteId, int page) async {
-    final removed = await _db.delete('page_bookmarks', where: 'note_id = ? AND page_index = ?', whereArgs: [noteId, page]);
-    if (removed == 0) {
-      await _db.insert('page_bookmarks', {'note_id': noteId, 'page_index': page, 'label': '', 'created_at': DateTime.now().millisecondsSinceEpoch});
-    }
-    _changed();
-    return removed == 0;
+    return _db.writeRow((db, changes) async {
+      final removed = await db.delete('page_bookmarks', where: 'note_id = ? AND page_index = ?', whereArgs: [noteId, page]);
+      if (removed == 0) {
+        await db.insert('page_bookmarks', {'note_id': noteId, 'page_index': page, 'label': '', 'created_at': DateTime.now().millisecondsSinceEpoch});
+      }
+      _changed(changes);
+      return removed == 0;
+    });
   }
 
   Future<void> setLabel(String noteId, int page, String label) async {
-    await _db.update('page_bookmarks', {'label': label.trim()}, where: 'note_id = ? AND page_index = ?', whereArgs: [noteId, page]);
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.update('page_bookmarks', {'label': label.trim()}, where: 'note_id = ? AND page_index = ?', whereArgs: [noteId, page]);
+      _changed(changes);
+    });
   }
 
   /// Replaces all bookmarks of the note by [bookmarks] (when pages were moved, added or deleted).
   Future<void> replace(String noteId, Iterable<PageBookmark> bookmarks) async {
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       await txn.delete('page_bookmarks', where: 'note_id = ?', whereArgs: [noteId]);
       final now = DateTime.now().millisecondsSinceEpoch;
       for (final b in bookmarks) {
         await txn.insert('page_bookmarks', {'note_id': noteId, 'page_index': b.page, 'label': b.label, 'created_at': now}, conflictAlgorithm: ConflictAlgorithm.replace);
       }
+      _changed(changes);
     });
-    _changed();
   }
 }
 

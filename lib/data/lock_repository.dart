@@ -13,6 +13,7 @@ import 'learning_repository.dart';
 import 'locked_study.dart';
 import 'note_text_repository.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
 import 'scrub_checkpoint.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -121,8 +122,10 @@ class LockRepository {
     final rows = await _db.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [id]);
     if (rows.isEmpty) return;
     final now = DateTime.now().millisecondsSinceEpoch, was = rows.single['updated_at'] as int;
-    await _db.update('notes', {'updated_at': now > was ? now : was + 1}, where: 'id = ?', whereArgs: [id]);
-    RepoChanges.shared.announce(RepoKind.note, [id]);
+    await _db.writeRow((db, changes) async {
+      await db.update('notes', {'updated_at': now > was ? now : was + 1}, where: 'id = ?', whereArgs: [id]);
+      changes.add(RepoKind.note, [id]);
+    });
   }
 
   /// Marks the note closed (its content is out of the database).
@@ -181,7 +184,7 @@ class LockRepository {
   }
 
   void _lockChanged(String id) {
-    RepoChanges.shared.announce(RepoKind.note, [id]);
+    _db.tellWritten((changes) => changes.add(RepoKind.note, [id]));
     hidden.announce();
   }
 
@@ -297,7 +300,7 @@ class LockRepository {
     if (extraPurge != null) await extraPurge();
     // the write-ahead log still holds the pages that were changed: fold it into the file and cut it short
     await ScrubCheckpoint.run(_db);
-    RepoChanges.shared.announce(RepoKind.note, [id]);
+    _db.tellWritten((changes) => changes.add(RepoKind.note, [id]));
     return files;
   }
 

@@ -6,6 +6,7 @@ import '../core/hlc.dart';
 import '../properties/note_property.dart';
 import '../util/whole_number.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
 
 /// The typed properties of notes (table `note_properties`): `key: value` pairs a person puts on a note, like the frontmatter of a text note.
 /// Every property has its own version ([NoteProperty.hlc]) so that two devices that changed different properties of one note keep both,
@@ -24,9 +25,11 @@ class PropertyRepository {
   /// Fires after a property was set, removed or taken in from another device.
   Stream<void> get changes => _changes.stream;
 
-  void _changed(Iterable<String> noteIds) {
-    if (!_changes.isClosed) _changes.add(null);
-    RepoChanges.shared.announce(RepoKind.property, noteIds);
+  void _changed(Changes changes, Iterable<String> noteIds) {
+    changes.after(() {
+      if (!_changes.isClosed) _changes.add(null);
+    });
+    changes.add(RepoKind.property, noteIds);
   }
 
   static NoteProperty? _row(Map<String, Object?> r) {
@@ -57,7 +60,7 @@ class PropertyRepository {
     final k = normalizePropertyKey(key);
     final v = cleanPropertyValue(type, value);
     if (k == null || v == null) return false;
-    final ok = await _db.transaction((txn) async {
+    final ok = await _db.write((txn, changes) async {
       final rows = await txn.query('note_properties', where: 'note_id = ? AND key = ? COLLATE NOCASE', whereArgs: [noteId, k]);
       final existing = rows.isEmpty ? null : _row(rows.first);
       if (existing == null) {
@@ -71,24 +74,22 @@ class PropertyRepository {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
       await _touch(txn, noteId);
+      _changed(changes, [noteId]);
       return true;
     });
-    if (ok) _changed([noteId]);
     return ok;
   }
 
   /// Takes a property away from a note.
   Future<void> remove(String noteId, String key) async {
-    var done = false;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final rows = await txn.query('note_properties', where: 'note_id = ? AND key = ? COLLATE NOCASE AND removed = 0', whereArgs: [noteId, key]);
       final existing = rows.isEmpty ? null : _row(rows.first);
       if (existing == null) return;
       await txn.update('note_properties', {'value': '', 'removed': 1, 'hlc': Hlc.tick(existing.hlc)}, where: 'note_id = ? AND key = ?', whereArgs: [noteId, existing.key]);
       await _touch(txn, noteId);
-      done = true;
+      _changed(changes, [noteId]);
     });
-    if (done) _changed([noteId]);
   }
 
   /// A change of a property is a change of the note: its time (and with it its sync version) moves on.
@@ -97,11 +98,11 @@ class PropertyRepository {
   }
 
   /// Takes in [theirs] (the properties a note file or another device has) next to what the note has: per key the newer version wins. Nothing
-  /// is touched that is the same; the note's own time is not moved (this is what came, not an edit made here). Announces the change.
-  Future<void> mergeIn(String noteId, Iterable<NoteProperty> theirs, {DatabaseExecutor? within}) async {
-    final changed = await _mergeIn(within ?? _db, noteId, theirs);
-    if (changed) _changed([noteId]);
-  }
+  /// is touched that is the same; the note's own time is not moved (this is what came, not an edit made here). Announces the change, after
+  /// the commit of the [RepoWrite.write] it is called from, if it is.
+  Future<void> mergeIn(String noteId, Iterable<NoteProperty> theirs) => _db.write((txn, changes) async {
+        if (await _mergeIn(txn, noteId, theirs)) _changed(changes, [noteId]);
+      });
 
   Future<bool> _mergeIn(DatabaseExecutor db, String noteId, Iterable<NoteProperty> theirs) async {
     final mine = {for (final p in await forNote(noteId, includeRemoved: true, within: db)) p.key.toLowerCase(): p};
@@ -121,11 +122,6 @@ class PropertyRepository {
     }
     return changed;
   }
-
-  /// Like [mergeIn] inside a transaction the caller runs; the caller announces with [announceMerged] after it commits.
-  Future<bool> mergeInTxn(DatabaseExecutor txn, String noteId, Iterable<NoteProperty> theirs) => _mergeIn(txn, noteId, theirs);
-
-  void announceMerged(String noteId) => _changed([noteId]);
 
   /// Every key in use, with the type most notes give it (most used key first).
   Future<Map<String, PropertyType>> keys() async {

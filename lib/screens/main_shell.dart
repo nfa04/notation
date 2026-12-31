@@ -516,19 +516,19 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     if (page != null) _forgetKept(id);
     await _go(index: 3, note: id);
     // (the editor lights the words up, or outlines the handwriting: also one that was open already)
-    if (quote != null && mounted) _app.navigation.showCitation(id, page, quote);
+    if (quote != null && mounted) _app.navigation.go(AtCitation(id, page, quote));
   }
 
   /// [_openAtPage] for a source an answer of another note cites.
   Future<void> _openCited(String id, int? page, {String? quote, bool correct = false}) async {
     await _openAtPage(id, page, quote: correct ? null : quote);
-    if (correct && quote != null && mounted) _app.navigation.showCitation(id, page, quote, correct: true);
+    if (correct && quote != null && mounted) _app.navigation.go(AtCitation(id, page, quote, correct: true));
   }
 
   /// Opens note [id] and plays one of its recordings from [ms] (what was said is cited, or found by the search).
   Future<void> _openMoment(String id, String audioId, int ms) async {
     await _openAtPage(id, null);
-    if (mounted) _app.navigation.showMoment(id, audioId, ms);
+    if (mounted) _app.navigation.go(AtMoment(id, audioId, ms));
   }
 
   /// A conversation about the library: all notes, or what [start] says to begin with (a course), kept under [key].
@@ -721,7 +721,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       case OpenNoteRequest(:final noteId, :final fragment):
         _go(index: 3, note: noteId).then((_) {
           // (a note that is open already is focused and its editor scrolls; one that opens now takes it when it has its text)
-          if (fragment != null && mounted) _app.navigation.showFragment(noteId, fragment);
+          if (fragment != null && mounted) _app.navigation.go(AtFragment(noteId, fragment));
         });
       case ReminderTappedRequest(:final kind, :final refId):
         _reminderTapped(kind, refId);

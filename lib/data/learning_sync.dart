@@ -7,6 +7,7 @@ import '../core/hlc.dart';
 import '../util/whole_number.dart';
 import 'learning_repository.dart';
 import 'locked_study.dart';
+import 'repo_write.dart';
 
 /// The study content (`learning_items` and `card_meta`) between devices, one group at a time (see [LearningRepository]).
 ///
@@ -69,7 +70,7 @@ class LearningSync {
     if (!cards && kinds.isEmpty) return 0;
     var changed = 0;
     final groups = <String>{};
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       // what is made from a locked note that is put away stays in its encrypted block (a removal is taken: it holds nothing)
       final closed = cards ? const <String>{} : await LockedStudy.closedNotes(txn);
       final held = await LockedStudy.heldIds(txn, closed);
@@ -124,8 +125,8 @@ class LearningSync {
         }
         changed++;
       }
+      changes.after(() => LearningRepository.announce(_db, groups));
     });
-    LearningRepository.announce(_db, groups);
     return changed;
   }
 

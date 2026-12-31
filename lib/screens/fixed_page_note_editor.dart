@@ -538,7 +538,7 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Makes the microphone for recording while writing (the lecture button); null: the one of this system.
   final MicRecorder Function()? lectureMic;
 
-  /// Where a lecture note's recording is offered from (see `NavigationRequests.offerRecording`); null: never.
+  /// Where a lecture note's recording is offered from (see `AtRecordingOffer`); null: never.
   final NavigationRequests? navigation;
 
   /// Opens another note at a page (zero-based); without it [onOpenNote] is used and the page is ignored.
@@ -2209,7 +2209,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The handwriting an answer cites, outlined for a moment (see [_showCitation]).
   ({int page, Rect area})? _cited;
   Timer? _citedTimer;
-  StreamSubscription<String>? _citationSub, _momentSub, _coachSub, _fragmentSub;
+  StreamSubscription<Destination>? _destinationSub;
 
   Timer? _findDebounce;
   int _findRun = 0;
@@ -2259,7 +2259,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       }
 
       int savedPage = 0;
-      if (!reload && widget.initialFind == null && widget.initialPage == 0 && widget.navigation?.citationFor(widget.noteId) == null) {
+      if (!reload && widget.initialFind == null && widget.initialPage == 0 && widget.navigation?.pending<AtCitation>(widget.noteId) == null) {
         final raw = await widget.repository.settings.get(_lastPageKey);
         savedPage = int.tryParse(raw ?? '') ?? 0;
       }
@@ -2880,10 +2880,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _hScroll.dispose();
     _findDebounce?.cancel();
     _citedTimer?.cancel();
-    _citationSub?.cancel();
-    _momentSub?.cancel();
-    _fragmentSub?.cancel();
-    _coachSub?.cancel();
+    _destinationSub?.cancel();
     _hover.dispose();
     _inkTick.dispose();
     _zoomBox.dispose();

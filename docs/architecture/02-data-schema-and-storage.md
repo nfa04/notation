@@ -689,6 +689,7 @@ sequenceDiagram
     participant LQ as "LiveQuery<T> (debounce 150ms)"
     participant S as "Screen (Dashboard / Folder / Trash / Sidebar)"
 
+    W->>W: db.write: changes.add(RepoKind.note, [id]) in the transaction
     W->>W: Commit SQLite transaction
     W->>RC: announce(RepoKind.note, [id])
     RC->>LQ: Emit RepoChange
@@ -701,7 +702,13 @@ sequenceDiagram
     end
 ```
 
-`RepoKind` values: `note`, `folder`, `task`, `event`, `card`, `tag`, `reminder`, `bookmark`, `audio`, `graph`, `setting`, `property`. Never call `announce()` inside a transaction.
+`RepoKind` values: `note`, `folder`, `task`, `event`, `card`, `tag`, `reminder`, `bookmark`, `audio`, `graph`, `setting`, `property`.
+
+**Telling what changed (`lib/data/repo_write.dart`).** Writers do not call `announce()` themselves:
+
+- `db.write((txn, changes) ...)` runs one transaction. `changes.add(kind, ids)` (one `RepoChange` for each kind) and `changes.after(callback)` (the repositories' own streams and feeds) are told in the order they were first said, after the commit; nothing is told when it rolls back. A `write` or `writeRow` called inside it joins it.
+- `db.writeRow((db, changes) ...)` is the same without a transaction of its own, for a single statement or for statements that are not one transaction: told when the callback returns.
+- `db.tellWritten((changes) ...)` tells at once what was written otherwise (several steps, a write of another component). `test/announce_guard_test.dart` lists every such place and every bare `announce`.
 
 ---
 

@@ -16,6 +16,7 @@ import 'learning_repository.dart';
 import 'page_move_repository.dart';
 import 'picture_refs.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
 import 'settings_repository.dart';
 import '../core/page_moves.dart';
 import '../core/card_stats.dart';
@@ -68,12 +69,12 @@ class CardRepository {
   Database get database => _db;
 
   CardRepository(this._db, {this.settings}) {
-    _changedElsewhere.stream.listen((_) => _changed());
+    _changedElsewhere.stream.listen((_) => _tellNow());
     // (pages of a note were moved: its cards are on other pages now)
-    pageMoves.changes.listen((_) => _changed());
+    pageMoves.changes.listen((_) => _tellNow());
     // (a card suspended or moved, a deck made, also by a sync)
     learning.changes.listen((groups) {
-      if (groups.any((g) => g == LearningRepository.decksGroup || g.startsWith('cm:'))) _changed();
+      if (groups.any((g) => g == LearningRepository.decksGroup || g.startsWith('cm:'))) _tellNow();
     });
   }
 
@@ -174,10 +175,15 @@ class CardRepository {
 
   /// Fires after cards were added, reviewed or removed.
   Stream<void> get changes => _changes.stream;
-  void _changed() {
-    if (!_changes.isClosed) _changes.add(null);
-    RepoChanges.shared.announce(RepoKind.card);
+  void _changed(Changes changes) {
+    changes.after(() {
+      if (!_changes.isClosed) _changes.add(null);
+    });
+    changes.add(RepoKind.card);
   }
+
+  /// [_changed] for what was done in several steps (rows, then the pictures nothing names any more), and for news from elsewhere.
+  void _tellNow() => _db.tellWritten(_changed);
 
   static String idOf(String source, String front) => sha1.convert('$source\n${front.trim()}'.codeUnits).toString();
 
@@ -223,7 +229,7 @@ class CardRepository {
   Future<int> addAll(String source, Iterable<Flashcard> cards, {DateTime? now, String anchor = ''}) async {
     final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
     var added = 0;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final made = await PageMoveStore.stampIn(txn, source, at);
       for (final c in cards) {
         final n = await txn.insert(
@@ -240,11 +246,11 @@ class CardRepository {
           await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['card', idOf(source, c.identity)]);
         }
       }
+      if (added > 0) {
+        changes.after(() => CitedPlacesRepository.announce(_db));
+        _changed(changes);
+      }
     });
-    if (added > 0) {
-      CitedPlacesRepository.announce(_db);
-      _changed();
-    }
     return added;
   }
 
@@ -253,7 +259,7 @@ class CardRepository {
   Future<int> addScheduled(String source, Iterable<(Flashcard, CardSchedule)> cards, {DateTime? now}) async {
     final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
     var added = 0;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final made = await PageMoveStore.stampIn(txn, source, at);
       for (final (c, s) in cards) {
         // (a card that was never answered is due now and has the mark of a new card: due = created_at)
@@ -280,8 +286,8 @@ class CardRepository {
           await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['card', idOf(source, c.identity)]);
         }
       }
+      if (added > 0) _changed(changes);
     });
-    if (added > 0) _changed();
     return added;
   }
 
@@ -417,7 +423,7 @@ class CardRepository {
   Future<CardSchedule> review(ReviewCard card, Recall recall, {DateTime? now}) async {
     final at = now ?? DateTime.now();
     final next = card.schedule.review(recall, at, fsrs: await scheduler());
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       // (the first answer that is logged keeps where the card stood before it: its history starts there)
       final logged = (await txn.query('review_log', columns: ['at'], where: 'card_id = ?', whereArgs: [card.id], limit: 1)).isNotEmpty;
       await txn.update(
@@ -437,8 +443,8 @@ class CardRepository {
         whereArgs: [card.id],
       );
       await txn.insert('review_log', {'card_id': card.id, 'at': at.millisecondsSinceEpoch, 'recall': recall.grade}, conflictAlgorithm: ConflictAlgorithm.replace);
+      _changed(changes);
     });
-    _changed();
     return next;
   }
 
@@ -463,8 +469,10 @@ class CardRepository {
     final before = card.card.media;
     // (`rev` goes up so that the card with the writing wins on the other devices, as with [editCard])
     final media = {...?before, inkMediaKey: picture, 'rev': _revOf(card) + 1};
-    await _db.update('review_cards', {'media': jsonEncode(media)}, where: 'id = ?', whereArgs: [id]);
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.update('review_cards', {'media': jsonEncode(media)}, where: 'id = ?', whereArgs: [id]);
+      _changed(changes);
+    });
   }
 
   final _pictures = <String, Uint8List?>{};
@@ -570,7 +578,7 @@ class CardRepository {
     });
     if (deck != null) await learning.setDeck(fresh, deck);
     if (gone.isNotEmpty) await _prunePictures();
-    _changed();
+    _tellNow();
     return (added: added, updated: updated, removed: gone.length);
   }
 
@@ -675,15 +683,15 @@ class CardRepository {
   Future<List<String>> _insert(String source, List<Flashcard> cards, DateTime? now) async {
     final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
     final ids = <String>[];
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final made = await PageMoveStore.stampIn(txn, source, at);
       for (final c in cards) {
         final id = _newCardId();
         await txn.insert('review_cards', {..._row(source, c), 'id': id, 'due': made, 'created_at': made});
         ids.add(id);
       }
+      if (ids.isNotEmpty) _changed(changes);
     });
-    if (ids.isNotEmpty) _changed();
     return ids;
   }
 
@@ -704,8 +712,10 @@ class CardRepository {
     final card = (await byIds([id]))[id];
     if (card == null || card.card.kind != CardKind.basic || (card.card.front == front.trim() && card.card.back == back.trim())) return false;
     final media = {...?card.card.media, 'rev': _revOf(card) + 1};
-    await _db.update('review_cards', {'front': front.trim(), 'back': back.trim(), 'media': jsonEncode(media)}, where: 'id = ?', whereArgs: [id]);
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.update('review_cards', {'front': front.trim(), 'back': back.trim(), 'media': jsonEncode(media)}, where: 'id = ?', whereArgs: [id]);
+      _changed(changes);
+    });
     return true;
   }
 
@@ -758,7 +768,7 @@ class CardRepository {
     final deck = (await learning.cardMeta(card.id))?.deckId;
     if (deck != null) await learning.setDeck(fresh, deck);
     if (gone.isNotEmpty) await removeAll(gone);
-    _changed();
+    _tellNow();
     return (added: fresh.length, updated: updated, removed: gone.length);
   }
 
@@ -776,7 +786,7 @@ class CardRepository {
       for (final sha in pruned.shas) {
         await BlobColumn.release(_db, ContentStore.shared, sha);
       }
-      _changed();
+      _tellNow();
     } else if (pendingBlobReleases != null) {
       pendingBlobReleases.addAll(pruned.shas);
     } else {

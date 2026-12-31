@@ -176,7 +176,9 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
     _c.addListener(_changed);
     widget.focusNode.addListener(_focusChanged);
     WidgetsBinding.instance.addObserver(this);
-    _fragmentAsks = _navigation?.fragmentRequests.listen((_) => _jumpPending());
+    _fragmentAsks = _navigation?.destinations.listen((d) {
+      if (d is AtFragment) _jumpPending();
+    });
     TextInput.registerScribbleElement(_scribble.elementIdentifier, _scribble);
     _caretWas = (_c.text, _c.selection);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -271,23 +273,23 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
 
   double _keyboard = 0;
 
-  /// A note was opened from a link to one of its blocks or headings (see `NavigationRequests.showFragment`): the editor of that note
+  /// A note was opened from a link to one of its blocks or headings (see [AtFragment]): the editor of that note
   /// goes there when it has the place in its text.
   void _jumpPending() {
     final nav = _navigation;
-    if (nav == null || !nav.hasFragments || !mounted) return;
+    if (nav == null || !nav.waiting<AtFragment>() || !mounted) return;
     final id = nav.activeNote()?.id;
-    final fragment = id == null ? null : nav.fragmentFor(id);
-    if (fragment == null) return;
-    final at = offsetOfFragment(_c.text, fragment);
+    final asked = id == null ? null : nav.pending<AtFragment>(id);
+    if (asked == null) return;
+    final at = offsetOfFragment(_c.text, asked.fragment);
     if (at == null) return;
-    nav.fragmentDone(id!);
+    nav.done(asked);
     goTo(at);
   }
 
   NavigationRequests? get _navigation => context.getInheritedWidgetOfExactType<AppScope>()?.services.navigation;
 
-  StreamSubscription<String>? _fragmentAsks;
+  StreamSubscription<Destination>? _fragmentAsks;
 
   void _changed() {
     _jumpPending();

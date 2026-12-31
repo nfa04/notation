@@ -22,7 +22,7 @@ Future<String> openLectureNote(NoteRepository repository, NavigationRequests nav
   final course = timetable.nameOf(o.folderId);
   final found = await openOrCreateLectureNote(repository, folderId: o.folderId, course: course.isEmpty ? o.slot.kind.label : course, day: o.day, templates: templates, templateId: timetable.of(o.folderId)?.templateId);
   navigation.publish(OpenNoteRequest(found.id));
-  navigation.offerRecording(found.id);
+  navigation.go(AtRecordingOffer(found.id));
   return found.id;
 }
 

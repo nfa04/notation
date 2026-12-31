@@ -4,6 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../tags/tag_names.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
 
 /// The tags of notes (table `note_tags`): free words a person files notes under, nested with `/` ("school/maths"). A note with
 /// a tag is also found under the tags it is nested in. Names are kept as [normalizeTag] makes them.
@@ -16,9 +17,11 @@ class TagRepository {
 
   /// Fires after a tag was given, taken away, renamed or deleted.
   Stream<void> get changes => _changes.stream;
-  void _changed() {
-    if (!_changes.isClosed) _changes.add(null);
-    RepoChanges.shared.announce(RepoKind.tag);
+  void _changed(Changes changes) {
+    changes.after(() {
+      if (!_changes.isClosed) _changes.add(null);
+    });
+    changes.add(RepoKind.tag);
   }
 
   /// The tags of every unlocked note that has any (note id -> tags).
@@ -46,35 +49,35 @@ class TagRepository {
   /// Makes [tags] the tags of the note (the ones that are not names are dropped).
   Future<void> setTags(String noteId, Iterable<String> tags) async {
     final wanted = {for (final t in tags) ?normalizeTag(t)};
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       await txn.delete('note_tags', where: 'note_id = ?', whereArgs: [noteId]);
       for (final t in wanted) {
         await txn.insert('note_tags', {'note_id': noteId, 'tag': t});
       }
+      _changed(changes);
     });
-    _changed();
   }
 
   /// Gives every note of [noteIds] the tag.
   Future<void> add(Iterable<String> noteIds, String tag) async {
     final t = normalizeTag(tag);
     if (t == null) return;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       for (final id in noteIds) {
         await txn.insert('note_tags', {'note_id': id, 'tag': t}, conflictAlgorithm: ConflictAlgorithm.ignore);
       }
+      _changed(changes);
     });
-    _changed();
   }
 
   /// Takes the tag away from every note of [noteIds].
   Future<void> remove(Iterable<String> noteIds, String tag) async {
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       for (final id in noteIds) {
         await txn.delete('note_tags', where: 'note_id = ? AND tag = ?', whereArgs: [id, tag]);
       }
+      _changed(changes);
     });
-    _changed();
   }
 
   /// The unlocked notes that have [tag] or a tag nested under it.
@@ -94,7 +97,7 @@ class TagRepository {
     final target = normalizeTag(to);
     if (target == null || target == from) return 0;
     final touched = <String>{};
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final rows = await txn.query('note_tags', where: "tag = ? OR tag LIKE ? ESCAPE '\\'", whereArgs: [from, '${_like(from)}/%']);
       for (final r in rows) {
         final id = r['note_id'] as String, old = r['tag'] as String;
@@ -102,18 +105,20 @@ class TagRepository {
         await txn.insert('note_tags', {'note_id': id, 'tag': target + old.substring(from.length)}, conflictAlgorithm: ConflictAlgorithm.ignore);
         touched.add(id);
       }
+      if (touched.isNotEmpty) _changed(changes);
     });
-    if (touched.isNotEmpty) _changed();
     return touched.length;
   }
 
   /// Takes [tag] from every note. With [nested] the tags under it go too; without, they stay (and the levels in between remain).
   Future<void> delete(String tag, {bool nested = true}) async {
-    await _db.delete(
-      'note_tags',
-      where: nested ? "tag = ? OR tag LIKE ? ESCAPE '\\'" : 'tag = ?',
-      whereArgs: [tag, if (nested) '${_like(tag)}/%'],
-    );
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.delete(
+        'note_tags',
+        where: nested ? "tag = ? OR tag LIKE ? ESCAPE '\\'" : 'tag = ?',
+        whereArgs: [tag, if (nested) '${_like(tag)}/%'],
+      );
+      _changed(changes);
+    });
   }
 }

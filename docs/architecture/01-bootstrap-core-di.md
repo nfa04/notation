@@ -252,11 +252,10 @@ classDiagram
         +publish(NavigationRequest) void
         +attachShell(...) void
         +detachShell(Object owner) void
-        +showFragment(noteId, fragment) void
-        +showCitation(noteId, page, quote) void
-        +requestCoach(noteId, ...) void
-        +showMoment(noteId, audioId, ms) void
-        +offerRecording(noteId) void
+        +Stream~Destination~ destinations
+        +go(Destination) void
+        +pending~T~(noteId) T
+        +done(Destination) void
     }
 
     AppScope o-- AppServices
@@ -298,18 +297,18 @@ Services never hold callbacks directly into `MainShellNavigation`'s `State`. The
 - `publish(req)` emits immediately if a listener exists; otherwise drops oldest (`_queue.removeAt(0)`) when full and appends.
 - `_deliverQueued()` drains in order inside `scheduleMicrotask` while `_controller.hasListener`.
 
-### Per-Note Side-Channel Streams
-Each channel uses a broadcast `StreamController<String>` plus pending per-note state cleared by `*Done(noteId)`:
-- `showFragment` / `fragmentRequests` / `fragmentFor` / `hasFragments` / `fragmentDone`
-- `showCitation` / `citationRequests` / `citationFor` / `citationDone` (`correct: bool`)
-- `requestCoach` / `coachRequests` / `coachFor` / `coachDone` (`CoachRequest`: range, focusTopic, autoSkip, back callback)
-- `showMoment` / `momentRequests` / `momentFor` / `momentDone` (`audioId`, `ms`)
-- `offerRecording` / `recordingOffers` / `recordingOffered` / `recordingOfferDone`
+### Destinations Inside a Note
+A jump is the note (put on screen by the shell) and, when there is a place in it or something to do there, one sealed `Destination`. `go(destination)` keeps it (of each kind the latest for each note) and emits it on `destinations`; the editor of that note takes it at once or, when it is not there yet, asks `pending<T>(noteId)` when it has the note, and clears it with `done(destination)`. A new kind of jump is a new subclass.
+- `AtFragment(noteId, fragment)` — the block editor, or for a quote's place the paged editor's reference coordinator
+- `AtCitation(noteId, page, quote, {correct})`
+- `AtCoach(noteId, {range, focusTopic, autoSkip, back})`
+- `AtMoment(noteId, audioId, ms)`
+- `AtRecordingOffer(noteId)`
 
 ### Shell Attachment Contract
 `MainShellNavigation` calls `attachShell(owner:, editorOf:, heldNotes:, context:, activeNote:, activeFilePaths:)` in `initState` and `detachShell(owner)` in `dispose`. `detachShell` is a no-op unless `identical(_shell, owner)`, protecting a newer shell instance. While detached, queries return safe empties (`null`, `const {}`, `hasShell == false`).
 
-> **Lifecycle:** `NavigationRequests.dispose()` closes all six broadcast controllers (`_controller`, `_fragmentController`, `_citationController`, `_coachController`, `_momentController`, `_offerController`).
+> **Lifecycle:** `NavigationRequests.dispose()` closes both broadcast controllers (`_controller`, `_destinations`).
 
 ---
 
@@ -341,6 +340,7 @@ Note: `lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `ex
 
 ### Event Bus (`lib/events/`)
 - `EventBus` (`event_bus.dart`): `register`, `unregister`, `type`, `types`, `listen` (returns unsubscribe closure), `hold`/`release` for what happens before the listeners are there, sequential `emit` isolating handler exceptions. Types carry `EventType(id, label, {hasNote, hasEditor, internal})`; payloads are `AppEvent(type, {noteId, folderId, title, data, editor})`.
+- The bus is for automations and extensions; screens listen to `RepoChanges`. What happens to stored things reaches it from the repositories' own streams, which fire after the commit (`RepoChanges` itself is not a source: it also speaks of what a sync or a restore wrote, which rules do not run for).
 - 5 `event_sources.dart` producers:
   - `NoteEventSource` -> `'noteCreated'` (`notes.created`)
   - `IdleSource` (default `pause: 30s`) -> `'notePaused'` (`notes.saved`)
@@ -425,7 +425,7 @@ Notation avoids hidden mutable singletons. All deliberate process-level globals 
 | `FirstWeekday.instance` | `lib/l10n/dates.dart` | Calendar/week start preference |
 | `ErrorLog.instance` | `lib/util/error_log.dart` | Crash/error hooks and rotating log |
 | `UpdateCheck.instance` | `lib/util/update_check.dart` | Opt-in daily GitHub release check |
-| `RepoChanges.shared` | `lib/data/repo_changes.dart` | Post-commit library change stream |
+| `RepoChanges.shared` | `lib/data/repo_changes.dart` | Post-commit library change stream, told by `db.write` (`lib/data/repo_write.dart`) |
 | `ContentStore.shared` | `lib/data/content_store.dart` | Content-addressed blob directory |
 | `startupMarks` | `lib/main.dart` | Startup phase timing telemetry |
 | `appVersion` | `lib/app_version.dart` | Parsed `pubspec.yaml` name & build |

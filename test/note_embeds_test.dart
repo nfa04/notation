@@ -304,15 +304,15 @@ void main() {
     test('a place in a note waits for its editor, is told to the ones listening, and is given up when reached', () async {
       final nav = NavigationRequests();
       final told = <String>[];
-      nav.fragmentRequests.listen(told.add);
-      nav.showFragment('n1', '^abc');
+      nav.destinations.listen((d) => told.add(d.noteId));
+      nav.go(const AtFragment('n1', '^abc'));
       await Future<void>.delayed(Duration.zero);
       expect(told, ['n1']);
-      expect(nav.fragmentFor('n1'), '^abc');
-      expect(nav.hasFragments, isTrue);
-      nav.fragmentDone('n1');
-      expect(nav.fragmentFor('n1'), isNull);
-      expect(nav.hasFragments, isFalse);
+      expect(nav.pending<AtFragment>('n1')?.fragment, '^abc');
+      expect(nav.waiting<AtFragment>(), isTrue);
+      nav.done(nav.pending<AtFragment>('n1')!);
+      expect(nav.pending<AtFragment>('n1'), isNull);
+      expect(nav.waiting<AtFragment>(), isFalse);
       expect(const OpenNoteRequest('n', fragment: '^x').fragment, '^x');
     });
 
@@ -357,23 +357,23 @@ void main() {
       addTearDown(() => app.navigation.detachShell(app));
       final c = await showIn(tester, app);
       expect(c.selection.baseOffset, 0);
-      app.navigation.showFragment('n1', '^here');
+      app.navigation.go(const AtFragment('n1', '^here'));
       await tester.pump();
       expect(c.selection.baseOffset, text.indexOf('four'));
-      expect(app.navigation.fragmentFor('n1'), isNull);
+      expect(app.navigation.pending<AtFragment>('n1'), isNull);
     });
 
     testWidgets('an editor that opens after the request takes it, one of another note does not, and a heading works too', (tester) async {
       final app = await services(tester);
       app.navigation.attachShell(owner: app, editorOf: (_) => null, heldNotes: () => {}, context: () => null, activeNote: () => (id: 'n2', title: 'N'));
       addTearDown(() => app.navigation.detachShell(app));
-      app.navigation.showFragment('n1', '^here');
-      app.navigation.showFragment('n2', 'Second part');
+      app.navigation.go(const AtFragment('n1', '^here'));
+      app.navigation.go(const AtFragment('n2', 'Second part'));
       const doc = '# First\n\ntext\n\n## Second part\n\nmore';
       final c = await showIn(tester, app, body: doc);
       expect(c.selection.baseOffset, doc.indexOf('## Second'));
-      expect(app.navigation.fragmentFor('n2'), isNull);
-      expect(app.navigation.fragmentFor('n1'), '^here');
+      expect(app.navigation.pending<AtFragment>('n2'), isNull);
+      expect(app.navigation.pending<AtFragment>('n1')?.fragment, '^here');
     });
 
     testWidgets('the app resolver opens a note by publishing a request with the place', (tester) async {

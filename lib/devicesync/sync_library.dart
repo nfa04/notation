@@ -15,6 +15,7 @@ import '../data/note_data.dart';
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
+import '../data/repo_write.dart';
 import '../data/text_sources.dart' show foreignMarkPrefix;
 import '../data/repo_changes.dart';
 import '../lock/lock_crypto.dart' show sameBytes;
@@ -1197,7 +1198,7 @@ class SyncLibrary {
     }
     await _db.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['folder', f.id]);
     await _applyFolderImage(f, image);
-    RepoChanges.shared.announce(RepoKind.folder, [f.id]);
+    _db.tellWritten((changes) => changes.add(RepoKind.folder, [f.id]));
   }
 
   Future<void> _applyFolderImage(SyncFolder f, ({String ext, Uint8List bytes})? image) async {
@@ -1230,12 +1231,12 @@ class SyncLibrary {
       return;
     }
     await notes.knowledge.applySyncedGraph(g.toSaved(), payload);
-    RepoChanges.shared.announce(RepoKind.graph, [g.uid]);
+    _db.tellWritten((changes) => changes.add(RepoKind.graph, [g.uid]));
   }
 
   Future<void> deleteGraph(String uid, {required int at}) async {
     await notes.knowledge.deleteGraphByUid(uid, at: at);
-    RepoChanges.shared.announce(RepoKind.graph, [uid]);
+    _db.tellWritten((changes) => changes.add(RepoKind.graph, [uid]));
   }
 
   Future<void> applySetting(SyncSettingValue s) async {
@@ -1272,7 +1273,7 @@ class SyncLibrary {
           if (await noteInfo(info.id) case final now? when now.version == info.version) await _setMark(peer, now);
         } finally {
           _st.applying.remove(info.id);
-          RepoChanges.shared.announce(RepoKind.note, [info.id]);
+          _db.tellWritten((changes) => changes.add(RepoKind.note, [info.id]));
         }
       });
 
@@ -1624,7 +1625,7 @@ class SyncLibrary {
         if (_isBusy(id)) return false;
         await files.restoreDeliberately(id, bytes);
         await _db.update('notes', {'updated_at': DateTime.now().millisecondsSinceEpoch}, where: 'id = ?', whereArgs: [id]); // (the trigger moves the version on)
-        RepoChanges.shared.announce(RepoKind.note, [id]);
+        _db.tellWritten((changes) => changes.add(RepoKind.note, [id]));
         return true;
       });
 

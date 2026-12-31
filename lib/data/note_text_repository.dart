@@ -14,6 +14,7 @@ import 'note_data.dart' show InkLook, inkLooksFromJson;
 import 'point_codec.dart';
 import 'repo_changes.dart';
 import '../util/whole_number.dart';
+import 'repo_write.dart';
 
 export 'ink_read.dart';
 
@@ -535,7 +536,7 @@ class NoteTextRepository {
   /// A reading the person corrected ([InkText.corrected]) is an edit of the note: its version moves on, so that the sync takes the
   /// correction to the other devices (a machine reading is not: every device can make its own).
   Future<void> saveInkText(String noteId, Iterable<InkText> read, Set<String> alive) async {
-    final fixed = await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final changed = await _writeInkText(txn, noteId, read, alive, stamp: true);
       if (changed) {
         final rows = await txn.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [noteId]);
@@ -544,11 +545,12 @@ class NoteTextRepository {
           await txn.update('notes', {'updated_at': now > was ? now : was + 1}, where: 'id = ?', whereArgs: [noteId]);
         }
       }
-      return changed;
+      changes.after(() {
+        indexVersion++;
+        _noteTextVersions[noteId] = textVersionOf(noteId) + 1;
+      });
+      if (changed) changes.add(RepoKind.note, [noteId]);
     });
-    indexVersion++;
-    _noteTextVersions[noteId] = textVersionOf(noteId) + 1;
-    if (fixed) RepoChanges.shared.announce(RepoKind.note, [noteId]);
   }
 
   /// Like [saveInkText] inside the transaction [txn] of the caller (the search index is told by the caller once it has committed). The

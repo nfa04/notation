@@ -50,13 +50,13 @@ void main() {
     await settleEditor(tester);
     expect(find.byKey(const ValueKey('cited-outline')), findsNothing);
 
-    nav.showCitation(id, 0, 'cat sat on the mat');
+    nav.go(AtCitation(id, 0, 'cat sat on the mat'));
     await letRead(tester, 500);
     final outline = find.byKey(const ValueKey('cited-outline'));
     expect(outline, findsOneWidget);
     final positioned = tester.widget<Positioned>(find.ancestor(of: outline, matching: find.byType(Positioned)).first);
     expect(Rect.fromLTWH(positioned.left!, positioned.top!, positioned.width!, positioned.height!), _area.inflate(6));
-    expect(nav.citationFor(id), isNull);
+    expect(nav.pending<AtCitation>(id), isNull);
 
     await tester.pump(const Duration(seconds: 3));
     expect(outline, findsNothing);
@@ -86,7 +86,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo, navigation: nav, handwriting: FakeReader((s) => 'lambda is two'), ai: AiService(providers: [FakeModel()]))));
     await settleEditor(tester);
 
-    nav.showCitation(id, 0, 'lambda is two', correct: true);
+    nav.go(AtCitation(id, 0, 'lambda is two', correct: true));
     await letRead(tester, 6000);
     final field = find.byKey(const ValueKey('ink-correct-field'));
     expect(field, findsOneWidget);

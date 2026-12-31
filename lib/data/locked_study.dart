@@ -18,6 +18,7 @@ import 'learning_sync.dart';
 import 'note_ai_repository.dart';
 import 'picture_refs.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
 import 'settings_repository.dart';
 
 /// The study content made from one note, which a locked note takes into its encrypted block (as `study.json` of its note file) and out of
@@ -78,7 +79,7 @@ class LockedStudy {
 
   /// Deletes the items [held] back, as a removal that the other devices and the other blocks that have them take too.
   Future<void> discard(Map<String, List<Object?>> held) async {
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       for (final MapEntry(key: grp, value: rows) in held.entries) {
         for (final r in rows) {
           final m = r as Map;
@@ -86,8 +87,8 @@ class LockedStudy {
           await txn.insert('learning_items', {'id': m['id'], 'grp': grp, 'kind': m['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       }
+      changes.after(() => LearningRepository.announce(_db, held.keys.toSet()));
     });
-    LearningRepository.announce(_db, held.keys.toSet());
   }
 
   static String _hash(Object? o) => sha1.convert(utf8.encode(jsonEncode(o))).toString();
@@ -441,7 +442,7 @@ class LockedStudy {
     final groups = <String>{};
     final items = <Map<String, Object?>>[];
     var removedTags = false, removedBookmarks = false, removedReminders = false;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       for (final c in cards) {
         await txn.delete('review_cards', where: 'id = ?', whereArgs: [c['id']]);
         await txn.delete('review_log', where: 'card_id = ?', whereArgs: [c['id']]);
@@ -473,10 +474,10 @@ class LockedStudy {
         groups.add(rows.single['grp'] as String);
         items.add(rows.single);
       }
+      if (removedTags) changes.add(RepoKind.tag);
+      if (removedBookmarks) changes.add(RepoKind.bookmark);
+      if (removedReminders) changes.add(RepoKind.reminder);
     });
-    if (removedTags) RepoChanges.shared.announce(RepoKind.tag);
-    if (removedBookmarks) RepoChanges.shared.announce(RepoKind.bookmark);
-    if (removedReminders) RepoChanges.shared.announce(RepoKind.reminder);
     for (final MapEntry(key: exam, value: kept) in gone.entries) {
       await _changeExam(exam, (questions, answers, pics) {
         for (final card in kept.keys) {
@@ -531,16 +532,16 @@ class LockedStudy {
     }
     final tags = study['tags'];
     if (tags is List && tags.isNotEmpty && await _hasTable('note_tags')) {
-      await _db.transaction((txn) async {
+      await _db.write((txn, changes) async {
         for (final t in tags) {
           if (t is String) await txn.insert('note_tags', {'note_id': noteId, 'tag': t}, conflictAlgorithm: ConflictAlgorithm.ignore);
         }
+        changes.add(RepoKind.tag);
       });
-      RepoChanges.shared.announce(RepoKind.tag);
     }
     final bookmarks = study['bookmarks'];
     if (bookmarks is List && bookmarks.isNotEmpty && await _hasTable('page_bookmarks')) {
-      await _db.transaction((txn) async {
+      await _db.write((txn, changes) async {
         for (final b in bookmarks) {
           if (b is Map && b['page_index'] is int) {
             await txn.insert(
@@ -555,13 +556,13 @@ class LockedStudy {
             );
           }
         }
+        changes.add(RepoKind.bookmark);
       });
-      RepoChanges.shared.announce(RepoKind.bookmark);
     }
     final reminders = study['reminders'];
     if (reminders is List && reminders.isNotEmpty && await _hasTable('reminders')) {
       final columns = {for (final r in await _db.rawQuery('PRAGMA table_info(reminders)')) r['name'] as String};
-      await _db.transaction((txn) async {
+      await _db.write((txn, changes) async {
         for (final r in reminders) {
           if (r is Map && r['id'] is String && r['title'] is String && r['at'] is int) {
             final row = <String, Object?>{
@@ -579,8 +580,8 @@ class LockedStudy {
             await txn.insert('reminders', row, conflictAlgorithm: ConflictAlgorithm.ignore);
           }
         }
+        changes.add(RepoKind.reminder);
       });
-      RepoChanges.shared.announce(RepoKind.reminder);
     }
     final exams = study['exams'];
     if (exams is! Map) return;

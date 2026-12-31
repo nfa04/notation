@@ -5,6 +5,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../graph/concept_model.dart';
 import '../graph/graph_model.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
 
 /// [payload] without what the graph holds of the notes [notes] (their points, with the links to them and the topics they were alone in;
 /// of concepts their places, names and definitions, and the words they state relations with); null: it holds nothing of them, or cannot
@@ -130,5 +131,5 @@ Future<void> scrubGraphs(Database db, Set<String> notes) async {
       if (next != null) await db.update('graph_versions', {'payload': next, 'nodes': KnowledgeGraph.decode(next)!.nodes.length}, where: 'id = ?', whereArgs: [r['id']]);
     }
   }
-  if (changed.isNotEmpty) RepoChanges.shared.announce(RepoKind.graph, changed);
+  if (changed.isNotEmpty) db.tellWritten((changes) => changes.add(RepoKind.graph, changed));
 }
