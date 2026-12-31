@@ -7,12 +7,6 @@ import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 
-import '../ai/ai_prompt.dart';
-import '../ai/ai_service.dart';
-import '../ai/ai_switch.dart';
-import '../ai/ai_texts.dart';
-import '../ai/note_knowledge.dart';
-import '../ai/openai_provider.dart';
 import '../ai/student_context.dart';
 import '../ai/text_provider.dart' show ProviderState;
 import '../app_services.dart';
@@ -66,24 +60,9 @@ import '../export/note_publisher.dart';
 import '../extensions/extension_service.dart';
 import '../extensions/extension_store.dart';
 import '../features/feature.dart';
-import '../graph/graph_service.dart';
-import '../images/subject_service.dart';
-import '../ink/adapter_auto_training.dart';
-import '../ink/glm_ocr_service.dart';
-import '../ink/glm_word_bias.dart';
-import '../ink/hand_synth.dart' show HandProfile;
-import '../ink/handwriting_service.dart';
 import '../ink/ink_recognizer.dart' show HandwritingStatus;
-import '../ink/ink_training.dart' show RepositoryGlmTrainingPairs;
-import '../ink/math_service.dart';
 import '../ink/note_ink_reader.dart';
-import '../ink/paddle_vl_service.dart';
 import '../l10n/language.dart';
-import '../llm/embedding_service.dart';
-import '../llm/llm_service.dart';
-import '../llm/model_memory.dart';
-import '../llm/model_registry.dart';
-import '../llm/onnx_chat_provider.dart';
 import '../nativeshare/dropbox_shares.dart';
 import '../nativeshare/native_share_service.dart';
 import '../nativeshare/nextcloud_shares.dart';
@@ -103,16 +82,13 @@ import '../review/study_planner.dart';
 import '../review/timetable.dart';
 import '../review/weekly_review.dart' show ReviewEvent;
 import '../review/weekly_review_service.dart';
-import '../scan/ocr_service.dart';
 import '../screens/collab_ui.dart' show showJoinAttempt;
 import '../screens/focus_widgets.dart';
 import '../screens/graph_study.dart';
-import '../screens/hand_calibration_screen.dart' show currentHandProfile;
 import '../screens/notation_server_settings.dart' show NotationServerSection;
 import '../screens/share_storage_settings.dart' show storageAccountSection;
 import '../search/background_ink_reader.dart';
 import '../search/ink_indexer.dart' show inkIndexSetting;
-import '../speech/speech_to_text.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
 import '../sync/caldav_service.dart';
 import '../sync/local_events.dart';
@@ -130,6 +106,9 @@ import 'modules/agent_module.dart';
 import 'modules/calendar_module.dart';
 import 'modules/look_module.dart';
 import 'modules/person_module.dart';
+import 'modules/ink_module.dart';
+import 'modules/ai_module.dart';
+import 'modules/models_module.dart';
 
 /// Result of wiring all application services before the first frame.
 typedef WiredApp = ({AppServices services, Future<void> Function() startLate, VoidCallback dispose});
@@ -153,45 +132,9 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   await settings.readAhead();
 
   final CalendarModule(:caldav, :device, :ics, :eventRepository) = CalendarModule(db: db, settings: settings, tasks: tasks);
-  final speech = SpeechToText(settings: settings);
   final LookModule(:appTheme, :accessibility, :stylus, :shortcuts, :style, :spell, :updates) = LookModule(db: db, settings: settings);
-  final math = MathService(readSetting: settings.get, writeSetting: settings.set);
   final PersonModule(:authorship, :profile, :features, :citations) = PersonModule(db: db, settings: settings, repository: repository);
-  final ocr = OcrService(settings.get, settings.set);
-  // the handwriting reader, and the training of the person's adapter: by itself once enough corrections came, while charging and quiet
-  // (see AdapterAutoTraining), on the lines the person corrected
-  final handwriting = HandwritingService(
-    paddle: PaddleVlService(),
-    // the words the reader keeps to: what the person typed (twice at least, so a slip is not learnt), their dictionary words and the
-    // common words of the languages they turned on
-    glm: GlmOcrService(
-      personalWords: () async => [...GlmWordBias.wordsOf(await repository.text.typedTexts()), ...await spell.knownWords()],
-      // the dictionary re-pick of unsure words (see GlmRepick): null for a word the spell check knows (or while no dictionary is on), else
-      // its suggestions; a handwritten noun in a German dictionary may be written small, so the capitalised form counts as known too
-      wordCheck: (letters) async {
-        if (!spell.active) return null;
-        final checker = spell.checker;
-        if (checker.isCorrect(letters) || checker.isCorrect(letters[0].toUpperCase() + letters.substring(1).toLowerCase())) return null;
-        return checker.suggestions(letters, max: 16);
-      },
-    ),
-    readSetting: settings.get,
-    writeSetting: settings.set,
-    trainingPairs: RepositoryGlmTrainingPairs(repository.text),
-    autoTraining: (h) => AdapterAutoTraining(trainer: () => h.trainer, lines: h.trainingLines, readSetting: settings.get, writeSetting: settings.set)..start(),
-  );
-  // (single shared activity tracker wired once after wave 2 below)
-  // the words the handwriting reader keeps to: what the person typed (twice at least, so a slip is not learnt), their dictionary words
-  // and the common words of the languages they turned on
-  // the question the reader asks follows the spelling dictionaries (German, English, else the plain one); a change makes the readings of
-  // the lines come again a burst at a time, like a new adapter (the reader's tag has the prompt in it)
-  void followDictionaries() => handwriting.glm.usePromptFor(spell.enabled);
-  handwriting.glm.waitForPrompt(); // (no reading, no judging of old ones, until the dictionaries are known: see waitForPrompt)
-  spell.addListener(followDictionaries);
-  // the person's hand for "Write in my hand" (the editor's button follows it; the calibration sheet sets it anew), read once here and not
-  // from the editor's build, where the read would queue the note's saves behind it
-  unawaited(settings.get(HandProfile.settingsKey).then((t) => currentHandProfile.value = HandProfile.fromJsonText(t), onError: (Object _) {}));
-  final subject = SubjectService();
+  final InkModule(:speech, :math, :ocr, :handwriting, :subject, :followDictionaries) = InkModule(settings: settings, repository: repository, spell: spell);
   // (what happens before the rules are read - a shared page, the start of the app itself - waits for them)
   final events = EventBus()..hold();
   final extensions = ExtensionService(settings.get, settings.set, bus: events, addTask: (title, due) async {
@@ -209,41 +152,8 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   final oauthStorages = <OAuthShareStorage>[dropbox, onedrive, googledrive];
   // the relay for connections that cannot be made directly (a mobile network, say); per device, the password in the keystore
   final ice = IceSettings(settings: settings, secret: const KeystoreSecretStore(appSecureStorage, 'ice_relay'));
-  final embeddings = EmbeddingService(settings: settings);
-  final summaryModel = OnnxChatProvider(settings: settings);
-  final aiSwitch = AiSwitch(settings);
-  final llm = LlmService(
-    fallbackTitle: (input) async {
-      if (!aiSwitch.enabled || !summaryModel.installed) return null;
-      return summaryModel.complete(
-        AiPrompt(system: AiTexts.taskTitle.fill(), user: input, exact: true),
-        maxTokens: 24,
-      );
-    },
-  );
-  // the models that load and let go of themselves share one budget of memory (the others open per use and are not counted: the
-  // formula reader of Pix2Text, PaddleOCR and PaddleOCR-VL)
-  final memory = ModelMemoryCoordinator();
-  summaryModel.joinMemory(memory, 'chat model');
-  llm.joinMemory(memory, 'title model');
-  embeddings.joinMemory(memory, 'sentence model');
-  speech.joinMemory(memory, 'speech model');
-  math.joinMemory(memory, 'formula model');
-  handwriting.glm.joinMemory(memory, 'handwriting model');
-  subject.joinMemory(memory, 'subject model');
-  final models = ModelRegistry(
-    memory: memory,
-    entries: [
-      ModelEntry(id: 'chat', displayName: 'chat model', isInstalled: () => summaryModel.installed, diskBytes: () => summaryModel.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (summaryModel.sizeMb * summaryModel.memoryFactor * 1024 * 1024).round(), unload: summaryModel.unload),
-      ModelEntry(id: 'title', displayName: 'title model', isInstalled: () => llm.installed, diskBytes: () => llm.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (llm.sizeMb * llm.memoryFactor * 1024 * 1024).round(), unload: llm.unload),
-      ModelEntry(id: 'embeddings', displayName: 'sentence model', isInstalled: () => embeddings.installed, diskBytes: () => embeddings.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (embeddings.sizeMb * embeddings.memoryFactor * 1024 * 1024).round(), unload: embeddings.unload),
-      ModelEntry(id: 'speech', displayName: 'speech model', isInstalled: () => speech.installed, diskBytes: () => speech.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (speech.sizeMb * speech.memoryFactor * 1024 * 1024).round(), unload: speech.unload),
-      ModelEntry(id: 'math', displayName: 'formula model', isInstalled: () => math.status == HandwritingStatus.installed, diskBytes: () => math.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (math.sizeMb * math.memoryFactor * 1024 * 1024).round(), unload: math.unload),
-      ModelEntry(id: 'handwriting', displayName: 'handwriting model', isInstalled: () => handwriting.glm.installed, diskBytes: () => handwriting.glm.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (handwriting.glm.sizeMb * handwriting.glm.memoryFactor * 1024 * 1024).round(), unload: handwriting.glm.unload),
-      ModelEntry(id: 'subject', displayName: 'subject model', isInstalled: () => subject.installed, diskBytes: () => subject.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (subject.sizeMb * subject.memoryFactor * 1024 * 1024).round(), unload: subject.unload),
-    ],
-  );
-  final cloudModel = OpenAiProvider(settings: settings, secret: const KeystoreSecretStore(appSecureStorage, 'ai_openai_key'), secretFor: (id) => KeystoreSecretStore(appSecureStorage, 'ai_openai_key_$id'));
+  final AiModule(:aiSwitch, :embeddings, :summaryModel, :cloudModel, :llm, :ai, :graphs, :knowledge) = AiModule(settings: settings, repository: repository, citations: citations);
+  final ModelsModule(:memory, :models) = ModelsModule(speech: speech, math: math, handwriting: handwriting, subject: subject, llm: llm, summaryModel: summaryModel, embeddings: embeddings);
   final cards = CardRepository(db, settings: settings);
   final mastery = MasteryRepository(db);
   final courses = CourseRepository(settings);
@@ -465,35 +375,10 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   focus.announce = (end) => announceFocusPhase(end, reminders, navigation);
   timetable.addListener(() => unawaited(reminders.reconcile())); // (a course asked for reminders before its slots)
   planner.addListener(() => unawaited(reminders.reconcile())); // (the plans' sessions change after their to-dos are made)
-  final ai = AiService(settings: settings, providers: [summaryModel, cloudModel]);
-  // turning AI off also lets go of the models in memory
-  aiSwitch.addListener(() {
-    if (!aiSwitch.enabled) {
-      llm.unload();
-      summaryModel.unload();
-      embeddings.unload();
-    }
-  });
   // lifted app-level singletons (previously owned by MainShellNavigation)
   final userActivity = UserActivity.shared;
-  final graphs = GraphService(
-    repository,
-    ai: ai,
-    enabled: () => aiSwitch.enabled,
-    embedder: embeddings,
-    embedderReady: () => aiSwitch.enabled && embeddings.installed,
-    joinByCitations: () => citations.enabled(),
-    isSource: (key) => citations.has(key),
-  );
   final masteryService = MasteryService(cards: cards, log: mastery);
   final studentContext = StudentContextSource(notes: repository, mastery: masteryService, cards: cards, planner: planner);
-  final knowledge = NoteKnowledge(
-    repository,
-    embeddings,
-    NoteSorter(repository, embeddings, ready: () => aiSwitch.enabled && embeddings.installed),
-    ready: () => aiSwitch.enabled && embeddings.installed,
-    citations: citations,
-  );
   // exports a note from what is stored (a closed note, a lot of notes, an automation, an agent); the shell gives it a place to draw on
   final exporter = NoteExportService(
     repository,
