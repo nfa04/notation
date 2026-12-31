@@ -34,6 +34,12 @@ class BlindLink {
   int snapshotSeq = 0;
   int watermark = 0;
 
+  /// The link on which a change was missing ([_misses]): it is given up, and nothing more is taken from it.
+  PeerChannel? _gapped;
+
+  /// The [lastSeq] from which the server was last asked again for a missing change.
+  int? _askedAgainFrom;
+
   int _nextClientSeq = 1;
   final Map<int, List<Map<String, Object?>>> _inFlightOps = {};
   final Set<String> _connectedPeerIds = {};
@@ -144,8 +150,26 @@ class BlindLink {
     }
   }
 
+  /// The server's numbers have no gaps, and each peer is told of every one (its own as `ack`). Whether changes before [seq] did not come:
+  /// a server whose queue for this peer is full leaves some out and may still send later ones before it closes the link. To count on from
+  /// [seq] would lose them for good (and a snapshot made here would take them from the server too), so the link is made again and the
+  /// server gives everything after [lastSeq]. What is missing then as well, it does not have any more: the session goes on without it.
+  bool _misses(PeerChannel ch, int seq, {bool all = false}) {
+    if (!welcomed || seq <= (all ? lastSeq : lastSeq + 1)) return false;
+    if (_askedAgainFrom == lastSeq) {
+      contentLog('[live-blind] the server has no changes between $lastSeq and $seq');
+      return false;
+    }
+    contentLog('[live-blind] changes between $lastSeq and $seq did not come: asking again');
+    _askedAgainFrom = lastSeq;
+    _gapped = ch;
+    unawaited(ch.close().then((_) {}, onError: (Object _) {}));
+    _channelGone(ch);
+    return true;
+  }
+
   Future<void> _receive(PeerChannel ch, Uint8List data) async {
-    if (!identical(ch, channel) || hub.disposed) return;
+    if (!identical(ch, channel) || identical(ch, _gapped) || hub.disposed) return;
     final frame = decodeBlindFrame(data);
     if (frame == null) return;
     final hdr = frame.header;
@@ -165,9 +189,10 @@ class BlindLink {
         }
       case 'op':
         final seq = (hdr['seq'] as num?)?.toInt() ?? 0;
+        if (_misses(ch, seq)) return;
         final body = await _openBody(frame.payload);
+        if (seq > lastSeq) lastSeq = seq; // (also one that cannot be read: it is no better when it comes again)
         if (body == null) return;
-        if (seq > lastSeq) lastSeq = seq;
         if (!welcomed) {
           _applyToHeadless(body['ops']);
         } else if (hub.state == SessionState.live || hub.state == SessionState.reconnecting) {
@@ -177,6 +202,7 @@ class BlindLink {
         _maybeUploadSnapshot();
       case 'welcome':
         _resumeToken = hdr['resume_token'] is String ? hdr['resume_token'] as String : _resumeToken;
+        if (_misses(ch, (hdr['seq'] as num?)?.toInt() ?? 0, all: true)) return;
         final sSeq = (hdr['snapshot_seq'] as num?)?.toInt();
         if (sSeq != null && sSeq > snapshotSeq) snapshotSeq = sSeq;
         final seq = (hdr['seq'] as num?)?.toInt() ?? 0;
@@ -235,6 +261,7 @@ class BlindLink {
         final seq = (hdr['seq'] as num?)?.toInt() ?? 0;
         final cseq = (hdr['client_seq'] as num?)?.toInt();
         if (cseq != null) _inFlightOps.remove(cseq);
+        if (_misses(ch, seq)) return;
         if (seq > lastSeq) lastSeq = seq;
         _maybeReportSeen();
         _maybeUploadSnapshot();

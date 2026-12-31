@@ -179,6 +179,61 @@ void main() {
       expect(sb.strokeIds, expected);
     });
 
+    group('changes the server left out (its queue for a peer was full)', () {
+      late CollabSession a, b;
+      late Screen sa, sb;
+      setUp(() async {
+        (a, sa, _) = await joinPeer('Alice', snapshotEvery: 100);
+        (b, sb, _) = await joinPeer('Bob', snapshotEvery: 100);
+      });
+      tearDown(() async {
+        await a.end();
+        a.dispose();
+        await b.end();
+        b.dispose();
+      });
+
+      /// Alice draws a line of its own change on the server.
+      Future<String> draw() async {
+        final before = server.currentSeq;
+        final id = sa.draw('Alice', 0);
+        a.localChanged();
+        await waitUntil(() => server.currentSeq > before, 'the line is on the server');
+        return id;
+      }
+
+      test('are asked for again when a later change comes', () async {
+        server.leaveOut[b.site] = 2;
+        final all = {await draw(), await draw(), await draw()};
+        await waitUntil(() => sb.strokeIds.containsAll(all), () => 'Bob has all lines, not only ${sb.strokeIds}');
+        await waitUntil(() => b.state == SessionState.live && b.blindLink.lastSeq == server.currentSeq, 'Bob is back');
+        final after = await draw();
+        await waitUntil(() => sb.strokeIds.contains(after), 'and gets what comes next');
+      });
+
+      test('are asked for again when the server takes a change made here', () async {
+        server.leaveOut[b.site] = 1;
+        final missed = await draw();
+        final own = sb.draw('Bob', 0);
+        b.localChanged();
+        await waitUntil(() => sb.strokeIds.contains(missed), "Bob has Alice's line");
+        await waitUntil(() => sa.strokeIds.contains(own), "Alice has Bob's");
+      });
+
+      test('and that it does not have any more are asked for once: the session goes on', () async {
+        server.leaveOut[b.site] = 1;
+        final lost = await draw();
+        server.opLog.removeWhere((o) => o.seq == server.currentSeq);
+        final next = await draw();
+        await waitUntil(() => b.state == SessionState.live && sb.strokeIds.contains(next), 'Bob has the next line');
+        final channel = b.blindLink.channel;
+        final last = await draw();
+        await waitUntil(() => sb.strokeIds.contains(last), 'and the one after it');
+        expect(sb.strokeIds, isNot(contains(lost)));
+        expect(b.blindLink.channel, same(channel), reason: 'the link is not made again and again');
+      });
+    });
+
     test('watermark-driven text CRDT collection frees deleted tombstones across all peers', () async {
       final (a, sa, _) = await joinPeer('Alice', snapshotEvery: 100);
       final (b, sb, _) = await joinPeer('Bob', snapshotEvery: 100);

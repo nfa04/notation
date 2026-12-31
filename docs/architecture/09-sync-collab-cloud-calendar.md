@@ -251,7 +251,7 @@ stateDiagram-v2
   - `/live/<32hex>` (v1): stateless text relay, max 8 peers/room, 65,536 B max frame, 60 frames/s.
   - `/sync/<32hex>` (v2): Ed25519 challenge-auth (`uninotes-sync-v1|<room>|<nonce>`), 8 proven peers, 16 unauthenticated, 70s silence sweep, broadcasts `{"s":"left"}`.
   - Relay (v3): `{"s":"ice"}` returns unicast TURN credentials + TTL.
-- **Notation Server (`notation_server_account.dart`, `server_room.dart`, `notation_server_admin.dart`):** Argon2id (64 MiB/3/1) -> HKDF `'notation-server auth v1'` (sent) and `'notation-server keybag v1'` (local only, wraps `ServerKeybag`). Blind room WebSockets connect to `/api/room/<path>` using `HKDF('notation-server blind-room v1\n<path>')`.
+- **Notation Server (`notation_server_account.dart`, `server_room.dart`, `notation_server_admin.dart`):** Argon2id (64 MiB/3/1) -> HKDF `'notation-server auth v1'` (sent) and `'notation-server keybag v1'` (local only, wraps `ServerKeybag`). Blind room WebSockets connect to `/api/room/<path>` using `HKDF('notation-server blind-room v1\n<path>')`. The room numbers the changes without gaps and tells each peer of every number (its own as `ack`): when one did not come (the server's queue for the peer was full), `BlindLink` makes the link again and asks for everything after the last number it has, once per gap.
 - **Offline shared copies (`cloud_share.dart`, `opened_copies.dart`, `live_marker.dart`, `inbox.dart`):** `notation://copy?u=<url>&m=<marker>&i=<inbox>&n=<from>#<32B key>` seals a note copy in `SecureBox`, optionally exposes a `LiveMarker`, and returns `NoteDelta.changesSince` updates via an encrypted inbox.
 
 ---

@@ -70,6 +70,9 @@ class FakeBlindServer {
   int lastWatermark = 0;
   int _nextConnId = 1;
 
+  /// How many of the next changes are not sent to a peer (by its id), as when the server's queue for it is full; later ones are.
+  final Map<String, int> leaveOut = {};
+
   final List<LoggedBlindOp> opLog = [];
   final List<_ServerPeer> _peers = [];
   final List<Uint8List> allWireFrames = [];
@@ -180,7 +183,13 @@ class FakeBlindServer {
           }));
           final out = encodeBlindFrame({'t': 'op', 'seq': seq, 'from': me.peerId}, frame.payload);
           for (final other in _peers) {
-            if (other.connId != me.connId) other.channel.sendToPeer(out);
+            if (other.connId == me.connId) continue;
+            final left = leaveOut[other.peerId] ?? 0;
+            if (left > 0) {
+              leaveOut[other.peerId] = left - 1;
+            } else {
+              other.channel.sendToPeer(out);
+            }
           }
         case 'ephemeral':
           if (frame.payload.isEmpty) return;
