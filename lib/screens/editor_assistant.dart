@@ -261,12 +261,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   T _agentEdit<T>(T Function() change) {
     if (!mounted) throw ExtensionError('The note was closed.');
     if (_documentController.readingView) throw ExtensionError('The note is shown for reading: it cannot be changed now.');
-    _flushMeta();
-    final result = change();
-    setState(() {});
-    _recordMeta();
-    _scheduleSave();
-    return result;
+    return _noteSession.edit(change, changed: () => setState(() {}));
   }
 
   /// Text from the assistant: at the end of the written document, or where there is none and the page has other things on it, in a

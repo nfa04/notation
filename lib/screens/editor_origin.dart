@@ -388,17 +388,15 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
 
   /// Does [change], a write of the agent or of another program through MCP, and marks what it wrote; one step to take back.
   Future<T> _aiWrite<T>(Future<T> Function() change) async {
-    _flushMeta();
-    final mark = _undoStack.mark;
     final before = {for (final c in _agentTexts()) c: c.text};
-    final result = await change();
-    if (!mounted) return result;
     final id = NoteRepository.newId();
-    final said = markOrigin([for (final c in _agentTexts()) (c, addedRanges(before[c] ?? '', c.text))], id);
+    var said = '';
+    final result = await _noteSession.write(change, after: () {
+      if (!mounted) return false;
+      said = markOrigin([for (final c in _agentTexts()) (c, addedRanges(before[c] ?? '', c.text))], id);
+      return said.isNotEmpty;
+    });
     if (said.isEmpty) return result;
-    _recordMeta();
-    _scheduleSave();
-    _undoStack.joinSince(mark);
     final repository = widget.repository, noteId = widget.noteId, model = widget.ai?.provider?.id ?? '';
     unawaited(() async {
       await _saveNow();
