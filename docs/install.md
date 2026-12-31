@@ -39,6 +39,7 @@ What to know about the free Apple ID:
 1. Download `Notation-windows-x64-setup.exe` and run it. Windows SmartScreen may say the app is unrecognised, because it is not signed with a paid certificate: choose **More info → Run anyway**.
 2. Click through the installer. It installs for your user only (no administrator password) unless you choose otherwise, adds Notation to the Start menu, and installs the Visual C++ runtime if your PC lacks it. Update by running the newer setup; remove it under *Settings → Apps*.
 3. Prefer no installer? `Notation-windows-x64.zip` is the portable version: unzip the whole folder (keep its files together) and run `notation.exe`. It needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) if Windows reports a missing `VCRUNTIME140.dll`.
+* **GPU acceleration:** Windows builds bundle CPU ONNX Runtime. For a DirectML runtime pack (NVIDIA, AMD, and Intel DirectX 12 GPUs), see [gpu-runtime-packs.md](gpu-runtime-packs.md).
 
 ## <a id="linux"></a>Linux
 
@@ -50,7 +51,7 @@ Notation from the application menu or with `flatpak run io.github.nfa04.notation
 
 ## Web (self-hosted)
 
-The web build (`web-build` artifact from `.github/workflows/builds.yml`) is self-contained with self-hosted `sqlite3.wasm`, `ort/`, and `web/fallback_fonts/`. Serve it with the headers in `web/.htaccess` (`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` enable multi-threaded WASM on Chromium/Firefox). Browser-side Nextcloud sync requires CORS headers on your Nextcloud server; see [nextcloud-on-the-web.md](nextcloud-on-the-web.md).
+The web build (`web-build` artifact from `.github/workflows/builds.yml`) is self-contained with self-hosted `sqlite3.wasm`, `ort/`, and `web/fallback_fonts/`. Notes and files persist in the browser's Origin Private File System (OPFS) with automatic fallback to IndexedDB (and crash-safe migration from existing IndexedDB storage). Serve it with the headers in `web/.htaccess` (`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` enable multi-threaded WASM on Chromium/Firefox). Browser-side Nextcloud sync requires CORS headers on your Nextcloud server; see [nextcloud-on-the-web.md](nextcloud-on-the-web.md).
 
 ## Android
 

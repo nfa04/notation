@@ -149,6 +149,7 @@ sequenceDiagram
 | **Sync rollback & compromised approver** | `ManifestWatermarks` rejects manifests > 1h behind highest seen HLC; `DeviceBook._holdDoubtful()` freezes devices whose approval chain passes through a removed approver | `lib/devicesync/device_trust.dart`, `sync_devices.dart` |
 | **Crash / error log leakage** | `ErrorLog.redact()` strips Authorization/Bearer/Basic headers, `notation://` query/fragment secrets, sensitive query params, and OS home usernames | `lib/util/error_log.dart` |
 | **Settings secret/sync classification** | Single `SettingPolicy` (`SettingScope { synced, local, secret }`) drives both `syncedSetting` and `isSecretSetting` so secrets never leak into sync or backups (cloud target/verifier keys intentionally stay synced but backup-excluded) | `lib/core/setting_policy.dart` |
+| **Web ephemeral sessions** | Closed temporary browser tabs trigger `wipeEndedTemporarySession()`, calling `OpfsFileStore.wipeAll()`, deleting all IndexedDB databases, and clearing `localStorage`/`sessionStorage` on next load | `lib/web/temporary_session_web.dart`, `lib/web/opfs_store_web.dart` |
 
 ---
 

@@ -58,12 +58,12 @@ See [01 — Bootstrap, Core, DI & Navigation](architecture/01-bootstrap-core-di.
 | Path | Role |
 | --- | --- |
 | `packages/notation_content/` | Pure-Dart shared core: note model, `.notation` codec (`UNST` v6), `Replica`, `TextCrdt`, `WetInk`, `CollabSession`, 3-way merge, `safe_zip`/`safe_names`, `SecureBox`. Powers headless live-session hosting. |
-| `packages/flutter_onnxruntime/` | Vendored ORT 1.28.0 override adding Linux dynamic runtime packs (`dlopen`), `ScopedCLocale`, `lowPriority`/`ownThread` workers, Android arm64 QNN, and extended `OrtSessionOptions`. |
+| `packages/flutter_onnxruntime/` | Vendored ORT 1.28.0 override adding Linux dynamic runtime packs (`dlopen`), Windows dynamic DirectML runtime packs (`LoadLibraryExW` + `ORT_API_MANUAL_INIT`), `ScopedCLocale`, `lowPriority`/`ownThread` workers, Android arm64 QNN, and extended `OrtSessionOptions`. |
 | `pdf_overlay/` | Pure-Dart zero-rasterization PDF incremental-update merger, strict xref/ObjStm reader, AcroForm reader/appearance generator/flattener, comment/link annotations. |
 | `pure_audio/` | Pure-Dart media demuxer (MP4/MKV/Ogg/WAV/FLAC) & decoder (AAC/MP3/Opus/Vorbis) with zero native code or ffmpeg. |
 | `extensions/` | 10 bundled v1.0.0 extensions + prebuilt `dist/` zips + `index.json`. |
 | `tool/` | Benchmarks, profiler (`profile_app.dart`), model converters/pinning, GPU pack builder, signaling server, MCP stdio bridge, cross-version sync runner, web probes. |
-| `android/`, `ios/`, `linux/`, `macos/`, `windows/`, `web/` | Platform runners, native `FastInk` (OpenGL ES / Metal), widgets, installers, Flatpak/F-Droid/Flathub, Web virtual FS/IndexedDB/`pdfium_sync.js`/ORT WASM. |
+| `android/`, `ios/`, `linux/`, `macos/`, `windows/`, `web/` | Platform runners, native `FastInk` (OpenGL ES / Metal), widgets, installers, Flatpak/F-Droid/Flathub, Web virtual FS / OPFS (`OpfsFileStore`) + IndexedDB fallback / `pdfium_sync.js` / ORT WASM. |
 
 ### All 62 `lib/` Subdirectories
 | Domain | Directories |
@@ -120,6 +120,6 @@ See [01 — Bootstrap, Core, DI & Navigation](architecture/01-bootstrap-core-di.
 2. If persisting data: add a migration step and bump `schemaVersion` in `lib/data/database_schema.dart`; update `LockRepository.purgeContent` / `OpenNotesCopy` if it holds note content, and `FileGc` if it references disk files.
 3. If traveling with a note: add a field to `manifest.json` (`note_file.dart` / `note_file_service.dart`), keeping old files readable.
 4. Wire the service in `lib/main.dart`, place it in the fitting `AppServices` bundle (nullable with flat getter), and consume via `AppScope.of(context)`.
-5. Add user-facing text in English using `tr(...)` / `lib/l10n/text.dart` and add the German entry in `lib/l10n/german.dart`.
+5. Add user-facing text in English using `tr(...)` / `lib/l10n/text.dart`, add entries in `lib/l10n/arb/app_{en,de,fr,es,it}.arb`, and run `dart run tool/l10n_gen.dart`.
 6. Follow `DESIGN.md` (Paper Look, `Symbols.*` weight 300, `.adaptive` controls, `PlatformAlertDialog`).
 7. Write unit/widget tests, keep `layer_imports_test.dart` and `core_imports_test.dart` green, and **update the matching `docs/` pages and Mermaid UML diagrams** (see [AGENTS.md](../AGENTS.md)).

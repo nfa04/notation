@@ -144,7 +144,7 @@ Every branch is wrapped in `step(part, body)` (catches exceptions, logs, records
 4. `NetworkWatch.guarded(() => Connectivity().onConnectivityChanged..., ...)` triggers `RtcChannel.dropAll()`, `collab.wake()`, `sync.wake()`, and `nativeShares.wake()` on network changes.
 
 ### `NotationApp` Widget Root
-Wraps the app in `AppScope(services: services)` and a `ListenableBuilder` over `[appTheme, AppLanguage.instance, ?accessibility]`. `MaterialApp` receives `AppLanguage.instance.locale`, `AppLanguage.supportedLocales`, and Flutter global localization delegates. `builder` applies `accessibility!.apply(MediaQuery)` -> translucent `Listener` calling `AppActivity.touch()` -> optional `CitationScope`. `home` renders `IntroScreen` while `profile != null && features != null && !profile.introDone`, otherwise `MainShellNavigation`.
+Wraps the app in `AppScope(services: services)` and a `ListenableBuilder` over `[appTheme, AppLanguage.instance, ?accessibility]`. `MaterialApp` receives `AppLanguage.instance.locale`, `AppLanguage.supportedLocales`, `AppLocalizations.delegate`, and Flutter global localization delegates. `builder` applies `accessibility!.apply(MediaQuery)` -> translucent `Listener` calling `AppActivity.touch()` -> optional `CitationScope`. `home` renders `IntroScreen` while `profile != null && features != null && !profile.introDone`, otherwise `MainShellNavigation`.
 
 ---
 
@@ -382,11 +382,26 @@ flowchart LR
 - `platform_dialog.dart` (`PlatformAlertDialog`): Material `AlertDialog` or iOS-styled `Dialog` keeping a `Material` ancestor (never `AlertDialog.adaptive`).
 - `refresh_rate.dart`: Android-only `MethodChannel('notation/display')` high-refresh & battery cutoff.
 - `stylus_settings.dart`: `FingerMode { auto, scroll, draw }`, `BarrelAction { erase, lasso, pickColor, trigger1..3, none }`, pressure, curve, tilt, hover ring, prediction, `fastInk`.
-- **Localization (`lib/l10n/`)**:
-  - Tables: `german.dart` (`de`, 7,593 lines), `french.dart` (`fr`, 7,567 lines), `spanish.dart` (`es`, 7,567 lines), `italian.dart` (`it`, 7,567 lines). English is written inline in source.
-  - `AppLanguage.instance` (`_key = 'app_language'`, default `'system'`), `tr()`, `trCount()`, `agoText()`.
+- **Localization (`lib/l10n/`, `lib/l10n/arb/`, `lib/l10n/generated/`):**
+  - Standard ARB JSON files (`lib/l10n/arb/app_{en,de,fr,es,it}.arb`, configured by `l10n.yaml`) are the single source of truth with `@@locale`, deterministic `msg_<slug>_<hash8>` / `plural_<slug>_<hash8>` keys, `@key` placeholder metadata, and ICU plural/select entries.
+  - `tool/l10n_gen.dart` (`--export-arb`, default generate, `--check`) validates all 5 ARB files and emits `lib/l10n/generated/app_localizations.g.dart` (`AppLocalizations` + `AppLocalizations.delegate` registered in `MaterialApp.localizationsDelegates`) and `app_localizations_{de,fr,es,it}.g.dart`.
+  - `lib/l10n/{german,french,spanish,italian}.dart` remain thin 3-line re-export shims exposing `germanTexts`/`frenchTexts`/`spanishTexts`/`italianTexts` for backward compatibility with existing tests and tools.
+  - `lib/l10n/icu_format.dart` (`formatIcuMessage`, `validateIcuMessage`, `icuPlaceholders`) evaluates `{name}`, `{n, plural, ...}` (via CLDR `Intl.pluralLogic` supporting `zero`/`one`/`two`/`few`/`many`/`other`, `=0`/`=1`, `#`), `{k, select, ...}`, nested branches, and apostrophe escaping.
+  - `AppLanguage.instance` (`_key = 'app_language'`, default `'system'`), `tr()`, `trCount()`, `trPlural()`, `agoText()`.
   - `lib/l10n/text.dart` shadows Flutter's `Text` widget and subscribes to `Localizations.maybeLocaleOf(context)` so even `const` widgets rebuild on locale switch.
   - `FirstWeekday.instance` (`auto/monday/sunday/saturday`).
+
+```mermaid
+flowchart LR
+    ARB["lib/l10n/arb/app_{en,de,fr,es,it}.arb"] --> GEN["tool/l10n_gen.dart"]
+    GEN --> OUT["lib/l10n/generated/app_localizations*.g.dart"]
+    OUT --> SHIM["lib/l10n/{german,french,spanish,italian}.dart"]
+    OUT --> DEL["AppLocalizations.delegate"]
+    SHIM --> LANG["AppLanguage.instance"]
+    DEL --> APP["MaterialApp (lib/main.dart)"]
+    LANG --> ICU["icu_format.dart (Intl.pluralLogic)"]
+    ICU --> API["tr(), trCount(), trPlural(), text.dart"]
+```
 - **Shortcuts (`lib/shortcuts/`)**: `KeyCombo` (canonical encoded strings like `'ctrl+shift+97'`), 8 `ShortcutGroup`s (`navigation`, `note`, `edit`, `tools`, `colors`, `insert`, `view`, `extensions`), `ShortcutService` registered via `FocusManager.instance.addEarlyKeyEventHandler` (skips plain keys inside `EditableText`/`BlockEditor`, preserves saved bindings for inactive extensions, repeats only for `edit.nudge*`).
 
 ---

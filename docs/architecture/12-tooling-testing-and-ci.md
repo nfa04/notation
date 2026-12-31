@@ -16,7 +16,7 @@ This volume catalogs Notation's developer tools (`tool/`), automated test suite 
 | `tool/concept_bench/` | Scores `ConceptExtractor`, `mergeConcepts`, and quote verification. |
 | `tool/coreml_probe/` | Python probes validating CoreML `vision-gpu.onnx` execution, FP32 islands, and fixed widths (`32/64/128`). |
 | `tool/cross_version/` | Orchestrates two-process sync compatibility (`test/cross_version/two_versions_sync_test.dart`) between checkouts. |
-| `tool/gpu_runtime/` | `make_pack.sh` builds Linux x86-64 GPU ORT packs (`cuda12`, `cuda13`, `migraphx`, `openvino`) with `patchelf` + SHA-256 `manifest.json`. |
+| `tool/gpu_runtime/` | `make_pack.sh` builds Linux x86-64 GPU ORT packs (`cuda12`, `cuda13`, `migraphx`, `openvino`) with `patchelf`; `make_pack_windows.ps1` builds Windows x64 DirectML packs; both emit SHA-256 `manifest.json`. |
 | `tool/handwriting_bench/` | Full OCR benchmark & GLM-OCR conversion/quantization/LoRA scripts (`glm_onnx/`, `code/`, `score.py`, `error_breakdown.py`). |
 | `tool/ink_fixtures/` | Generates synthetic mixed ink pages (text, formulas, matrices, doodles) with ground truth. |
 | `tool/retrieval_bench/` | Evaluates `AssistantChat` / `NoteKnowledge` retrieval over ~1,000 synthetic (incl. multi-hop) questions. |
@@ -37,7 +37,7 @@ This volume catalogs Notation's developer tools (`tool/`), automated test suite 
 - **`gpu_runtime/make_pack.sh`, `gpu_runtime/make_pack_windows.ps1`:** Build Linux (CUDA/MIGraphX/OpenVINO) and Windows (DirectML) ONNX Runtime packs with SHA-256 `manifest.json`.
 - **`pin_models.py`:** Generates `lib/llm/model_pins_data.dart` (18 Hugging Face repos with commit SHAs & SHA-256s).
 - **`security_tests.sh`:** Runs `test/security/` attack tests.
-- **`signaling_server.dart`, `uninotes_mcp.dart`, `translation_todo.dart`, `use_sqlite_source.sh`:** Dart signaling server, MCP stdio bridge CLI, translation gap reporter, and SQLite amalgamation patcher (for F-Droid/Flathub; `flathub/README.md` matches `flathub/flatpak-flutter.yml` at SQLite 3.54.0 source build and ONNX Runtime 1.28.0).
+- **`signaling_server.dart`, `uninotes_mcp.dart`, `translation_todo.dart`, `l10n_gen.dart`, `use_sqlite_source.sh`:** Dart signaling server, MCP stdio bridge CLI, translation gap reporter (reads ARB files), ARB/ICU code generator (`--export-arb`, generate, `--check`, configured by `l10n.yaml`), and SQLite amalgamation patcher (for F-Droid/Flathub; `flathub/README.md` matches `flathub/flatpak-flutter.yml` at SQLite 3.54.0 source build and ONNX Runtime 1.28.0).
 
 ---
 
@@ -54,13 +54,14 @@ flowchart TD
     G --> G1["layer_imports_test.dart (zero exceptions)"]
     G --> G2["core_imports_test.dart (23 entries + pure pkg)"]
     G --> G3["paper_look_rules_test.dart (no Icons.*)"]
-    G --> G4["german_coverage_test.dart (l10n parity)"]
+    G --> G4["german_coverage_test.dart + l10n_languages_test.dart\n(ARB schema, ICU syntax, generated sync) + l10n_icu_test.dart"]
     G --> G5["model_downloads_test.dart (SHA-256 pins)"]
     G --> G6["magic_extension_test.dart + extension_ui_test.dart\n(docs/extensions.md & docs/notation.d.ts contracts)"]
 ```
 
 - Running full suite on Linux: `LD_LIBRARY_PATH=build/linux/x64/debug/bundle/lib flutter test`.
 - Signalling conformance tests (`test/collab/signaling_test.dart`) launch the Dart server automatically unless `SIGNALING_URL` is set.
+- Web storage is tested on VM via `test/web/opfs_storage_test.dart` (`MigratingWebFileStore`, `WebFileDirtyTracker`, path normalization) and in headless Chrome via `test/web/opfs_web_test.dart`.
 - `test/web_tests.txt` enumerates browser tests run on Chrome (`--concurrency=1`).
 
 ---
