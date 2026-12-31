@@ -16,3 +16,4 @@ A record is not edited to say something else: a choice that is replaced gets a n
 | [0008](0008-block-editor.md) | The written document has its own block editor |
 | [0009](0009-incremental-pdf-overlay.md) | PDF export appends to the original file |
 | [0010](0010-passcode-strength.md) | A passcode lock is protected by the secret alone, which has a minimum length |
+| [0011](0011-aead.md) | New formats use XChaCha20-Poly1305; AES-GCM stays for the formats that exist |

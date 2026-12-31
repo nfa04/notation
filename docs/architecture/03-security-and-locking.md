@@ -8,7 +8,7 @@ Notation protects sensitive notes with per-note envelope encryption, keeps plain
 
 ## 1. Envelope Encryption & Key Derivation (`lib/core/lock_crypto.dart`, `lib/devicesync/sealed_lock.dart`)
 
-Two modes exist (`LockMode`): `passcode (1)` and `encrypted (2)`. Both encrypt identically using a random 256-bit `dataKey`; `passcode` permits shorter secrets (at least 6 characters, a passphrase at least 8; asked of new and changed secrets only, never on unlock: [decision 0010](../decisions/0010-passcode-strength.md)) and initially remains open in the DB until sealed.
+Two modes exist (`LockMode`): `passcode (1)` and `encrypted (2)`. Locks are sealed with AES-256-GCM; a new format uses XChaCha20-Poly1305 ([decision 0011](../decisions/0011-aead.md), `test/aead_guard_test.dart`). Both encrypt identically using a random 256-bit `dataKey`; `passcode` permits shorter secrets (at least 6 characters, a passphrase at least 8; asked of new and changed secrets only, never on unlock: [decision 0010](../decisions/0010-passcode-strength.md)) and initially remains open in the DB until sealed.
 
 ```mermaid
 flowchart TD
