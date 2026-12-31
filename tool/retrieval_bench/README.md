@@ -8,6 +8,8 @@ model that only keeps what it is sent, and looks whether the text with the answe
   `facebook/belebele` (CC BY-SA 4.0); they are downloaded, never committed, and nothing of anyone's notes is in it.
 - `library_test.dart` asks: `BENCH_DIR=DIR BENCH_MODEL=minilm|english|e5 BENCH_OUT=FILE flutter test tool/retrieval_bench/library_test.dart`. To measure an older
   version, copy this folder into a checkout of it.
+- `BENCH_MODEL=none` asks without a sentence model: it needs no model and no Python packages for it. Each line of the answers carries `sent`, a hash of
+  the whole text the model was given, so two versions that must give the same text can be compared line by line.
 - `embed.py` is the sentence model (the files the app downloads, by ONNX Runtime in Python).
 - `score.py before=FILE after=FILE` compares.
 

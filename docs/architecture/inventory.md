@@ -6,7 +6,7 @@ Generated from the code by `dart tool/docs_inventory.dart`; CI fails when it is 
 
 ## Database
 
-Schema version **93** (`schemaVersion` in `lib/data/database_schema.dart`). A new database has 62 tables and 10 triggers.
+Schema version **94** (`schemaVersion` in `lib/data/database_schema.dart`). A new database has 62 tables and 27 triggers.
 
 ### Tables
 
@@ -26,6 +26,23 @@ Schema version **93** (`schemaVersion` in `lib/data/database_schema.dart`). A ne
 | `cited_places_card_gone` | AFTER DELETE | `review_cards` |
 | `cited_places_item_gone` | AFTER DELETE | `learning_items` |
 | `cited_places_item_removed` | AFTER UPDATE OF removed | `learning_items` |
+| `passages_notes` | AFTER UPDATE OF title, pdf_name, pdf_path, document_text, ink_looks, pdf_page_count, native_pages, document_page | `notes` |
+| `passages_box_added` | AFTER INSERT | `text_boxes` |
+| `passages_box_changed` | AFTER UPDATE OF text, page_index, seq | `text_boxes` |
+| `passages_box_removed` | AFTER DELETE | `text_boxes` |
+| `passages_pdf_added` | AFTER INSERT | `pdf_text` |
+| `passages_pdf_changed` | AFTER UPDATE | `pdf_text` |
+| `passages_pdf_removed` | AFTER DELETE | `pdf_text` |
+| `passages_ink_added` | AFTER INSERT | `ink_text` |
+| `passages_ink_changed` | AFTER UPDATE | `ink_text` |
+| `passages_ink_removed` | AFTER DELETE | `ink_text` |
+| `passages_formula_added` | AFTER INSERT | `ink_reads` |
+| `passages_formula_changed` | AFTER UPDATE | `ink_reads` |
+| `passages_formula_removed` | AFTER DELETE | `ink_reads` |
+| `passages_stroke_removed` | AFTER DELETE | `strokes` |
+| `passages_sound_added` | AFTER INSERT | `note_audio` |
+| `passages_sound_changed` | AFTER UPDATE OF kind, title | `note_audio` |
+| `passages_sound_removed` | AFTER DELETE | `note_audio` |
 
 ## MCP tools
 

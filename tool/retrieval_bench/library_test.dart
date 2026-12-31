@@ -60,6 +60,7 @@ class _Embedder implements TextEmbedder {
   int calls = 0;
 
   Future<void> ready() async => expect(await _lines.moveNext(), isTrue);
+  void stop() => _p.kill();
 
   @override
   Future<Float32List> embed(String text) {
@@ -75,6 +76,22 @@ class _Embedder implements TextEmbedder {
   }
 }
 
+/// BENCH_MODEL none: no sentence model, the words alone.
+class _NoModel implements _Embedder {
+  @override
+  String get modelId => '';
+  @override
+  bool question = false;
+  @override
+  int calls = 0;
+  @override
+  Future<Float32List> embed(String text) => throw StateError('There is no sentence model.');
+  @override
+  void stop() {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 String _norm(String t) => t.replaceAll('✎', ' ').replaceAll(RegExp(r'\s+'), ' ');
 
 void main() {
@@ -87,10 +104,16 @@ void main() {
     final file = File('${env['BENCH_OUT']}.db');
     if (file.existsSync()) file.deleteSync();
     final repo = NoteRepository(await AppDatabase.open(path: file.path));
-    final process = await Process.start('python3', [File('tool/retrieval_bench/embed.py').absolute.path, dir!, env['BENCH_MODEL']!]);
-    unawaited(process.stderr.transform(utf8.decoder).forEach(stderr.write));
-    final embedder = _Embedder(const {'minilm': 'multilingual-minilm', 'english': 'minilm-l6'}[env['BENCH_MODEL']] ?? env['BENCH_MODEL']!, process);
-    await embedder.ready();
+    final words = env['BENCH_MODEL'] == 'none';
+    final _Embedder embedder;
+    if (words) {
+      embedder = _NoModel();
+    } else {
+      final process = await Process.start('python3', [File('tool/retrieval_bench/embed.py').absolute.path, dir!, env['BENCH_MODEL']!]);
+      unawaited(process.stderr.transform(utf8.decoder).forEach(stderr.write));
+      embedder = _Embedder(const {'minilm': 'multilingual-minilm', 'english': 'minilm-l6'}[env['BENCH_MODEL']] ?? env['BENCH_MODEL']!, process);
+      await embedder.ready();
+    }
 
     final folders = <String, String>{}, ids = <String, String>{};
     final starts = <String, List<String>>{};
@@ -120,7 +143,7 @@ void main() {
       if (n['folder'] case final String f) await repo.moveNote(id, folders[f] ??= await repo.createFolder(f));
     }
     if (boost) await loadConcepts(File('$dir/concepts-$set.json'), repo, embedder, ids); // (concepts)
-    NoteKnowledge start() => NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true,
+    NoteKnowledge start() => NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => !words), ready: () => !words,
         conceptBoost: boost); // (concepts)
     var knowledge = start();
     final watch = Stopwatch()..start();
@@ -139,7 +162,7 @@ void main() {
       embedder.question = false;
       final a = chat.messages.last, sent = _norm(model.sent);
       double share(String note) => starts[note]!.where(sent.contains).length / starts[note]!.length;
-      final r = <String, Object?>{'type': cold ? 'cold' : q['type'], 'id': q['id'], 'room': room, 'lang': q['lang'], 'kind': q['kind'], 'ms': w.elapsedMilliseconds, 'calls': embedder.calls - calls, 'chars': sent.length, 'sources': a.sources.length, 'weak': model.sent.contains('Nothing in the notes clearly fits'), 'error': a.text == 'ok' ? null : a.text};
+      final r = <String, Object?>{'type': cold ? 'cold' : q['type'], 'id': q['id'], 'room': room, 'lang': q['lang'], 'kind': q['kind'], 'ms': w.elapsedMilliseconds, 'calls': embedder.calls - calls, 'chars': sent.length, 'sent': NoteSorter.hashOf(sent), 'sources': a.sources.length, 'weak': model.sent.contains('Nothing in the notes clearly fits'), 'error': a.text == 'ok' ? null : a.text};
       if (q['note'] case final String note) {
         final id = ids[note]!, need = [for (final t in q['need'] as List) _norm('$t')];
         r['note'] = share(note) > 0 || (need.isNotEmpty && need.any(sent.contains));
@@ -176,7 +199,7 @@ void main() {
       await ask(q, 48000, cold: true);
     }
     await out.close();
-    process.kill();
+    embedder.stop();
     stdout.writeln('DONE ${watch.elapsed.inSeconds}s');
   }, skip: dir == null ? 'needs BENCH_DIR (see README.md)' : null, timeout: Timeout.none);
 }

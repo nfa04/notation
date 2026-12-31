@@ -179,6 +179,7 @@ class LockRepository {
   }
 
   void _lockChanged(String id) {
+    noteLockChanged(id);
     RepoChanges.shared.announce(RepoKind.note, [id]);
     hidden.announce();
   }
@@ -294,6 +295,7 @@ class LockRepository {
     // is per connection)
     // (what other conversations say of it goes too; from here on nothing of it is written back)
     hidden.closing(id);
+    noteLockChanged(id);
     await _db.rawQuery('PRAGMA secure_delete = ON');
     try {
       await _purge(id, tables, columns, hasMarksBase: hasMarksBase, hasDigestBase: hasDigestBase);
@@ -313,6 +315,7 @@ class LockRepository {
     } catch (_) {
       // (not every platform has a log; the rows are zeroed in the file all the same)
     }
+    noteLockChanged(id);
     RepoChanges.shared.announce(RepoKind.note, [id]);
     return files;
   }

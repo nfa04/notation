@@ -184,7 +184,7 @@ sequenceDiagram
     alt focused or broad
         RG->>NK: rewriteQuery() / comparedSides()
         NK->>NK: Exclude lock_mode != 0 & trashed notes
-        NK->>NK: In-memory BM25 (rankTerms) + 384-dim cosine
+        NK->>NK: BM25 over hashed words + cosine by 8 bits, then exact for the best
         NK->>NK: Reciprocal Rank Fusion (_rrfK = 60, top 100 each)
         Note over NK: Passages without vectors scaled 2x; rare-term top-3 bypass weak-fit pruning; citation-link boost (+1.0 score / +0.5 rank)
         NK-->>LLM: Top passages labeled [Page 3] or [Title - Page 3]
@@ -197,7 +197,11 @@ sequenceDiagram
     CV-->>U: Verified answer with [¹](cite:1) links
 ```
 
-*(Note: RAG does **not** use SQLite FTS5 — it runs pure in-memory BM25 + vector cosine + RRF in `runApart()` when large. `conceptBoostOn` is currently `false` pending benchmark.)*
+*(Note: RAG does **not** use SQLite FTS5 — it runs its own BM25 + vector cosine + RRF, in `runApart()` when large. `conceptBoostOn` is currently `false` pending benchmark.)*
+
+**What is held for a search (`lib/ai/passage_index.dart`).** Of a kept passage memory holds its place, the 32-bit hashes of its words with their counts (`note_chunks.terms`, `PassageTerms`) and its vector in 8 bits (`SmallVector`); no text and no word. The text and exact vector are read from `note_chunks` for the 600 passages closest by the 8 bits, the 100 best by words and those a question goes on to give; the cosine of those is exact. A note whose passages are behind (`dirty`), have no words yet or were read by another model is cut up from its text for the question, with the same result.
+
+Bounds, the newest notes first: 100,000 passages compared by meaning and 400,000 looked in at all (40,000 and 150,000 in a browser). Past the first a passage is found by its words; past the second older notes are left out. A locked note leaves the index at once (`noteLockChangedStream`); its rows, with the words and vectors, are deleted by the purge.
 
 While the app is idle `NoteKnowledge.indexInBackground` makes the passages of the notes that changed, a few at a time. A note it has seen as it is (its time, the version of its read text and the model) is not looked at again in that run of the app, and notes are not held in memory to find that out; once all are done, the newest ones are taken into memory.
 
