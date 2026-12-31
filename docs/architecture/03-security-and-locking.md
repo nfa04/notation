@@ -8,11 +8,11 @@ Notation protects sensitive notes with per-note envelope encryption, keeps plain
 
 ## 1. Envelope Encryption & Key Derivation (`lib/core/lock_crypto.dart`, `lib/devicesync/sealed_lock.dart`)
 
-Two modes exist (`LockMode`): `passcode (1)` and `encrypted (2)`. Both encrypt identically using a random 256-bit `dataKey`; `passcode` permits shorter secrets and initially remains open in the DB until sealed.
+Two modes exist (`LockMode`): `passcode (1)` and `encrypted (2)`. Locks are sealed with AES-256-GCM; a new format uses XChaCha20-Poly1305 ([decision 0013](../decisions/0013-aead.md), `test/aead_guard_test.dart`). Both encrypt identically using a random 256-bit `dataKey`; `passcode` permits shorter secrets (at least 6 characters, a passphrase at least 8; asked of new and changed secrets only, never on unlock: [decision 0011](../decisions/0011-passcode-strength.md)) and initially remains open in the DB until sealed.
 
 ```mermaid
 flowchart TD
-    S["User Passcode / Passphrase"] --> KDF["LockKdf\nNew: Argon2id (19456 KiB, 2 iter, 1 lane)\nLegacy: PBKDF2-HMAC-SHA256"]
+    S["User Passcode / Passphrase"] --> KDF["LockKdf\nNew: Argon2id (47104 KiB, 2 iter, 1 lane; browser 19456)\nLegacy: PBKDF2-HMAC-SHA256"]
     SALT["16-byte random salt"] --> KDF
     KDF --> KEK["256-bit KEK"]
     KEK --> WRAP["AES-256-GCM Wrap\nAAD: none (aadVersion 0, written now) or\nnotation-lock-v2:wrap:<aadNoteId> (aadVersion 1)"]
@@ -30,7 +30,8 @@ flowchart TD
 ```
 
 ### KDF & Acceleration
-- **Default (`standardArgon2id`):** Argon2id (`memoryKiB = 19456`, `iterations = 2`, `parallelism = 1` — OWASP baseline), run on a background isolate via `runApart`.
+- **New locks (`LockKdf.forNewLocks`):** Argon2id with `strongArgon2id` (`memoryKiB = 47104`, `iterations = 2`, `parallelism = 1`); a browser uses `standardArgon2id` (19456 KiB, the OWASP baseline and what 0.3.x made). A weaker lock is raised when its secret is entered (`_strengthen`: same data key, on that device; other devices raise their own copy). A browser raises nothing, and opens stronger locks. The parameters are stored with each lock, so no format changes.
+- **Who computes it:** libsodium's `crypto_pwhash` (`lib/core/argon2_native_io.dart`, the build that `SecureBox` already ships), else the Dart code of `package:cryptography` (browser, library not loaded, more than one lane, a salt other than 16 bytes); `test/lock/argon2_vectors_test.dart` holds both to the same bytes. Either runs on a background isolate via `runApart`.
 - **Legacy PBKDF2:** Still parsed and accepted; automatically upgraded to Argon2id on unlock (`_strengthen`). Linux supports native OpenSSL FFI (`libcrypto.so.3/1.1/.so`: `PKCS5_PBKDF2_HMAC` + `EVP_sha256` in `lib/core/pbkdf2_native_io.dart`).
 - **Biometric / Device Unlock (`KeystoreVault`):** Stores `'dk1:<base64(dataKey)>'` (never the passphrase) in `biometricSecureStorage` (`note_lock_bio_<id>`), plus a presence flag in `appSecureStorage` (`note_lock_has_<id>`) so `has()` never triggers a biometric prompt. Android/iOS enforce per-operation user presence (`readPromptsUser`).
 - **Brute-force throttling:** Stored locally in `settings` as `lock_guess:<id> = failures,untilMs` (excluded from backup and sync). After 3 failed guesses, exponential backoff doubles from `2s` up to `900s` (15 minutes).

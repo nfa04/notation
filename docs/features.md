@@ -1047,10 +1047,11 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
 
 The lock button of a note offers two ways, chosen per note. Both encrypt the note; they differ in the secret and in how the note behaves:
 
-- **Passcode**: a short code, quick to type. The note is encrypted like an encrypted note (below), but a short code can be guessed
+- **Passcode**: a code of at least 6 characters, quick to type. (A lock made with a shorter one goes on opening; the length is only asked
+  of a new or changed secret.) The note is encrypted like an encrypted note (below), but a short code can be guessed
   by someone who has the app's files and time, which the lock dialog says. Failed guesses make the next try wait longer, also after a restart.
-- **Encrypted**: a passphrase. The whole note, its title too, is a note file encrypted with AES-256-GCM under a random key of its own
-  (the *data key*); the passphrase only wraps that key (Argon2id, 19 MiB and 2 passes, with a salt of its own;
+- **Encrypted**: a passphrase of at least 8 characters. The whole note, its title too, is a note file encrypted with AES-256-GCM under a random key of its own
+  (the *data key*); the passphrase only wraps that key (Argon2id, 46 MiB and 2 passes, 19 MiB for a lock made in a browser, with a salt of its own;
   a lock from before it, made with PBKDF2-HMAC-SHA256, is made again with Argon2id when its secret is next entered), and both are kept in `note_locks`. Nothing of it is in the other tables, its picture and PDF files are overwritten and
   deleted, and its earlier versions are removed. Opening it (`NoteLockService.unlock`) puts it back for as long as it is open; while it
   is open its encrypted copy is written again after a save (at most every 20 seconds, and at once when the app goes out of sight), so if
@@ -1748,7 +1749,7 @@ stay theirs; the header says *Shared course from <name> · your grades and answe
 `lib/nativeshare/shared_extras.dart`.
 
 **Locked notes.** The flashcards of a locked note, the saved quiz questions that name it (with the answers typed to them) and the
-questions a practice exam kept of its pages are locked with it: when the note is put away they go into its encrypted block and out of the
+questions a practice exam kept of its pages (with the answers to them and to its cards) are locked with it: when the note is put away they go into its encrypted block and out of the
 database, and opening it brings them back. Meanwhile they are not listed, reviewed or counted. Your edits of knowledge graphs on the
 note and the summary points study plans hold of its parts go with it. Three things do not come back: the note's points are taken out of the
 saved graphs and their earlier versions (they return when the lock is taken off and the graph is made again); its parts in study plans are

@@ -148,12 +148,12 @@ class LockedOutgoing {
 
   /// The ids of the questions the exam [exam] keeps of locked notes (as [LockedStudy] takes them).
   Future<Set<String>> _examEntries(Map<String, Object?> exam) async {
-    final questions = _map(exam['q']), pics = _map(exam['pics']);
+    final questions = _map(exam['q']), answers = _map(exam['answers']), pics = _map(exam['pics']);
     final cards = await _cards;
     return {
       for (final e in questions.entries)
         if (e.value case final Map q when notes.contains(q['src'])) e.key,
-      for (final id in pics.keys)
+      for (final id in {...pics.keys, ...answers.keys})
         if (cards.contains(id) && !questions.containsKey(id)) id,
     };
   }

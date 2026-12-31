@@ -67,7 +67,7 @@ flowchart TD
 - Cloud backend conformance (`test/cloudsync/backend_conformance_test.dart`): the same cases for every `CloudFolder` backend and every sharing provider's `folderAt`, against fake transports, with `FaultyAdapter` turning the account away or dropping an upload. A new backend is added to its `_backends` map.
 - Migrations: `test/upgrade_from_releases_test.dart` upgrades the schema of every release; `test/migrations_frozen_test.dart` keeps the steps up to 66 unchanged.
 - Web storage is tested on VM via `test/web/opfs_storage_test.dart` (`MigratingWebFileStore`, `WebFileDirtyTracker`, path normalization) and in headless Chrome via `test/web/opfs_web_test.dart`.
-- `test/web_tests.txt` enumerates browser tests run on Chrome (`--concurrency=1`).
+- `test/web_tests.txt` enumerates browser tests run on Chrome (`--concurrency=1`). The job also prints what the Argon2id key of a lock takes: in `test/web/kdf_timing_web_test.dart` (unoptimised) and in a step that compiles `tool/web_kdf_timing.dart` with `dart compile js -O2` and runs it in Node (printed, never a failure).
 
 ---
 

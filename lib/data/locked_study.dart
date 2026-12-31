@@ -169,7 +169,8 @@ class LockedStudy {
   }
 
   /// The exams that keep something of [noteId]: id -> card id -> the question it keeps (`q`), the answer typed to it (`a`) and the
-  /// picture of the answer written to it (`p`). Of [cards], the note's cards, only a written answer goes with the note.
+  /// picture of the answer written to it (`p`). Of [cards], the note's cards, an answer (typed or written) goes with the note also
+  /// where the exam keeps no question for it.
   Future<Map<String, Map<String, Object?>>> _exams(String noteId, Set<String> cards) async {
     final out = <String, Map<String, Object?>>{};
     final rows = await SettingsRepository(_db).allWhere((k) => k.startsWith(_examPrefix));
@@ -182,8 +183,8 @@ class LockedStudy {
       final mine = <String, Object?>{
         for (final e in questions.entries)
           if (e.value is Map && (e.value as Map)['src'] == noteId) e.key as String: {'q': e.value, if (answers[e.key] != null) 'a': answers[e.key], if (pics[e.key] != null) 'p': pics[e.key]},
-        for (final e in pics.entries)
-          if (cards.contains(e.key) && !questions.containsKey(e.key)) e.key as String: {'p': e.value, if (answers[e.key] != null) 'a': answers[e.key]},
+        for (final id in {...pics.keys, ...answers.keys})
+          if (cards.contains(id) && !questions.containsKey(id)) id as String: {if (pics.containsKey(id)) 'p': pics[id], if (answers[id] != null) 'a': answers[id]},
       };
       if (mine.isNotEmpty) out[key.substring(_examPrefix.length)] = mine;
     }

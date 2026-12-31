@@ -83,7 +83,7 @@ void main() {
     final cards = CardRepository(a.db), learning = LearningRepository(a.db), quizzes = QuizRepository(learning);
     final png = Uint8List.fromList(utf8.encode('SECRETPICTURE'));
     final picture = await cards.putPicture(png, width: 2, height: 2);
-    await cards.insertNew(note, [Flashcard('SECRETFRONT', 'SECRETBACK', media: {'picture': picture})], now: DateTime(2026));
+    final card = (await cards.insertNew(note, [Flashcard('SECRETFRONT', 'SECRETBACK', media: {'picture': picture})], now: DateTime(2026))).single;
     final other = (await cards.insertNew('graph', [const Flashcard('open front', 'open back')], now: DateTime(2026))).single;
     await a.repo.cited.put('card', other, [CitedPlace(note, page: 0)]);
     final own = await quizzes.create(name: 'SECRETNAME', questions: [QuizItem(type: QuizType.free, prompt: 'SECRETPROMPT', answer: 'SECRETANSWER', noteId: note)]);
@@ -111,7 +111,7 @@ void main() {
     await a.db.insert('mastery_log', {'id': 'm1', 'note_id': note, 'page': 0, 'at': 1, 'score': 1.0, 'kind': 'quiz', 'ref': 'SECRETREF'});
     await a.settings.set('quote_headings:$note', jsonEncode({'m1': 'SECRETHEADING'}));
     await a.settings.set('quote_text:$note/m1', 'SECRETQUOTE');
-    await a.settings.set('mock_exam:e1', jsonEncode({'id': 'e1', 'title': 'Exam', 'min': 10, 'cards': ['x1'], 'answers': {'x1': 'SECRETEXAMANSWER'}, 'q': {'x1': {'src': note, 'f': 'SECRETEXAM', 'b': 'b', 'k': 'basic'}}}));
+    await a.settings.set('mock_exam:e1', jsonEncode({'id': 'e1', 'title': 'Exam', 'min': 10, 'cards': ['x1', card], 'answers': {'x1': 'SECRETEXAMANSWER', card: 'SECRETBAREANSWER'}, 'q': {'x1': {'src': note, 'f': 'SECRETEXAM', 'b': 'b', 'k': 'basic'}}}));
     await a.settings.set('study_plan:p', jsonEncode({
       'v': 2,
       'id': 'p',
@@ -240,7 +240,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 5));
     await b.settings.set('mock_exam:e1', jsonEncode(exam));
     await meet();
-    expect(await a.settings.get('mock_exam:e1'), allOf(contains('Exam again'), contains('SECRETEXAM'), contains('SECRETEXAMANSWER')));
+    expect(await a.settings.get('mock_exam:e1'), allOf(contains('Exam again'), contains('SECRETEXAM'), contains('SECRETEXAMANSWER'), contains('SECRETBAREANSWER')));
 
     // and nothing is left to take, on either side
     await meet();

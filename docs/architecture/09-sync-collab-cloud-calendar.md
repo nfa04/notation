@@ -135,7 +135,7 @@ Study content of a locked note travels only in its sealed lock, open or put away
 | Learning groups (`learnRowsFor`) | Live rows that `LockedStudy.itemsOf` or `locked_study` give to it, attempts that answer them, what the coach kept of it |
 | Evidence (`evidenceFor`) | Rows without `ref` |
 | Graphs (`graphFor`) | Without its points (`graphWithout`) |
-| Settings | No `quote_headings:` or `quote_text:` of it and no `deckshare:` bundle of its deck; `mock_exam:` without its questions and written answers; `study_plan:` without its summary points and headings |
+| Settings | No `quote_headings:` or `quote_text:` of it and no `deckshare:` bundle of its deck; `mock_exam:` without its questions and the answers, typed or written, to them and to its cards; `study_plan:` without its summary points and headings |
 | Published decks (`DeckShare.bundleOf`) | Its cards are not put into a bundle |
 | Recordings, transcripts, histories, note files | As before: not for locked notes, which travel as their lock |
 

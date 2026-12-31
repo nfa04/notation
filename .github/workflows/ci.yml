@@ -163,6 +163,15 @@ jobs:
       - run: flutter pub get
       - name: Tests in Chrome
         run: flutter test --platform chrome --concurrency=1 $(grep -v '^#' test/web_tests.txt | grep -v '^$' | tr '\n' ' ')
+      # A number for the log, never a failure: how long the key of a lock takes as optimised JavaScript.
+      - name: Time of the lock key in JavaScript
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p build
+          dart compile js -O2 -o build/kdf.js tool/web_kdf_timing.dart
+          (echo 'var self=globalThis; self.window=self; self.isSecureContext=true;'; cat build/kdf.js) > build/kdf_node.js
+          node build/kdf_node.js
 
   # How long the real app takes to its first frame (tool/profile_app.dart, PROFILE_ONLY=startup, an empty database, no network). A number
   # for the job summary and a warning when it is slow; it never fails the build (a shared runner's speed varies far too much for that).
