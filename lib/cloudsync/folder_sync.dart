@@ -1358,7 +1358,8 @@ class FolderSync {
     for (final g in manifest.graphs) {
       if (stop?.call() ?? false) break;
       final have = published['g:${g.uid}'];
-      if (have != null && have['v'] == g.at && have['f'] is String) {
+      final stamp = await library.graphStamp(g);
+      if (have != null && have['v'] == stamp && have['f'] is String) {
         graphFiles[g.uid] = have['f'] as String;
         nextPublished['g:${g.uid}'] = have;
         continue;
@@ -1374,7 +1375,7 @@ class FolderSync {
         final h = await putShared(name, encrypted ? await packMessage(bytes) : bytes);
         put++;
         graphFiles[g.uid] = name;
-        nextPublished['g:${g.uid}'] = {'v': g.at, 'f': name, 'h': ?h};
+        nextPublished['g:${g.uid}'] = {'v': stamp, 'f': name, 'h': ?h};
       } catch (e, st) {
         if (e is CloudAccountMissing) rethrow;
         _trace('publishing the graph ${g.uid}', e, st);
@@ -1395,7 +1396,7 @@ class FolderSync {
       }
       try {
         final name = _deckName(source, digest);
-        final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await library.cards.deck(source))));
+        final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await library.deckFor(source))));
         final h = await putShared(name, encrypted ? await packMessage(bytes) : bytes);
         put++;
         cardFiles[source] = name;
@@ -1435,18 +1436,19 @@ class FolderSync {
     for (final MapEntry(key: noteId, value: digest) in (manifest.mastery ?? const <String, String>{}).entries) {
       if (stop?.call() ?? false) break;
       final have = published['m:$noteId'];
-      if (have != null && have['v'] == digest && have['f'] is String) {
+      final stamp = (await library.outgoing()).evidenceStamp(noteId, digest);
+      if (have != null && have['v'] == stamp && have['f'] is String) {
         masteryFiles[noteId] = have['f'] as String;
         nextPublished['m:$noteId'] = have;
         continue;
       }
       try {
-        final name = _masteryName(noteId, digest);
-        final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await library.mastery.rows(noteId))));
+        final name = _masteryName(noteId, stamp);
+        final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await library.evidenceFor(noteId))));
         final h = await putShared(name, encrypted ? await packMessage(bytes) : bytes);
         put++;
         masteryFiles[noteId] = name;
-        nextPublished['m:$noteId'] = {'v': digest, 'f': name, 'h': ?h};
+        nextPublished['m:$noteId'] = {'v': stamp, 'f': name, 'h': ?h};
       } catch (e, st) {
         if (e is CloudAccountMissing) rethrow;
         _trace('publishing the evidence of $noteId', e, st);
@@ -1492,7 +1494,7 @@ class FolderSync {
       }
       try {
         final name = _learnName(grp, digest);
-        final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await library.learning.rows(grp))));
+        final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await library.learnRowsFor(grp))));
         final h = await putShared(name, encrypted ? await packMessage(bytes) : bytes);
         put++;
         learnFiles[grp] = name;

@@ -7,9 +7,11 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../ai/flashcards.dart';
 import '../ai/fsrs.dart';
+import '../core/deck_keys.dart';
 import '../data/card_repository.dart';
 import '../data/page_move_repository.dart';
 import '../data/learning_repository.dart';
+import '../data/locked_outgoing.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/card_sync.dart';
 import '../data/picture_refs.dart';
@@ -60,7 +62,7 @@ class DeckBundle {
   static final _id = RegExp(r'^[A-Za-z0-9_-]{1,60}$');
 
   /// The key of a deck of the owner: the same deck always gets the same one.
-  static String idOf(String group) => 'd${sha1.convert(utf8.encode(group)).toString().substring(0, 20)}';
+  static String idOf(String group) => deckBundleId(group);
 
   String get key => '$keyPrefix$id';
 
@@ -232,7 +234,9 @@ class DeckShare {
   /// The bundle of the deck [group] as it is now, for [folder]; [kept] is the one published before (its `rev` stays while nothing changed).
   /// Null: no such deck, or nothing in it.
   Future<DeckBundle?> bundleOf(String group, {required String folder, required bool course, required String owner, DeckBundle? kept}) async {
-    final rows = await CardRepository.contentIn(db, group);
+    // (cards of a locked note are not given away)
+    final locked = await LockedOutgoing.lockedNotes(db);
+    final rows = [for (final r in await CardRepository.contentIn(db, group)) if (!locked.contains(r['source'])) r];
     if (rows.isEmpty) return null;
     final moves = await PageMoveStore(db).all(); // (the pages as they are now)
     final cards = [

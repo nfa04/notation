@@ -26,6 +26,7 @@ import 'sealed_lock.dart';
 import 'sync_peers.dart';
 import '../util/whole_number.dart';
 import '../data/locked_study.dart';
+import '../data/locked_outgoing.dart';
 import '../core/quote_keys.dart';
 import '../data/settings_repository.dart';
 import '../graph/graph_model.dart' show GraphMode, KnowledgeGraph;
@@ -588,7 +589,39 @@ class SyncLibrary {
   /// Whether a manifest may be sent to a peer with only what changed (a share's library says no: it is small and its scope moves).
   bool get sendsIncremental => true;
 
+  /// What holds now of what is left out of everything sent for locked notes.
+  Future<LockedOutgoing> outgoing() => LockedOutgoing.of(_db);
+
+  /// The deck of [source] as it is sent.
+  Future<List<Map<String, Object?>>> deckFor(String source) async => (await outgoing()).deck(cards, source);
+
+  /// The rows of the group [grp] of study content as they are sent.
+  Future<List<Map<String, Object?>>> learnRowsFor(String grp) async => (await outgoing()).learningRows(learning, grp);
+
+  /// The rows of the evidence log of [noteId] as they are sent.
+  Future<List<List<Object?>>> evidenceFor(String noteId) async => (await outgoing()).evidence(noteId, await mastery.rows(noteId));
+
+  /// Of the card pictures [ids], those that may be sent.
+  Future<Iterable<String>> picturesToSend(Set<String> ids) async {
+    final allowed = await (await outgoing()).pictures();
+    return allowed == null ? ids : ids.where(allowed.contains);
+  }
+
+  /// Study content of an open locked note goes out in its lock only, and cards or answers change no note: an encrypted copy that does
+  /// not have them is written again, which counts as an edit of the note.
+  Future<void> _sealStudy() async {
+    if (!carriesLocks) return;
+    for (final id in List.of(notes.locks.unlocked)) {
+      try {
+        if (await notes.locks.lockModeOf(id) != 0 && await notes.locks.study.stale(id)) await notes.locks.sealNow?.call(id);
+      } catch (e) {
+        debugPrint('[sync] the copy of a locked note could not be brought up to date: $e');
+      }
+    }
+  }
+
   Future<SyncManifest> manifest() async {
+    await _sealStudy();
     await _soundForOlderDevices();
     final folders = [
       for (final r in await _db.query('folders'))
@@ -609,7 +642,14 @@ class SyncLibrary {
     final lineage = await _lineage();
     final noteList = [for (final r in noteRows) await _syncNote(r, marks[r['id']] ?? const {}, lineage[r['id']])];
     final lockedList = [for (final r in lockedRows) await _syncNote(r, marks[r['id']] ?? const {}, lineage[r['id']], locked: true)];
-    final values = await settings.allWhere(syncedSetting);
+    final out = await outgoing();
+    final values = <SyncSettingValue>[];
+    for (final e in (await settings.allWhere(syncedSetting)).entries) {
+      final value = await out.setting(e.key, e.value.value);
+      if (value != null) values.add(SyncSettingValue(e.key, value, e.value.changedAt, hlc: e.value.hlc));
+    }
+    final allowed = await out.pictures();
+    final pictureIds = await cards.pictureIds();
     final tombs = [
       for (final r in await _db.query('sync_tombstones')) SyncTomb(r['kind'] as String, r['id'] as String, r['deleted_at'] as int),
     ];
@@ -617,8 +657,8 @@ class SyncLibrary {
       for (final g in await notes.knowledge.listGraphs()) SyncGraph.of(g),
     ];
     final transcripts = await audio.transcriptDigests();
-    return SyncManifest(folders, noteList, transcripts: transcripts == null || transcripts.isEmpty ? null : transcripts, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt, hlc: e.value.hlc)], tombs,
-      graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList(), mastery: await mastery.digests(), moves: await moves.digests(), learn: await learning.digests(), audio: await audio.digests());
+    return SyncManifest(folders, noteList, transcripts: transcripts == null || transcripts.isEmpty ? null : transcripts, lockedNotes: lockedList, values, tombs,
+      graphs: graphs, cards: await cards.digests(skip: out.notes), cardPictures: [for (final id in pictureIds) if (allowed?.contains(id) ?? true) id], mastery: await mastery.digests(), moves: await moves.digests(), learn: await learning.digests(withheld: await out.items()), audio: await audio.digests());
   }
 
   /// The line of the manifest for the note of row [r] (with its marks and what the sync knew of its versions, [line]).
@@ -929,8 +969,10 @@ class SyncLibrary {
     // the decks of cards that differ (both devices ask for each other's and merge them: see CardSync)
     final myCards = mine.cards, theirCards = theirs.cards;
     if (myCards != null && theirCards != null) {
+      // (the deck of a locked note that is put away is not taken in, so it is not asked for again and again)
+      final closed = await LockedStudy.closedNotes(_db);
       for (final MapEntry(key: source, value: digest) in theirCards.entries) {
-        if (myCards[source] != digest) plan.cardDecks.add(source);
+        if (myCards[source] != digest && !closed.contains(source)) plan.cardDecks.add(source);
       }
     }
 
@@ -971,17 +1013,19 @@ class SyncLibrary {
       }
     }
 
-    // (words of a note that is locked and put away stay out, also when another device still has them in its settings)
-    final putAway = await LockedStudy.closedNotes(_db);
+    // (both sides are compared as this device would send them: what only a locked note's block brings is neither asked for, nor does it
+    // make two values differ)
+    final out = await outgoing();
     for (final r in theirs.settings) {
-      if (putAway.contains(quoteContentNote(r.key))) continue;
+      final value = await out.setting(r.key, r.value);
+      if (value == null) continue;
       final l = mySettings[r.key];
       if (l == null) {
         plan.settings.add(r.key);
         continue;
       }
       final c = Hlc.compare(r.hlc, l.hlc);
-      if (c > 0 || (c == 0 && r.value != l.value && theirWin)) plan.settings.add(r.key);
+      if (c > 0 || (c == 0 && value != l.value && theirWin)) plan.settings.add(r.key);
     }
     return plan;
   }
@@ -1094,13 +1138,23 @@ class SyncLibrary {
         : await notes.knowledge.loadGraphByUid(uid);
     return info == null || payload == null
         ? null
-        : (info: SyncGraph.of(info), payload: payload);
+        : (info: SyncGraph.of(info), payload: (await outgoing()).graph(payload));
+  }
+
+  /// What says that the graph [g] is up in a folder as it is sent now.
+  Future<Object> graphStamp(SyncGraph g) async {
+    final out = await outgoing();
+    if (out.notes.isEmpty) return g.at;
+    final payload = await notes.knowledge.loadGraphByUid(g.uid);
+    return payload == null ? g.at : out.graphStamp(g.at, payload);
   }
 
   Future<SyncSettingValue?> settingValue(String key) async {
     if (!syncedSetting(key)) return null;
     final v = (await settings.allWhere((k) => k == key))[key];
-    return v == null ? null : SyncSettingValue(key, v.value, v.changedAt, hlc: v.hlc);
+    if (v == null) return null;
+    final value = await (await outgoing()).setting(key, v.value);
+    return value == null ? null : SyncSettingValue(key, value, v.changedAt, hlc: v.hlc);
   }
 
   // ---- taking
@@ -1179,7 +1233,8 @@ class SyncLibrary {
   Future<void> applySetting(SyncSettingValue s) async {
     if (!syncedSetting(s.key)) return;
     if (quoteContentNote(s.key) case final note? when (await LockedStudy.closedNotes(_db)).contains(note)) return;
-    await settings.setFromSync(s.key, s.value, s.at, hlc: s.hlc);
+    final value = await (await outgoing()).keepLocal(s.key, s.value, await settings.get(s.key));
+    await settings.setFromSync(s.key, value, s.at, hlc: s.hlc);
     // (a brush that came from another device is drawn with from now on)
     if (s.key.startsWith(BrushLibrary.keyPrefix)) await BrushLibrary(settings).load();
   }

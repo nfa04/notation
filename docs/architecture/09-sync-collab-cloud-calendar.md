@@ -120,8 +120,28 @@ sequenceDiagram
   - `AudioSync` (`audio_sync.dart`): recordings travel separately from note files for audio-capable peers; LWW `title` (`hlc`) and whole-set `marks` (`marks_hlc`); tombstone kind `audio`.
   - `CardSync` (`lib/data/card_sync.dart`): per-source digests, `rev` tiebreak, unions `review_log`, replays FSRS via `replaySchedule()`.
   - `LearningSync` (`lib/data/learning_sync.dart`): HLC LWW per row in `learning_items` & `cm:<hex>` `card_meta`; blocks rows targeting closed locked or deleted notes.
-  - `MasterySync` & `PageMoveSync`: append-only unions (strips `ref` for quiz rows on locked notes).
+  - `MasterySync` & `PageMoveSync`: append-only unions (no `ref` for rows of locked notes, see below).
   - `NoteMerge` (`note_merge.dart`): keeps slimmed base (attachments stripped to `sync-rest.txt` `name:size:crc32`) in `sync_bases`. Concurrent `box` edits merge field-by-field (`mergeBoxData`); disjoint `note:doc` edits merge line-by-line via `mergeDocumentData` (`packages/notation_content/lib/history/document_merge.dart`), falling back to a conflict copy when edits overlap on the same line; properties merge per key.
+
+### Study content of locked notes
+
+Study content of a locked note travels only in its sealed lock, open or put away. `SyncSession` and `FolderSync` take everything from `SyncLibrary`, which applies `LockedOutgoing` (`lib/data/locked_outgoing.dart`):
+
+| What | For a note with `lock_mode != 0` |
+| --- | --- |
+| Card decks (`deckFor`) | Its own deck is left out; places in it are left out of what other cards cite |
+| Card pictures (`picturesToSend`, manifest `cardPictures`) | While any note is locked, only pictures that something sent names |
+| Learning groups (`learnRowsFor`) | Live rows that `LockedStudy.itemsOf` or `locked_study` give to it, attempts that answer them, what the coach kept of it |
+| Evidence (`evidenceFor`) | Rows without `ref` |
+| Graphs (`graphFor`) | Without its points (`graphWithout`) |
+| Settings | No `quote_headings:` or `quote_text:` of it and no `deckshare:` bundle of its deck; `mock_exam:` without its questions and written answers; `study_plan:` without its summary points and headings |
+| Published decks (`DeckShare.bundleOf`) | Its cards are not put into a bundle |
+| Recordings, transcripts, histories, note files | As before: not for locked notes, which travel as their lock |
+
+- `SyncLibrary.manifest()` first writes the encrypted copy of an open note again (`LockedStudy.stale`, `LockRepository.sealNow`) when cards, answers or other study content changed without a save; that counts as an edit, so the other devices take the new lock.
+- What is left out is never a deletion: decks and groups are unions and deletions are told on their own. A value of `mock_exam:` or `study_plan:` that comes from another device keeps what the local one holds of locked notes (`LockedOutgoing.keepLocal`), and `plan()` compares both sides as they would be sent.
+- A cloud folder: the next run removes or writes again the files that held more. Evidence and graph files carry a stamp for this (`evidenceStamp`, `graphStamp`). What a storage provider keeps of earlier file versions or in its trash is outside the app's reach, and a device on an earlier version writes its own files as it did until it is updated.
+- The study planner renames the parts of every locked note (also in to-dos and calendar events), not only of one that is put away.
 
 ### `SecretRotation` State Machine
 
