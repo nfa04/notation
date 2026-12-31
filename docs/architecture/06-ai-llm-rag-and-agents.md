@@ -237,16 +237,6 @@ sequenceDiagram
     CH-->>U: Reversible via note.undo (refuses if user edited since)
 ```
 
-### Foreign text (`foreign_text.dart`, `assistant_foreign.dart`)
-
-Text that somebody else may have written reaches the model from more places than web search. `TextSource` (`lib/core/text_source.dart`) names them: `imported`, `shared`, `web`, `unknown`; no source means written here.
-
-- **Where a note's text is from** (`textSourcesOf`, `lib/data/text_sources.dart`): an imported PDF (`pdf_path` / `pdf_files`: `imported`); an entry in `native_share_items` or two authors on strokes and text boxes (`shared`); a `Source: <url>` line near the start (`web`); an origin record written over MCP (`unknown`); and the marks `markTextSource` keeps as `note_ai` rows of kind `origin` with the key `foreign:<source>`.
-- **Who marks:** `CaptureService` (clips: `web`; shared text, pictures, text files: `imported`), note files opened by the person, the app importers, transcripts, extension importers (`imported`), shared copies and live sessions with other people (`shared`; not the sessions between one person's own devices), and the assistant when it saves into a note after reading foreign text. A lookup that fails counts as `unknown`. Older notes with none of these records count as written here: asking about every old note would teach people to approve without reading.
-- **What a conversation has read** (`AssistantChat.foreignRead`): looked up before the calls of each reply and at the end of each turn, from the open note, the notes named, read or drawn on, `calendar.events` (`shared`) and extension tools (`unknown`). It is kept with the chat (`from` beside `web`) and cleared and restored as `webRead` is.
-- **What is asked** (`asksAfterForeignText`): changes in `changesKeptInNote` (the open note, taken back by its undo) follow the usual rules. Study material and a new note that the person asked for do too. Everything else that changes something (pages deleted, tags, folders, other notes, tasks, calendar, reminders, clipboard, extension tools, jobs) is asked about each time, with the reason on the card; "for this chat" is not offered. Web text read in the conversation keeps its stricter rule.
-- **Not covered:** text the person pasted themselves; MCP clients and extensions have their own approvals and permissions; an extension's `ai.complete` and the automations' AI actions only return or add text.
-
 - **Built-in Agent Tool Inventory (`lib/ai/note_agent.dart`, 53 tools + `startEditing`):**
   - Read-only: `work.check`, `note.get`, `note.inspect`, `pages.list`, `textBoxes.list`, `images.list`, `pdf.read`/`pdf.search` (no `id`).
   - `noteWrite`: `note.insertText`, `arrange`, `moveText`, `replaceText`, `deleteText`, `undo`, `format`, `setTitle`, `resolveChanges`, `textBoxes.add/move/delete`, `images.move/delete`.
@@ -265,6 +255,16 @@ Text that somebody else may have written reaches the model from more places than
 - **`WikipediaSearch`:** MediaWiki API in app language falling back to English (`explaintext=1`, 429 retries max 20s).
 - **`ServiceSearch`:** Strictly allowlisted to `openrouter.ai` (Exa plugin), `api.openai.com` (`/v1/responses`, `store: false`), and `ollama.com` (`/api/web_search`). Sends **only** the approved query — zero note content or history.
 - **Safety (`web_fetch.dart`, `page_text.dart`):** `checkPublicHost` + `publicPinnedHttpClient`, max 3 MB, max 5 redirects, strips all links/URLs, isolates article parsing (`> 100 KB`), max 20k chars, caps `maxWebHits = 8`, `maxWebPages = 3`, `maxFreeSearches = 5`, `maxFreePages = 8`.
+
+### Foreign text (`foreign_text.dart`, `assistant_foreign.dart`)
+
+Text that somebody else may have written reaches the model from more places than web search. `TextSource` (`lib/core/text_source.dart`) names them: `imported`, `shared`, `web`, `unknown`; no source means written here.
+
+- **Where a note's text is from** (`textSourcesOf`, `lib/data/text_sources.dart`): an imported PDF (`pdf_path` / `pdf_files`: `imported`); an entry in `native_share_items` or two authors on strokes and text boxes (`shared`); a `Source: <url>` line near the start (`web`); an origin record written over MCP (`unknown`); and the marks `markTextSource` keeps as `note_ai` rows of kind `origin` with the key `foreign:<source>`.
+- **Who marks:** `CaptureService` (clips: `web`; shared text, pictures, text files: `imported`), note files opened by the person, the app importers, transcripts, extension importers (`imported`), shared copies and live sessions with other people (`shared`; not the sessions between one person's own devices), and the assistant when it saves into a note after reading foreign text. A lookup that fails counts as `unknown`. Older notes with none of these records count as written here: asking about every old note would teach people to approve without reading.
+- **What a conversation has read** (`AssistantChat.foreignRead`): looked up before the calls of each reply and at the end of each turn, from the open note, the notes named, read or drawn on, `calendar.events` (`shared`) and extension tools (`unknown`). It is kept with the chat (`from` beside `web`) and cleared and restored as `webRead` is.
+- **What is asked** (`asksAfterForeignText`): changes in `changesKeptInNote` (the open note, taken back by its undo) follow the usual rules. Study material and a new note that the person asked for do too. Everything else that changes something (pages deleted, tags, folders, other notes, tasks, calendar, reminders, clipboard, extension tools, jobs) is asked about each time, with the reason on the card; "for this chat" is not offered. Web text read in the conversation keeps its stricter rule.
+- **Not covered:** text the person pasted themselves; MCP clients and extensions have their own approvals and permissions; an extension's `ai.complete` and the automations' AI actions only return or add text.
 
 ---
 
