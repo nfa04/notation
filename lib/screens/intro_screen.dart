@@ -17,6 +17,8 @@ import 'intro_look.dart';
 import 'intro_models.dart';
 import 'sync_settings.dart';
 import 'tool_list.dart';
+import '../util/availability.dart';
+import '../widgets/when_loaded.dart';
 
 /// What the app asks the first time it is opened: a name (for sessions and the history of notes), what it is used for,
 /// and, from that, which tools to switch on, which can be adjusted before it starts. Skipping it at any point leaves
@@ -82,7 +84,14 @@ class _IntroScreenState extends State<IntroScreen> {
   bool _welcomeNote = true;
   Set<String>? _download;
   // (on mobile data nothing is ticked to begin with: the person ticks what is worth it on their plan)
-  Set<String> get _downloads => _download ??= _mobile ? {} : widget.smart?.defaultsFor(_tools) ?? {};
+  Set<String> get _downloads {
+    final chosen = _download;
+    if (chosen != null) return chosen;
+    final wanted = _mobile ? <String>{} : widget.smart?.defaultsFor(_tools) ?? {};
+    // (while the models are looked for, one that is there says it is not: nothing is settled yet)
+    if (widget.smart?.loading != true) _download = wanted;
+    return wanted;
+  }
 
   /// Whether to make a toolbar profile for each use (offered when the uses are of different kinds).
   bool _profiles = false;
@@ -491,7 +500,14 @@ class _IntroScreenState extends State<IntroScreen> {
         );
 
   /// The AI switch and the models behind it, each with its size and a box to tick.
-  Widget _smartPage(BuildContext context, TextStyle? title, TextStyle hint) {
+  Widget _smartPage(BuildContext context, TextStyle? title, TextStyle hint) => AvailabilityBuilder(
+        part: widget.smart!.part,
+        ready: () => false,
+        because: () => '',
+        builder: (context, a) => _smartModels(context, title, hint, loading: a is Loading),
+      );
+
+  Widget _smartModels(BuildContext context, TextStyle? title, TextStyle hint, {required bool loading}) {
     final scheme = Theme.of(context).colorScheme;
     final smart = widget.smart!;
     final mb = [for (final m in smart.models) if (_downloads.contains(m.id)) m.service.sizeMb].fold<int>(0, (a, b) => a + b);
@@ -534,9 +550,11 @@ class _IntroScreenState extends State<IntroScreen> {
                 controlAffinity: ListTileControlAffinity.leading,
                 secondary: Icon(m.icon),
                 title: Text(tr(m.title)),
-                subtitle: Text(installed ? tr('Already on this device') : tr('{description} About {size} MB.', {'description': tr(m.description), 'size': '${m.service.sizeMb}'})),
-                value: installed || _downloads.contains(m.id),
-                onChanged: installed
+                subtitle: loading
+                    ? Text('Loading...')
+                    : Text(installed ? tr('Already on this device') : tr('{description} About {size} MB.', {'description': tr(m.description), 'size': '${m.service.sizeMb}'})),
+                value: !loading && (installed || _downloads.contains(m.id)),
+                onChanged: installed || loading
                     ? null
                     : (v) => setState(() {
                           final now = {..._downloads};
@@ -547,12 +565,12 @@ class _IntroScreenState extends State<IntroScreen> {
             },
           ),
         const SizedBox(height: 8),
-        Text(
+        if (!loading) Text(
           mb == 0 ? 'Nothing will be downloaded.' : tr('The download of {size} MB starts when you leave this step and runs in the background; the settings show how far it is.', {'size': '$mb'}),
           key: const ValueKey('intro-download-note'),
           style: hint,
         ),
-        if (_mobile && mb > 0) ...[
+        if (!loading && _mobile && mb > 0) ...[
           const SizedBox(height: 8),
           Row(key: const ValueKey('intro-mobile-hint'), crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(Symbols.network_cell, size: 18, color: scheme.error),

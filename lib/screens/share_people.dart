@@ -13,6 +13,9 @@ import '../nativeshare/native_share_service.dart';
 import '../nativeshare/share_model.dart';
 import 'folder_picker.dart';
 import '../style/platform_dialog.dart';
+import '../app_services.dart';
+import '../util/availability.dart';
+import '../widgets/when_loaded.dart';
 
 String _words(Object e) => userMessage(e);
 
@@ -113,7 +116,14 @@ class _SharePeoplePanelState extends State<SharePeoplePanel> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AvailabilityBuilder(
+        part: AppScope.maybeOf(context)?.loads?.keystore, // (the accounts of the services are in the keystore)
+        ready: () => widget.service.usable.isNotEmpty,
+        because: () => tr('Connect a cloud service that can share (Nextcloud) in the settings first.'),
+        builder: _panel,
+      );
+
+  Widget _panel(BuildContext context, Availability availability) {
     return ListenableBuilder(
       listenable: widget.service,
       builder: (context, _) {
@@ -132,11 +142,13 @@ class _SharePeoplePanelState extends State<SharePeoplePanel> {
             style: muted,
           ),
           const SizedBox(height: 8),
-          if (usable.isEmpty)
+          if (usable.isEmpty && availability is! Loading)
             for (final u in service.unsupported)
               Padding(padding: const EdgeInsets.only(bottom: 4), child: Text.verbatim('${u.provider.label}: ${u.reason}', key: ValueKey('share-unsupported-${u.provider.id}'), style: TextStyle(color: scheme.error, fontSize: 13))),
-          if (usable.isEmpty && service.unsupported.isEmpty)
-            Text(tr('Connect a cloud service that can share (Nextcloud) in the settings first.'), key: const ValueKey('share-no-service'), style: TextStyle(color: scheme.onSurfaceVariant))
+          if (availability is Loading)
+            const LoadingLine()
+          else if (availability case Unavailable(:final because) when service.unsupported.isEmpty)
+            Text.verbatim(because, key: const ValueKey('share-no-service'), style: TextStyle(color: scheme.onSurfaceVariant))
           else if (p != null) ...[
             if (usable.length > 1)
               Padding(

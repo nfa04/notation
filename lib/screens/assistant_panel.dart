@@ -2,6 +2,8 @@ import 'unread_ink_line.dart';
 import 'scope_row.dart';
 import 'selection_actions.dart';
 import '../app_services.dart';
+import '../util/availability.dart';
+import '../widgets/when_loaded.dart';
 import '../transcript/spoken.dart' show spokenMark;
 import '../transcript/transcript.dart' show clockText;
 import '../widgets/delete_rule.dart';
@@ -1232,7 +1234,15 @@ class _AssistantPanelState extends State<AssistantPanel> {
     );
   }
 
-  Widget _footer(BuildContext context, TextModelProvider? provider, AssistantChat chat) {
+  Widget _footer(BuildContext context, TextModelProvider? provider, AssistantChat chat) => AvailabilityBuilder(
+        part: AppScope.maybeOf(context)?.loadingOf(provider),
+        ready: () => provider?.state == ProviderState.ready || provider?.state == ProviderState.downloading,
+        because: () => provider?.reason ?? '',
+        // (a model that is only not read yet is not offered for download, and a key not yet read is not missing)
+        builder: (context, a) => a is Loading ? const Padding(padding: EdgeInsets.all(12), child: LoadingLine()) : _footerNow(context, provider, chat),
+      );
+
+  Widget _footerNow(BuildContext context, TextModelProvider? provider, AssistantChat chat) {
     final scheme = Theme.of(context).colorScheme;
     final state = provider?.state;
     if (provider == null || state == ProviderState.unavailable) {

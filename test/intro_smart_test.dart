@@ -11,6 +11,7 @@ import 'package:notes/ink/ink_recognizer.dart';
 import 'package:notes/profile/user_profile.dart';
 import 'package:notes/screens/intro_look.dart';
 import 'package:notes/screens/intro_models.dart';
+import 'package:notes/util/startup_loads.dart';
 import 'package:notes/style/stylus_settings.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:notes/l10n/language.dart';
@@ -178,9 +179,9 @@ void main() {
     });
 
     test('a download waits until the models have been looked for, and two asks start one', () async {
-      final found = Completer<void>();
+      final found = Loaded();
       final there = _Model(61), missing = _Model(300)..hold = Completer<void>();
-      final smart = IntroSmart(aiSwitch: AiSwitch(), loaded: () => found.future, models: [
+      final smart = IntroSmart(aiSwitch: AiSwitch(), part: found, models: [
         IntroModel(id: 'there', title: 't', description: 'd', icon: Symbols.edit, service: there),
         IntroModel(id: 'missing', title: 'm', description: 'd', icon: Symbols.edit, service: missing),
       ]);

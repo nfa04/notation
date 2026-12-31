@@ -1,3 +1,5 @@
+import 'ai/text_provider.dart';
+import 'ai/openai_provider.dart';
 import 'ai/ai_service.dart';
 import 'ai/note_knowledge.dart';
 import 'ai/student_context.dart';
@@ -338,6 +340,10 @@ class AppServices {
 
   /// What is still being loaded after the first frame; null: everything is there (tests).
   final StartupLoads? loads;
+
+  /// What is waited for before [provider] is said to be missing: one in the cloud has its key in the system's keystore, one on the
+  /// device its files. Null: it is there (tests).
+  Loaded? loadingOf(TextModelProvider? provider) => provider is OpenAiProvider ? loads?.keystore : loads?.editor;
 
   AppServices.grouped({
     required this.coreServices,
