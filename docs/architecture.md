@@ -123,4 +123,4 @@ See [01 — Bootstrap, Core, DI & Navigation](architecture/01-bootstrap-core-di.
 4. Wire the service in `lib/main.dart`, place it in the fitting `AppServices` bundle (nullable with flat getter), and consume via `AppScope.of(context)`.
 5. Add user-facing text in English using `tr(...)` / `lib/l10n/text.dart`, add entries in `lib/l10n/arb/app_{en,de,fr,es,it}.arb`, and run `dart run tool/l10n_gen.dart`.
 6. Follow `DESIGN.md` (Paper Look, `Symbols.*` weight 300, `.adaptive` controls, `PlatformAlertDialog`).
-7. Write unit/widget tests, keep `layer_imports_test.dart` and `core_imports_test.dart` green, and **update the matching `docs/` pages and Mermaid UML diagrams** (see [AGENTS.md](../AGENTS.md)).
+7. Write unit/widget tests, keep `layer_imports_test.dart` and `core_imports_test.dart` green, and **fix what the change made wrong in `docs/` and its Mermaid diagrams**, and regenerate the [inventory](architecture/inventory.md) (see [AGENTS.md](../AGENTS.md)).
