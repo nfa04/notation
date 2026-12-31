@@ -136,6 +136,24 @@ class SettingsRepository {
     _fromSync.add(key);
   }
 
+  /// [setFromSync] if [key] is still as [expected] has it (null: there is none). False, and nothing is written, when it was saved
+  /// meanwhile: what was made from [expected] has to be made again.
+  Future<bool> setFromSyncOver(String key, SettingVersion? expected, String value, int changedAt, {int? hlc}) async {
+    final ahead = _ahead[_db], was = ahead?[key];
+    final written = await _db.transaction((txn) async {
+      final rows = await txn.query('settings', where: 'key = ?', whereArgs: [key]);
+      final now = rows.isEmpty ? null : _version(rows.single);
+      if (now?.value != expected?.value || now?.hlc != expected?.hlc) return false;
+      await txn.insert('settings', {'key': key, 'value': value, 'changed_at': changedAt, 'hlc': hlc ?? Hlc.fromMs(changedAt)}, conflictAlgorithm: ConflictAlgorithm.replace);
+      return true;
+    });
+    if (!written) return false;
+    // (a [set] asked for while this ran has put its value there already, and is written after this one)
+    if (ahead != null && ahead[key] == was) ahead[key] = value;
+    _fromSync.add(key);
+    return true;
+  }
+
   static SettingVersion _version(Map<String, Object?> r) => (
         value: r['value'] as String,
         changedAt: r['changed_at'] == null ? 0 : wholeNumber(r['changed_at']),

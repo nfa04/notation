@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -1254,12 +1255,24 @@ class SyncLibrary {
     if (!syncedSetting(s.key)) return;
     if (quoteContentNote(s.key) case final note? when (await LockedStudy.closedNotes(_db)).contains(note)) return;
     if (s.key == AutomationRules.listKey) return AutomationRules(settings).take(s.value, s.at, hlc: s.hlc);
-    final mine = await settings.versioned(s.key);
     final shape = documentKindFor(s.key)?.shape;
-    final merged = shape == null || mine == null ? null : mergeDocuments(shape, mine.value, mine.hlc, s.value, s.hlc);
-    final value = await (await outgoing()).keepLocal(s.key, merged?.value ?? s.value, mine?.value);
-    if (merged != null && value == mine!.value && merged.hlc == mine.hlc) return;
-    await settings.setFromSync(s.key, value, merged == null ? s.at : Hlc.ms(merged.hlc), hlc: merged?.hlc ?? s.hlc);
+    // Written only over what it was made from: a save between the read and the write is read and merged again.
+    while (true) {
+      final mine = await settings.versioned(s.key);
+      final merged = shape == null || mine == null ? null : mergeDocuments(shape, mine.value, mine.hlc, s.value, s.hlc);
+      // (what is not merged is taken as a whole: what was saved here later than it stays)
+      if (merged == null && mine != null && mine.hlc > s.hlc) return;
+      final out = await outgoing();
+      final value = await out.keepLocal(s.key, merged?.value ?? s.value, mine?.value);
+      var hlc = s.hlc;
+      if (merged != null) {
+        // A version after both only when this takes something in. A side that keeps what it had takes on the later of the two: what
+        // it keeps back from the other (entries of locked notes) would otherwise make each meeting count up, without an end.
+        hlc = value == mine!.value ? math.max(mine.hlc, s.hlc) : merged.hlc;
+        if (value == mine.value && hlc == mine.hlc) return;
+      }
+      if (await settings.setFromSyncOver(s.key, mine, value, merged == null ? s.at : Hlc.ms(hlc), hlc: hlc)) break;
+    }
     if (s.key.startsWith(AutomationRules.prefix)) await AutomationRules(settings).publish();
     // (a brush that came from another device is drawn with from now on)
     if (s.key.startsWith(BrushLibrary.keyPrefix)) await BrushLibrary(settings).load();

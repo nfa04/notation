@@ -129,7 +129,7 @@ sequenceDiagram
 - **Courses & Grades (`course.dart`, `grades.dart`):** Stored in `settings` (`course:<folderId>`, `planpart:<planId>`, `handin:<folderId>:<partId>`). 5 `GradeScale`s (`percent`, `gpa`, `swiss`, `german`, `uk`), weighted averages, `neededFor(target)`, credit-weighted GPA.
 - **Assessments:**
   - `QuizRepository` (`quiz.dart`): `learning_items` `q:<id>`, types `choice`, `trueFalse`, `cloze`, `free`, origins `hand`/`note`/`generated`/`import`/`plan`/`graph`, optional handwriting picture answer, `wrongToCards`.
-  - `MockExamRepository` (`mock_exam.dart`): `mock_exam:<id>`, marks `wrong(0)`/`partly(0.5)`/`right(1)`, weights weak (+2) / due (+1) / lapsed (+0.5).
+  - `MockExamRepository` (`mock_exam.dart`; an open exam saves through `MockExamSaves`, see [volume 02](02-data-schema-and-storage.md)): `mock_exam:<id>`, marks `wrong(0)`/`partly(0.5)`/`right(1)`, weights weak (+2) / due (+1) / lapsed (+0.5).
   - `OralExam` (`oral_exam.dart`): up to 2 follow-ups, logs `quiz` mastery entries.
   - `ProblemSheet` (`problem_sheet.dart`): `ps:<noteId>`, states `open`/`working`/`stuck`/`done`.
 - **Study Plans (`study_plan.dart`, `study_topics.dart`, `study_generate.dart`, `study_schedule.dart`, `study_progress.dart`, `study_planner.dart`):**

@@ -400,15 +400,9 @@ class MockExamScreen extends StatefulWidget {
 
 class _MockExamScreenState extends State<MockExamScreen> {
   late MockExam _exam = widget.exam;
+  late final _saves = MockExamSaves(widget.exams, widget.exam);
 
-  /// [_exam] as it was last kept: a sync may have brought answers of another device since, which saving leaves alone.
-  late MockExam _saved = widget.exam;
-
-  Future<void> _save() {
-    final since = _saved;
-    _saved = _exam;
-    return widget.exams.save(_exam, since: since);
-  }
+  Future<void> _save() => _saves.save(_exam);
   Map<String, ReviewCard> _byId = const {};
   int _at = 0;
   Timer? _tick;
