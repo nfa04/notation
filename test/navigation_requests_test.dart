@@ -93,23 +93,43 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await tester.pump(const Duration(milliseconds: 200));
     }
-    expect(services.navigation.fragmentFor('tapped'), '^abc');
+    expect(services.navigation.pending<AtFragment>('tapped')?.fragment, '^abc');
     expect(services.navigation.activeNote()?.id, 'tapped');
     // the shell goes: what it answered goes with it
     await tester.pumpWidget(const SizedBox());
     expect(services.navigation.hasShell, isFalse);
   });
 
-  test('dispose closes every broadcast controller including coachRequests', () async {
+  test('dispose closes every broadcast controller', () async {
     final nav = NavigationRequests();
-    var coachDone = false, reqDone = false, fragDone = false;
+    var reqDone = false, destDone = false;
     nav.requests.listen((_) {}, onDone: () => reqDone = true);
-    nav.fragmentRequests.listen((_) {}, onDone: () => fragDone = true);
-    nav.coachRequests.listen((_) {}, onDone: () => coachDone = true);
+    nav.destinations.listen((_) {}, onDone: () => destDone = true);
     nav.dispose();
     await Future<void>.delayed(Duration.zero);
     expect(reqDone, isTrue);
-    expect(fragDone, isTrue);
-    expect(coachDone, isTrue);
+    expect(destDone, isTrue);
+  });
+
+  test('a destination waits until an editor takes it: of each kind the latest for each note', () async {
+    final nav = NavigationRequests();
+    final told = <Destination>[];
+    nav.destinations.listen(told.add);
+    nav.go(const AtFragment('a', '^one'));
+    nav.go(const AtFragment('a', '^two'));
+    nav.go(const AtMoment('a', 'rec', 5));
+    nav.go(const AtFragment('b', '^three'));
+    expect(nav.pending<AtFragment>('a')!.fragment, '^two');
+    expect(nav.pending<AtMoment>('a')!.ms, 5);
+    expect(nav.pending<AtFragment>('b')!.fragment, '^three');
+    expect(nav.pending<AtCoach>('a'), isNull);
+    expect(nav.waiting<AtCoach>(), isFalse);
+    nav.done(nav.pending<AtFragment>('a')!);
+    expect(nav.pending<AtFragment>('a'), isNull);
+    expect(nav.pending<AtMoment>('a'), isNotNull);
+    expect(nav.waiting<AtFragment>(), isTrue);
+    await Future<void>.delayed(Duration.zero);
+    expect(told, hasLength(4));
+    nav.dispose();
   });
 }

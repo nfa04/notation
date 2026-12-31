@@ -945,9 +945,10 @@ class EditorReferenceCoordinator {
   Future<void> takeQuoteFragment() async {
     final nav = _host.navigation;
     await _host.ready;
-    final fragment = nav?.fragmentFor(_host.noteId);
-    if (!_host.mounted || fragment == null || !fragment.startsWith(quoteFragment)) return;
-    nav!.fragmentDone(_host.noteId);
+    final asked = nav?.pending<AtFragment>(_host.noteId);
+    if (!_host.mounted || asked == null || !asked.fragment.startsWith(quoteFragment)) return;
+    final fragment = asked.fragment;
+    nav!.done(asked);
     final moves = await PageMoveStore(_host.repository.database).of(_host.noteId);
     if (!_host.mounted) return;
     final page = pageOfAnchor(fragment.substring(quoteFragment.length), quoteNote(), moves);

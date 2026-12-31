@@ -210,7 +210,7 @@ void main() {
       final id = await openLectureNote(repo, nav, timetable, o);
       await Future<void>.delayed(Duration.zero);
       expect(((queued.single) as OpenNoteRequest).noteId, id);
-      expect(nav.recordingOffered(id), isTrue);
+      expect(nav.pending<AtRecordingOffer>(id) != null, isTrue);
       expect((await repo.noteInfo(id))!.title, 'Algebra – 2026-12-14');
     });
   });
@@ -248,7 +248,7 @@ void main() {
       await tester.pump();
       expect(asked.single, isA<OpenNoteRequest>());
       final id = (asked.single as OpenNoteRequest).noteId;
-      expect(nav.recordingOffered(id), isTrue);
+      expect(nav.pending<AtRecordingOffer>(id) != null, isTrue);
       expect((await tester.runAsync(() => notes.noteInfo(id)))!.title, 'Algebra – 2026-12-14');
 
       // a slot is added in the editor of the course
@@ -379,7 +379,7 @@ void main() {
         id = await repo.createNote();
       });
       addTearDown(() => deleteTree(dir));
-      nav.offerRecording(id); // (asked before the editor exists, as when the note is opened for the first time)
+      nav.go(AtRecordingOffer(id)); // (asked before the editor exists, as when the note is opened for the first time)
       await tester.pumpWidget(MaterialApp(
         home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, audio: audio, soundPlayer: () => FakePlayer(), lectureMic: () => mic, navigation: nav),
       ));
@@ -388,7 +388,7 @@ void main() {
       expect(find.byKey(const ValueKey('record-offer')), findsOneWidget);
       expect(find.text('Start recording'), findsOneWidget);
       expect(mic.recording, isFalse, reason: 'no automatic recording');
-      expect(nav.recordingOffered(id), isFalse, reason: 'the offer is made once');
+      expect(nav.pending<AtRecordingOffer>(id) != null, isFalse, reason: 'the offer is made once');
       await tester.tap(find.text('Start recording'));
       await tester.pumpAndSettle();
       expect(mic.recording, isTrue, reason: 'the tap starts it');

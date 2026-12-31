@@ -323,48 +323,54 @@ extension _EditorFind on _FixedPageNoteEditorState {
   void _listenForCitations() {
     final nav = widget.navigation;
     if (nav == null) return;
-    _citationSub = nav.citationRequests.listen((id) {
-      if (id == widget.noteId) unawaited(_takeCitation());
+    void take(Destination asked) {
+      switch (asked) {
+        case AtCitation():
+          unawaited(_takeCitation());
+        case AtFragment():
+          unawaited(_refs.takeQuoteFragment());
+        case AtCoach():
+          unawaited(_takeCoach());
+        case AtMoment():
+          unawaited(_takeMoment());
+        case AtRecordingOffer(): // (the media coordinator offers it)
+          break;
+      }
+    }
+
+    _destinationSub = nav.destinations.listen((d) {
+      if (d.noteId == widget.noteId) take(d);
     });
-    if (nav.citationFor(widget.noteId) != null) unawaited(_takeCitation());
-    _fragmentSub = nav.fragmentRequests.listen((id) {
-      if (id == widget.noteId) unawaited(_refs.takeQuoteFragment());
-    });
-    if (nav.fragmentFor(widget.noteId) != null) unawaited(_refs.takeQuoteFragment());
-    _coachSub = nav.coachRequests.listen((id) {
-      if (id == widget.noteId) unawaited(_takeCoach());
-    });
-    if (nav.coachFor(widget.noteId) != null) unawaited(_takeCoach());
-    _momentSub = nav.momentRequests.listen((id) {
-      if (id == widget.noteId) unawaited(_takeMoment());
-    });
-    if (nav.momentFor(widget.noteId) != null) unawaited(_takeMoment());
+    // (what was asked before this editor was there)
+    for (final d in [nav.pending<AtCitation>(widget.noteId), nav.pending<AtFragment>(widget.noteId), nav.pending<AtCoach>(widget.noteId), nav.pending<AtMoment>(widget.noteId)].nonNulls) {
+      take(d);
+    }
   }
 
   Future<void> _takeCoach() async {
     final nav = widget.navigation;
     await _ready.future;
-    final asked = nav?.coachFor(widget.noteId);
+    final asked = nav?.pending<AtCoach>(widget.noteId);
     if (!mounted || asked == null) return;
-    nav!.coachDone(widget.noteId);
+    nav!.done(asked);
     await _openCoach(range: asked.range, focusTopic: asked.focusTopic, autoSkip: asked.autoSkip, back: asked.back);
   }
 
   Future<void> _takeMoment() async {
     final nav = widget.navigation;
     await _ready.future;
-    final asked = nav?.momentFor(widget.noteId);
+    final asked = nav?.pending<AtMoment>(widget.noteId);
     if (!mounted || asked == null) return;
-    nav!.momentDone(widget.noteId);
+    nav!.done(asked);
     await _media.playMoment(asked.audioId, asked.ms);
   }
 
   Future<void> _takeCitation() async {
     final nav = widget.navigation;
     await _ready.future;
-    final asked = nav?.citationFor(widget.noteId);
+    final asked = nav?.pending<AtCitation>(widget.noteId);
     if (!mounted || asked == null) return;
-    nav!.citationDone(widget.noteId);
+    nav!.done(asked);
     await _showCitation(asked.page, asked.quote, correct: asked.correct);
   }
 

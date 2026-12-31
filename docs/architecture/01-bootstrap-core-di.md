@@ -252,11 +252,10 @@ classDiagram
         +publish(NavigationRequest) void
         +attachShell(...) void
         +detachShell(Object owner) void
-        +showFragment(noteId, fragment) void
-        +showCitation(noteId, page, quote) void
-        +requestCoach(noteId, ...) void
-        +showMoment(noteId, audioId, ms) void
-        +offerRecording(noteId) void
+        +Stream~Destination~ destinations
+        +go(Destination) void
+        +pending~T~(noteId) T
+        +done(Destination) void
     }
 
     AppScope o-- AppServices
@@ -298,18 +297,18 @@ Services never hold callbacks directly into `MainShellNavigation`'s `State`. The
 - `publish(req)` emits immediately if a listener exists; otherwise drops oldest (`_queue.removeAt(0)`) when full and appends.
 - `_deliverQueued()` drains in order inside `scheduleMicrotask` while `_controller.hasListener`.
 
-### Per-Note Side-Channel Streams
-Each channel uses a broadcast `StreamController<String>` plus pending per-note state cleared by `*Done(noteId)`:
-- `showFragment` / `fragmentRequests` / `fragmentFor` / `hasFragments` / `fragmentDone`
-- `showCitation` / `citationRequests` / `citationFor` / `citationDone` (`correct: bool`)
-- `requestCoach` / `coachRequests` / `coachFor` / `coachDone` (`CoachRequest`: range, focusTopic, autoSkip, back callback)
-- `showMoment` / `momentRequests` / `momentFor` / `momentDone` (`audioId`, `ms`)
-- `offerRecording` / `recordingOffers` / `recordingOffered` / `recordingOfferDone`
+### Destinations Inside a Note
+A jump is the note (put on screen by the shell) and, when there is a place in it or something to do there, one sealed `Destination`. `go(destination)` keeps it (of each kind the latest for each note) and emits it on `destinations`; the editor of that note takes it at once or, when it is not there yet, asks `pending<T>(noteId)` when it has the note, and clears it with `done(destination)`. A new kind of jump is a new subclass.
+- `AtFragment(noteId, fragment)` — the block editor, or for a quote's place the paged editor's reference coordinator
+- `AtCitation(noteId, page, quote, {correct})`
+- `AtCoach(noteId, {range, focusTopic, autoSkip, back})`
+- `AtMoment(noteId, audioId, ms)`
+- `AtRecordingOffer(noteId)`
 
 ### Shell Attachment Contract
 `MainShellNavigation` calls `attachShell(owner:, editorOf:, heldNotes:, context:, activeNote:, activeFilePaths:)` in `initState` and `detachShell(owner)` in `dispose`. `detachShell` is a no-op unless `identical(_shell, owner)`, protecting a newer shell instance. While detached, queries return safe empties (`null`, `const {}`, `hasShell == false`).
 
-> **Lifecycle:** `NavigationRequests.dispose()` closes all six broadcast controllers (`_controller`, `_fragmentController`, `_citationController`, `_coachController`, `_momentController`, `_offerController`).
+> **Lifecycle:** `NavigationRequests.dispose()` closes both broadcast controllers (`_controller`, `_destinations`).
 
 ---
 

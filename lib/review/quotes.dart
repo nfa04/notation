@@ -270,7 +270,7 @@ String withoutInventedQuotes(String answer, List<String> sources, {required Stri
 // ---- in the document ---------------------------------------------------------
 
 /// The link a quote in the written document keeps to its place; exports leave it out (see [withoutQuoteLinks]).
-/// The start of the place a quote's link names (see `NavigationRequests.showFragment`); what follows is the quote's anchor, which
+/// The start of the place a quote's link names (see `AtFragment`); what follows is the quote's anchor, which
 /// still finds its page after pages were moved.
 const quoteFragment = 'quote=';
 
