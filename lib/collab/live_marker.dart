@@ -83,12 +83,22 @@ class LiveMarkers extends ChangeNotifier {
   String? Function() serverOf = () => null;
   String Function() nameOf = () => '';
 
-  /// When a note was last edited, and the note as a file: to keep the copies up there up to date. Set when the app
-  /// starts; without them the copies stay as they were shared.
+  /// When a note was last edited, and the note as a file: to keep the copies up there up to date. The app hands
+  /// them over; without them the copies stay as they were shared.
   Future<DateTime?> Function(String noteId) editedOf = (_) async => null;
   Future<Uint8List?> Function(String noteId, bool withHistory) exportOf = (_, _) async => null;
 
-  LiveMarkers(this._storages, this._store, {DateTime Function()? now, this.heartbeat = const Duration(minutes: 4)}) : _now = now ?? DateTime.now;
+  LiveMarkers(
+    this._storages,
+    this._store, {
+    DateTime Function()? now,
+    this.heartbeat = const Duration(minutes: 4),
+    Future<DateTime?> Function(String noteId)? editedOf,
+    Future<Uint8List?> Function(String noteId, bool withHistory)? exportOf,
+  }) : _now = now ?? DateTime.now {
+    if (editedOf != null) this.editedOf = editedOf;
+    if (exportOf != null) this.exportOf = exportOf;
+  }
 
   final List<_Entry> _entries = [];
 

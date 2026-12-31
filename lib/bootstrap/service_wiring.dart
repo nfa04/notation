@@ -310,15 +310,22 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   final mirror = TaskCalendarMirror(settings, tasks, caldav: caldav, device: device)..keepOff = planner.ownsTask;
   final nextcloud = NextcloudStorage(caldav, settings: settings);
   final shareStorages = <ShareStorage>[nextcloud, s3, ...oauthStorages];
-  final collab = CollabService(repository, ice: ice, authorship: authorship);
-  final share = CloudShare(noteFiles, shareStorages, markers: LiveMarkers(shareStorages, const KeystoreSecretStore(appSecureStorage, 'live_markers')));
-  // the copies up there are kept up to date with the note
-  share.markers
-    ..editedOf = ((id) async => (await repository.noteTimes(id))?.edited)
-    ..exportOf = ((id, withHistory) => noteFiles.exportBytes(id, shared: true, withHistory: withHistory));
+  final collab = CollabService(repository, ice: ice, authorship: authorship, history: history);
+  final share = CloudShare(
+    noteFiles,
+    shareStorages,
+    markers: LiveMarkers(
+      shareStorages,
+      const KeystoreSecretStore(appSecureStorage, 'live_markers'),
+      // the copies up there are kept up to date with the note
+      editedOf: (id) async => (await repository.noteTimes(id))?.edited,
+      exportOf: (id, withHistory) => noteFiles.exportBytes(id, shared: true, withHistory: withHistory),
+    ),
+  );
   collab.attachShare(share);
-  collab.history = history;
   collab.useProfile(profile);
+  // a note that is open on two of the person's devices, or on a device of someone it is shared with, is worked on live
+  final liveNotes = CollabLiveNotes(collab);
   CloudSyncService? cloudSync;
   NativeShareService? nativeSharesRef;
   // what arrives from another device takes a note's place only after what was here is kept in its history
@@ -349,6 +356,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     iceServers: () => ice.servers,
     changes: repository.changes,
     history: history,
+    live: liveNotes,
     accounts: AppAccounts(settings: settings, caldav: caldav, s3: s3, dropbox: dropbox, onedrive: onedrive, googledrive: googledrive),
     onSettingsChanged: () {
       // what a sync changed is read again where it is held in memory
@@ -443,6 +451,8 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     identity: () => sync.identity,
     serverOf: () => collab.server,
     iceServers: () => ice.servers,
+    live: liveNotes,
+    onReceived: (s) => events.emit(AppEvent(AutomationEvent.shareReceived.name, title: s.name, data: {'name': s.name, 'kind': s.kind.name, 'owner': s.owner})),
   );
   collab.serverRoom = ServerRoomLink(
     offered: () =>
@@ -489,9 +499,6 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   );
   collab.nativeShares = nativeShares;
   nativeSharesRef = nativeShares;
-  final liveNotes = CollabLiveNotes(collab);
-  sync.live = liveNotes; // a note that is open on two of the person's devices is worked on live
-  nativeShares.live = liveNotes; // and one that is open on a device of someone it is shared with
   final tags = TagRepository(db);
   final capture = CaptureService(
     repository: repository,
@@ -579,7 +586,6 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     cloudAccounts: () => cloudSync?.providers ?? const [],
     bus: events,
   );
-  nativeShares.onReceived = (s) => automations.bus.emit(AppEvent(AutomationEvent.shareReceived.name, title: s.name, data: {'name': s.name, 'kind': s.kind.name, 'owner': s.owner}));
   final bookmarks = BookmarkRepository(db);
   // an AI agent beside the app can work with the notes, on a computer; the phones' builds leave all of it out
   final mcpNotes = !mcpSupported

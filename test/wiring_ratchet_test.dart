@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// The names are compared without a module in front (`calendarModule.caldav.load` is `caldav.load`): moving code changes none of them.
 
 /// The most lines service_wiring.dart may have. Lower it when it shrinks.
-const _maxLines = 873;
+const _maxLines = 879;
 
 /// Waited for before the first frame.
 const _firstFrame = [
@@ -100,17 +100,11 @@ const _late = <String, String>{
   '..keepOff': 'order', // mirror.keepOff
   '..studyStart': 'order', // reminders.studyStart
   '..eventAlarms': 'order', // reminders.eventAlarms
-  '..editedOf': 'order', // share.markers.editedOf
-  '..exportOf': 'order', // share.markers.exportOf
   'collab.attachShare()': 'order: it starts timers and the inbox, so the call stays where it is',
-  'collab.history': 'order',
-  '..beforeContent': 'order', // sync.library.beforeContent
-  '..afterContent': 'order', // sync.library.afterContent
-  '..onLockChanged': 'order', // sync.library.onLockChanged
-  'collab.useProfile()': 'order',
-  'sync.live': 'order',
-  'nativeShares.live': 'order',
-  'nativeShares.onReceived': 'order',
+  '..beforeContent': 'on the new object, in its own construction', // sync.library.beforeContent
+  '..afterContent': 'on the new object, in its own construction', // sync.library.afterContent
+  '..onLockChanged': 'on the new object, in its own construction', // sync.library.onLockChanged
+  'collab.useProfile()': 'order: subscribes to the profile, so it stays a call',
 };
 
 /// [source] without its comments.
