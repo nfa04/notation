@@ -1424,12 +1424,7 @@ class SyncLibrary {
     await notes.locks.putLock(info.id, lock.copyWith(open: !lockedHere));
     if (!lockedHere) {
       // (there is no key here to write the note's block with: what was made from it is kept apart until it is opened)
-      await _db.rawQuery('PRAGMA secure_delete = ON'); // (what is taken out is zeroed, as what [LockRepository.purgeContent] takes)
-      try {
-        await notes.locks.hidden.putAwayStudy(info.id);
-      } finally {
-        await _db.rawQuery('PRAGMA secure_delete = OFF');
-      }
+      await notes.locks.hidden.putAwayStudy(info.id);
       await NoteLockService.wipePurged(notes, files, await notes.locks.purgeContent(info.id));
       await notes.locks.markClosed(info.id);
       await onLockChanged?.call(info.id, locked: true);

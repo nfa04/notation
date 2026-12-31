@@ -334,16 +334,11 @@ class HiddenText {
   Future<void> startup() async {
     final closed = await LockedStudy.closedNotes(_db);
     if (closed.isNotEmpty) {
-      await _db.rawQuery('PRAGMA secure_delete = ON');
-      try {
-        for (final id in closed) {
-          await putAwayStudy(id);
-          await _db.update('mastery_log', {'ref': null}, where: "note_id = ? AND kind = 'quiz' AND ref IS NOT NULL", whereArgs: [id]);
-        }
-        await sweepChats();
-      } finally {
-        await _db.rawQuery('PRAGMA secure_delete = OFF');
+      for (final id in closed) {
+        await putAwayStudy(id);
+        await _db.update('mastery_log', {'ref': null}, where: "note_id = ? AND kind = 'quiz' AND ref IS NOT NULL", whereArgs: [id]);
       }
+      await sweepChats();
       try {
         await _db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
       } catch (_) {

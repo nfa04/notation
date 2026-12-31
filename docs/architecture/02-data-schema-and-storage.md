@@ -13,6 +13,7 @@ This volume documents Notation's complete persistence layer: the SQLite v93 sche
 - **Connection pragmas (`onConfigure`):**
   - `PRAGMA busy_timeout = 5000`
   - `PRAGMA foreign_keys = ON`
+  - `PRAGMA secure_delete = ON` (`AppDatabase.secureDelete`, also on the copies of the database that are written to): deleted and replaced content is zeroed, also in freed pages (`FAST` would leave those). Deleting large rows then costs a write of their size: about 0.1 to 0.15 s more for 20 MB of strokes on a desktop SSD.
   - `PRAGMA journal_mode = WAL`
   - `PRAGMA synchronous = NORMAL`
 - **Downgrade protection:** Opening a database whose `user_version > schemaVersion` throws `StateError` without modifying the file.

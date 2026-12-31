@@ -168,9 +168,6 @@ void main() {
   });
 
   test('the words of a locked note are not in the database bytes, and putting it away again does not rebuild the search index', () async {
-    // (rows are zeroed as they are deleted from the start, so that what is read below is what the lock leaves behind, not what an
-    // ordinary save freed before it)
-    await db.rawQuery('PRAGMA secure_delete = ON');
     // (enough different words for several pages of the index: the first word of a page also stands in note_fts_idx)
     final words = [for (final c in 'abcdefghij'.split('')) for (var i = 0; i < 600; i++) '${c}qzx$i'];
     final lockedId = await repo.createNote(title: 'Diary', id: 'words-1');
@@ -205,8 +202,6 @@ void main() {
     // opened and put away again: nothing of it went into the index, so there is nothing to rebuild it for
     final before = await indexData();
     expect(await locks.unlock(lockedId, 'correct horse'), isTrue);
-    // (what opening it left behind in free pages is dropped, so that the bytes show what putting it away leaves)
-    await db.execute('VACUUM');
     expect(await found(), isNotEmpty);
     await locks.seal(lockedId);
     expect(await found(), isEmpty);
@@ -216,7 +211,6 @@ void main() {
   });
 
   test('a note left open when the app stopped is taken out of the database bytes at the next start', () async {
-    await db.rawQuery('PRAGMA secure_delete = ON');
     final words = [for (final c in 'abcdefghij'.split('')) for (var i = 0; i < 600; i++) '${c}qzx$i'];
     final id = await repo.createNote(title: 'Diary', id: 'words-4');
     await locks.lockEncrypted(id, 'correct horse');
@@ -224,7 +218,6 @@ void main() {
     final n = (await repo.loadNote(id))!;
     n.documentText = words.join(' ');
     await repo.saveNote(n);
-    await db.execute('VACUUM'); // (as above)
     await db.close(); // (the app stops with the note open)
 
     db = await AppDatabase.open(path: p.join(dir.path, 'notes.db'));
@@ -233,6 +226,26 @@ void main() {
     await next.startup();
 
     expect((await repo.locks.lockRow(id))!.open, isFalse);
+    final bytes = StringBuffer();
+    for (final f in [File(p.join(dir.path, 'notes.db')), File(p.join(dir.path, 'notes.db-wal'))]) {
+      if (await f.exists()) bytes.write(latin1.decode(await f.readAsBytes(), allowInvalid: true));
+    }
+    final all = bytes.toString();
+    expect([for (final w in words) if (all.contains(w)) w], isEmpty);
+  });
+
+  test('a passage edited away before the note was locked is not in the database bytes', () async {
+    final words = [for (final c in 'abcdefghij'.split('')) for (var i = 0; i < 300; i++) '${c}qzx$i'];
+    final id = await repo.createNote(title: 'Diary', id: 'words-5');
+    final n = (await repo.loadNote(id))!;
+    n.documentText = words.join(' ');
+    await repo.saveNote(n);
+    // taken out bit by bit, as typing does it, until nothing of it is left
+    for (var end = words.length; end >= 0; end -= 100) {
+      n.documentText = 'kept ${words.take(end).join(' ')}';
+      await repo.saveNote(n);
+    }
+    await locks.lockEncrypted(id, 'correct horse');
     final bytes = StringBuffer();
     for (final f in [File(p.join(dir.path, 'notes.db')), File(p.join(dir.path, 'notes.db-wal'))]) {
       if (await f.exists()) bytes.write(latin1.decode(await f.readAsBytes(), allowInvalid: true));

@@ -191,46 +191,36 @@ class LockRepository {
   }
 
   Future<void> _writeLock(String id, LockRow lock, Map<String, Object?> blob) async {
-    final secure = lock.mode != 0;
-    if (secure) await _db.rawQuery('PRAGMA secure_delete = ON');
-    try {
-      await _db.transaction((txn) async {
-        final wasLocked = await NoteTextRepository.lockedBefore(txn, id); // (asked before the lock is written below)
-        await txn.insert(
-          'note_locks',
-          {
-            'note_id': id,
-            'mode': lock.mode,
-            'salt': lock.salt,
-            'iterations': lock.iterations,
-            'verifier': lock.verifier,
-            'nonce': lock.nonce,
-            ...blob,
-            'open': lock.open ? 1 : 0,
-            'wrapped_key': lock.wrappedKey,
-            'kdf': lock.kdf,
-            'aad_version': lock.aadVersion,
-            'aad_note_id': lock.aadNoteId,
-            'aad_origin_ver': lock.aadOriginVersion,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-        await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
-        if (lock.mode != 0) {
-          await NoteTextRepository.purgeNoteFts(txn, id, wasLocked: wasLocked);
-          await LinkRepository.deleteNoteLinks(txn, id);
-        } else {
-          await NoteTextRepository.reindexNoteFts(txn, id);
-          await LinkRepository.reindexNoteLinks(txn, id);
-        }
-      });
-    } finally {
-      if (secure) {
-        try {
-          await _db.rawQuery('PRAGMA secure_delete = OFF');
-        } catch (_) {}
+    await _db.transaction((txn) async {
+      final wasLocked = await NoteTextRepository.lockedBefore(txn, id); // (asked before the lock is written below)
+      await txn.insert(
+        'note_locks',
+        {
+          'note_id': id,
+          'mode': lock.mode,
+          'salt': lock.salt,
+          'iterations': lock.iterations,
+          'verifier': lock.verifier,
+          'nonce': lock.nonce,
+          ...blob,
+          'open': lock.open ? 1 : 0,
+          'wrapped_key': lock.wrappedKey,
+          'kdf': lock.kdf,
+          'aad_version': lock.aadVersion,
+          'aad_note_id': lock.aadNoteId,
+          'aad_origin_ver': lock.aadOriginVersion,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
+      if (lock.mode != 0) {
+        await NoteTextRepository.purgeNoteFts(txn, id, wasLocked: wasLocked);
+        await LinkRepository.deleteNoteLinks(txn, id);
+      } else {
+        await NoteTextRepository.reindexNoteFts(txn, id);
+        await LinkRepository.reindexNoteLinks(txn, id);
       }
-    }
+    });
   }
 
   Future<void> removeLock(String id) async {
@@ -290,23 +280,14 @@ class LockRepository {
         files.add(r['path'] as String);
       }
     }
-    // (the rows are overwritten with zeros as they are deleted, for this purge only: the setting costs every other delete, and
-    // is per connection)
     // (what other conversations say of it goes too; from here on nothing of it is written back)
     hidden.closing(id);
-    await _db.rawQuery('PRAGMA secure_delete = ON');
-    try {
-      await _purge(id, tables, columns, hasMarksBase: hasMarksBase, hasDigestBase: hasDigestBase);
-      await study.purge(id);
-      await scrubGraphs(_db, {id});
-      // (not in a copy from before an upgrade whose settings have no place for what is written)
-      if (tables.contains('settings') && tables.contains('note_locks') && (await columnsOf('settings')).containsAll(const ['changed_at', 'hlc'])) await hidden.sweepChats();
-      if (extraPurge != null) await extraPurge();
-    } finally {
-      try {
-        await _db.rawQuery('PRAGMA secure_delete = OFF');
-      } catch (_) {}
-    }
+    await _purge(id, tables, columns, hasMarksBase: hasMarksBase, hasDigestBase: hasDigestBase);
+    await study.purge(id);
+    await scrubGraphs(_db, {id});
+    // (not in a copy from before an upgrade whose settings have no place for what is written)
+    if (tables.contains('settings') && tables.contains('note_locks') && (await columnsOf('settings')).containsAll(const ['changed_at', 'hlc'])) await hidden.sweepChats();
+    if (extraPurge != null) await extraPurge();
     try {
       // the write-ahead log still holds the pages that were changed: fold it into the file and cut it short
       await _db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');

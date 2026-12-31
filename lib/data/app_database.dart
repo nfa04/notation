@@ -41,6 +41,9 @@ class AppDatabase {
         onConfigure: (db) async {
           await db.rawQuery('PRAGMA busy_timeout = 5000');
           await db.execute('PRAGMA foreign_keys = ON');
+          // what is deleted or replaced is overwritten with zeros, on every connection from the start: what a person removes from a note
+          // is not left in the file, whether the note is locked at that time or later (see [secureDelete])
+          await secureDelete(db);
           // a write-ahead log makes a small change cost one append instead of several syncs of the
           // whole file; NORMAL still survives a crash of the app (only a power cut can lose the last
           // commit). They are asked as queries: some platforms refuse these as statements.
@@ -107,6 +110,10 @@ class AppDatabase {
     }
     throw failure!;
   }
+
+  /// `PRAGMA secure_delete = ON` for [db], a connection that writes notes: deleted content is zeroed, also in pages that are freed
+  /// (`FAST` would leave those as they are). It costs deletes of large rows a write of their size.
+  static Future<void> secureDelete(Database db) => db.rawQuery('PRAGMA secure_delete = ON');
 
   /// How often the database is checked when nothing calls for it sooner.
   static const checkEvery = Duration(days: 7);
@@ -280,6 +287,7 @@ class AppDatabase {
     try {
       db = await databaseFactory.openDatabase(copy, options: OpenDatabaseOptions(singleInstance: false));
       await db.rawQuery('PRAGMA busy_timeout = 5000');
+      await secureDelete(db);
       final hasLocks = (await db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'note_locks'")).isNotEmpty;
       if (hasLocks) {
         final repo = LockRepository(db);
