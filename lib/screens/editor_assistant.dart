@@ -111,6 +111,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       // (not a dependency: the services never change, and this is also made from initState)
       ..jobs = context.getInheritedWidgetOfExactType<AppScope>()?.services.jobs
       ..web = webSettings == null ? null : (() => webSettings.current)
+      ..textSources = TextSources.over(repo)
       ..restoreCards()
       ..restoreChat();
     if (widget.student case final student?) tellTutor(chat, student, noteId: id);
@@ -529,6 +530,8 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       unawaited(_keepWithNote(clean, title));
       return;
     }
+    // (what the assistant says may come from text that is not the person's own: the note carries that on)
+    if (ai) unawaited(_assistant?.markSaved(widget.noteId));
     final placing = ai ? _placing(clean) : null;
     if (target == AddTarget.textBox || _infinite) return _addAnswerToNote(clean, placing: placing);
     if (_documentController.readingView) {

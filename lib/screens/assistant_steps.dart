@@ -226,7 +226,7 @@ class AssistantSteps extends StatelessWidget {
       if (detail != null) _detail(context, detail),
       if (step.preview != null && step.preview!.lines.isNotEmpty) _diff(context, step.preview!, '$index-$j'),
       if (step.result.isNotEmpty) _result(context, step.result),
-      ..._leave(context, step.permission ?? step.tool?.permission, step.tool, step.afterWeb),
+      ..._leave(context, step.permission ?? step.tool?.permission, step.tool, step.afterWeb, step.foreign),
     ]);
   }
 
@@ -249,9 +249,11 @@ class AssistantSteps extends StatelessWidget {
   /// The question of a card and its buttons.
   ///
   /// [afterWeb]: web text was in the conversation, so it can only be allowed this once; also a tool without a permission is asked about then.
-  List<Widget> _leave(BuildContext context, ExtensionPermission? permission, [AgentTool? tool, bool afterWeb = false]) {
-    if (permission == null && !afterWeb) return const [];
-    final once = afterWeb || chat.asksEachTurn(permission!);
+  ///
+  /// [foreign]: why it asks after other foreign text (empty: it does not); it can only be allowed this once too.
+  List<Widget> _leave(BuildContext context, ExtensionPermission? permission, [AgentTool? tool, bool afterWeb = false, String foreign = '']) {
+    if (permission == null && !afterWeb && foreign.isEmpty) return const [];
+    final once = afterWeb || foreign.isNotEmpty || chat.asksEachTurn(permission!);
     final cloud = permission != null && chat.asksEachTurn(permission);
     final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return [
@@ -262,6 +264,11 @@ class AssistantSteps extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Text('The assistant has read web pages for this. Until you start a new conversation, it asks before every change.', key: const ValueKey('agent-web-note'), style: muted),
+        ),
+      if (foreign.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text.verbatim(foreign, key: const ValueKey('agent-foreign-note'), style: muted),
         ),
       const SizedBox(height: 6),
       if (cloud)
@@ -345,7 +352,7 @@ class _AskCardState extends State<_AskCard> {
             if (open && preview != null && preview.lines.isNotEmpty) card._diff(context, preview, '${card.index}-$j'),
           ]);
         }(),
-      ...card._leave(context, all[widget.first].permission, all[widget.first].tool, asked.any((j) => all[j].afterWeb)),
+      ...card._leave(context, all[widget.first].permission, all[widget.first].tool, asked.any((j) => all[j].afterWeb), asked.map((j) => all[j].foreign).firstWhere((why) => why.isNotEmpty, orElse: () => '')),
     ]);
   }
 }

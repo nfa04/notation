@@ -22,7 +22,12 @@
       }
     }
   },
+  "msg_so_it_asks_before_it_doe_0e24fa6f": "So it asks before it does this.",
   "msg_the_first_ones_are_shown_62d3fdc9": " (the first ones are shown)",
+  "msg_this_chat_has_read_a_pdf_cb21da55": "This chat has read a PDF or another file that you imported.",
+  "msg_this_chat_has_read_text_509508d1": "This chat has read text of unknown origin.",
+  "msg_this_chat_has_read_text_554d27f5": "This chat has read text that others can write in.",
+  "msg_this_chat_has_read_text_750a1861": "This chat has read text saved from the web.",
   "msg_title_improved_by_the_la_0254f463": " (title improved by the language model)",
   "msg_too_many_requests_or_no_fc1d02cd": " (too many requests, or no credit left)",
   "msg_tag_is_taken_off_n_notes_e6e42607": "\"#{tag}\" is taken off {n} notes. The notes are kept.",

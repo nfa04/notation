@@ -559,6 +559,8 @@ extension _Rounds on AssistantChat {
       final results = <String>[];
       // (calls next to each other that only read, and need no leave, run at the same time; calls next to each other that need the
       // same leave are asked about together and run one after the other; any other runs alone and in its place)
+      // (before any call is weighed: what the model was given so far may be somebody else's writing)
+      await _lookForeign(answer);
       var at = 0;
       while (at < calls.length) {
         if (at >= most) {
@@ -731,6 +733,8 @@ extension _Rounds on AssistantChat {
   bool _needsLeave(_Turn turn, AgentTool tool, ExtensionPermission? permission) {
     // before any other rule: once web text was in the conversation, whatever does not only read is asked about, whatever was allowed
     if (_webRead && !tool.onlyReads) return true;
+    // then: after other foreign text, what reaches beyond the open note is asked about, whatever was allowed
+    if (_foreign.isNotEmpty && asksAfterForeignText(tool.name, onlyReads: tool.onlyReads, directly: turn.directly, openNote: turn.openNote, maker: tool is MakerTool)) return true;
     if (permission == null || (turn.readOnly && permission == ExtensionPermission.noteRead)) return false;
     if (turn.readOnly) return !_covered(permission);
     // study material: a job the model starts itself is always asked about; asked for, it is free for the open note, and reaching other
@@ -753,6 +757,7 @@ extension _Rounds on AssistantChat {
     final step = AgentStep(ready.tool, ready.action, ready.ask ? AgentStepState.asking : AgentStepState.running, ready.permission)
       ..preview = preview
       ..afterWeb = ready.ask && _webRead && !ready.tool.onlyReads
+      ..foreign = ready.ask && !_webRead && _foreignHolds(ready.tool) ? foreignTextReason(_foreign) : ''
       ..args = ready.call.args;
     answer.steps = [...answer.steps, step];
     return step;
@@ -863,7 +868,7 @@ extension _Rounds on AssistantChat {
 
   /// Keeps what a card allowed. After web text, a card for a change covers only the calls on it: nothing is kept.
   void _allowFor(_Ready ready, AgentChoice choice) {
-    if (_webRead && !ready.tool.onlyReads) return;
+    if (_webRead && !ready.tool.onlyReads || _foreignHolds(ready.tool)) return;
     if (ready.permission case final permission?) _allow(choice, permission);
   }
 
@@ -920,6 +925,7 @@ extension _Rounds on AssistantChat {
         final made = step.madeNote;
         if (made != null) step.madeStamp = await agent.api.noteStamp(made);
       }
+      if (!tool.onlyReads) await _markWritten(tool, step);
       // (what was read of the open note, to check what the answer cites of it; read again, as the turn may have changed it)
       final ofNote = turn.beside && const {'note.get', 'note.pages', 'note.find', 'pdf.read', 'pdf.search'}.contains(tool.name) && '${call.args['id'] ?? ''}'.isEmpty;
       final doc = ofNote ? await index!() : null;

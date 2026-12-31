@@ -360,7 +360,7 @@ Note: `lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `ex
 - `TabVisibility.hidden`, `userAgentHeader` (`{}` on web for CORS), `userMessage` / `AiServiceError`, `wholeNumber` / `realNumber` (web/Wasm BigInt safety), `openInBrowser`.
 - `lib/net/extra_roots.dart`: Windows Mozilla CA bundle (`assets/certs/ca-bundle.pem`).
 - `lib/legal/bundled_licenses.dart`: 16 bundled non-pub license entries.
-- `lib/profile/user_profile.dart`: `UserProfile` (`collab_name`, `profile_id` 16-hex, `intro_done`, wraps `Authorship`).
+- `lib/profile/user_profile.dart`: `UserProfile` (`collab_name`, `profile_id` 16-hex, `profile_ids_before`: the ids `adopt` replaced, `intro_done`, wraps `Authorship`).
 
 ---
 

@@ -86,6 +86,7 @@ class SettingPolicy {
 
   static const Set<String> _backupExcludedExact = {
     'profile_id',
+    'profile_ids_before',
     'shared_with_me',
     'google_drive_client_id',
     'googledrive_client_id',

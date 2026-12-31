@@ -25,6 +25,7 @@ void main() {
       'sync_device_identity',
       'lock_guess:n1',
       'profile_id',
+      'profile_ids_before',
       'google_drive_client_secret',
       'ice_relay_urls',
       'graph_background_enabled',

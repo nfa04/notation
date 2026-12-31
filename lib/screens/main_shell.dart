@@ -112,6 +112,7 @@ import '../data/note_sort.dart' show NoteSort;
 import '../data/file_gc.dart';
 import '../data/live_query.dart';
 import '../data/repo_changes.dart';
+import '../data/text_sources.dart';
 import '../painters/canvas_painters.dart' show InkLayerPainter;
 import '../painters/soft_strokes.dart' show softRaster;
 import 'bulk_note_actions.dart' show selectionBarsShowing;
@@ -556,6 +557,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       )
       ..jobs = _app.jobs
       ..web = (() => _app.webSearch.current)
+      ..textSources = TextSources.over(_app.repository)
       ..restoreChat();
     tellTutor(chat, _student);
     return chat;
@@ -1328,6 +1330,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       messenger.showSnackBar(SnackBar(content: Text('Downloading the note...'), duration: const Duration(seconds: 30)));
       try {
         final result = await share.openCopy(invite);
+        await markTextSource(_app.repository, result.noteId, TextSource.shared);
         await _app.collab!.rememberCopy(result.noteId, invite);
         messenger.hideCurrentSnackBar();
         if (mounted) await _go(index: 3, note: result.noteId);

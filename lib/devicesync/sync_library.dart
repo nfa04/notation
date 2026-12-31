@@ -14,6 +14,7 @@ import '../data/note_data.dart';
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
+import '../data/text_sources.dart' show foreignMarkPrefix;
 import '../data/repo_changes.dart';
 import '../lock/lock_crypto.dart' show sameBytes;
 import '../data/safe_names.dart';
@@ -1361,14 +1362,15 @@ class SyncLibrary {
   }
 
   /// Whether the note here has something of the AI's that the note file [bytes] of another device lacks: the same text written later here, or
-  /// something the person wrote here after the two last agreed ([since]; a text removed there after that is not brought back).
+  /// something the person wrote here after the two last agreed ([since]; a text removed there after that is not brought back). A mark of
+  /// where text came from counts whenever it is missing there: it has no time of its own, and none is ever removed.
   Future<bool> _aiAhead(String id, Uint8List bytes, {required int since}) async {
     final mine = await notes.ai.of(id);
     if (mine.isEmpty) return false;
     final theirs = {for (final r in decodeNoteFile(bytes).ai) (r.kind, r.key): r.createdAt.millisecondsSinceEpoch};
     return mine.any((r) {
       final at = r.createdAt.millisecondsSinceEpoch, other = theirs[(r.kind, r.key)];
-      return other != null ? at > other : r.userMade && at > since;
+      return other != null ? at > other : r.userMade && (at > since || r.kind == NoteAiRow.originKind && r.key.startsWith(foreignMarkPrefix));
     });
   }
 

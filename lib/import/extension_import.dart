@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../data/note_repository.dart';
+import '../data/text_sources.dart';
 import '../data/pdf_note.dart';
 import '../data/tag_repository.dart';
 import '../extensions/extension_service.dart' show ImportedNote;
@@ -149,6 +150,7 @@ Future<ImportReport> importExtensionNotes({
         note.documentText = out.toString();
         await repository.saveNote(note);
       }
+      await markTextSource(repository, id, TextSource.imported);
       if (n.created != null || n.updated != null) {
         // the dates the other app had (they are set after the save, which dated the note by now)
         final was = await repository.noteTimes(id);
