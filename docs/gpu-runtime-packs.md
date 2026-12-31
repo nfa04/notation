@@ -3,6 +3,7 @@
 The ONNX Runtime that comes with the app runs on the processor only. For a graphics card the app opens a **runtime pack** instead:
 a folder with a whole ONNX Runtime (`libonnxruntime.so` and provider libraries on Linux, or `onnxruntime.dll` and `DirectML.dll` on Windows). Settings > AI >
 *Graphics card runtime* lists the packs and saves the pick; it takes effect when the app is started again.
+Packs exist for x86_64 only: the arm64 build does not offer them.
 
 Packs go in `<app data folder>/onnx_runtimes/<name>/`:
 - **Linux:** `~/.local/share/<app id>/onnx_runtimes/`; choice saved in `~/.config/flutter_onnxruntime/library` (or `FLUTTER_ONNXRUNTIME_LIBRARY`).

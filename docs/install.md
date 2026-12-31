@@ -36,14 +36,15 @@ What to know about the free Apple ID:
 
 ## Windows
 
-1. Download `Notation-windows-x64-setup.exe` and run it. Windows SmartScreen may say the app is unrecognised, because it is not signed with a paid certificate: choose **More info → Run anyway**.
+1. Download `Notation-windows-x64-setup.exe` (Intel and AMD) or `Notation-windows-arm64-setup.exe` (ARM, such as Snapdragon laptops; *Settings → System → About → System type* says which) and run it. Windows SmartScreen may say the app is unrecognised, because it is not signed with a paid certificate: choose **More info → Run anyway**.
 2. Click through the installer. It installs for your user only (no administrator password) unless you choose otherwise, adds Notation to the Start menu, and installs the Visual C++ runtime if your PC lacks it. Update by running the newer setup; remove it under *Settings → Apps*.
-3. Prefer no installer? `Notation-windows-x64.zip` is the portable version: unzip the whole folder (keep its files together) and run `notation.exe`. It needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) if Windows reports a missing `VCRUNTIME140.dll`.
-* **GPU acceleration:** Windows builds bundle CPU ONNX Runtime. For a DirectML runtime pack (NVIDIA, AMD, and Intel DirectX 12 GPUs), see [gpu-runtime-packs.md](gpu-runtime-packs.md).
+3. Prefer no installer? `Notation-windows-x64.zip` or `Notation-windows-arm64.zip` is the portable version: unzip the whole folder (keep its files together) and run `notation.exe`. It needs the Visual C++ Redistributable ([x64](https://aka.ms/vs/17/release/vc_redist.x64.exe), [arm64](https://aka.ms/vs/17/release/vc_redist.arm64.exe)) if Windows reports a missing `VCRUNTIME140.dll`.
+* **GPU acceleration:** Windows builds bundle CPU ONNX Runtime. For a DirectML runtime pack (x64 only; NVIDIA, AMD, and Intel DirectX 12 GPUs), see [gpu-runtime-packs.md](gpu-runtime-packs.md).
 
 ## <a id="linux"></a>Linux
 
-Flatpak: download `Notation-linux-x86_64.flatpak` and run `flatpak install --user Notation-linux-x86_64.flatpak`, then start
+Flatpak: download `Notation-linux-x86_64.flatpak` (Intel and AMD) or `Notation-linux-aarch64.flatpak` (64-bit ARM; `uname -m`
+says which one your computer is) and run `flatpak install --user` with that file, then start
 Notation from the application menu or with `flatpak run io.github.nfa04.notation`.
 
 * **Non-Flatpak `notation://` deep links:** run `tool/install_linux_link_handler.sh` to register the desktop URL handler.

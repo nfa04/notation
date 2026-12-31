@@ -99,7 +99,7 @@ classDiagram
 
 ## 2. Extensions Runtime (`lib/extensions/`, `extensions/`)
 
-Extensions run ECMAScript inside QuickJS (`package:jsf` 1.2.1 pinned exact) spawned in a dedicated Dart `Isolate` per run. There is no filesystem, network, `require`, DOM, or external timer access inside QuickJS. Code execution is **disabled on web** (`ExtensionService.canRun == false`); code-free declarative `brushes` still work.
+Extensions run ECMAScript inside QuickJS (`package:jsf` 1.2.1, vendored in `packages/jsf` so that Windows arm64 compiles it from source) spawned in a dedicated Dart `Isolate` per run. There is no filesystem, network, `require`, DOM, or external timer access inside QuickJS. Code execution is **disabled on web** (`ExtensionService.canRun == false`); code-free declarative `brushes` still work.
 
 ```mermaid
 sequenceDiagram
