@@ -128,10 +128,18 @@ bool asksOtherWay(String request) {
 }
 
 /// Whether [answer] says that something is not there or cannot be seen (any denial counts: it only decides whether a look is asked for).
-/// One that cites a passage has found something: "no pencil" is then what the note says.
-bool saysNotThere(String answer) => !RegExp(r'\[[^\]\n]{2,} - [^\]\n]*\d\]').hasMatch(answer) && RegExp(
-        r"\b(?:not|no|none|nothing|cannot|can t|don t|doesn t|didn t|isn t|unable|without|nicht|kein\w*|nichts|leider|pas|aucun\w*|rien|ningun\w*|nada|non|nessun\w*|niente|nulla)\b")
-    .hasMatch(plainWords(answer));
+/// In one that cites a passage "no pencil" may be what the note says: there it has to be said of the notes ("I could not find it").
+bool saysNotThere(String answer) {
+  final said = plainWords(answer);
+  if (RegExp(r'\[[^\]\n]{2,} - [^\]\n]*\d\]').hasMatch(answer)) return _foundNothing.hasMatch(said);
+  return RegExp(
+          r"\b(?:not|no|none|nothing|cannot|can t|don t|doesn t|didn t|isn t|unable|without|nicht|kein\w*|nichts|leider|pas|aucun\w*|rien|ningun\w*|nada|non|nessun\w*|niente|nulla)\b")
+      .hasMatch(said);
+}
+
+final _foundNothing = RegExp(r'\b(?:(?:not|cannot|can t|couldn t|don t|didn t|doesn t|unable to) (?:\w+ ){0,2}?(?:find|found|see|say|says|mention|mentions|mentioned|contain|contains|tell|state|include)|(?:say|says|found|find|contain|contains|mention|mentions) nothing|nothing (?:about|on)|no (?:mention|information|notes?|passage)|'
+    r'(?:nicht|nichts|keine?n?) (?:\w+ ){0,3}?(?:finden|gefunden|erwahnt|steht|enthalten|angaben|informationen?|notiz(?:en)?)|(?:finde|steht|stehen|enthalt|enthalten|sagen) (?:\w+ ){0,3}?(?:nicht|nichts|keine?n?)|'
+    r'(?:trouve|mentionne|contiennent|contient|disent|dit) (?:pas|rien|aucun\w*)|pas trouve|no (?:\w+ )?(?:encuentro|encontre|dicen?|mencionan?|contienen?)|non (?:\w+ )?(?:trovo|trovato|dicono|dice|menzionano?|contengono|contiene))\b');
 
 /// Whether [request] is only about a task there is already (to tick it off, to take it away): none is to be added for it.
 bool aboutTaskThere(String request) {

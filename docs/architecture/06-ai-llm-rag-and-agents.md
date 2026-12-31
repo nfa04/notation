@@ -268,7 +268,7 @@ flowchart TD
     C -->|"yes, or told already"| A["Shown to the user"]
 ```
 
-- `toLookUp`: a question about other notes (`asksOtherNotes`) or about plans and tasks (`asksOwnPlans`) is not answered with "not there" (`saysNotThere`) before a tool that knows it was used (`AiTexts.lookUp`). In the conversation about all notes this holds for every question. An answer that cites a passage has found something and stands.
+- `toLookUp`: a question about other notes (`asksOtherNotes`) or about plans and tasks (`asksOwnPlans`) is not answered with "not there" (`saysNotThere`) before a tool that knows it was used (`AiTexts.lookUp`). In the conversation about all notes this holds for every question. An answer that cites a passage stands unless it says outright that nothing was found ("no pencil" is then what the note says).
 - `meansAllNotes`: "all my notes about ..." is not left at the notes that were at hand without a look for others (`AiTexts.allMeant`).
 - `_webUnused`: an answer after a web search that opened no page and names none is sent back once (`AiTexts.webUnread`).
 - `tasks.add` is refused once when the due day is today and nobody said so (`mayMeanToday`), when a reminder was wanted (`wantsReminder`), or when the request is about a task that should be there already (`aboutTaskThere`).
