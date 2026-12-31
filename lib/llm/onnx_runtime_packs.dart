@@ -11,7 +11,7 @@ import 'download.dart';
 
 /// A runtime pack: a folder with a whole ONNX Runtime (libonnxruntime.so and the provider libraries of one build next to it) that
 /// has the providers of a graphics card (CUDA, OpenVINO, MIGraphX). The app's own runtime is built for the processor only; a pack
-/// replaces it at the next start. Only Linux has packs so far.
+/// replaces it at the next start. Only x86_64 Linux has packs so far.
 class OnnxRuntimePack {
   /// The folder's name, shown to the user (for example 'migraphx-rocm-7.1').
   final String name;
@@ -21,7 +21,8 @@ class OnnxRuntimePack {
   const OnnxRuntimePack(this.name, this.library);
 }
 
-bool get onnxRuntimePacksSupported => !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+// Platform.version ends in the platform and CPU, such as `on "linux_arm64"`
+bool get onnxRuntimePacksSupported => !kIsWeb && defaultTargetPlatform == TargetPlatform.linux && !Platform.version.contains('arm64');
 
 /// Where the packs are kept: one folder each in `onnx_runtimes` of the app's data.
 Future<Directory> onnxRuntimePackFolder() async => Directory(p.join((await getApplicationSupportDirectory()).path, 'onnx_runtimes'));

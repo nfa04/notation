@@ -77,7 +77,7 @@ flowchart LR
     PUSH --> XVS["cross-version-sync.yml (0.2.2/0.3.0/new)"]
     PUSH --> NP["native-priority.yml (Linux/macOS/Win)"]
     PUSH --> SS["screenshots.yml (9 phone + 9 desktop PNGs)"]
-    PUSH --> BLD["builds.yml\nApple (iOS ipa, macOS zip+dmg),\nWeb, Windows (Inno), Android (split+univ),\nLinux tarball -> Flatpak"]
+    PUSH --> BLD["builds.yml\nApple (iOS ipa, macOS zip+dmg),\nWeb, Windows x64+arm64 (Inno), Android (split+univ),\nLinux x64+arm64 tarball -> Flatpak"]
     TAG["Tag v*"] --> REL["release.yml\ncalls builds.yml, verifies tag==pubspec,\naltstore.json + SHA256SUMS.txt -> GitHub Release\n(excludes web-build & ios-appstore)"]
     CRON["Nightly / Branch"] --> NGT["nightly.yml (pinned LLM + Whisper + smoke)"]
     CRON --> CML["coreml-check.yml + coreml-probe.yml"]

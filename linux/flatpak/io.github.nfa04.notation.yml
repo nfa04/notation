@@ -52,7 +52,12 @@ modules:
       - echo 'Icon=io.github.nfa04.notation' >> /app/share/applications/io.github.nfa04.notation.desktop
     sources:
       - type: dir
+        only-arches: [x86_64]
         path: ../../build/linux/x64/release/bundle
+        dest: bundle
+      - type: dir
+        only-arches: [aarch64]
+        path: ../../build/linux/arm64/release/bundle
         dest: bundle
       - type: file
         path: ../notation.desktop.in

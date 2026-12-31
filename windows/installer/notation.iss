@@ -1,12 +1,15 @@
 ; Inno Setup script for the Windows installer. CI (builds.yml) calls it with
-;   iscc /DAppVersion=0.0.3 /DSourceDir=<Release folder> /DOutDir=<where to write> /DRedist=<file name of vc_redist.x64.exe next to this script, or nothing>
+;   iscc /DAppVersion=0.0.3 /DArch=<x64 or arm64> /DSourceDir=<Release folder> /DOutDir=<where to write> /DRedist=<file name of vc_redist.<arch>.exe next to this script, or nothing>
 ; Per-user install by default (no administrator rights); the user may choose "for all users" in the dialog.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
+#ifndef Arch
+  #define Arch "x64"
+#endif
 #ifndef SourceDir
-  #define SourceDir "..\..\build\windows\x64\runner\Release"
+  #define SourceDir "..\..\build\windows\" + Arch + "\runner\Release"
 #endif
 #ifndef Redist
   #define Redist ""
@@ -27,10 +30,15 @@ DefaultGroupName=Notation
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+#if Arch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 OutputDir={#OutDir}
-OutputBaseFilename=Notation-windows-x64-setup
+OutputBaseFilename=Notation-windows-{#Arch}-setup
 SetupIconFile=..\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\notation.exe
 Compression=lzma2/max
@@ -73,5 +81,5 @@ function NeedsVcRedist: Boolean;
 var
   Installed: Cardinal;
 begin
-  Result := not (RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Installed', Installed) and (Installed = 1));
+  Result := not (RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\{#Arch}', 'Installed', Installed) and (Installed = 1));
 end;
