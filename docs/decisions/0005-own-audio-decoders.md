@@ -1,0 +1,23 @@
+# 0005: The project's own audio decoders
+
+**Status:** accepted.
+
+## Context
+Transcripts need the sound of audio and video files (AAC, MP3, Opus, Vorbis, FLAC, WAV in several containers) as samples, on every platform, the browser included.
+
+## Decision
+`pure_audio/`, a package of decoders in plain Dart: no native code, no ffmpeg, no platform channels, so that it runs the same everywhere. It reads files in pieces.
+
+## Alternatives
+- ffmpeg.
+- The platform's decoders through platform channels.
+
+Both are named by the package as what it does without. A comparison is not recorded.
+
+## Consequences
+- One code path for all platforms, tested against the output of ffmpeg and libopus.
+- The project maintains decoders that read files from anywhere: hostile-input and fuzz tests are part of the package.
+- Some formats are not supported (see `pure_audio/README.md`), and there are no encoders.
+- Ported code keeps its licences (BSD-3-Clause for Opus, MPL-2.0 for AAC and MP3).
+
+Sources: `pure_audio/README.md`, commits `2021ca8c` and `af18db64`.

@@ -23,6 +23,9 @@ Start with the [System Architecture Overview](architecture.md), then dive into a
 | [11 — UI Shell & 6-Platform Internals](architecture/11-ui-shell-and-platforms.md) | `MainShellNavigation`, responsive tabs & split panes, `Paper` widgets, Android (`FastInk.kt`, `HomeWidgets.kt`), iOS (`FastInk.swift`, `PencilInteraction.swift`, `NotationWidgets`), Linux, macOS, Windows, Web (IndexedDB, `pdfium_sync.js`, ORT WASM) |
 | [12 — Tooling, Testing & CI/CD](architecture/12-tooling-testing-and-ci.md) | Complete `tool/` catalog, `profile_app.dart`, >6,000 tests & invariant guards, the GitHub Actions workflows, Fastlane, F-Droid & Flathub status |
 
+## Why, and what must hold
+- [decisions/](decisions/README.md) — Decision records: context, decision, alternatives, consequences
+
 ---
 
 ## User & Feature Guides
