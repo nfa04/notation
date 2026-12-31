@@ -328,7 +328,8 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     final ordinary = [for (final to in ['B', 'C', 'D']) quoted('Heap', ConceptRelation.relatedTo, to, 'q')];
     final demoted = quoted('Heap', ConceptRelation.partOf, 'E', 'q');
     final out = demoteUnsaid([...ordinary, demoted]);
-    expect((out.made, out.relations.map((r) => r.to).toList()), (1, ['B', 'C', 'E']));
+    expect(out.made, 1);
+    expect(out.relations.map((r) => r.to), ['B', 'C', 'E']);
     // (none where the two have another relation)
     expect(after([quoted('Heap', ConceptRelation.isA, 'Tree', 'q'), quoted('Heap', ConceptRelation.partOf, 'Tree', 'q')]), [ConceptRelation.isA]);
   });
