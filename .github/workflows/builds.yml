@@ -304,24 +304,41 @@ jobs:
           retention-days: ${{ env.RETENTION_DAYS }}
           compression-level: 0
 
+  # like linux, each CPU on a runner of its own kind
   windows:
-    runs-on: windows-latest
+    name: windows ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
       WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
       WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      - uses: ./.github/actions/flutter
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
+          version: ${{ env.FLUTTER_VERSION }}
       - run: flutter pub get
       - run: |
           bash tool/google_drive_build.sh "$RUNNER_TEMP/drive.json"
           flutter build windows --release --dart-define-from-file="$RUNNER_TEMP/drive.json"
         shell: bash
+      # the JavaScript engine of arm64 is compiled here, not shipped by its authors: run their test of the library
+      - name: Test the JavaScript engine built from source
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          dir=build/windows/arm64/plugins/jsf/arm64
+          cmake -S packages/jsf/src -B "$dir" -DJSF_BUILD_TESTS=ON
+          cmake --build "$dir" --parallel
+          ctest --test-dir "$dir" --output-on-failure
       # Signs notation.exe (and later the installer) with the code-signing certificate of the secrets (docs/releasing.md); without them both stay unsigned.
       - name: Install the Windows signing certificate
         if: env.WINDOWS_CERT_PFX != ''
@@ -330,32 +347,32 @@ jobs:
           [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\codesign.pfx", [Convert]::FromBase64String($env:WINDOWS_CERT_PFX))
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
           "SIGNTOOL=$($signtool.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
-          & $signtool.FullName sign /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Notation" build\windows\x64\runner\Release\notation.exe
+          & $signtool.FullName sign /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Notation" build\windows\${{ matrix.arch }}\runner\Release\notation.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # the installer (Start-menu entry, uninstaller, notation:// links, Visual C++ runtime if missing); the folder stays as the portable version
       - name: Build the installer
         shell: pwsh
         run: |
           $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
-          Invoke-WebRequest https://aka.ms/vs/17/release/vc_redist.x64.exe -OutFile windows/installer/vc_redist.x64.exe
+          Invoke-WebRequest https://aka.ms/vs/17/release/vc_redist.${{ matrix.arch }}.exe -OutFile windows/installer/vc_redist.${{ matrix.arch }}.exe
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-          & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\build\windows\x64\runner\Release" "/DOutDir=$PWD\installer-out" "/DRedist=vc_redist.x64.exe" windows/installer/notation.iss
+          & $iscc "/DAppVersion=$version" "/DArch=${{ matrix.arch }}" "/DSourceDir=$PWD\build\windows\${{ matrix.arch }}\runner\Release" "/DOutDir=$PWD\installer-out" "/DRedist=vc_redist.${{ matrix.arch }}.exe" windows/installer/notation.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Sign the Windows installer
         if: env.WINDOWS_CERT_PFX != ''
         shell: pwsh
         run: |
-          & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Notation" installer-out\Notation-windows-x64-setup.exe
+          & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Notation" installer-out\Notation-windows-${{ matrix.arch }}-setup.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $env:SIGNTOOL verify /pa installer-out\Notation-windows-x64-setup.exe
+          & $env:SIGNTOOL verify /pa installer-out\Notation-windows-${{ matrix.arch }}-setup.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
-          name: notation-windows-setup
-          path: installer-out/Notation-windows-x64-setup.exe
+          name: notation-windows-setup-${{ matrix.arch }}
+          path: installer-out/Notation-windows-${{ matrix.arch }}-setup.exe
           if-no-files-found: error
           retention-days: ${{ env.RETENTION_DAYS }}
           compression-level: 0
@@ -363,8 +380,8 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
-          name: notation-windows-x64
-          path: build/windows/x64/runner/Release
+          name: notation-windows-${{ matrix.arch }}
+          path: build/windows/${{ matrix.arch }}/runner/Release
           if-no-files-found: error
           retention-days: ${{ env.RETENTION_DAYS }}
 
@@ -437,16 +454,24 @@ jobs:
           retention-days: ${{ env.RETENTION_DAYS }}
           compression-level: 0
 
+  # each CPU is built on a runner of its own kind: Flutter cannot cross-compile a Linux app
   linux:
-    runs-on: ubuntu-latest
+    name: linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      - uses: ./.github/actions/flutter
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
+          version: ${{ env.FLUTTER_VERSION }}
       - name: Linux build tools and libraries of the plugins
         run: |
           sudo apt-get update
@@ -456,18 +481,29 @@ jobs:
           bash tool/google_drive_build.sh "$RUNNER_TEMP/drive.json"
           flutter build linux --release --dart-define-from-file="$RUNNER_TEMP/drive.json"
       # a tarball, because an artifact would lose the executable bit; the flatpak job unpacks it
-      - run: tar -czf notation-linux-x64.tar.gz -C build/linux/x64/release bundle
+      - run: tar -czf notation-linux-${{ matrix.arch }}.tar.gz -C build/linux/${{ matrix.arch }}/release bundle
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-bundle
-          path: notation-linux-x64.tar.gz
+          name: linux-bundle-${{ matrix.arch }}
+          path: notation-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
 
   flatpak:
+    name: flatpak ${{ matrix.arch }}
     needs: linux
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+            flatpak_arch: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            flatpak_arch: aarch64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
@@ -476,20 +512,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: linux-bundle
-      # linux/flatpak/*.yml packages build/linux/x64/release/bundle
+          name: linux-bundle-${{ matrix.arch }}
+      # linux/flatpak/*.yml packages build/linux/<x64 or arm64>/release/bundle
       - run: |
-          mkdir -p build/linux/x64/release
-          tar -xzf notation-linux-x64.tar.gz -C build/linux/x64/release
+          mkdir -p build/linux/${{ matrix.arch }}/release
+          tar -xzf notation-linux-${{ matrix.arch }}.tar.gz -C build/linux/${{ matrix.arch }}/release
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           manifest-path: linux/flatpak/io.github.nfa04.notation.yml
           bundle: notation.flatpak
+          arch: ${{ matrix.flatpak_arch }}
           upload-artifact: false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
-          name: notation-linux-flatpak
+          name: notation-linux-flatpak-${{ matrix.arch }}
           path: notation.flatpak
           if-no-files-found: error
           retention-days: ${{ env.RETENTION_DAYS }}

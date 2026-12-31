@@ -1,6 +1,6 @@
 # Contributing to Notation
 
-Thanks for helping. Notation is an early beta (0.x), so bug reports with clear steps to reproduce them are as welcome as code.
+Thanks for helping. Notation is a beta (0.x), so bug reports with clear steps to reproduce them are as welcome as code.
 
 ## Reporting a bug or asking for a feature
 

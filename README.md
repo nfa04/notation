@@ -8,7 +8,7 @@ Notation is a note-taking and PDF app for the pen and the keyboard. It reads you
 and syncs your devices with each other without an account. It is free and open source, and runs on Linux, Windows, macOS,
 Android, iOS and in the browser, all from one Flutter code base.
 
-It is an early beta: it works and is used every day, but expect rough edges. Bug reports are welcome.
+It is a beta: it works and is used every day, but expect rough edges. Bug reports are welcome.
 
 ## What you can do with it
 
@@ -37,15 +37,38 @@ The language models, the handwriting and speech models and the dictionaries are 
 
 Every feature in detail: [docs/features.md](docs/features.md).
 
+## How it compares
+
+Notation sits between stylus/PDF note-taking apps, study tools and local-first knowledge bases. Here is how it compares to some of the main alternatives:
+
+| Feature | Notation | Goodnotes | OneNote | RemNote | Obsidian | Saber | Xournal++ |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Licence & price | Open source (AGPL-3.0), free | Proprietary, freemium | Proprietary, free (AI paid) | Proprietary, freemium | Closed source, free (sync paid) | Open source, free | Open source, free |
+| Platforms | Win, macOS, Linux, Android, iOS, Web | Win, macOS, Android, iOS, Web | Win, macOS, Android, iOS, Web | Win, macOS, Linux, Android, iOS, Web | Win, macOS, Linux, Android, iOS | Win, macOS, Linux, Android, iOS | Win, macOS, Linux |
+| Handwriting & stylus | Native | Native | Native | Native | Plugins | Native | Native |
+| PDF annotation | Yes (multi-PDF) | Yes | Printout | Yes | Plugins | Yes | Yes |
+| Typed notes & Markdown | Yes | Basic | Rich text | Yes | Yes | No | Basic |
+| Handwriting search & OCR | On-device | Yes | Yes | Cloud / AI | No | No | No |
+| Handwritten maths check | On-device step checker | Cloud AI (paid) | Math Assistant | No | No | No | No |
+| Flashcards & spaced repetition | Built-in (FSRS-6) | Study sets | No | Built-in (FSRS) | Plugins | No | No |
+| Knowledge graph | Built-in | No | No | Built-in | Built-in | No | No |
+| AI assistant & RAG | On-device or own API | Cloud (paid) | Copilot (paid) | Cloud (paid) | Plugins | No | No |
+| Sync without vendor account | E2EE P2P or own cloud | No (account / iCloud) | No (Microsoft) | Account for sync | Own sync or paid E2EE | Nextcloud (E2EE) | Own folder sync |
+| Live collaboration | E2EE P2P | Cloud | Cloud | Cloud | Paid / plugins | No | No |
+| Extensions & MCP | Both built-in | No | Add-ins | Plugins | Large plugin ecosystem | No | Lua plugins |
+| Maturity & distribution | Beta (unsigned / AltStore on iOS) | Mature, app stores | Mature, app stores | Mature, app stores | Mature, app stores | Mature, stores / F-Droid / Flathub | Mature, desktop repos |
+
+*Comparison reflects the main built-in capabilities as of late 2026; third-party apps evolve quickly, and several (especially Obsidian) cover additional workflows through community plugins.*
+
 ## Install
 
 Download it from the [releases page](https://github.com/nfa04/notation/releases/latest):
 
 | System | File |
 |---|---|
-| Windows | `Notation-windows-x64-setup.exe` (or the portable `.zip`) |
+| Windows | `Notation-windows-x64-setup.exe`, on ARM `Notation-windows-arm64-setup.exe` (or the portable `.zip`) |
 | macOS | `Notation-macos.dmg` |
-| Linux | `Notation-linux-x86_64.flatpak` |
+| Linux | `Notation-linux-x86_64.flatpak`, on ARM `Notation-linux-aarch64.flatpak` |
 | Android | `Notation-android-arm64.apk` (almost every current phone and tablet) |
 | iPhone and iPad | through AltStore, see the guide |
 

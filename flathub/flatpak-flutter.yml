@@ -114,14 +114,14 @@ modules:
 
       - type: archive
         only-arches: [x86_64]
-        url: https://github.com/masicai/onnxruntime-binaries/releases/download/v1.28.0/onnxruntime-linux-x64-1.28.0.tgz
-        sha256: 604a71d53433a5b5e0351d5f055cd66e16df823516e86bd3220c93d2ed51ded9
+        url: https://github.com/microsoft/onnxruntime/releases/download/v1.28.0/onnxruntime-linux-x64-1.28.0.tgz
+        sha256: a3e1b79d7bb1bf09696ce675f49e4064e6c81f6202b8225624fff0e93f8d6407
         strip-components: 1
         dest: downloads/onnxruntime
       - type: archive
         only-arches: [aarch64]
-        url: https://github.com/masicai/onnxruntime-binaries/releases/download/v1.28.0/onnxruntime-linux-aarch64-1.28.0.tgz
-        sha256: 42d66c6b5fdb217e56cfb146bf755c4af9e2c960511de8dc21fd016db8c13de1
+        url: https://github.com/microsoft/onnxruntime/releases/download/v1.28.0/onnxruntime-linux-aarch64-1.28.0.tgz
+        sha256: e15ff8b5d85afe6c144d97c6fd432254bf76a219daaf17658087d6ecb3e8f0bb
         strip-components: 1
         dest: downloads/onnxruntime
 
