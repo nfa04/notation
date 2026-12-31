@@ -49,6 +49,7 @@ class HandwritingService extends InkRecognizer {
     this.trainingPairs,
     GlmAdapterTrainer? trainer,
     this.mayTrainNow,
+    AdapterAutoTraining Function(HandwritingService service)? autoTraining,
   })  : glm = glm ?? GlmOcrService(),
         _trainer = trainer,
         _prefersFp16 = prefersFp16,
@@ -56,22 +57,24 @@ class HandwritingService extends InkRecognizer {
         _writeSetting = writeSetting {
     this.glm.addListener(notifyListeners);
     paddle?.addListener(notifyListeners);
+    auto = autoTraining?.call(this);
   }
 
   /// The lines the person corrected, which the reader can learn from (see [GlmAdapterTrainer]); null: no training is offered.
   final GlmTrainingPairs? trainingPairs;
   GlmAdapterTrainer? _trainer;
 
-  /// Whether training may go on now (charging, and the app quiet for a run that started by itself); null: only charging (see [glmMayTrainNow]).
+  /// Whether training may go on now; null: what [auto] says (charging, and the app quiet for a run that started by itself), and without it
+  /// only charging (see [glmMayTrainNow]).
   final Future<bool> Function()? mayTrainNow;
 
-  /// The training that starts by itself (set by the app once the service exists); null: only by the button.
+  /// The training that starts by itself, made with the service (the app's); null: only by the button.
   AdapterAutoTraining? auto;
 
   /// The training of the person's adapter (made when first asked for); null when there is no source of corrected lines.
   GlmAdapterTrainer? get trainer {
     final pairs = trainingPairs;
-    if (_trainer == null && pairs != null) _trainer = GlmAdapterTrainer.forService(glm, pairs, quality: () async => _quality, mayRun: mayTrainNow);
+    if (_trainer == null && pairs != null) _trainer = GlmAdapterTrainer.forService(glm, pairs, quality: () async => _quality, mayRun: mayTrainNow ?? auto?.mayRun);
     return _trainer;
   }
 

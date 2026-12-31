@@ -19,3 +19,4 @@ A record is not edited to say something else: a choice that is replaced gets a n
 | [0011](0011-passcode-strength.md) | A passcode lock is protected by the secret alone, which has a minimum length |
 | [0012](0012-no-platform-audio-decoders.md) | No platform audio decoders; limits on what a file may claim |
 | [0013](0013-aead.md) | New formats use XChaCha20-Poly1305; AES-GCM stays for the formats that exist |
+| [0014](0014-app-services-is-a-service-locator.md) | `AppServices` is a service locator, and stays one |

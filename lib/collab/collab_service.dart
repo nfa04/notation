@@ -212,6 +212,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
     Future<Directory> Function()? supportDirectory,
     String builtInServer = builtInSignalingServer,
     this.ice,
+    this.history,
   })  : authorship = authorship ?? Authorship(),
         _builtIn = builtInServer,
         _hostTransport = hostTransport ??

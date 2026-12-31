@@ -13,6 +13,7 @@ This volume covers Notation's startup lifecycle, service container (`AppServices
 - `storage_init.dart`: `BootstrapStorage` and `openStorageAndCoreSettings()` (Phase B + Wave 1).
 - `deferred_start.dart`: `runDeferredStart()`, the order of what loads after the first frame.
 - `service_wiring.dart`: `WiredApp` and `wireAppServices()` (Phases D/E/F, including lifted `UserActivity`, `GraphService`, `MasteryService`, `StudentContextSource`, and `NoteKnowledge`).
+- `modules/`: one class per part of the app, which makes its services from what it is handed (see Phase D).
 
 Millisecond offsets from process start are recorded in the global `startupMarks` map (re-exported by `lib/main.dart`). `PROFILE_ONLY=startup` in `tool/profile_app.dart` prints each mark as `PERF start: <step>`.
 
@@ -87,8 +88,8 @@ Synchronous setup between Phase B and Wave 1:
 - `CustomBrushes.keeper = BrushLibrary(settings).keep` and `CustomBrushes.extensionKeeper = BrushLibrary(settings).keepExtensionBrush`.
 - `AppLanguage.instance = AppLanguage(settings)` (sets `contentTranslator = tr` and `contentLog = debugPrint`).
 - `FirstWeekday.instance = FirstWeekday(settings)`.
-- `NoteRepository(db)`, `NoteHistory(db, repository)..start()`, `NoteFileService(repository)`.
-- `AudioRepository(db, root: <supportDir>/audio)` wired to `noteFiles.audio`; `noteFiles.history = history`; `unawaited(audio.purgeOrphans().catchError((_) => 0))`.
+- `NoteRepository(db)`, `NoteHistory(db, repository)..start()`.
+- `AudioRepository(db, root: <supportDir>/audio)`, then `NoteFileService(repository, audio:, history:)`; `unawaited(audio.purgeOrphans().catchError((_) => 0))`.
 - `NoteLockService(repository, noteFiles, onSealed: ...)` — sealing callback runs `history.forgetNote(id, wipe: true)`, `audio.removeAllFor(id, wipe: true)`, `NotePreviews.forget(...)`.
 - `unawaited(applyRefreshRate(settings.get))` (Android `MethodChannel('notation/display')` only).
 
@@ -102,10 +103,10 @@ Executed in parallel via `Future.wait` so localized strings and runtime flags ar
 6. `locks.startup().catchError(...)` (sweeps temp files, purges open locked notes left by crash, restores lockout state; it runs before anything else can read the settings or sync)
 
 ### Phase D — Synchronous Service Graph Wiring
-Constructs all services without awaiting, after `settings.readAhead()` (only two fire-and-forget reads):
+Constructs all services without awaiting, after `settings.readAhead()` (only two fire-and-forget reads). A part of the app brings a module (`lib/bootstrap/modules/`): a class whose factory is handed what it depends on as named parameters, so the compiler checks the order, and makes its services; the wiring takes them out with an object pattern. There is no module interface and no registry: which part loads in which wave, and what is disposed, stays listed in one place (`service_wiring.dart`), because both interleave the parts. Modules: `CalendarModule`, `LookModule`, `PersonModule`, `InkModule`, `AiModule`, `ModelsModule`, `ExtensionsModule`, `LibraryModule`, `BackgroundModule`, `AutomationModule`, `SharingModule` (sharing and syncing together: what one of them gets after it was built is a cycle), `AgentModule`.
 - Calendars/speech/UI: `CalDavService`, `DeviceCalendarService.forPlatform`, `IcsCalendarService`, `SpeechToText`, `AppTheme`, `AccessibilitySettings`, `StylusSettings`, `ShortcutService`, `StyleService`, `MathService`.
 - Identity/features/docs: `Authorship`, `UserProfile`, `FeatureSettings` (listener sets `chemistryChecking = features.chemistry`), `SpellService`, `CitationService`.
-- OCR/ink: `OcrService`, `HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), ...)`, `AdapterAutoTraining..start()`, first `HardwareKeyboard` handler calling `AppActivity.touch()`, `followDictionaries()` + `handwriting.glm.waitForPrompt()` + `spell.addListener(followDictionaries)` + `personalWords`/`wordCheck` callbacks.
+- OCR/ink: `OcrService`, `HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(personalWords:, wordCheck:), autoTraining:)` (which makes and starts `AdapterAutoTraining`), first `HardwareKeyboard` handler calling `AppActivity.touch()`, `followDictionaries()` + `handwriting.glm.waitForPrompt()` + `spell.addListener(followDictionaries)`.
 - Fire-and-forget reads: `settings.get(HandProfile.settingsKey)` -> `currentHandProfile.value`; `AiRoleRepository(settings)..load()`.
 - Automation/extensions: `SubjectService`, `EventBus`, `ExtensionService`.
 - Cloud/collab storage: `S3Storage`, `NotationServerStorage` (`ReconnectingSocket.tokenFor = notationServer.tokenFor`), `DropboxStorage`, `OneDriveStorage`, `GoogleDriveStorage`, `IceSettings`.
@@ -158,7 +159,7 @@ Wraps the app in `AppScope(services: services)` and a `ListenableBuilder` over `
 
 ## 2. Dependency Injection & `AppServices` (`lib/app_services.dart`)
 
-Notation uses **no service locator** and **no Riverpod/provider**. Services are constructed once in `main()`, grouped into six immutable bundles inside `AppServices`, and exposed through `AppScope` (an `InheritedWidget`). Both `AppServices.grouped(...)` and the flat `AppServices(...)` constructor (used in tests with fakes) exist; flat getters forward into the bundles. A `null` optional service hides the corresponding feature across the UI.
+`AppServices` is a **service locator** ([record 0014](../decisions/0014-app-services-is-a-service-locator.md)); there is **no Riverpod/provider**. Services are constructed once in `main()`, grouped into six immutable bundles inside `AppServices`, and exposed through `AppScope` (an `InheritedWidget`). Both `AppServices.grouped(...)` and the flat `AppServices(...)` constructor (used in tests with fakes) exist; flat getters forward into the bundles. A `null` optional service hides the corresponding feature across the UI. In a built app only `mcp` can be `null` (phones, web); the others are left out only by tests. A feature that is off is said by its switch, not by a missing service.
 
 ```mermaid
 classDiagram

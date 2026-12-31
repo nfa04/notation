@@ -105,6 +105,8 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
     Duration liveHeartbeat = const Duration(seconds: 45),
     Duration liveOfflineAfter = const Duration(seconds: 130),
     Duration liveRollCall = const Duration(seconds: 5),
+    LiveNotes? live,
+    this.onReceived,
   })  : _db = db,
         _identity = identity ?? (() => null),
         _serverOf = serverOf ?? (() => null),
@@ -123,6 +125,7 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
     _changesSub = changes?.listen((id) {
       if (!_library.isApplying(id)) _localChanged(id);
     });
+    if (live != null) this.live = live;
   }
 
   StreamSubscription<String>? _changesSub;
