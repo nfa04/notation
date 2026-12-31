@@ -750,10 +750,9 @@ packages:
   jsf:
     dependency: "direct main"
     description:
-      name: jsf
-      sha256: fda3b64a0e4140b671bd04debf4456298ae48fee4ffaee8274709fa04ca4972e
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/jsf"
+      relative: true
+    source: path
     version: "1.2.1"
   json_annotation:
     dependency: transitive

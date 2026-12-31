@@ -55,7 +55,7 @@ sequenceDiagram
 ```
 
 ### Major Non-Editor, Non-Hub Screens
-- **Shell Views:** `DashboardView`, `FolderView`, `SearchView`, `CalendarView` (+ `week_view`, `timetable_screen`, `caldav_settings_screen`), `LearningHub`, `GraphView`, `AutomationsView`, `ExtensionsPage`, `TrashView`, `SettingsScreen` (7 tabs: General, Tools and writing, Keyboard, AI and models, Extensions, Sync and sharing, Data — plus 26 dedicated settings sub-screens).
+- **Shell Views:** `DashboardView` (under 600 px its New note buttons are a strip under the list, `new-note-strip`; wider they float), `FolderView`, `SearchView`, `CalendarView` (+ `week_view`, `timetable_screen`, `caldav_settings_screen`), `LearningHub`, `GraphView`, `AutomationsView`, `ExtensionsPage`, `TrashView`, `SettingsScreen` (7 tabs: General, Tools and writing, Keyboard, AI and models, Extensions, Sync and sharing, Data — plus 26 dedicated settings sub-screens).
 - **Content/Study Flows:** `AssistantPanel`, `CoachPanel`, `CommandPalette`, `IntroScreen`, `FirstWinScreen`, `FlashcardView`, `CardBrowser`, `CardEditor`, `QuizEditor`/`QuizRunner`, `MockExamScreen`, `OralExamScreen`, `StudyPlanScreen`/`Detail`, `StudySessionScreen`, `RemindersScreen`, `ReviewView`, `ScanScreen`, `ReplayScreen`, `PresentationView`, `PrintPreview`, `OcclusionEditor`, `HistoryPanel`, `AudioPanel`, `JobDesk`, `McpApproval`.
 
 ---
@@ -92,7 +92,7 @@ flowchart LR
 ### Linux (`linux/`), macOS (`macos/`) & Windows (`windows/`)
 - **Linux:** `CMakeLists.txt` (`$ORIGIN/lib` RPATH, `-Wall -Werror`, dereferences symlinked native libs like `libonnxruntime.so.1.28.3`); `my_application.cc` (`GtkApplication` single-instance, `GtkHeaderBar` on Wayland/GNOME, `notation/window` hide). Flatpak on `org.gnome.Platform//50` builds `zenity 4.2.2`. Flathub offline template uses `flatpak-flutter` (note: template pins `tag: v0.0.1` / ORT `1.28.0` while `flathub/README.md` cites ORT `1.28.3`).
 - **macOS:** `MACOSX_DEPLOYMENT_TARGET = 14.0`, thin `FlutterAppDelegate` / `NSWindow`, App Sandbox (`audio-input`, `network.client/server`, `files.user-selected.read-write`). No custom native channels or FastInk.
-- **Windows:** C++17 `/W4 /WX`, Win32 runner, Inno Setup 6 installer (`windows/installer/notation.iss`, per-user default, optional `vc_redist.x64.exe`, registers `notation://`). Loads bundled Mozilla CA roots (`assets/certs/ca-bundle.pem`) at runtime via `lib/net/extra_roots.dart`.
+- **Windows:** C++17 `/W4 /WX`, Win32 runner, Inno Setup 6 installer (`windows/installer/notation.iss`, per-user default, `/DArch=x64` or `arm64`, optional `vc_redist.<arch>.exe`, registers `notation://`). Loads bundled Mozilla CA roots (`assets/certs/ca-bundle.pem`) at runtime via `lib/net/extra_roots.dart`.
 
 ### Web (`lib/web/`, `web/`)
 - **Virtual File System (`web_files_web.dart`):** `MemoryFileSystem` installed via `IOOverrides.global` + `PathProviderPlatform` (**not OPFS**), persisted into **IndexedDB** (`notation-files`) via `AtomicChunkStore` (32 MB chunks with `chunks2:<gen>:<count>:<totalBytes>` atomic markers), synced every 2s + `visibilitychange` + `BroadcastChannel('notation-files')`. Model weights load lazily (`ensureWebFile`/`releaseWebFile`).
