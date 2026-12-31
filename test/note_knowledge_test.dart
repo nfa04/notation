@@ -555,6 +555,37 @@ void main() {
       expect(() => api.readNote(bio), throwsA(isA<ExtensionError>()));
     });
 
+    test('by the words alone: notes with all the telling words come first, then some of them, rare ones counting more', () async {
+      final (repo, _, api, _) = await setUp();
+      api.notesKnowledge = null;
+      Future<String> add(String title, String text) async {
+        final id = await repo.createNote(title: title);
+        final note = (await repo.loadNote(id))!..documentText = text;
+        await repo.saveNote(note);
+        return id;
+      }
+
+      final all = await add('Zq one', 'The zyxel gadget has a frobnicator.');
+      final rare = await add('Zq two', 'A wibblewort grows here.');
+      final common = [for (var i = 0; i < 3; i++) await add('Zq common $i', 'The gadget, the gadget, the gadget.')];
+      Future<List<Object?>> found(String query, [int limit = 20]) async => [for (final m in await api.searchNotes(query, limit: limit)) m['id']];
+
+      // (a question asked as a sentence: its small words are nowhere asked for)
+      final hits = await found('Where is the zyxel frobnicator and the gadget?');
+      expect(hits.first, all);
+      expect(hits, containsAll(common));
+      final two = await found('gadget wibblewort');
+      expect(two.first, rare);
+      expect(two, containsAll([all, ...common]));
+      // a note with all of them is not pushed out by ones with some
+      expect(await found('zyxel gadget', 1), [all]);
+      // accents and endings do not matter
+      expect(await found('gädgets frobnicators zyxel', 1), [all]);
+      // small words alone are looked for as before: all of them
+      expect(await found('the has a'), contains(all));
+      expect(await found('the has a'), isNot(contains(rare)));
+    });
+
     test('notes.read goes page by page', () async {
       final (_, _, api, bio) = await setUp();
       final whole = await api.readNote(bio);
