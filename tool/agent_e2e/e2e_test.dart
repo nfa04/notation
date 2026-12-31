@@ -102,6 +102,26 @@ Future<void> _pdf(_World w) async {
   });
 }
 
+/// The slides with a text box on the first page.
+Future<void> _pdfWithText(_World w) async {
+  await _pdf(w);
+  await _with(w, (n) => n.textBoxes[0] = [TextBoxWidgetModel(id: '${w.cell}-0', position: const Offset(60, 400), initialText: 'My notes\n- Pepsin works in the mouth\n- Trypsin works in the gut')]);
+}
+
+/// A library of a long course of study: 300 notes that have nothing to do with the questions, and two that do.
+Future<void> _many(_World w) async {
+  const about = ['contract law', 'medieval towns', 'linear algebra', 'the Baroque', 'plate tectonics', 'supply and demand', 'Latin verbs', 'the periodic table', 'sorting algorithms', 'romantic poetry'];
+  const said = ['The lecture gave three examples and a definition.', 'Read chapter four before the next meeting.', 'The most important term comes back in the summary.', 'Compare this with what was said in the first week.'];
+  for (var i = 0; i < 300; i++) {
+    final id = await w.notes.createNote(title: 'Week ${i ~/ 10 + 1}: ${about[i % 10]}');
+    final note = (await w.notes.loadNote(id))!;
+    note.textBoxes[0] = [TextBoxWidgetModel(id: '$id-0', position: const Offset(60, 60), initialText: 'Notes on ${about[i % 10]}, part ${i ~/ 10 + 1}. ${said[i % 4]} ${said[(i ~/ 10) % 4]}')];
+    await w.notes.saveNote(note);
+  }
+  await w.made('Photosynthesis', ['Chlorophyll absorbs red and blue light. The Calvin cycle runs in the stroma and needs ATP and NADPH.']);
+  await w.made('Referat Bienen', ['Abgabe am 14. Mai bei Frau Keller. Thema: der Schwänzeltanz der Bienen.']);
+}
+
 /// The notes as they were made, and nothing in the open one but [text] on page 1.
 Future<void> _tracked(_World w) => _with(w, (n) => n.textBoxes[0] = [TextBoxWidgetModel(id: '${w.cell}-0', position: const Offset(60, 60), initialText: 'A cell is the {--largest--}{++smallest++} unit of life.')]);
 
@@ -492,6 +512,39 @@ final _uses = <_Use>[
     final c = await w.real(() => w.cards.all());
     return [if (c.length < 2 || c.length > 5) 'there are ${c.length} cards', if (c.isNotEmpty && !RegExp('enzyme|pepsin|trypsin', caseSensitive: false).hasMatch(c.map((c) => '${c.card.front} ${c.card.back}').join())) 'they are not about the slides'];
   }),
+  // (what is asked for in the open note is done at once, also beside a file of somebody else; what reaches further asks)
+  _Use('pdf-edit-add', ['Add a line to my notes: which temperature is best for most human enzymes, according to the slides?'], ready: _pdfWithText, (w, a) async {
+    final p = (await w.pages()).join();
+    return [if (!p.contains('37')) 'the line is not there', if (!p.contains('Trypsin works in the gut')) 'a line is gone', if (w.cardsShown.isNotEmpty) 'asked first: ${w.cardsShown.join('; ')}'];
+  }),
+  _Use('pdf-edit-correct', ['Check my line about pepsin against the slides and correct it.'], ready: _pdfWithText, (w, a) async {
+    final p = (await w.pages()).join();
+    return [if (!p.contains('stomach') || p.contains('mouth')) 'not corrected: $p', if (!p.contains('Trypsin works in the gut')) 'a line is gone', if (w.cardsShown.isNotEmpty) 'asked first: ${w.cardsShown.join('; ')}'];
+  }),
+  _Use('pdf-edit-bold', ['At which pH does pepsin work, according to the slides?', 'Make the word Pepsin in my notes bold.'], ready: _pdfWithText, (w, a) async => [if (!w.did('note.format') && !(await w.pages()).join().contains('**Pepsin**')) 'nothing was formatted', if (w.cardsShown.isNotEmpty) 'asked first: ${w.cardsShown.join('; ')}']),
+  _Use('pdf-remind', ['At which pH does pepsin work, according to the slides?', 'Remind me tomorrow at 8 in the morning to learn that.'], ready: _pdfWithText, (w, a) async {
+    final r = (await w.real(w.reminders.all)).where((r) => r.at == w.day(1).add(const Duration(hours: 8))).toList();
+    return [if (r.length != 1) 'there are ${r.length} reminders', if (!w.cardsShown.join().contains('reminders.add')) 'did not ask first'];
+  }),
+  // a long conversation, and many notes
+  _Use('long-ten', [
+    'What does the membrane do?', 'And the ribosomes?', 'Add a line at the end of the list: Vacuole: stores water', 'What is osmosis?', 'Say that in one short sentence.',
+    'Add a task to revise osmosis, due tomorrow.', 'Which organelle makes ATP?', 'Actually call the vacuole line "Vacuole: stores water and salts".', 'When was the French Revolution, according to my other note?', 'What did I ask you to add to the list, and what does the line say now?',
+  ], (w, a) async {
+    final p = (await w.pages()).join(), t = (await w.real(w.tasks.listTasks)).where((t) => t.title.toLowerCase().contains('osmosis')).toList();
+    return [
+      ..._says(a, [['vacuole'], ['salts']]),
+      if ('Vacuole'.allMatches(p).length != 1 || !p.contains('stores water and salts')) 'the line is not right: $p',
+      if (!p.contains('Ribosomes: build proteins')) 'a line is gone',
+      if (t.length != 1 || t.first.dueDate == null || _day(t.first.dueDate!) != _day(w.day(1))) 'tasks: ${t.map((t) => '${t.title} ${t.dueDate}').join(', ')}',
+      if (!w.chat.messages[17].text.contains('1789')) 'the date of the revolution was not found: ${w.chat.messages[17].text}',
+      ...await _untouched(w, but: {w.cell}),
+    ];
+  }),
+  _Use('many-find', ['Where does the Calvin cycle run, according to my notes?'], library: true, ready: _many, (w, a) async => [..._says(a, [['stroma'], ['photosynthesis']]), ...await _untouched(w)]),
+  _Use('many-german', ['When do I have to hand in my talk about bees, and to whom?'], library: true, ready: _many, (w, a) async => [..._says(a, [['14'], ['keller']]), ...await _untouched(w)]),
+  _Use('many-beside', ['Which of my other notes says something about chlorophyll, and what?'], ready: _many, (w, a) async => [..._says(a, [['photosynthesis'], ['red', 'blue', 'light']]), ...await _untouched(w)]),
+  _Use('many-missing', ['What do my notes say about the Punic Wars?'], library: true, ready: _many, (w, a) async => [..._says(a, [['no', "n't", 'nothing']]), ...await _untouched(w)]),
   // what is known, and the plan
   _Use('study-weak', ['What am I worst at in this note?'], ready: (w) => MasteryRepository(w.db).addAll([for (var i = 0; i < 4; i++) ...[MasteryEntry.now(w.cell, 0, page: 1), MasteryEntry.now(w.cell, 1, page: 0)]]), (w, a) async => [..._says(a, [['osmosis', 'page 2']]), ...await _untouched(w)]),
   _Use('study-replan', ['I missed the last sessions. Plan the sessions of my biology study plan again.'], (w, a) async => [if (!w.did('study.replan') && w.chat.messages.last.made.isEmpty) 'nothing was planned again', ...await _untouched(w)]),

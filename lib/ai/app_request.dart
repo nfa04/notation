@@ -128,7 +128,8 @@ bool asksOtherWay(String request) {
 }
 
 /// Whether [answer] says that something is not there or cannot be seen (any denial counts: it only decides whether a look is asked for).
-bool saysNotThere(String answer) => RegExp(
+/// One that cites a passage has found something: "no pencil" is then what the note says.
+bool saysNotThere(String answer) => !RegExp(r'\[[^\]\n]{2,} - [^\]\n]*\d\]').hasMatch(answer) && RegExp(
         r"\b(?:not|no|none|nothing|cannot|can t|don t|doesn t|didn t|isn t|unable|without|nicht|kein\w*|nichts|leider|pas|aucun\w*|rien|ningun\w*|nada|non|nessun\w*|niente|nulla)\b")
     .hasMatch(plainWords(answer));
 

@@ -117,7 +117,7 @@ void main() {
     ]) {
       expect(saysNotThere(a), isTrue, reason: a);
     }
-    for (final a in const ['The final exam is on 20 June.', 'Your note "French Revolution" says that the king was executed in 1793.', 'Das steht in Biology exercises.']) {
+    for (final a in const ['The final exam is on 20 June.', 'Your note "French Revolution" says that the king was executed in 1793.', 'Das steht in Biology exercises.', 'Exercise 4, on paper, no pencil [Biology exercises - Page 1].']) {
       expect(saysNotThere(a), isFalse, reason: a);
     }
   });
