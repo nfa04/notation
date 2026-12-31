@@ -85,7 +85,7 @@ void main() {
     ]);
     final q = (await quizzes.load(own))!.questions.single.id;
     await quizzes.addAttempt(own, QuizAttempt(at: DateTime(2026), answers: [QuizAnswer(questionId: q, correct: false, answer: 'SECRETTYPED')]));
-    await settings.set('mock_exam:e1', jsonEncode({'id': 'e1', 'title': 'Exam', 'min': 10, 'cards': ['m1'], 'answers': {'m1': 'SECRETEXAMANSWER'}, 'q': {'m1': {'src': note, 'f': 'SECRETEXAM', 'b': 'b', 'k': 'basic'}}}));
+    await settings.set('mock_exam:e1', jsonEncode({'id': 'e1', 'title': 'Exam', 'min': 10, 'cards': ['m1', card], 'answers': {'m1': 'SECRETEXAMANSWER', card: 'SECRETBAREANSWER'}, 'q': {'m1': {'src': note, 'f': 'SECRETEXAM', 'b': 'b', 'k': 'basic'}}}));
     return (note: note, card: card, own: own, mixed: mixed);
   }
 
@@ -105,7 +105,8 @@ void main() {
     final own = (await quizzes.load(m.own))!;
     expect((own.quiz.name, own.questions.single.prompt, own.attempts.single.answers.single.answer), ('SECRETNAME', 'SECRETPROMPT', 'SECRETTYPED'));
     expect((await quizzes.load(m.mixed))!.questions, hasLength(2));
-    expect(await settings.get('mock_exam:e1'), allOf(contains('SECRETEXAM'), contains('SECRETEXAMANSWER')));
+    // (the answer typed to the card goes too, though the exam keeps no question for it)
+    expect(await settings.get('mock_exam:e1'), allOf(contains('SECRETEXAM'), contains('SECRETEXAMANSWER'), contains('SECRETBAREANSWER')));
 
     // a second round, with a card made while it was open: the note counts as changed, so that other devices take the new block
     final before = (await repo.noteTimes(m.note))!.edited;

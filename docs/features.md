@@ -1742,7 +1742,7 @@ stay theirs; the header says *Shared course from <name> · your grades and answe
 `lib/nativeshare/shared_extras.dart`.
 
 **Locked notes.** The flashcards of a locked note, the saved quiz questions that name it (with the answers typed to them) and the
-questions a practice exam kept of its pages are locked with it: when the note is put away they go into its encrypted block and out of the
+questions a practice exam kept of its pages (with the answers to them and to its cards) are locked with it: when the note is put away they go into its encrypted block and out of the
 database, and opening it brings them back. Meanwhile they are not listed, reviewed or counted. Your edits of knowledge graphs on the
 note and the summary points study plans hold of its parts go with it. Three things do not come back: the note's points are taken out of the
 saved graphs and their earlier versions (they return when the lock is taken off and the graph is made again); its parts in study plans are
