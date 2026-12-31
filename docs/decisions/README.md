@@ -1,0 +1,17 @@
+# Decision records
+
+One short page for each choice that shapes the code: context, decision, alternatives, consequences, status. The reasons are taken from code comments, commit messages and the docs; where none was written down, the record says "reason not recorded". These records were written after the fact, on 2026-12-31.
+
+A record is not edited to say something else: a choice that is replaced gets a new record, and the old one is marked as superseded.
+
+| Record | Decision |
+| --- | --- |
+| [0001](0001-note-level-versions.md) | Notes, folders, graphs and settings are versioned with a hybrid logical clock |
+| [0002](0002-one-sqlite-file.md) | One SQLite database file |
+| [0003](0003-locked-note-unpacked-while-open.md) | A locked note is unpacked into the database while it is open |
+| [0004](0004-vendored-onnxruntime-plugin.md) | The ONNX Runtime plugin is vendored and changed |
+| [0005](0005-own-audio-decoders.md) | Audio is decoded by the project's own Dart package |
+| [0006](0006-blind-server.md) | A sealed server account: the server relays and stores what it cannot read |
+| [0007](0007-no-state-management-framework.md) | No state-management framework |
+| [0008](0008-block-editor.md) | The written document has its own block editor |
+| [0009](0009-incremental-pdf-overlay.md) | PDF export appends to the original file |

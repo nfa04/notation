@@ -2,7 +2,7 @@
 
 Notation is a single Flutter codebase targeting **Linux, Windows, macOS, Android, iOS/iPadOS, and Web**, backed by pure-Dart core packages and native acceleration/low-latency bridges. Nothing in `lib/` assumes a platform without checking (`Platform.*`, `kIsWeb`) or sitting behind an injectable interface.
 
-For deep subsystem internals, exact wire formats, SQLite schemas (all 62 tables), class hierarchies, sequence diagrams, and state machines, see the **12-volume reference under [`docs/architecture/`](architecture/01-bootstrap-core-di.md)** (indexed in [docs/README.md](README.md)).
+For deep subsystem internals, exact wire formats, SQLite schema, class hierarchies, sequence diagrams, and state machines, see the **12-volume reference under [`docs/architecture/`](architecture/01-bootstrap-core-di.md)** (indexed in [docs/README.md](README.md)). Lists and counts that the code gives by itself (tables, triggers, MCP tools, extension permissions, automation events and actions, `lib/` directories, workflows) are in the generated [inventory](architecture/inventory.md).
 
 ---
 
@@ -12,7 +12,7 @@ For deep subsystem internals, exact wire formats, SQLite schemas (all 62 tables)
 flowchart TD
     SC["screens/ (UI & MainShellNavigation)"] --> SV["Services (ai/, sync/, devicesync/, collab/, cloudsync/, nativeshare/, automations/, mcp/, lock/, review/, transcript/, graph/, ...)"]
     SC --> UI["export/, widgets/, editor/, margin/, block_editor/"]
-    SV --> DT["data/ (Repositories, SQLite v93)"]
+    SV --> DT["data/ (Repositories, SQLite)"]
     UI --> DT
     DT --> CO["core/ (HLC, FSRS-6, LockKdf, PageMoves)"]
     NC["packages/notation_content/ (Pure Dart, zero Flutter/dart:ui)"]
@@ -22,7 +22,8 @@ flowchart TD
 ```
 
 Automated guards enforce these rules on every push:
-- **`test/layer_imports_test.dart`:** `core/` and `data/` import no service/UI layer; `export/`, `widgets/`, `editor/`, and `margin/` import no `screens/`. Current exception list (`_still`): **empty** (zero violations).
+- **`test/layer_imports_test.dart`:** `core/` and `data/` import no service/UI layer; `export/`, `widgets/`, `editor/`, and `margin/` import no `screens/`. Current exception list (`_still`): **empty**.
+- **The allow list `test/layer_edges.txt`** (same test): every directory-to-directory import there is today. It only gets shorter, and the largest import cycle must not grow; see [volume 01](architecture/01-bootstrap-core-di.md#testlayer_imports_testdart).
 - **`test/core_imports_test.dart`:** Verifies (1) the transitive closure of **23 headless note-content entry files** (`lib/collab/` + `lib/data/file_digest.dart`, `note_file.dart`) never reaches Flutter UI libraries, `screens/`, `widgets/`, `editor/`, `block_editor/`, `spelling/`, or `l10n/`, and (2) `packages/notation_content/lib` contains zero `package:flutter` or `dart:ui` imports (outside its 2 thin shim files).
 - **`test/paper_look_rules_test.dart`:** Enforces the flat, hairline-ruled **Paper Look** (`DESIGN.md`: `Inter`, `Symbols.*` weight 300, no `Icons.*`, no splash).
 
@@ -41,7 +42,7 @@ sequenceDiagram
     participant UI as "First Frame"
     participant L as "startLate()"
 
-    M->>DB: Platform init, ErrorLog, open DB (v93), scrub backup
+    M->>DB: Platform init, ErrorLog, open DB, scrub backup
     M->>W1: Parallel language, weekday, ONNX flags, locks.startup
     M->>W2: Construct graph -> parallel loads (_withKeystore isolated)
     W2->>UI: Start EventBus sources + background workers -> runApp()
@@ -65,7 +66,7 @@ See [01 — Bootstrap, Core, DI & Navigation](architecture/01-bootstrap-core-di.
 | `tool/` | Benchmarks, profiler (`profile_app.dart`), model converters/pinning, GPU pack builder, signaling server, MCP stdio bridge, cross-version sync runner, web probes. |
 | `android/`, `ios/`, `linux/`, `macos/`, `windows/`, `web/` | Platform runners, native `FastInk` (OpenGL ES / Metal), widgets, installers, Flatpak/F-Droid/Flathub, Web virtual FS / OPFS (`OpfsFileStore`) + IndexedDB fallback / `pdfium_sync.js` / ORT WASM. |
 
-### All 62 `lib/` Subdirectories
+### `lib/` Subdirectories by Volume
 | Domain | Directories |
 | --- | --- |
 | **Core & App Infra** (Vol. 01) | `bootstrap/`, `core/`, `events/`, `features/`, `jobs/`, `l10n/`, `legal/`, `net/`, `profile/`, `shortcuts/`, `style/`, `util/` |
@@ -85,7 +86,7 @@ See [01 — Bootstrap, Core, DI & Navigation](architecture/01-bootstrap-core-di.
 
 1. **Version & content move together (`notes.hlc`):** Writing `updated_at` advances `hlc` via trigger (with 10-bit random jitter on `notes`) unless `hlc` changes in the same statement. Sync and restore always write content and `hlc` together.
 2. **Deletions win up to their tombstone time:** `sync_tombstones` wins over older versions; emptying trash keeps the throw-away timestamp; restoring advances `hlc` past it.
-3. **Locked notes never leak plaintext:** Open locked notes stay in SQLite transiently; backups and sync read through `OpenNotesCopy` (`VACUUM INTO` scrubbed copy). Sealing runs `LockRepository.purgeContent` with `PRAGMA secure_delete = ON`, full FTS5 `rebuild`, file zero-wiping, and `WAL TRUNCATE`. Any new table containing note data must be added to `purgeContent` / `LockedStudy` / `HiddenText`.
+3. **Locked notes never leak plaintext:** Open locked notes stay in SQLite transiently; the whole-library backup reads through `OpenNotesCopy` (`VACUUM INTO` scrubbed copy), and sync sends a locked note as its sealed lock only. Sealing runs `LockRepository.purgeContent` with `PRAGMA secure_delete = ON`, full FTS5 `rebuild`, file zero-wiping, and `WAL TRUNCATE`. Any new table containing note data must be added to `purgeContent` / `LockedStudy` / `HiddenText`.
 4. **Open editors own their notes:** Sync skips `SyncLibrary.busy`; MCP edits go through `AgentEditable`. Offline/background writers pass `expectedUpdatedAt` to `saveNote` and handle conflicts without overwriting concurrent edits.
 5. **Post-commit reactive hub:** All writers (repositories, sync, restore) call `RepoChanges.shared.announce(...)` **after** commit — never inside a transaction. Lists consume `LiveQuery` (150 ms debounced, serialized).
 6. **Untrusted input boundaries:** External paths pass `safe_names.dart`; ZIPs pass `safe_zip.dart` (dual declared + streamed caps); network fetches use DNS-pinned SSRF guards (`public_host.dart`, `pinned_connection.dart`).
@@ -100,7 +101,7 @@ See [01 — Bootstrap, Core, DI & Navigation](architecture/01-bootstrap-core-di.
 | Vol | Document | Key Diagrams Inside |
 | --- | --- | --- |
 | 01 | [Bootstrap, Core, DI & Navigation](architecture/01-bootstrap-core-di.md) | Startup sequence, `AppServices` class diagram, theme pipeline, layer boundaries |
-| 02 | [Data Schema, Repositories & Storage](architecture/02-data-schema-and-storage.md) | 3 ER diagrams (62 tables), repository class diagram, save conflict & `LiveQuery` sequences |
+| 02 | [Data Schema, Repositories & Storage](architecture/02-data-schema-and-storage.md) | 3 ER diagrams, repository class diagram, save conflict & `LiveQuery` sequences |
 | 03 | [Security, Locking & Isolation](architecture/03-security-and-locking.md) | Envelope encryption flowchart, lock state machine, seal/purge & `OpenNotesCopy` sequences |
 | 04 | [Canvas, Editors & Markdown](architecture/04-canvas-editors-and-markdown.md) | Model & editor class diagrams, paint/FastInk pipeline, tool state machine, `BlockEditor` & FastInk sequences |
 | 05 | [PDF Engine, `pdf_overlay`, Import & Export](architecture/05-pdf-overlay-import-export.md) | Multi-PDF class diagram, `PageJobs` state machine, PDF edit/undo & export sequences, `pdf_overlay` flowchart |
@@ -110,7 +111,7 @@ See [01 — Bootstrap, Core, DI & Navigation](architecture/01-bootstrap-core-di.
 | 09 | [Device Sync, Collab, Cloud & Calendar](architecture/09-sync-collab-cloud-calendar.md) | Sync & Collab class diagrams, 5-step sync & live collab sequences, rotation/session states, cloud layout |
 | 10 | [Automations, Extensions, MCP & Capture](architecture/10-automations-extensions-mcp-capture.md) | Automations class diagram, QuickJS isolate RPC & MCP sequences, `notation://` routing flowchart |
 | 11 | [UI Shell & 6-Platform Internals](architecture/11-ui-shell-and-platforms.md) | Responsive workspace flowchart, tab transition sequence, native MethodChannel & Web storage diagram |
-| 12 | [Tooling, Testing & CI/CD](architecture/12-tooling-testing-and-ci.md) | 12-workflow CI/CD pipeline flowchart, test suite & invariant guard matrix |
+| 12 | [Tooling, Testing & CI/CD](architecture/12-tooling-testing-and-ci.md) | CI/CD pipeline flowchart, test suite & invariant guard matrix |
 
 ---
 
@@ -122,4 +123,4 @@ See [01 — Bootstrap, Core, DI & Navigation](architecture/01-bootstrap-core-di.
 4. Wire the service in `lib/main.dart`, place it in the fitting `AppServices` bundle (nullable with flat getter), and consume via `AppScope.of(context)`.
 5. Add user-facing text in English using `tr(...)` / `lib/l10n/text.dart`, add entries in `lib/l10n/arb/app_{en,de,fr,es,it}.arb`, and run `dart run tool/l10n_gen.dart`.
 6. Follow `DESIGN.md` (Paper Look, `Symbols.*` weight 300, `.adaptive` controls, `PlatformAlertDialog`).
-7. Write unit/widget tests, keep `layer_imports_test.dart` and `core_imports_test.dart` green, and **update the matching `docs/` pages and Mermaid UML diagrams** (see [AGENTS.md](../AGENTS.md)).
+7. Write unit/widget tests, keep `layer_imports_test.dart` and `core_imports_test.dart` green, and **fix what the change made wrong in `docs/` and its Mermaid diagrams**, and regenerate the [inventory](architecture/inventory.md) (see [AGENTS.md](../AGENTS.md)).

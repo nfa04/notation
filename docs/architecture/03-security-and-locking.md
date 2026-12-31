@@ -15,13 +15,13 @@ flowchart TD
     S["User Passcode / Passphrase"] --> KDF["LockKdf\nNew: Argon2id (19456 KiB, 2 iter, 1 lane)\nLegacy: PBKDF2-HMAC-SHA256"]
     SALT["16-byte random salt"] --> KDF
     KDF --> KEK["256-bit KEK"]
-    KEK --> WRAP["AES-256-GCM Wrap\nAAD: notation-lock-v2:wrap:<aadNoteId>"]
+    KEK --> WRAP["AES-256-GCM Wrap\nAAD: none (aadVersion 0, written now) or\nnotation-lock-v2:wrap:<aadNoteId> (aadVersion 1)"]
     DK["Random 256-bit dataKey"] --> WRAP
     WRAP --> WK["note_locks.wrapped_key\n(12B nonce + ciphertext + 16B tag)"]
 
     BIO["OS Keystore (KeystoreVault)\nBiometric / User-Presence Gate"] -.optional 'dk1:<b64>'.-> DK
 
-    NF[".notation archive + study.json\n(note content + LockedStudy)"] --> PAY["AES-256-GCM Encrypt\nAAD: notation-lock-v2:payload:<aadNoteId>"]
+    NF[".notation archive + study.json\n(note content + LockedStudy)"] --> PAY["AES-256-GCM Encrypt\nAAD: none (aadVersion 0, written now) or\nnotation-lock-v2:payload:<aadNoteId> (aadVersion 1)"]
     DK --> PAY
     PAY --> BLOB["note_locks.data / ContentStore (data_sha)\n(12B nonce + ciphertext + 16B tag)"]
 
@@ -36,12 +36,13 @@ flowchart TD
 - **Brute-force throttling:** Stored locally in `settings` as `lock_guess:<id> = failures,untilMs` (excluded from backup and sync). After 3 failed guesses, exponential backoff doubles from `2s` up to `900s` (15 minutes).
 
 ### Strict Note-Bound AAD (`aadVersion == 1`, `SealedLock` v3)
+- **Read, but not written yet:** new locks are made with `LockRow.writtenAad` (`0`, `SealedLock` v2), because 0.3.0 to 0.3.2 leave a v3 lock out of the sync without a word. Set it to `1` once the versions still in use read v3 (see "Locked notes" in [profile-sync.md](../profile-sync.md)).
 - `wrapped_key` AAD: `'notation-lock-v2:wrap:<aadNoteId>'`.
 - Payload AAD: `'notation-lock-v2:payload:<aadNoteId>'`.
-- When `aadVersion >= 1`, empty AAD fallback is **strictly forbidden** (prevents ciphertext transplant attacks across notes). Legacy `aadVersion == 0` tries note-bound AAD first, then empty AAD, and upgrades to `aadVersion = 1` on unlock (re-binding conflict copies to their own `noteId` via `aad_note_id`).
+- When `aadVersion >= 1`, empty AAD fallback is **strictly forbidden** (prevents ciphertext transplant attacks across notes). `aadVersion == 0` tries note-bound AAD first, then empty AAD. On unlock `_strengthen` brings a lock to the higher of its own `aadVersion` and `writtenAad`, so a bound lock is never weakened and an unbound one stays as it is for now; bound conflict copies are re-bound to their own `noteId` (via `aad_note_id`).
 
 ### `SealedLock` Sync Wire Format
-Bytes: ASCII `UNILOCK` + 1-byte version (`1` PBKDF2, `2` Argon2id, `3` strict AAD) + UTF-8 JSON `{mode, salt, it, nonce, data, key, kdf?, aad?, origin?, originVer?}` (binary fields base64-encoded). Only `sendable` locks (carrying `wrappedKey`, `data`, and `nonce`) leave a device. Peers must advertise `locks >= SealedLock.versionAad (3)` to receive v3 locks.
+Bytes: ASCII `UNILOCK` + 1-byte version (`1` PBKDF2, `2` Argon2id, `3` strict AAD) + UTF-8 JSON `{mode, salt, it, nonce, data, key, kdf?, aad?, origin?, originVer?}` (binary fields base64-encoded). Only `sendable` locks (carrying `wrappedKey`, `data`, and `nonce`) leave a device. A device advertises the newest version it reads (`locks: 3`); `SyncLibrary.peerLocks` counts a peer as able to read the locks made here when it advertises at least `SealedLock.writtenVersion` (2 now; 0.3.0 is known by `inkPics` or its transcripts). A lock is sent either way: this only decides the warnings.
 
 ---
 
@@ -100,13 +101,15 @@ Tables purged for `note_id`: `strokes`, `text_boxes`, `highlights`, `images`, `p
 
 ---
 
-## 4. `OpenNotesCopy` — Backup & Sync Isolation (`lib/data/open_notes_copy.dart`)
+## 4. `OpenNotesCopy` — Backup Isolation (`lib/data/open_notes_copy.dart`)
 
-When a locked note is open in the editor, its plaintext lives transiently in SQLite. Any exporter reading raw tables (backup, device sync, folder sync) runs inside `OpenNotesCopy.use(...)` so plaintext never escapes.
+When a locked note is open in the editor, its plaintext lives transiently in SQLite. The whole-library backup (`lib/export/library_backup.dart`, the one user of this class) writes its tables from inside `OpenNotesCopy.use(...)`.
+
+Device sync and folder sync do **not** use it: they read the live database, take the content of notes with `lock_mode = 0` only, and send a locked note as its sealed lock (`SyncLibrary`).
 
 ```mermaid
 sequenceDiagram
-    participant B as "LibraryBackup / Sync"
+    participant B as "LibraryBackup"
     participant O as "OpenNotesCopy"
     participant Live as "Live notes.db"
     participant Copy as "backup_tmp/open-notes-<us>.db"
@@ -154,6 +157,7 @@ sequenceDiagram
 ---
 
 ## See Also
+- [Threat model](../threat-model.md)
 - [02 — Data Schema, Repositories & Storage Formats](02-data-schema-and-storage.md)
 - [09 — Device Sync, Collaboration, Cloud & Calendar](09-sync-collab-cloud-calendar.md)
 - [10 — Automations, Extensions, MCP & Capture](10-automations-extensions-mcp-capture.md)

@@ -1,5 +1,5 @@
-import '../util/apart.dart';
-import '../util/native_crypto.dart';
+import 'package:notation_content/util/apart.dart';
+import 'native_crypto.dart';
 import 'pbkdf2_native_io.dart' if (dart.library.js_interop) 'pbkdf2_native_web.dart';
 import 'dart:convert';
 import 'dart:math';

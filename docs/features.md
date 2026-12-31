@@ -729,7 +729,7 @@ PNG per page. *See-through background* leaves out the white paper and its ruling
 put on the page shows. A page is drawn out of sight the way the editor shows it: the paper and its ruling or the page of the PDF (as sharp as
 the picture is), the written document and the text boxes (formulas, lists and code included, drawn by the same widgets as on the page and
 taken as pictures), pictures, highlights and lines, in the order of the layers (`PageStacking`); hidden layers are left out, see-through
-layers keep their opacity. The size and the drawing are in `lib/export/image_export.dart` (`ImagePreset`, `planImage`, `drawImage`), the
+layers keep their opacity. The sizes are in `lib/models/image_preset.dart` (`ImagePreset`), the drawing in `lib/export/image_export.dart` (`planImage`, `drawImage`), the
 widgets-to-pictures in `lib/export/widget_pictures.dart`, the page in `lib/export/note_pictures.dart`. An infinite canvas is one
 picture of the part that has something on it.
 

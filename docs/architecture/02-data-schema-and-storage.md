@@ -1,6 +1,6 @@
 # 02 — Data Schema, Repositories, Archive Formats & `notation_content`
 
-This volume documents Notation's complete persistence layer: the SQLite v93 schema (all 62 active tables and 10 triggers), repository hierarchy, optimistic concurrency, reactive `RepoChanges` / `LiveQuery` data flow, `.notation` ZIP format, `ContentStore`, `FileGc`, full library backups, Git-like note history, properties/views, tags, FTS5 search, templates, images, previews, and the pure-Dart `packages/notation_content/` package.
+This volume documents Notation's complete persistence layer: the SQLite schema (its version, tables and triggers are listed in the [inventory](inventory.md#database)), repository hierarchy, optimistic concurrency, reactive `RepoChanges` / `LiveQuery` data flow, `.notation` ZIP format, `ContentStore`, `FileGc`, full library backups, Git-like note history, properties/views, tags, FTS5 search, templates, images, previews, and the pure-Dart `packages/notation_content/` package.
 
 **Key source locations:** `lib/data/`, `lib/history/`, `lib/properties/`, `lib/tags/`, `lib/search/`, `lib/templates/`, `lib/images/`, `lib/previews/`, `lib/export/library_backup.dart`, `lib/export/backup_seal.dart`, `packages/notation_content/`.
 
@@ -23,7 +23,7 @@ This volume documents Notation's complete persistence layer: the SQLite v93 sche
 
 ---
 
-## 2. Entity-Relationship Diagrams (All 62 Active Tables)
+## 2. Entity-Relationship Diagrams
 
 ### Part A — Core Notes, Canvas, Media, Locks, History & Properties
 
@@ -535,17 +535,19 @@ erDiagram
     }
 ```
 
-### Complete Table Count & Notable Constraints (62 Tables)
-- **Core & canvas (16):** `folders`, `notes` (CHECK `background IN ('blank','grid','lines')`, CHECK `(pdf_path IS NULL) = (pdf_name IS NULL)`, 8 partial/covering indexes), `strokes` (packed LE float32 `points`, 1 byte/pt `pressure`, indexes on `(note_id,page_index)`, `ink_link`, `(note_id,uid)`), `text_boxes`, `highlights`, `images`, `note_tags`, `note_properties`, `page_bookmarks`, `note_audio`, `audio_marks`, `note_locks`, `templates`, `settings`, `styles`, `page_moves` (no FK — may arrive before note).
-- **Tasks, reminders & calendars (7):** `tasks`, `reminders`, `ics_calendars`, `event_cache`, `task_events`, `local_calendars`, `local_events`.
-- **Text extraction, search & links (5):** `pdf_text`, `ink_text`, `ink_reads`, `note_fts` (**FTS5 virtual table**: `note_id UNINDEXED, place UNINDEXED, page UNINDEXED, text, tokenize='unicode61 remove_diacritics 2'`), `note_links` (no PK; 3 partial indexes).
-- **AI, embeddings, facts, concepts & graphs (13):** `note_embeddings`, `note_chunks`, `note_chunk_state`, `note_ai`, `facts`, `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `saved_graphs` (UNIQUE `uid`), `graph_versions`.
-- **History / VCS (3):** `note_versions`, `note_branches`, `note_refs`.
-- **Learning, flashcards & citations (8):** `review_cards`, `review_log`, `card_pictures`, `card_meta`, `learning_items`, `mastery_log`, `locked_study`, `cited_places`.
-- **Sync & sharing (10):** `sync_tombstones`, `sync_marks`, `sync_bases`, `sync_lineage`, `sync_peers`, `sync_told`, `sync_digest`, `sync_stubs`, `native_shares`, `native_share_items`.
-- **Total: 16 + 7 + 5 + 13 + 3 + 8 + 10 = 62 active tables.** (Legacy tables only created in old steps: `graph_snapshots` replaced by `saved_graphs` at v50; `citation_sources` at v34 migrated to settings by `CitationRepository.adoptLegacy`.)
+### Tables by Area & Notable Constraints
+The full list, generated from the schema, is in the [inventory](inventory.md#database).
 
-### All 10 Triggers
+- **Core & canvas:** `folders`, `notes` (CHECK `background IN ('blank','grid','lines')`, CHECK `(pdf_path IS NULL) = (pdf_name IS NULL)`, 8 partial/covering indexes), `strokes` (packed LE float32 `points`, 1 byte/pt `pressure`, indexes on `(note_id,page_index)`, `ink_link`, `(note_id,uid)`), `text_boxes`, `highlights`, `images`, `note_tags`, `note_properties`, `page_bookmarks`, `note_audio`, `audio_marks`, `note_locks`, `templates`, `settings`, `styles`, `page_moves` (no FK — may arrive before note).
+- **Tasks, reminders & calendars:** `tasks`, `reminders`, `ics_calendars`, `event_cache`, `task_events`, `local_calendars`, `local_events`.
+- **Text extraction, search & links:** `pdf_text`, `ink_text`, `ink_reads`, `note_fts` (**FTS5 virtual table**: `note_id UNINDEXED, place UNINDEXED, page UNINDEXED, text, tokenize='unicode61 remove_diacritics 2'`), `note_links` (no PK; 3 partial indexes).
+- **AI, embeddings, facts, concepts & graphs:** `note_embeddings`, `note_chunks`, `note_chunk_state`, `note_ai`, `facts`, `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `saved_graphs` (UNIQUE `uid`), `graph_versions`.
+- **History / VCS:** `note_versions`, `note_branches`, `note_refs`.
+- **Learning, flashcards & citations:** `review_cards`, `review_log`, `card_pictures`, `card_meta`, `learning_items`, `mastery_log`, `locked_study`, `cited_places`.
+- **Sync & sharing:** `sync_tombstones`, `sync_marks`, `sync_bases`, `sync_lineage`, `sync_peers`, `sync_told`, `sync_digest`, `sync_stubs`, `native_shares`, `native_share_items`.
+- Legacy tables only created in old steps: `graph_snapshots` replaced by `saved_graphs` at v50; `citation_sources` at v34 migrated to settings by `CitationRepository.adoptLegacy`.
+
+### Triggers
 - **HLC Triggers (`_createHlcTriggers`):**
   1. `notes_hlc_new` (`AFTER INSERT ON notes WHEN NEW.hlc IS NULL`): `hlc = NEW.updated_at * 2048`.
   2. `notes_hlc_tick` (`AFTER UPDATE OF updated_at ON notes WHEN NEW.hlc IS OLD.hlc`): `hlc = max(min(COALESCE(OLD.hlc,0), (NEW.updated_at+86400000)*2048+2047)+1, NEW.updated_at*2048) + (random() & 1023)` — 10-bit random jitter avoids same-ms cross-device collisions.
@@ -558,12 +560,14 @@ erDiagram
   10. `cited_places_item_removed` (`AFTER UPDATE OF removed ON learning_items WHEN NEW.removed != 0`)
   *(Because `INSERT OR REPLACE` does not fire `DELETE` triggers, writers clear `cited_places` explicitly.)*
 
-### Migration Milestones (v1–v92)
-- **v1–v19:** theme images (1, 8), `tasks`+`settings` (2–3), `styles` (4), `page_format`/`landscape` (5), `images` (6), margins (7, 28–29), `text_boxes.style` (9), `last_opened_at` (10), `ics_calendars` (11), `comment_box` (12), `note_embeddings` (13), stroke/highlight `uid` (14), `note_versions` (15), `author` cols (16), `pdf_text` (17), `favorite` (18), `templates` (19).
-- **v20–v39:** stroke `fill`/`dash`/`pressure` (20–21), `lock_mode`+`note_locks` (22), `note_chunks`/`note_ai` (23), `event_cache`/`task_events` (24), `facts`/`graph_snapshots` (25–26), `sync_tombstones`/`sync_marks` (27), `note_branches` (29), `sync_lineage` (30), `native_shares` (31), `brush` (32), `ink_text` (33), `citation_sources` (34), `review_cards` (35), `note_tags` (36), `page_bookmarks` (37), `reminders` (38), `note_audio` (39).
-- **v40–v59:** `native_pages` (40), connector `link` (41), `paper` (42), `layers`/`layer` (43–44), `grp`/`curve`/`gradient`/`label` (45–47), `audio_marks` (48), `sync_digest` (49), `graph_snapshots` -> `saved_graphs` + `uid`/`updated_at` (50–51), `sync_stubs` (52), `ink_reads` (53–54), `unsure` (55), `graph_versions` (56), `ink_reads` place cols (57), multi-PDF `pdf_files` (58), `local_calendars`/`local_events` (59).
-- **v60–v79:** `attendees` (60), FSRS + `review_log` + `card_pictures` + `base` (61–62), `note_locks.wrapped_key` (63), `trashed_at` on tasks/reminders (64), `tasks.synced_copy` (65), **HLC migration** + `sync_bases` + HLC triggers (66), `sync_peers`/`sync_told` (67), **ContentStore** `data_sha`/`png_sha` (68), `note_properties` (69), `form_values` (70), text box chains (71), `mastery_log` (72), `note_audio` HLC cols (73), `document_page` (74), `learning_items`+`card_meta` (75), `locked_study` (76), `ink_link` (77), hot-path indexes (78), **`note_fts` (FTS5) + `note_links`** (79).
-- **v80–v92:** `note_locks.kdf` Argon2id/PBKDF2 (80), `ink_text` corrections (81, 84), `strokes.synthetic` (82), `reader` model tag (83), `cited_places` (85), `ink_looks` (86), **commit graph** (`note_versions` DAG + `note_refs`) (87), `notes_hlc_tick` random jitter + `sync_peers.got_hlc = 0` (88), `page_moves` (89), v90 indexes (90), concept tables (91), **SealedLock v3** `aad_version`/`aad_note_id`/`aad_origin_ver` (92).
+### Migration Milestones (schema 1 to 93)
+The number in brackets is the step `migrations[v]`, which leads from schema `v` to `v + 1`.
+
+- **Steps 1–19:** theme images (1, 8), `tasks`+`settings` (2–3), `styles` (4), `page_format`/`landscape` (5), `images` (6), margins (7, 28–29), `text_boxes.style` (9), `last_opened_at` (10), `ics_calendars` (11), `comment_box` (12), `note_embeddings` (13), stroke/highlight `uid` (14), `note_versions` (15), `author` cols (16), `pdf_text` (17), `favorite` (18), `templates` (19).
+- **Steps 20–39:** stroke `fill`/`dash`/`pressure` (20–21), `lock_mode`+`note_locks` (22), `note_chunks`/`note_ai` (23), `event_cache`/`task_events` (24), `facts`/`graph_snapshots` (25–26), `sync_tombstones`/`sync_marks` (27), `note_branches` (29), `sync_lineage` (30), `native_shares` (31), `brush` (32), `ink_text` (33), `citation_sources` (34), `review_cards` (35), `note_tags` (36), `page_bookmarks` (37), `reminders` (38), `note_audio` (39).
+- **Steps 40–59:** `native_pages` (40), connector `link` (41), `paper` (42), `layers`/`layer` (43–44), `grp`/`curve`/`gradient`/`label` (45–47), `audio_marks` (48), `sync_digest` (49), `graph_snapshots` -> `saved_graphs` + `uid`/`updated_at` (50–51), `sync_stubs` (52), `ink_reads` (53–54), `unsure` (55), `graph_versions` (56), `ink_reads` place cols (57), multi-PDF `pdf_files` (58), `local_calendars`/`local_events` (59).
+- **Steps 60–79:** `attendees` (60), FSRS + `review_log` + `card_pictures` + `base` (61–62), `note_locks.wrapped_key` (63), `trashed_at` on tasks/reminders (64), `tasks.synced_copy` (65), **HLC migration** + `sync_bases` + HLC triggers (66), `sync_peers`/`sync_told` (67), **ContentStore** `data_sha`/`png_sha` (68), `note_properties` (69), `form_values` (70), text box chains (71), `mastery_log` (72), `note_audio` HLC cols (73), `document_page` (74), `learning_items`+`card_meta` (75), `locked_study` (76), `ink_link` (77), hot-path indexes (78), **`note_fts` (FTS5) + `note_links`** (79).
+- **Steps 80–92:** `note_locks.kdf` Argon2id/PBKDF2 (80), `ink_text` corrections (81, 84), `strokes.synthetic` (82), `reader` model tag (83), `cited_places` (85), `ink_looks` (86), **commit graph** (`note_versions` DAG + `note_refs`) (87), `notes_hlc_tick` random jitter + `sync_peers.got_hlc = 0` (88), `page_moves` (89), v90 indexes (90), concept tables (91), `aad_version`/`aad_note_id`/`aad_origin_ver` for `SealedLock` v3 (92, the step to schema 93; read, not yet written for new locks).
 
 ---
 
@@ -639,7 +643,7 @@ classDiagram
 ```
 
 - **Sub-repositories** owned by `NoteRepository(db)` share the same `Database` instance so tests can construct `NoteRepository(db)` and reach all 8 concerns.
-- **Standalone repositories (13):** `AudioRepository`, `BookmarkRepository`, `CardRepository` (+ `CardSync`), `ConceptRepository`, `EventRepository`, `LearningRepository` (+ `LearningSync`), `LinkRepository`, `PageMoveStore`, `ReminderRepository`, `StyleRepository`, `TagRepository`, `TaskRepository`, `ViewRepository` (`view:<id>` in `settings`).
+- **Standalone repositories:** `AudioRepository`, `BookmarkRepository`, `CardRepository` (+ `CardSync`), `ConceptRepository`, `EventRepository`, `LearningRepository` (+ `LearningSync`), `LinkRepository`, `PageMoveStore`, `ReminderRepository`, `StyleRepository`, `TagRepository`, `TaskRepository`, `ViewRepository` (`view:<id>` in `settings`).
 - **Helpers:** `BrushLibrary`, `NoteActivity`/`NoteHeld`, `folderCuts` (`folder_circles.dart`), `NoteSort`/`NoteKind`.
 - **Incremental stroke writes:** `Expando<_StoredStroke> _stored` maps each live stroke object to its DB row so only inserted/updated/deleted strokes hit SQLite (unless ordering changes, which rewrites the note's stroke list). Caches `_lastSavedUpdatedAt` (max 200) and `_held` (`NoteHeld`, max 100).
 

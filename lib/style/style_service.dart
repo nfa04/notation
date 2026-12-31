@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/settings_repository.dart';
 import '../data/style_repository.dart';
 import '../data/task_repository.dart';
-import '../sync/caldav_remote.dart';
+import '../models/day_event.dart';
 import 'app_theme.dart';
 import 'calendar_style.dart';
 

@@ -1,4 +1,4 @@
-import '../export/image_export.dart' show ImagePreset;
+import 'image_preset.dart';
 
 // What a service may ask of an editor that has a note open. The editor implements these (the services do not depend on the screens).
 
