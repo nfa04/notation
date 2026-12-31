@@ -189,6 +189,7 @@ flowchart TD
 - **Audio orphan GC:** Interrupted uploads tracked in `cloud_audio_orphans`; piece groups lacking a `.i` marker deleted after `orphanGrace = 24 hours`.
 - **Rollback guard (`ManifestWatermarks`):** Rejects any sealed manifest whose newest HLC is `> 1 hour` behind the highest seen watermark (`sync_manifest_marks`).
 - **Locked notes (`SealedLock`):** Placed exclusively in manifest key `locked` (v1 PBKDF2, v2 Argon2id, v3 strict note-bound AAD: read, not written yet, see `LockRow.writtenAad`). Never split into blobs or shared.
+- **No sign-in:** a folder whose account is not usable on this device (no password in the keystore, no OAuth token) throws `CloudAccountMissing`, which ends a run at the first request.
 - **Discovery:** `ServerDeviceDirectory` writes sealed device records under `.notation-devices/d-<hmac24>`.
 
 ---
