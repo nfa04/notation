@@ -234,7 +234,7 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
   test('"used for" and "requires" of the same two in one direction: "used for" stays', () {
     ConceptRelationRow row(ConceptRelation kind, String from, String to) => ConceptRelationRow(noteId: 'n', from: from, kind: kind, to: to, quote: 'push pop peek');
     final rows = [row(ConceptRelation.requires, 'push', 'Stack'), row(ConceptRelation.usedFor, 'push', 'Stack'), row(ConceptRelation.requires, 'Stack', 'push')];
-    final checked = applyConceptChecks(rows, {for (final r in rows) r: ConceptVerdict.yes});
+    final checked = applyConceptChecks(rows, {for (final r in rows) r: ConceptVerdict.same});
     expect(checked.relations, [rows[1], rows[2]]);
   });
 
@@ -269,38 +269,81 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     expect(kept.first, ('Heap', ConceptRelation.isA, 'Tree'));
   });
 
-  test('the check turns a relation round, drops it, or leaves it as a connection only', () {
-    ConceptRelationRow row(String from, ConceptRelation kind, String to) => ConceptRelationRow(noteId: 'n', from: from, kind: kind, to: to, quote: 'q');
+  ConceptRelationRow checkRow(String from, ConceptRelation kind, String to) => ConceptRelationRow(noteId: 'n', from: from, kind: kind, to: to, quote: 'q');
+
+  test('the check chooses among statements, the one that was read first', () {
     final rows = [
-      row("Dijkstra's algorithm", ConceptRelation.usedFor, 'Priority queue'),
-      row('BST', ConceptRelation.isA, 'Self-balancing BST'),
-      row('Merge sort', ConceptRelation.partOf, 'Top-down merge sort'),
-      row('Heap', ConceptRelation.isA, 'Tree'),
-      row('Heap', ConceptRelation.contrastsWith, 'Stack'),
+      checkRow("Dijkstra's algorithm", ConceptRelation.usedFor, 'Priority queue'),
+      checkRow('BST', ConceptRelation.isA, 'Self-balancing BST'),
+      checkRow('Merge sort', ConceptRelation.partOf, 'Top-down merge sort'),
+      checkRow('Heap', ConceptRelation.isA, 'Tree'),
+      checkRow('Heap', ConceptRelation.contrastsWith, 'Stack'),
     ];
     final prompt = conceptCheckPrompt(rows.sublist(0, 4));
-    expect(prompt.user, allOf(contains("1. Dijkstra's algorithm is used for Priority queue\nWords: \"q\""), contains('4. Heap is a Tree')));
-    expect(prompt.system, contains('number | swapped'));
-    final verdicts = parseConceptChecks('1 | swapped\n**2** | no\n4. yes\n9 | yes', 4);
-    expect(verdicts, {0: ConceptVerdict.swapped, 1: ConceptVerdict.no, 3: ConceptVerdict.yes});
-    final checked = applyConceptChecks(rows, {for (final e in verdicts.entries) rows[e.key]: e.value});
+    expect(prompt.user, startsWith('Words and statements:\n1. Words: "q"\nA. Dijkstra\'s algorithm is used for Priority queue\nB. Priority queue is used for Dijkstra\'s algorithm\nC. none of these\n\n2. Words:'));
+    expect(prompt.user, contains('C. BST and Self-balancing BST are two names of the same thing\nD. none of these'));
+    expect(prompt.user, contains('C. Merge sort is a kind of Top-down merge sort\nD. none of these'));
+    expect(prompt.system, contains('number | letter'));
+    // (a letter that was not offered is no answer)
+    expect(parseConceptChecks('1 | D\n1. b\n2: c\n**3** | C\n4 | A\n9 | A', rows.sublist(0, 4)), {0: ConceptVerdict.turned, 1: ConceptVerdict.none, 2: ConceptVerdict.kind, 3: ConceptVerdict.same});
+    final checked = applyConceptChecks(rows, {rows[0]: ConceptVerdict.turned, rows[1]: ConceptVerdict.none, rows[2]: ConceptVerdict.kind});
     expect(checked.relations.map((r) => (r.from, r.kind, r.to)), [
       ('Priority queue', ConceptRelation.usedFor, "Dijkstra's algorithm"),
-      ('Merge sort', ConceptRelation.relatedTo, 'Top-down merge sort'),
-      ('Heap', ConceptRelation.isA, 'Tree'),
+      ('Merge sort', ConceptRelation.isA, 'Top-down merge sort'),
+      ('Heap', ConceptRelation.relatedTo, 'Tree'),
       ('Heap', ConceptRelation.contrastsWith, 'Stack'),
     ]);
-    expect((checked.turned, checked.dropped, checked.unanswered), (1, 1, 1));
-    final there = [row('A thing', ConceptRelation.isA, 'B thing'), row('B thing', ConceptRelation.isA, 'A thing')];
-    expect(applyConceptChecks(there, {there[0]: ConceptVerdict.yes, there[1]: ConceptVerdict.swapped}).relations, [there[0]]);
+    expect((checked.turned, checked.madeIsA, checked.dropped, checked.unanswered), (1, 1, 1, 1));
+    final there = [checkRow('A thing', ConceptRelation.isA, 'B thing'), checkRow('B thing', ConceptRelation.isA, 'A thing'), checkRow('A thing', ConceptRelation.partOf, 'B thing')];
+    expect(applyConceptChecks(there, {there[0]: ConceptVerdict.same, there[1]: ConceptVerdict.turned, there[2]: ConceptVerdict.kind}).relations, [there[0]]);
   });
 
-  test('the checks of a note take no more than a request for every two windows, thirty lines at least', () {
+  test('the checks of a note take no more requests than it has windows, ten lines at least', () {
     final rows = List.filled(100, const ConceptRelationRow(noteId: 'n', from: 'a', kind: ConceptRelation.isA, to: 'b'));
     expect(conceptCheckBatches(rows, 1).map((b) => b.length), [100]);
-    expect(conceptCheckBatches(rows, 5).map((b) => b.length), [34, 34, 32]);
-    expect(conceptCheckBatches(rows, 40).map((b) => b.length), [30, 30, 30, 10]);
+    expect(conceptCheckBatches(rows, 3).map((b) => b.length), [34, 34, 32]);
+    expect(conceptCheckBatches(rows, 40).map((b) => b.length), List.filled(10, 10));
     expect(conceptCheckBatches(const [], 3), isEmpty);
+  });
+
+  test('what is listed after "such as" is a kind of what stands before it', () {
+    const trees = 'Various height-balanced binary search trees such as AVL trees, Treaps, and red–black trees were introduced.';
+    expect(said(trees, 'R | Treaps | part of | height-balanced binary search trees | $trees'), [('Treaps', ConceptRelation.isA, 'height-balanced binary search trees')]);
+    // (the wrong way round is turned, and not kept twice)
+    const back = 'R | height-balanced binary search trees | used for | Treaps | ';
+    expect(said(trees, '$back$trees'), [('Treaps', ConceptRelation.isA, 'height-balanced binary search trees')]);
+    expect(said(trees, 'R | Treaps | part of | height-balanced binary search trees | $trees\n$back$trees'), hasLength(1));
+    const heaps = 'Variants of the basic heap data structure such as pairing heaps';
+    expect(said(heaps, 'C | Heap | concept | | $heaps\nC | Pairing heap | concept | | $heaps\nR | Pairing heap | used for | Heap | $heaps'), [('Pairing heap', ConceptRelation.isA, 'Heap')]);
+    const edge = 'A graph may associate to each edge some edge value, such as a symbolic label.';
+    expect(said(edge, 'R | Symbolic label | part of | Edge | $edge'), [('Symbolic label', ConceptRelation.partOf, 'Edge')]);
+  });
+
+  test('the plural of an abbreviation is its concept', () {
+    const text = 'A binary search tree (BST) is a tree. BSTs can be used for dynamic sets.';
+    final kept = gated(text, 'C | Binary search tree (BST) | concept | | A binary search tree (BST) is a tree\nC | BSTs | concept | | BSTs can be used\nC | Dynamic set | concept | | used for dynamic sets\nR | BSTs | used for | Dynamic set | BSTs can be used for dynamic sets');
+    expect(kept.mentions.map((m) => m.name).toSet(), {'Binary search tree (BST)', 'Dynamic set'});
+    expect(kept.relations.single.from, 'Binary search tree (BST)');
+    const said = 'A binary search tree (BST) is a tree';
+    final apart = gated(text, 'C | Binary search tree | concept | | $said\nC | BST | concept | | $said\nC | BSTs | concept | | BSTs can be used\nA | Binary search tree | BST | $said\nR | BSTs | is a | Binary search tree | BSTs can be used');
+    expect(apart.mentions.map((m) => m.name).toSet(), {'Binary search tree', 'BST'});
+    expect(apart.relations.map((r) => r.kind), [ConceptRelation.alsoCalled]);
+  });
+
+  test('what "a X" is called in a relative clause is no second name of X', () {
+    const text = 'Dafür wird ein Verfahren verwendet, das als Teilen oder auch Partitionieren bezeichnet wird.';
+    expect(said(text, 'A | Verfahren | Partitionieren | $text'), isEmpty);
+    expect(said(text, 'A | Teilen | Partitionieren | $text'), hasLength(1));
+    for (final (line, a, b) in [
+      ('A vertex, also known as a node.', 'Vertex', 'Node'),
+      ('Eine Kante, die auch Bogen genannt wird.', 'Kante', 'Bogen'),
+      ('A vertex, which is also called a node.', 'Vertex', 'Node'),
+      ('Un nœud, qui est aussi appelé sommet.', 'Nœud', 'Sommet'),
+    ]) {
+      expect(said(line, 'A | $a | $b | $line'), hasLength(1), reason: line);
+    }
+    const plain = 'A vertex, which is called a node.';
+    expect(said(plain, 'A | Vertex | Node | $plain'), isEmpty);
   });
 
   Future<(NoteRepository, String)> noteWith(String line) async {
@@ -314,7 +357,7 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
 
   test('an unchanged note asks nothing; a cancelled or failed run keeps what was there', () async {
     final (repo, id) = await noteWith(_heap);
-    final writer = FactWriter()..answer = (document) => document.startsWith('Statements:') ? '1 | yes' : _answer;
+    final writer = FactWriter()..answer = (document) => document.startsWith('Words and statements:') ? '1 | A' : _answer;
     final extractor = ConceptExtractor(repo, const LexicalEmbedder(), ai: factWriterService(writer));
     expect(await extractor.extract(id), 2);
     expect(await extractor.extract(id), 2);
@@ -340,7 +383,7 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     expect(await extractor.concepts.state(id), read);
 
     // (a check that fails keeps nothing of the note either)
-    writer.answer = (document) => document.startsWith('Statements:') ? throw StateError('the service is down') : _answer;
+    writer.answer = (document) => document.startsWith('Words and statements:') ? throw StateError('the service is down') : _answer;
     await expectLater(extractor.extract(id), throwsStateError);
     expect(await extractor.concepts.state(id), read);
   });

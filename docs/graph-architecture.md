@@ -123,13 +123,16 @@ of its words, in order and close together (a quote of up to three words whole), 
 handwriting). The place found gives the page. A relation is kept between two concepts of the note; an end that was not listed as a concept
 is made, without a definition, only when the quote names it. Another name is kept only when both names stand in the quote and words there
 say so (*also called*, *synonym*, a translation in brackets, and the like, in the five languages of the app; `concept_names.dart`;
-*known as* without *also* or *sometimes* does not count after *a X*, and a bare *or* never does; an abbreviation counts); an *is a*
+*known as* without *also* or *sometimes* does not count after *a X*, and a bare *or* never does; an abbreviation counts, and its plural is the same concept; after *such as* what is listed is a kind of what stands before it; a relative clause after *a X* names it only with *also* right after the pronoun); an *is a*
 whose quote says that becomes another name, as does any other relation where the words are sure and close. A line whose words give one end as another name of something they do not name, or say that the one is not the other (*contrasts with* aside), is left out, as is one between two forms of one word, one with a single letter or a running time at an end, and *requires* where *used for* says the same of the same two. *Related to* needs both names in its quote and no other relation between the two, and a note
 keeps at most as many of them as it has other relations (three at least), a concept at most three.
 
-**The second look.** Every kept relation that claims a direction (all but *related to* and *contrasts with*) is put to the model again with
-its quote, as a sentence, at least 30 in one request and at most one request for every two windows of the note: it stays, is turned round,
-is dropped, or, with no answer, becomes *related to*. If the request fails or is stopped, nothing of the note is kept.
+**The second look.** Every kept relation that claims a direction (all but *related to* and *contrasts with*) is put to the model again:
+its quote, then a choice of the statement as it was read (always first), the same the other way round, for *part of* "is a kind of", for
+*is a* and *example of* "two names of the same thing", and "none of these". It stays, is turned round or becomes *is a*; "two names" and
+"none" drop it; with no answer it becomes *related to*. 10 relations go in one request, more where that would take more requests than the
+note has windows, so reading a note takes at most two requests for each of its windows (which is what the dialogs say and the background
+reading counts). If the request fails or is stopped, nothing of the note is kept.
 
 **Merging** (`concept_merge.dart`, pure and repeatable). Mentions are one concept by their name, without case, accents and punctuation; a
 plural joins its singular only where the singular is written too; an abbreviation written beside a name joins it; what a note calls by

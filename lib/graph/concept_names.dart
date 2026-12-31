@@ -239,11 +239,63 @@ bool saidNotToBe(String a, String b, String quote) {
   return false;
 }
 
+/// Words that give examples of what stands right before them. "como" and "come" are left out: they mean "as" as often.
+final _suchAs = RegExp(r'[,(]?\s*(?<![\p{L}])(?:such as|wie (?:etwa |beispielsweise |z\.\s?B\. )?|tel(?:le)?s? que)(?![\p{L}])|[,(]\s*z\.\s?B\.', caseSensitive: false, unicode: true);
+final _listEnd = RegExp(r'[.;:!?](?:\s|$)|…');
+final _listBreak = RegExp(r',|(?<![\p{L}])(?:and|or|und|oder|sowie|et|ou)(?![\p{L}])', unicode: true);
+final _variants = _phrases(['variants of', 'variant of', 'varianten von', 'varianten der', 'varianten des', 'variantes de']);
+
+/// Whether [quote] gives [a] as one of the examples of [x]: "x such as ..., a, ...", with [x] right before the words and in the plural
+/// ("the tree height, such as" says nothing of a tree), or after "variants of".
+bool saidSuchAs(String a, String x, String quote) {
+  final split = splitAcronym(a);
+  for (final m in _suchAs.allMatches(quote)) {
+    final head = _tokens(quote.substring(0, m.start));
+    final named = _places(head, x).any((p) {
+      if (p.end == head.length && RegExp(r'(s|en)$').hasMatch(head[p.end - 1])) return true;
+      // ("variants of the basic heap data structure such as")
+      return head.length - p.end <= 2 && _variants.any((v) => [for (var at = p.start - v.length; at >= 0 && at >= p.start - v.length - 3; at--) at].any((at) => _standsAt(head, v, at)));
+    });
+    if (!named) continue;
+    var list = quote.substring(m.end).replaceAll(RegExp(r'\([^()]*\)'), ' ');
+    final end = _listEnd.firstMatch(list);
+    if (end != null) list = list.substring(0, end.start);
+    for (final entry in list.split(_listBreak)) {
+      final words = conceptWords(entry).skipWhile(_articles.contains).toList();
+      if (words.isEmpty) continue;
+      if (_places(words, split.base).any((p) => p.start == 0 && p.end == words.length) || (split.acronym != null && _places(words, split.acronym!).any((p) => p.start == 0 && p.end == words.length))) return true;
+      // (an entry this long is the sentence going on)
+      if (words.length > 5) break;
+    }
+  }
+  return false;
+}
+
+/// The start of a relative clause: after a comma, or "which" and "that" without one ("that is," explains and is none).
+final _relative = RegExp(r'(?:,\s*(?:das|der|die|den|dem|qui|que)|,?\s+(?:which|that(?!\s+is\s*,)))(?=\s)', caseSensitive: false);
+
+/// What may stand between the pronoun of a relative clause and its "also": "which is also called", "qui est aussi appelé".
+const _be = {'is', 'are', 'was', 'ist', 'sind', 'wird', 'werden', 'est', 'sont', 'es', 'son', 'e', 'sono'};
+
+/// "ein Verfahren verwendet, das als Partitionieren bezeichnet wird": the clause says what this [a] is called, not that [a] has a second
+/// name [b]. It does where "also" follows the pronoun at once: "eine Kante, die auch Bogen genannt wird".
+bool _calledInClause(String a, String b, String quote) {
+  for (final m in _relative.allMatches(quote)) {
+    final head = _tokens(quote.substring(0, m.start));
+    if (!_places(head, a).any((p) => head.length - p.end <= 1 && _afterAOne(head, p.start))) continue;
+    final tail = _tokens(quote.substring(m.end));
+    final also = tail.skip(tail.isNotEmpty && _be.contains(tail.first) ? 1 : 0).firstOrNull;
+    if (!_alsoWords.contains(also) && _places(tail, b).isNotEmpty) return true;
+  }
+  return false;
+}
+
 /// Whether the words of [quote] call [a] and [b] two names of one thing: both stand in it, with words that say so between or beside
 /// them, or one in brackets right after the other. With [relation], only what turns an "is a" into another name: words of naming
 /// before the second of the two. With [anyKind] (a relation other than "is a"), only words that surely name, close after the first.
 bool saidAsNames(String a, String b, String quote, {bool relation = false, bool anyKind = false}) {
   if (_namedByBracket(a, b, quote)) return true;
+  if (_calledInClause(a, b, quote) || _calledInClause(b, a, quote)) return false;
   final t = _tokens(quote);
   final of = [_places(t, a), _places(t, b)];
   for (var i = 0; i < 2; i++) {

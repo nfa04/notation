@@ -45,7 +45,7 @@ class _Writer extends FactWriter implements OffDevice, ContextSized {
       if (i == 0) await during?.call();
     }
     if (fail) throw StateError('the service is down');
-    if (prompt.user.startsWith('Statements:')) return '1 | yes';
+    if (prompt.user.startsWith('Words and statements:')) return '1 | A';
     return 'C | Heap | concept | A tree with the largest element on top. | A heap is a binary tree'
         '${relates ? '\nR | Heap | is a | Binary tree | A heap is a binary tree' : ''}';
   }
@@ -255,8 +255,8 @@ void main() {
     // (long enough to be read in three windows, which a service with room for much is asked about at once)
     await note('long', 130);
     await conceptsGraph();
-    // (three windows may take two more requests for the check, so that a note is begun only with room for five)
-    await turnOn(limit: 5);
+    // (three windows may take three more requests for the check, so that a note is begun only with room for six)
+    await turnOn(limit: 6);
     writer
       ..context = 40000
       ..sends = 2;
@@ -266,7 +266,7 @@ void main() {
       if (++waiting == 3) {
         // (room for one more, as if the rest had gone meanwhile)
         final d = clock;
-        await repo.settings.set(graphReadingUsedSetting, '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}|4');
+        await repo.settings.set(graphReadingUsedSetting, '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}|5');
         all.complete();
       }
       await all.future;
@@ -274,7 +274,7 @@ void main() {
     final r = reader();
     await r.tick();
     expect(writer.calls, 3);
-    expect((writer.sent, await r.usedToday()), (4, 5));
+    expect((writer.sent, await r.usedToday()), (4, 6));
   });
 
   test('the requests that check the relations are counted, and the limit stops them in the middle of a note', () async {

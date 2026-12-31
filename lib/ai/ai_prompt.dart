@@ -223,14 +223,14 @@ Answer: Heaps: Swim Function Purpose | Method | The Swim function restores the h
 /// The first part of the prompt that finds the concepts of a note (the form of the answer is [conceptsFormat], which the app adds).
 const _conceptExtractionSystem = r'''You read a piece of a student's notes and list the concepts in it and how they relate.
 
-1. CONCEPTS. Only what someone would look up in the index of a textbook: ideas, methods, theorems, people, events and technical terms. Not sentences, not chapter or slide titles, not examples or numbers that only illustrate something. No running times, formulas, single letters or names of variables.
+1. CONCEPTS. Only what someone would look up in the index of a textbook: ideas, methods, theorems, people, events and technical terms. Not sentences, not chapter or slide titles, not examples or numbers that only illustrate something.
 - Name: the shortest usual form, in the singular and in the language of the notes. When the text gives an abbreviation, write it after the name in brackets: Binary search tree (BST).
 - Definition: one sentence that is understood on its own, saying what the concept is according to the text, in the language of the notes. When the text does not say what it is, leave the definition empty.
 
 2. RELATIONS. Only those the text itself states; never add what you know from elsewhere. Read each as a sentence, "from relation to", and put each name on its own side:
 - "is a": from is the special one, to the general one. "A queue is a data structure" -> Queue | is a | Data structure.
-- "part of": from is the piece, to the whole. Only for a piece: a kind, variant or method of something is "is a" (Dijkstra's algorithm is a greedy algorithm, never part of greedy algorithms), and nothing is part of a field such as computer science.
-- "used for": from is the tool, to is what it serves. "Heaps are used for Dijkstra's algorithm" -> Heap | used for | Dijkstra's algorithm, never the other way round. When A uses B, then B is used for A: "Dijkstra's algorithm uses a priority queue" -> Priority queue | used for | Dijkstra's algorithm.
+- "part of": from is the piece, to the whole.
+- "used for": from is the tool, to is what it serves. "Heaps are used for Dijkstra's algorithm" -> Heap | used for | Dijkstra's algorithm, never the other way round.
 - "requires": from cannot be understood without to. Only then.
 - "example of": from is the example.
 - "related to": only when the text states a connection that none of the other words fits. Never because two things are mentioned near each other, and not for a person who only invented something.
@@ -258,7 +258,7 @@ R | Heap | used for | Priority queue | Heaps are used for priority queues
 A | Heap | Partially ordered tree | A heap is also called a partially ordered tree''';
 
 /// The form of the answer of [AiTask.conceptCheck], which the app reads.
-const conceptCheckFormat = '''Answer with one line for each statement, exactly in the form "number | yes", "number | swapped" or "number | no", and nothing else. Write yes, swapped or no in English.''';
+const conceptCheckFormat = '''Answer with one line for each number, exactly in the form "number | letter", and nothing else.''';
 
 /// The form of the answer of [AiTask.conceptMerge], which the app reads.
 const conceptMergeFormat = '''Answer with one line for each pair, exactly in the form "number | yes" or "number | no", and nothing else. Write yes or no in English.''';
@@ -550,16 +550,15 @@ enum AiTask {
   /// Looking again at the relations read from a note: whether its words say each one, and which way round.
   conceptCheck(
     'Check of concept relations (graph view)',
-    'You check statements that were read from a student\'s notes. Under each statement stand the words of the notes it was read from. '
-        'Answer yes when those words say the statement, swapped when they say it with its two sides the other way round, and no when they '
-        'do not say it. Go only by the words given, never by what you know. "Heaps are used for Dijkstra\'s algorithm" says "Heap is used '
-        'for Dijkstra\'s algorithm" (yes), so "Dijkstra\'s algorithm is used for Heap" is swapped. "Prim\'s algorithm uses a heap" says '
-        '"Heap is used for Prim\'s algorithm", so "Prim\'s algorithm is used for Heap" is swapped too. Say no to "is part of" when the '
-        'words only make the one a kind of the other. Say no when the words only give two names of one thing, or only mention both.',
-    'Statements:\n{relations}',
+    'You are given words copied from a student\'s notes, each with a few statements about two things named in them. For each, choose the '
+        'one statement that the words themselves say. Go only by the words given, never by what you know. Mind which side is which: when '
+        'A uses B, needs B or is implemented with B, then B is used for A; an operation is used for the structure it works on; when A is an '
+        'example, a kind or a variant of B, then A is a B. When the words only mention both things, or say something else about them, '
+        'choose "none of these".',
+    'Words and statements:\n{relations}',
     'ai_concept_check_config',
     group: AiTaskGroup.study,
-    helper: '{relations} is the numbered statements with their words',
+    helper: '{relations} is the numbered words with their statements',
     inputs: ['relations'],
     formatted: true,
   ),
