@@ -50,17 +50,21 @@ class IntroSmart {
 
   /// Switches the AI features as chosen and starts the downloads that were chosen in the background (the person is not kept
   /// waiting: the settings show their progress). With the AI features off nothing is downloaded.
-  Future<void> apply({required bool aiOn, required Set<String> download}) async {
+  ///
+  /// [shownMb] is the size each model was shown with: one that turns out bigger once it is looked for (another size of it suits the
+  /// device) is not fetched, for the person did not see that; the settings offer it.
+  Future<void> apply({required bool aiOn, required Set<String> download, Map<String, int> shownMb = const {}}) async {
     await aiSwitch.setEnabled(aiOn);
     if (!aiOn) return;
-    unawaited(_download(download)); // (not awaited: it runs while the app opens)
+    unawaited(_download(download, shownMb)); // (not awaited: it runs while the app opens)
   }
 
-  Future<void> _download(Set<String> ids) async {
+  Future<void> _download(Set<String> ids, Map<String, int> shownMb) async {
     // (a download begun before the look at the device is done would fetch what is there, and the look would then reset its state)
     await part?.done;
     for (final m in models) {
-      if (ids.contains(m.id) && m.service.status == HandwritingStatus.notInstalled && _starting.add(m.service)) {
+      final shown = shownMb[m.id];
+      if (ids.contains(m.id) && m.service.status == HandwritingStatus.notInstalled && (shown == null || m.service.sizeMb <= shown) && _starting.add(m.service)) {
         unawaited(m.service.install().whenComplete(() => _starting.remove(m.service)));
       }
     }

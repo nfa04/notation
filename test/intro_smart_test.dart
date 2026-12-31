@@ -36,7 +36,7 @@ class _Model extends DownloadableModel {
   @override
   String? get error => null;
   @override
-  final int sizeMb;
+  int sizeMb;
   @override
   Future<void> load() async {}
   @override
@@ -66,7 +66,7 @@ void main() {
   late IntroSmart smart;
   Set<Feature>? welcomed;
 
-  Future<void> start(WidgetTester tester, {bool? mobile}) async {
+  Future<void> start(WidgetTester tester, {bool? mobile, Loaded? part}) async {
     tester.view.physicalSize = const Size(1000, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -86,7 +86,7 @@ void main() {
       IntroModel(id: 'handwriting', title: 'Handwriting to text', description: 'd', icon: Symbols.edit, service: hand, wantedFor: const {Feature.handwriting}),
       IntroModel(id: 'maths', title: 'Formulas and maths check', description: 'd', icon: Symbols.rule, service: math, wantedFor: const {Feature.checkMaths}),
       IntroModel(id: 'assistant', title: 'Assistant', description: 'd', icon: Symbols.auto_awesome, service: chat),
-    ], onMobileData: mobile == null ? null : () async => mobile);
+    ], onMobileData: mobile == null ? null : () async => mobile, part: part);
     await tester.pumpWidget(MaterialApp(home: ListenableBuilder(listenable: profile, builder: (_, _) => IntroScreen(profile: profile, features: features, smart: smart, welcome: (tools) async => welcomed = tools))));
   }
 
@@ -193,6 +193,45 @@ void main() {
       await pumpEventQueue();
       expect((there.installs, missing.installs), (0, 1));
       missing.hold!.complete();
+    });
+
+    testWidgets('while the models are looked for they are shown with size and box, and exactly what is ticked is fetched', (tester) async {
+      final part = Loaded();
+      await start(tester, part: part);
+      await toSmartStep(tester, area: 'maths');
+      expect(ticked(tester, 'handwriting') && ticked(tester, 'maths'), isTrue);
+      expect(find.textContaining('The download of 361 MB'), findsOneWidget);
+      await tap(tester, 'intro-model-maths'); // unticked while looking
+      await tap(tester, 'intro-next');
+      expect(hand.installs + math.installs + chat.installs, 0, reason: 'not before the look is done');
+      part.complete();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      expect((hand.installs, math.installs, chat.installs), (1, 0, 0));
+    });
+
+    testWidgets('on mobile data the warning shows while the models are looked for, and a choice stays when they are found', (tester) async {
+      final part = Loaded();
+      await start(tester, mobile: true, part: part);
+      await toSmartStep(tester, area: 'maths');
+      await tap(tester, 'intro-model-maths');
+      expect(find.byKey(const ValueKey('intro-mobile-hint')), findsOneWidget);
+      hand._status = HandwritingStatus.installed;
+      part.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Already on this device'), findsOneWidget);
+      expect(ticked(tester, 'maths'), isTrue);
+    });
+
+    testWidgets('a model that is found on the device, or turns out bigger than shown, is not fetched', (tester) async {
+      final part = Loaded();
+      await start(tester, part: part);
+      await toSmartStep(tester, area: 'maths');
+      await tap(tester, 'intro-next');
+      hand._status = HandwritingStatus.installed;
+      math.sizeMb = 900;
+      part.complete();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      expect(hand.installs + math.installs, 0);
     });
 
     testWidgets('skipping downloads nothing and leaves the AI features as they were', (tester) async {
