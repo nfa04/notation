@@ -142,6 +142,7 @@ import 'add_to_note.dart';
 import 'transcript_import.dart';
 import 'generated_panel.dart';
 import '../ai/note_agent.dart';
+import '../ai/study_plans_api.dart';
 import '../ai/note_knowledge.dart';
 import '../ai/search_passages.dart';
 import '../export/note_markdown.dart';

@@ -220,7 +220,7 @@ sequenceDiagram
         AP->>W: Approved -> fetch (DNS-pinned, max 3 MB, 5 redirects)
         W-->>AC: Sanitized page text -> sets _webRead = true (TAINTED)
     end
-    AC->>AC: Model requests tool (53 built-in + startEditing + ext/web/maker/job)
+    AC->>AC: Model requests tool (57 built-in + startEditing + ext/web/maker/job)
     AC->>AP: _needsLeave(tool)
     alt _webRead == true & non-read-only tool
         AP-->>U: MANDATORY approval (never persisted to _allowFor)
@@ -237,7 +237,7 @@ sequenceDiagram
     CH-->>U: Reversible via note.undo (refuses if user edited since)
 ```
 
-- **Built-in Agent Tool Inventory (`lib/ai/note_agent.dart`, 53 tools + `startEditing`):**
+- **Built-in Agent Tool Inventory (`lib/ai/note_agent.dart`, 57 tools + `startEditing`):**
   - Read-only: `work.check`, `note.get`, `note.inspect`, `pages.list`, `textBoxes.list`, `images.list`, `pdf.read`/`pdf.search` (no `id`).
   - `noteWrite`: `note.insertText`, `arrange`, `moveText`, `replaceText`, `deleteText`, `undo`, `format`, `setTitle`, `resolveChanges`, `textBoxes.add/move/delete`, `images.move/delete`.
   - `pagesEdit`: `pages.add/delete/move/setup`. `drawPage`: `draw.shape/strokes`. `cardsAdd`: `cards.add`.
@@ -248,6 +248,33 @@ sequenceDiagram
   - `calendarManage`: `calendar.events/addEvent`. `remindersManage`: `reminders.add/list/remove`. `clipboard`: `clipboard.write`.
   - Extensions: `ext_<extId>_<toolId>` (blocked if extension requests `network`).
   - Assistant extras: `web.search`, `web.read`, `job.plan` (2–8 step multi-maker plans), `MakerTool`s.
+- **Tools at hand:** `agentCoreTools` are given from the start; the rest is in `agentToolGroups` (`format`, `study`, `pdf`, `library`, `layout`, `planner`) and is opened by `tools.more`, by calling a tool by its name, or from the first round when the words of the request name it (`toolsNamedIn` in `lib/ai/app_request.dart`). `agentGroupsWhenReading` stay at hand in a turn that only answers.
+- **Study plans** (`study.list`, `study.replan`) work through the mixin `StudyPlansApi` (`lib/ai/study_plans_api.dart`), beside a note (`_EditorAgentApi`) and for all notes (`NotesAgentApi`) alike.
+- **Names on cards:** `namedAction` puts the name of a note, task, reminder, study plan or text box in the place of its id before the person is asked ("Delete the task "Buy milk"").
+
+### What the App Checks Around a Model's Answer
+
+What the person's words want is read by `lib/ai/change_request.dart` (changes to the note) and `lib/ai/app_request.dart` (tasks, reminders, plans, other notes), both free of Flutter and in five languages. They allow nothing: every tool keeps its own leave.
+
+```mermaid
+flowchart TD
+    Q["User message"] --> H["Hints before the request (assistant_tutor.dart: _aboutRequest, _aboutApp)"]
+    H --> M["Model round"]
+    M -->|"tool calls"| P{"_prepare: does the call fit the request?"}
+    P -->|"no, first time"| R["Refused with the reason, nothing done"]
+    R --> M
+    P -->|"yes"| L["_needsLeave, namedAction, run"]
+    L --> M
+    M -->|"an answer"| C{"Was it done?"}
+    C -->|"change not tried, part forgotten (stillAsked), not looked up (toLookUp)"| O["Told once what is missing"]
+    O --> M
+    C -->|"yes, or told already"| A["Shown to the user"]
+```
+
+- `toLookUp`: a question about other notes (`asksOtherNotes`) or about plans and tasks (`asksOwnPlans`) is not answered with "not there" (`saysNotThere`) before a tool that knows it was used (`AiTexts.lookUp`).
+- `tasks.add` is refused once when the due day is today and nobody said so (`mayMeanToday`), when a reminder was wanted (`wantsReminder`), or when the request is about a task that should be there already (`aboutTaskThere`).
+- `notes.restore` after `notes.trash` in the answer before takes the note that was put away.
+
 - **`ReadingAgent` (`reading_agent.dart`):** Autonomous read-only loop (`rounds = 8`, `callsPerRound = 6`), hard-restricted to `notes.search/read/concept/list`, `pdf.read/search`, `tasks.list`. Used by `WeeklyReviewService`.
 - **`NoteAi` (`note_ai.dart`):** Cached `summary`, `presentation`, `studyGuide`, `quiz`, `actions` with `sourceHash` staleness & `editedPrefix` manual-edit protection. Also `StudyMakers`, `NoteTranslator` (`protectMarkdown()` `§N§` placeholders, 14 languages), `tutor.dart`, `work_check.dart`, `creative_ideas.dart`, `spoken_make.dart`, `student_context.dart`.
 

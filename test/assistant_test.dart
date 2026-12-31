@@ -491,6 +491,17 @@ void main() {
       expect(provider.prompts.last.user, isNot(contains('begins: "Magma')));
     });
 
+    test('a message that answers the question of the assistant is taken as the answer to it', () async {
+      final provider = _Provider(chars: 200000, answer: 'Gladly. Which event of 1789 is in your note?');
+      final c = AssistantChat(ai: AiService(providers: [provider]), index: () async => longDocument());
+      await c.ask('Quiz me on 1789.');
+      expect(provider.prompts.last.user, isNot(contains('Your latest answer asked')));
+      await c.ask('The storming of the Bastille.');
+      expect(provider.prompts.last.user, contains('Your latest answer asked the user: "Which event of 1789 is in your note?"'));
+      await c.ask('Why does that matter?');
+      expect(provider.prompts.last.user, isNot(contains('Your latest answer asked')));
+    });
+
     test('a conversation that goes on: the model is told so, and an answer that is cut says so', () async {
       final provider = _Provider(chars: 200000, answer: 'word ' * 1000);
       final c = AssistantChat(ai: AiService(providers: [provider]), index: () async => longDocument());

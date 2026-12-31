@@ -99,7 +99,7 @@ void main() {
 
     // 3. Back on the course, it says what comes next and how ready one is
     await waitFor(tester, find.byKey(ValueKey('course-next-$midterm')), 'step 3: the midterm is next');
-    expect(find.byKey(ValueKey('course-plan-open-$midterm')), findsOneWidget);
+    await waitFor(tester, find.byKey(ValueKey('course-plan-open-$midterm')), 'step 3: its plan can be opened');
     await waitFor(tester, find.byKey(ValueKey('course-plan-readiness-$midterm')), 'step 3: with its readiness');
   });
 }

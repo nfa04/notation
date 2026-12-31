@@ -9,6 +9,8 @@ const _nextOpen = '<next>', _nextClose = '</next>';
 /// [raw] without the line of questions to ask next at its end (also while only the start of it has come), those questions, and
 /// whether anything was taken off.
 ({String text, List<String> next, bool cut}) _splitNext(String raw) {
+  // (some models write the mark of a source in signs of their own)
+  raw = plainMarks(raw);
   var at = raw.lastIndexOf(_nextOpen);
   var close = -1;
   if (at >= 0) {

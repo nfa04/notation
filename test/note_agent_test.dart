@@ -340,7 +340,184 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(deletedForHeading([gone], 'note.insertText', {'text': '## Third normal form'}), contains('nowhere in the note now'));
       expect(deletedForHeading([gone], 'note.insertText', {'text': '## Third normal form\nEvery column.'}), '');
       expect(deletedForHeading([('note.deleteText', {'text': 'Keys'})], 'note.insertText', {'text': '## Views'}), '');
+      // (what leaves the request undone is told)
+      const sql = {'text': '## Transactions', 'section': false};
+      expect(stillToDo('Delete the section about transactions.', const [], 'note.deleteText', sql), contains('not only its heading'));
+      for (final m in ['Delete the heading of the section about transactions.', 'Merge the two sections, remove the second one', 'Remove the duplicate']) {
+        expect(stillToDo(m, const [], 'note.deleteText', sql), '', reason: m);
+      }
+      const put = ('note.insertText', {'text': 'while x:\n  y', 'after': 'for'});
+      expect(stillToDo('Add a loop', [put], 'note.deleteText', {'text': 'while x:\n  y'}), contains('added in this request yourself'));
+      expect(stillToDo('Add a loop', [put, ('note.undo', const {})], 'note.deleteText', {'text': 'while x:\n  y'}), '');
+      expect(stillToDo('I meant the third paragraph, not the second one.', const [], 'note.undo', const {}), contains('do the same there now'));
+      expect(stillToDo('Undo that', const [], 'note.undo', const {}), '');
+      // (an open line is filled in where it is; an answer below its question is not one)
+      final v = _Editor('la maison = house\nla cuisine = ?\nle jardin = garden\nWhen was it?');
+      await expectLater(named('note.insertText').run(v, {'text': 'la cuisine = kitchen', 'after': 'le jardin'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('"la cuisine = ?" as "find"'))));
+      expect(await named('note.insertText').run(v, {'text': 'When was it? In 1517.', 'after': 'When was it?', 'twice': true}), startsWith('Done'));
+      expect(await named('note.insertText').run(v, {'text': 'la porte = door', 'after': 'la cuisine'}), startsWith('Done'));
+      // (lines that were moved along are named; one that was moved alone, or many, are not)
+      final o = _Editor('- a\nhome 34\ntodo\n- b\nhome 41\nexam');
+      expect(await named('note.arrange').run(o, {'text': '- a\n- b\nhome 34\nhome 41\ntodo\nexam'}), contains('2 lines changed their place: "home 34", "todo"'));
+      final one = _Editor('- a\nhome 34\ntodo\n- b\nhome 41\nexam');
+      expect(await named('note.arrange').run(one, {'text': '- a\n- b\nhome 34\ntodo\nhome 41\nexam'}), isNot(contains('changed their place')));
+      // (a table without the signs at its ends, and code that was named with the marks around it)
+      final open = _Editor('Prices');
+      await named('note.insertText').run(open, {'text': 'Price | Sold\n--- | ---\n2 | 100\n\na | b', 'after': 'Prices'});
+      expect(open.body.text, contains('| Price | Sold |\n| --- | --- |\n| 2 | 100 |\n\na | b'));
+      final code = _Editor('Adds:\n\n```python\ndef f(x):\n    return x - 1\n```\n\nDone');
+      await named('note.replaceText').run(code, {'find': '```python\n\ndef f(x):\n    return x - 1\n```\n', 'replacement': '```python\ndef f(x):\n    return x\n```\n'});
+      expect('```'.allMatches(code.body.text), hasLength(2));
+      expect(code.body.text, contains('```python\ndef f(x):\n    return x\n```'));
+      // (code is shown whole, with the code above it)
+      final loops = _Editor('## Loops\n```python\nfor x in y:\n    print(x)\n```\n\n## Functions\nText');
+      expect(await named('note.insertText').run(loops, {'text': '```python\nwhile a:\n    b()\n```', 'before': '## Functions'}), contains('for x in y:\n    print(x)\n```\n```python\nwhile a:\n    b()\n```\n## Functions'));
+      // (a total that adds up what is changed)
+      final budget = _Editor('| Rent | 750 |\n| Food | 320 |\n\nTotal: 1070');
+      expect(await named('note.replaceText').run(budget, {'find': '| Rent | 750 |', 'replacement': '| Rent | 780 |'}), contains('"Total: 1070"'));
+      expect(await named('note.replaceText').run(budget, {'find': 'Total: 1070', 'replacement': 'Total: 1100'}), isNot(contains('add up')));
+      expect(await named('note.replaceText').run(budget, {'find': 'Food', 'replacement': 'Meals'}), isNot(contains('add up')));
+      expect(await named('note.insertText').run(budget, {'text': 'Books | 45', 'after': '| Meals'}), contains('"Total: 1100"'));
+      expect(await named('note.insertText').run(budget, {'text': 'Pens: 12', 'after': 'Total: 1100'}), contains('one more item'));
+      // (a point right under an item that has points is one of them)
+      final outline = _Editor('- Main part\n  - Sources\n- Conclusion');
+      await named('note.insertText').run(outline, {'text': '- Theory', 'after': 'Main part'});
+      await named('note.insertText').run(outline, {'text': '- Appendix', 'after': 'Conclusion'});
+      expect(outline.body.text, '- Main part\n  - Theory\n  - Sources\n- Conclusion\n- Appendix');
+      // (a time among times)
+      final trip = _Editor('## Dienstag\n- 10 Uhr: Museum\n- 18 Uhr: Essen\n\n## Liste');
+      expect(await named('note.insertText').run(trip, {'text': '- 15 Uhr: Forum', 'after': '## Dienstag'}), contains('"after": "- 10 Uhr: Museum"'));
+      expect(await named('note.insertText').run(trip, {'text': '- 20 Uhr: Kino', 'after': '- 18 Uhr'}), isNot(contains('order of their times')));
+      // (two values that are swapped)
+      final week = _Editor('Monday: maths\nTuesday: art\nFriday: history');
+      expect(await named('note.replaceText').run(week, {'find': 'Monday: maths', 'replacement': 'Monday: history'}), contains('"Friday" gets "maths"'));
+      expect(await named('note.replaceText').run(week, {'find': 'Friday: history', 'replacement': 'Friday: maths'}), isNot(contains('twice')));
+      expect(await named('note.replaceText').run(week, {'find': 'Tuesday: art', 'replacement': 'Tuesday: music'}), isNot(contains('twice')));
+      await named('note.insertText').run(outline, {'text': '- Preface', 'before': 'Theory'});
+      expect(outline.body.text, startsWith('- Main part\n  - Preface\n  - Theory'));
+      // (what is lost in a table, and an item that is in the other list still)
+      final rocks = _Editor('Granite is hard, its colour is grey.\n\n## To read\n- Dune (Herbert)\n\n## Finished\n- Emma');
+      expect(await named('note.replaceText').run(rocks, {'find': 'Granite is hard, its colour is grey.', 'replacement': '| Rock | Colour |\n|---|---|\n| Granite | grey |'}), contains('not in the table: hard'));
+      expect(await named('note.insertText').run(rocks, {'text': '- Dune (Herbert), 5 stars', 'after': '- Emma'}), contains('"- Dune (Herbert)" too'));
+      expect(await named('note.insertText').run(rocks, {'text': '- Ulysses', 'after': '- Emma'}), isNot(contains(' too. Did')));
+      // (the line that says just that, not the first place that has it in it; whole words, not a part of one)
+      final optics = _Editor(r'$n = \frac{c}{v}$' '\nabout 15 of them\nn = \n5 apples');
+      await named('note.replaceText').run(optics, {'find': 'n =', 'replacement': 'n = 1.5'});
+      await named('note.replaceText').run(optics, {'find': '5', 'replacement': '6'});
+      expect(optics.body.text, r'$n = \frac{c}{v}$' '\nabout 15 of them\nn = 1.5 \n6 apples');
+      final verbs = _Editor('| Verb | Yo |\n|---|---|\n| vivir | vivo |\n\n## Notas\n- uno\n- dos\n\n## Fin');
+      await named('note.insertText').run(verbs, {'text': 'beber | bebo', 'after': '| vivir | vivo |'});
+      await expectLater(named('note.insertText').run(verbs, {'text': '| beber | bebo |', 'after': '| vivir | vivo |'}), throwsA(isA<ToldError>()));
+      final memory = _Editor('## Langzeitgedächtnis\nFast unbegrenzt.\n\n## Experimente\n- Sperling');
+      await named('note.insertText').run(memory, {'text': '- hält Jahre\n- braucht Wiederholung', 'after': 'Langzeitgedächtnis', 'at': 'end'});
+      expect(memory.body.text, startsWith('## Langzeitgedächtnis\nFast unbegrenzt.\n- hält Jahre\n- braucht Wiederholung\n'));
+      final chores = _Editor('- [ ] Jo: bulbs\n- [ ] Kim: call');
+      await expectLater(named('note.replaceText').run(chores, {'find': '- [ ]', 'replacement': '- [x]'}), throwsA(isA<ToldError>()));
+      expect(chores.body.text, isNot(contains('[x]')));
+      final git = _Editor('```bash\ngit add a\n```');
+      await named('note.replaceText').run(git, {'find': '```bash\ngit add a\n```', 'replacement': '```bash\ngit add a\n git push\n```'});
+      expect(git.body.text, '```bash\ngit add a\ngit push\n```');
+      final sidesOnce = _Editor('## For\n- quick\n- parents can call\n\n## Against\n- cheating');
+      await expectLater(named('note.deleteText').run(sidesOnce, {'text': '- parents can call', 'under': 'Against'}), throwsA(isA<ToldError>()));
+      expect(sidesOnce.body.text, contains('parents can call'));
+      final now = DateTime.now(), old = DateTime(now.year, now.month, now.day - 300);
+      String iso(DateTime d) => d.toIso8601String().substring(0, 10);
+      expect(longPast(iso(old)), contains('long past'));
+      expect(longPast(iso(DateTime(now.year, now.month, now.day - 3))), isEmpty);
+      expect(longPast(null), isEmpty);
+      final recall = _Editor('# Memory\nShort-term memory holds about 7 items.\nLong-term memory has no known limit.');
+      await expectLater(named('note.insertText').run(recall, {'text': '- Short-term memory holds about 7 items.\n- Long-term memory has no known limit.'}), throwsA(isA<ToldError>()));
+      final point = _Editor('- Short-term memory holds about 7 items.');
+      await expectLater(named('note.replaceText').run(point, {'find': 'Short-term memory holds about 7 items.', 'replacement': '- Short-term memory holds about 7 items.'}), throwsA(isA<ToldError>()));
+      final letter = _Editor('Dear Ms Keller\n\nI study biology. I like it.\n\nKind regards\nMara');
+      await expectLater(named('note.insertText').run(letter, {'text': 'I am free from March.', 'after': 'Kind regards'}), throwsA(isA<ToldError>()));
+      await expectLater(named('note.insertText').run(letter, {'text': 'I am free from March.', 'at': 'end'}), throwsA(isA<ToldError>()));
+      await named('note.insertText').run(letter, {'text': 'Deadline: 31 January', 'at': 'end'});
+      expect(letter.body.text, endsWith('Mara\nDeadline: 31 January'));
+      final area = _Editor('A circle with r = 3.\nArea = ');
+      await expectLater(named('note.insertText').run(area, {'text': 'Area = 28.27', 'after': 'Area ='}), throwsA(isA<ToldError>()));
+      final sides = _Editor('## For\n- quick\n- parents can call\n\n## Against\n- parents can call\n- cheating');
+      await expectLater(named('note.deleteText').run(sides, {'text': 'parents can call'}), throwsA(isA<ToldError>()));
+      expect(sides.body.text, contains('- quick\n- parents can call'));
+      expect(await named('note.deleteText').run(sides, {'text': 'parents can call', 'under': '## Against'}), contains('still there'));
+      expect(sides.body.text, '## For\n- quick\n- parents can call\n\n## Against\n- cheating');
+      final costs = _Editor('## Costs\nSoil 12, pots 30\nSeeds 6\n\n## Next');
+      await named('note.insertText').run(costs, {'text': 'Total: 48', 'after': '## Costs', 'at': 'end'});
+      expect(costs.body.text, contains('Seeds 6\nTotal: 48\n'));
+      final lava = _Editor('| Form | Lava |\n|---|---|\n| flat | thin |');
+      await named('note.replaceText').run(lava, {'find': '| Form | Lava |\n|---|---|\n| flat | thin |', 'replacement': '| Kind | Form | Lava |\n| shield | flat | thin |'});
+      expect(lava.body.text, '| Kind | Form | Lava |\n|---|---|---|\n| shield | flat | thin |');
+      await named('note.insertText').run(verbs, {'text': '- tres', 'after': '## Notas', 'at': 'end'});
+      expect(verbs.body.text, '| Verb | Yo |\n|---|---|\n| vivir | vivo |\n| beber | bebo |\n\n## Notas\n- uno\n- dos\n- tres\n\n## Fin');
+      final grown = _Editor('| Day | Km | Miles |\n|---|---|\n| Mon | 5 |\n\nEnd');
+      await named('note.replaceText').run(grown, {'find': '| Day | Km |\n|---|---|\n| Mon | 5 |', 'replacement': '| Day | Km | Miles |\n|---|---|---|\n| Mon | 5 | 3.1 |'});
+      expect(grown.body.text, '| Day | Km | Miles |\n|---|---|---|\n| Mon | 5 | 3.1 |\n\nEnd');
+      const took = [('note.deleteText', {'text': '- Dune (Herbert)'})];
+      expect(stillToDo('I finished Dune, 5 stars.', took, 'note.insertText', {'text': '- Dune, 5 stars'}), contains('Herbert'));
+      expect(stillToDo('I finished Dune, 5 stars.', took, 'note.insertText', {'text': '- Dune (Herbert), 5 stars'}), '');
+      final photo = _Editor('- a\n- b');
+      await expectLater(named('note.insertText').run(photo, {'text': 'Photo: [Bild](file:board.jpg)', 'at': 'end'}), throwsA(isA<ToldError>()));
+      expect(await named('note.insertText').run(photo, {'text': 'Children work.', 'after': '- b'}), contains('not as a point of it'));
+      final filled = _Editor(r'$n = \frac{c}{v}$' '\nn = ');
+      await named('note.replaceText').run(filled, {'find': 'n =', 'replacement': 'n = 1.5', 'all': true});
+      expect(filled.body.text, r'$n = \frac{c}{v}$' '\nn = 1.5 ');
+      const table = {'text': '| Rock | Colour |\n|---|---|\n| Granite | grey |'};
+      expect(stillToDo('Turn the first two sentences into a table.', const [], 'note.insertText', table), contains('note.deleteText'));
+      expect(stillToDo('Add a table of the rocks.', const [], 'note.insertText', table), '');
+      expect(stillToDo('Make a table', const [('note.deleteText', {'text': 'Granite is hard and grey.'})], 'note.insertText', {'text': '| Rock | Colour |\n|---|---|\n| Granite | grey |'}), contains('hard'));
+      // (a day after the other days, and a number that is changed instead of moving the line)
+      final trip2 = _Editor('# Trip\n\n## Montag, 4. Mai\n- a\n\n## Dienstag\n- b\n\n## Packliste\n- c');
+      expect(await named('note.insertText').run(trip2, {'text': '## Mittwoch\n- 11 Uhr: Abreise'}), contains('"after": "## Dienstag"'));
+      await named('note.moveText').run(trip2, {'text': '## Mittwoch', 'after': '## Dienstag'});
+      expect(trip2.body.text.indexOf('## Mittwoch'), lessThan(trip2.body.text.indexOf('## Packliste')));
+      expect(await named('note.insertText').run(trip2, {'text': '## Donnerstag\n- frei', 'after': '## Mittwoch'}), isNot(contains('stands apart')));
+      expect(await named('note.insertText').run(trip2, {'text': '## Fragen\n- keine'}), isNot(contains('stands apart')));
+      final shelf = _Editor('1. Emma\n2. Dune\n3. Ulysses');
+      await expectLater(named('note.replaceText').run(shelf, {'find': '2. Dune', 'replacement': '3. Dune'}), throwsA(isA<ToldError>()));
+      // (a new first line of a numbered list)
+      final top = _Editor('Books\n1. Emma\n2. Dune\n\nfinished: 2');
+      await named('note.insertText').run(top, {'text': '1. Dracula', 'at': 'start'});
+      expect(top.body.text, 'Books\n1. Dracula\n2. Emma\n3. Dune\n\nfinished: 2');
+      await named('note.insertText').run(top, {'text': '0. Ulysses', 'before': '1. Dracula'});
+      expect(top.body.text, 'Books\n1. Ulysses\n2. Dracula\n3. Emma\n4. Dune\n\nfinished: 2');
+      expect(onlyAddedAndDeleted(const [('note.insertText', {'text': 'a b'}), ('note.deleteText', {'text': 'a b'})]), isTrue);
+      expect(onlyAddedAndDeleted(const [('note.insertText', {'text': 'a b'}), ('note.deleteText', {'text': 'c'})]), isFalse);
+      expect(onlyAddedAndDeleted(const [('note.insertText', {'text': 'a b'}), ('note.deleteText', {'text': 'a b'}), ('note.insertText', {'text': 'a b'})]), isFalse);
+      expect(onlyAddedAndDeleted(const []), isFalse);
+      expect(onlyAddedAndDeleted(const [('note.undo', {})]), isFalse);
+      expect(onlyAddedAndDeleted(const [('note.insertText', {'text': 'a'}), ('note.moveText', {'text': 'a'}), ('note.undo', {'all': true})]), isTrue);
+      // (a column for the head of a table alone)
+      final rivers = _Editor('| River | Mouth |\n|---|---|\n| Rhine | North Sea |\n\nEnd');
+      expect(await named('note.replaceText').run(rivers, {'find': '| River | Mouth |', 'replacement': '| River | Country | Mouth |'}), contains('same number of cells'));
+      expect(await named('note.replaceText').run(rivers, {'find': '|---|---|\n| Rhine | North Sea |', 'replacement': '|---|---|---|\n| Rhine | Germany | North Sea |'}), isNot(contains('same number of cells')));
+      // (a line that was put in before, and is written once more with the lines below it)
+      final list = _Editor('Books\n1. Dracula\n2. Emma\n3. Dune');
+      await expectLater(named('note.replaceText').run(list, {'find': '2. Emma\n3. Dune', 'replacement': '1. Dracula\n2. Emma\n3. Dune'}), throwsA(isA<ToldError>()));
+      expect(await named('note.replaceText').run(list, {'find': '2. Emma\n3. Dune', 'replacement': '2. Emma (Austen)\n3. Dune'}), startsWith('Done'));
+      // (a line that has its mark already does not get a second one)
+      final marked = _Editor('Words\n- la maison\n  - [ ] le toit\n3. rue');
+      await named('note.replaceText').run(marked, {'find': 'la maison', 'replacement': '- la maison = house'});
+      await named('note.replaceText').run(marked, {'find': 'le toit', 'replacement': '- [x] le toit'});
+      expect(marked.body.text, 'Words\n- la maison = house\n  - [x] le toit\n3. rue');
+      const ph = {'find': 'pH below 7: basic', 'replacement': 'pH below 7: acidic'};
+      expect(stillToDo('Something is the wrong way round. Correct it.', const [], 'note.replaceText', ph), contains('The other one'));
+      expect(stillToDo('Something is the wrong way round. Correct it.', const [('note.replaceText', {})], 'note.replaceText', ph), '');
+      // (put in again after all was taken back)
+      expect(stillToDo('Go back to how it was at the beginning', const [('note.undo', {'all': true})], 'note.insertText', {'text': 'x'}), contains('only wanted back'));
+      // (a new section that ended up last, in a note with others like it)
+      final days = _Editor('# Trip\n\n## Monday\nForum\n\n## Tuesday\nMuseum\n\n## To pack\nPass');
+      expect(await named('note.insertText').run(days, {'text': '## Wednesday\nLeave at 11', 'at': 'end'}), contains('"after": "## Tuesday"'));
+      expect(await named('note.moveText').run(days, {'text': '## Wednesday\nLeave at 11', 'before': '## To pack'}), startsWith('Done'));
+      expect(days.body.text, contains('Museum\n\n## Wednesday\nLeave at 11\n\n## To pack'));
+      // (a heading without its mark)
+      final p = _Editor('- cell\n- page 34');
+      expect(await named('note.arrange').run(p, {'text': '- cell\nHomework\n- page 34'}), contains('"Homework" is a line of plain text now'));
       // (a line that an earlier call of the same request deleted)
+      const lava2 = '| Form | Lava |\n|---|---|\n| Schild | thin |';
+      expect(deletedBefore([('note.replaceText', {'find': 'Shields are flat.\nTheir lava is thin.', 'replacement': lava2})], 'note.deleteText', {'text': 'Shields are flat.'}), contains(lava2));
+      expect(deletedBefore([('note.replaceText', {'find': 'Shields are flat.', 'replacement': lava2}), ('note.undo', const {})], 'note.replaceText', {'find': 'Shields are flat.', 'replacement': 'x'}), '');
+      final rome = _Editor('## Montag\n- 15 Uhr: Forum\n\n## Dienstag\n- 10 Uhr: Museen');
+      expect(await named('note.moveText').run(rome, {'text': '- 15 Uhr: Forum', 'after': '## Dienstag'}), contains('"after": "- 10 Uhr: Museen"'));
       expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'})], 'note.replaceText', {'find': '1. Frankenstein\n2. The Trial', 'replacement': 'x'}), contains('You deleted "1. Frankenstein"'));
       expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'}), ('note.undo', const {})], 'note.replaceText', {'find': '1. Frankenstein', 'replacement': 'x'}), '');
       // (a line said again with more to it is to be completed; a table of lines that are there is told so)
@@ -355,7 +532,11 @@ One thing.\n\nAnother, with $\nu$.'''});
       final h = _Editor('## Noyau\nADN.\n\n## Noyau (suite)\nMembrane.');
       expect(await named('note.moveText').run(h, {'text': 'Membrane.', 'after': 'ADN.'}), contains('"## Noyau (suite)" has no lines under it'));
       final c = _Editor(books);
-      expect(await named('note.replaceText').run(c, {'find': '1. Frankenstein', 'replacement': '3. Emma'}), contains('twice now'));
+      await expectLater(named('note.replaceText').run(c, {'find': '1. Frankenstein', 'replacement': '3. Emma'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('note.arrange'))));
+      expect(await named('note.replaceText').run(c, {'find': '1. Frankenstein', 'replacement': '3. Emma', 'twice': true}), contains('twice now'));
+      final tick = _Editor('- [ ] free fall\n- [ ] sheet 3');
+      expect(await named('note.replaceText').run(tick, {'find': '- [ ] free fall', 'replacement': '- [x] free fall'}), startsWith('Done'));
+      await expectLater(named('note.insertText').run(tick, {'text': '![blackboard]()'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('shows no picture'))));
     });
 
     test('the note is put in order in one call, and the model is told which lines it lost', () async {
@@ -424,6 +605,23 @@ One thing.\n\nAnother, with $\nu$.'''});
       // (the heading is gone already: the rest of the section is what is meant)
       expect(await delete.run(gone, {'text': '## Joins\nTables.'}), startsWith('Done: deleted'));
       expect(gone.body.text.trim(), '');
+      // (the numbers moved on: the step is meant, and not the same word in the line before it)
+      final moved = _Editor('3. Reposer\n4. Il faut graisser avant de cuire.\n5. Cuire\n\nSamedi');
+      await agentTools.firstWhere((t) => t.name == 'note.replaceText').run(moved, {'find': '4. Cuire', 'replacement': '4. Cuire 2 minutes'});
+      expect(moved.body.text, '3. Reposer\n4. Il faut graisser avant de cuire.\n5. Cuire 2 minutes\n\nSamedi');
+      // (a line copied with a full stop it does not have: it is found all the same, and gets none)
+      final stop = _Editor('Musik bis 22 Uhr.\nVermieter kommt um 10 Uhr');
+      await agentTools.firstWhere((t) => t.name == 'note.replaceText').run(stop, {'find': 'Vermieter kommt um 10 Uhr.', 'replacement': 'Vermieter kommt um 11 Uhr.'});
+      expect(stop.body.text, 'Musik bis 22 Uhr.\nVermieter kommt um 11 Uhr');
+      expect(await delete.run(stop, {'text': 'Vermieter kommt um 11 Uhr.', 'section': false}), startsWith('Done: deleted'));
+      expect(stop.body.text.trim(), 'Musik bis 22 Uhr.');
+      // (a row of a table named without the sign at one of its ends: the whole row is put in, and the whole row goes)
+      const table = '| cm | s |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |';
+      final rows = _Editor('## Pendel\n$table\n\nBericht');
+      await agentTools.firstWhere((t) => t.name == 'note.insertText').run(rows, {'text': '75 | 1.7 |', 'after': '50 | 1.4 |'});
+      expect(rows.body.text, contains('| 50 | 1.4 |\n| 75 | 1.7 |\n| 100 | 2.0 |'));
+      expect(await delete.run(rows, {'text': '75 | 1.7 |', 'section': false}), startsWith('Done: deleted'));
+      expect(rows.body.text, '## Pendel\n$table\n\nBericht');
       final whole = _Editor('# A\n\n## B\nOne.\n\n### C\nTwo.\n\n## D\nThree.');
       expect(await delete.run(whole, {'text': 'B', 'section': true}), contains('the whole section'));
       expect(whole.body.text, '# A\n\n## D\nThree.');
@@ -640,7 +838,7 @@ One thing.\n\nAnother, with $\nu$.'''});
         await pumpEventQueue();
       }
       await done;
-      expect(seen, ['Look at your tasks', 'Tick off the task t1', 'Change the task t2']);
+      expect(seen, ['Look at your tasks', 'Tick off the task "Buy milk"', 'Change the task "Call Sam"']);
       expect(note.pageNames, ['three', 'new', 'two']);
       expect(note.taskRows, [
         {'id': 't1', 'title': 'Buy milk', 'due': '2026-12-24', 'done': true},
@@ -762,6 +960,14 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(model.prompts[1].user, contains('Say what to change'));
     });
 
+    test('what the model took out again it may put in once more', () async {
+      final add = call('note.insertText', {'text': 'A new line about cells'}), out = call('note.deleteText', {'text': 'A new line about cells'});
+      replies = [add, out, add, add, 'Added a line.'];
+      await chat.ask('Add a line about cells to the note');
+      expect('A new line about cells'.allMatches(note.body.text), hasLength(1));
+      expect(chat.messages.last.text, 'Added a line.');
+    });
+
     test('a model that never stops is stopped, and stop() answers a question that is open with no', () async {
       model.respond = (_) => call('note.get', {'again': DateTime.now().microsecondsSinceEpoch});
       await chat.ask('Fix the loop');
@@ -801,11 +1007,11 @@ One thing.\n\nAnother, with $\nu$.'''});
         expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.done, AgentStepState.done]);
         final first = tools.prompts.first;
         expect(first.system, isNot(contains('<tool>')));
-        expect(tools.specs.first.map((t) => t.name), containsAll(['note_get', 'note_pages', 'note_find', 'note_insertText', 'note_replaceText', 'note_format', 'note_setTitle', 'tasks_add', 'tools_more']));
+        expect(tools.specs.first.map((t) => t.name), containsAll(['note_get', 'note_pages', 'note_find', 'note_insertText', 'note_replaceText', 'note_setTitle', 'tasks_add', 'tools_more']));
         // (the tools of the groups are named in the instructions, and come when a group is asked for)
-        expect(tools.specs.first.map((t) => t.name), isNot(contains('clipboard_write')));
+        expect(tools.specs.first.map((t) => t.name), isNot(anyOf(contains('clipboard_write'), contains('note_format'))));
         expect(first.system, contains('planner: '));
-        expect(tools.specs.first.firstWhere((t) => t.name == 'note_format').parameters!['required'], ['target']);
+        expect(tools.specs.first.firstWhere((t) => t.name == 'note_insertText').parameters!['required'], ['text']);
         final second = tools.prompts.last;
         expect(second.user, isEmpty);
         expect(second.history.where((t) => t.calls.isNotEmpty).single.calls.map((c) => c.id), ['id1', 'id2']);

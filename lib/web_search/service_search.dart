@@ -23,17 +23,24 @@ enum SearchHost {
   openAi,
 
   /// ollama.com: `/api/web_search` with the same key. A local Ollama has none.
-  ollama;
+  ollama,
+
+  /// api.groq.com: the `browser_search` tool its gpt-oss models have. The search is always asked of the smaller one, whatever model
+  /// the chat uses: the others cannot search, and the limits of the chat's own model are left alone.
+  groq;
 
   static SearchHost? of(String host) => switch (host.toLowerCase()) {
         'openrouter.ai' => openRouter,
         'api.openai.com' => openAi,
         'ollama.com' => ollama,
+        'api.groq.com' => groq,
         _ => null,
       };
 }
 
 class ServiceSearch implements WebSearchWithFallback {
+  static const groqSearchModel = 'openai/gpt-oss-20b';
+
   final OpenAiProvider _provider;
   final SearchHost kind;
   final WebGet _get;
@@ -108,6 +115,22 @@ class ServiceSearch implements WebSearchWithFallback {
             'store': false,
           }
         ),
+      SearchHost.groq => (
+          chat,
+          {
+            'model': groqSearchModel,
+            'messages': [
+              {'role': 'system', 'content': instruction},
+              {'role': 'user', 'content': words},
+            ],
+            'tools': [
+              {'type': 'browser_search'},
+            ],
+            'tool_choice': 'required',
+            'reasoning_effort': 'low',
+            'max_completion_tokens': 1500,
+          }
+        ),
       SearchHost.ollama => (Uri.https(chat.host, '/api/web_search'), {'query': words, 'max_results': maxWebHits}),
     };
     final said = await _provider.postJson(url, body, profile: _profile, cancel: cancel);
@@ -168,6 +191,28 @@ class ServiceSearch implements WebSearchWithFallback {
           if (item['type'] == 'web_search_call' && action is Map) {
             for (final s in maps(action['sources'])) {
               add(s['url'], s['title'], null);
+            }
+          }
+        }
+      case SearchHost.groq:
+        for (final choice in maps(json['choices'])) {
+          final message = choice['message'];
+          if (message is! Map) continue;
+          understood = true;
+          final tools = maps(message['executed_tools']).toList();
+          // (it may open a page it found: what it read there is the excerpt, for a page the app itself cannot open)
+          final read = <Uri, String>{};
+          for (final t in tools) {
+            final page = RegExp(r'^L1: URL: (\S+)\n([\s\S]*)$', multiLine: false).firstMatch('${t['output'] ?? ''}'.trimLeft().replaceFirst(RegExp(r'^L0:[^\n]*\n'), ''));
+            final url = page == null ? null : webAddress(page[1]);
+            if (url != null) read[url] = page![2]!.replaceAll(RegExp(r'^L\d+: ?', multiLine: true), '').trim();
+          }
+          for (final t in tools) {
+            final found = t['search_results'];
+            if (found is! Map) continue;
+            for (final r in maps(found['results'])) {
+              final own = '${r['content'] ?? ''}'.trim();
+              add(r['url'], r['title'], own.isNotEmpty ? own : read[webAddress(r['url'])]);
             }
           }
         }

@@ -3,7 +3,7 @@
 //   flutter test --no-pub tool/web_search_check/live_test.dart
 //
 // Wikipedia and the reading of pages need nothing. A service is searched for real when its key is in the environment
-// (OPENROUTER_API_KEY, OPENAI_API_KEY, OLLAMA_API_KEY; the model by OPENROUTER_MODEL and OPENAI_MODEL); a search may cost a few cents.
+// (OPENROUTER_API_KEY, OPENAI_API_KEY, OLLAMA_API_KEY, GROQ_API_KEY; the model by OPENROUTER_MODEL and OPENAI_MODEL); a search may cost a few cents.
 // Without a key, a made-up one is sent: it shows that the address is right and that the refusal is said in words.
 import 'dart:io';
 
@@ -114,6 +114,7 @@ void main() {
     (SearchHost.openRouter, 'https://openrouter.ai/api/v1', 'OPENROUTER_API_KEY', Platform.environment['OPENROUTER_MODEL'] ?? 'openai/gpt-4o-mini'),
     (SearchHost.openAi, 'https://api.openai.com/v1', 'OPENAI_API_KEY', Platform.environment['OPENAI_MODEL'] ?? 'gpt-4o-mini'),
     (SearchHost.ollama, 'https://ollama.com/v1', 'OLLAMA_API_KEY', 'gpt-oss:20b'),
+    (SearchHost.groq, 'https://api.groq.com/openai/v1', 'GROQ_API_KEY', 'openai/gpt-oss-120b'),
   ]) {
     final own = Platform.environment[key] ?? '';
     test('${kind.name}, ${own.isEmpty ? 'without a key' : 'with a key'}', () async {
@@ -137,8 +138,17 @@ void main() {
       _say('${hits.length} results in ${watch.elapsedMilliseconds} ms');
       _show(hits);
       expect(hits, isNotEmpty);
-      final page = await search.read(hits.first);
-      _say('  read: ${page.text.length} characters, excerpt only: ${page.excerptOnly}: ${_start(page.text)}');
+      var read = 0;
+      for (final h in hits.take(3)) {
+        try {
+          final page = await search.read(h);
+          read++;
+          _say('  read: ${page.text.length} characters, excerpt only: ${page.excerptOnly}: ${_start(page.text)}');
+        } catch (e) {
+          _say('  not read: $e'); // (some sites refuse; the app takes the next one)
+        }
+      }
+      expect(read, greaterThan(0));
     }, timeout: const Timeout(Duration(minutes: 3)));
   }
 }

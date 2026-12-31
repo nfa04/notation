@@ -90,6 +90,20 @@ void main() {
     expect((await _saved(tester, at.repo, at.id)).documentText, 'Alpha stays.\n\nBeta is old.');
   });
 
+  testWidgets('something else was meant: what was changed is taken back first, also when the model forgets it', (tester) async {
+    const other = '<tool>{"name":"note.replaceText","args":{"find":"Alpha","replacement":"Gamma"}}</tool>';
+    final at = await _assistantDoes(tester, (note) => note.documentText = 'Alpha stays.\n\nBeta is old.',
+        [_replace, 'Changed.', other, '<tool>{"name":"note.undo","args":{}}</tool>', 'It is as it was.', other, 'All right now.']);
+    await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'No, I meant the first line.');
+    await tester.tap(find.byKey(const ValueKey('assistant-send')));
+    for (var i = 0; i < 100 && find.text('All right now.').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump();
+    }
+    await _finished(tester);
+    expect((await _saved(tester, at.repo, at.id)).documentText, 'Gamma stays.\n\nBeta is old.');
+  });
+
   testWidgets('moved text is not marked as written by the AI, and the move can be taken back', (tester) async {
     const text = '## A\n\nAlpha stays.\nBeta moves.\n\n## B\n\nGamma stays.';
     final at = await _assistantDoes(tester, (note) => note.documentText = text, ['<tool>{"name":"note.moveText","args":{"text":"Beta moves.","after":"Gamma stays."}}</tool>', 'Changed.', '<tool>{"name":"note.undo","args":{}}</tool>']);

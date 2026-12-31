@@ -330,7 +330,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('graph-clash')), findsOneWidget);
     expect(find.text('Says something else in Lecture 4'), findsOneWidget);
+    // (the view asks what changed since the graph was made: that has to be over, and the ten seconds it may take, before the test ends)
     await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump(const Duration(seconds: 11));
   });
 
   /// The view over a kept graph.

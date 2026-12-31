@@ -12,6 +12,8 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/shortcuts/shortcut_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'close_editor.dart';
+
 void main() {
   setUpAll(() async {
     AppDatabase.initFfi();
@@ -43,8 +45,7 @@ void main() {
       id = await repo.createNote(title: 'Lecture 4 — Eigenvalues');
     });
     await tester.pumpWidget(MaterialApp(theme: ThemeData(fontFamily: 'Inter'), home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, onLeave: () {}, repository: repo, features: features, shortcuts: ShortcutService.inMemory(mac: false))));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await tester.pumpAndSettle();
+    await settleEditor(tester);
     final field = find.descendant(of: find.byType(AppBar), matching: find.byType(TextField));
     expect(find.byKey(const ValueKey('toolbar-more-menu')), findsOneWidget);
     final fieldRect = tester.getRect(field);
@@ -67,6 +68,14 @@ void main() {
     // every button of the bar is in reach: the strip scrolls and the arrange button is in the app bar
     await tester.tap(find.byKey(const ValueKey('toolbar-more-menu')));
     await tester.pumpAndSettle();
+    // (the profiles are read from the database after the note is shown, which takes a slow machine a while: the menu is opened again)
+    for (var i = 0; i < 40 && find.byKey(const ValueKey('toolbar-profile-b')).evaluate().isEmpty; i++) {
+      await tester.tapAt(const Offset(5, 700));
+      await tester.pumpAndSettle();
+      await settleEditor(tester);
+      await tester.tap(find.byKey(const ValueKey('toolbar-more-menu')));
+      await tester.pumpAndSettle();
+    }
     expect(find.byKey(const ValueKey('customize-toolbar')), findsOneWidget);
     expect(find.byKey(const ValueKey('toolbar-profile-b')), findsOneWidget);
     expect(find.byKey(const ValueKey('bottom-strip')), findsOneWidget);

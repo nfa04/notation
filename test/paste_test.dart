@@ -60,11 +60,16 @@ void main() {
   /// The pictures on the page (each has a second widget for its handles).
   int pictures() => find.byWidgetPredicate((w) => w is ImageItemWidget && (w.key.toString().contains('image-pic'))).evaluate().length;
 
-  Future<void> paste(WidgetTester tester) async {
+  /// Pastes, and waits until [shown] pictures are on the page where some are to come: how long reading one takes is up to the machine.
+  Future<void> paste(WidgetTester tester, {int? shown}) async {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     for (var i = 0; i < 20; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    for (var i = 0; i < 300 && shown != null && pictures() < shown; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
       await tester.pump(const Duration(milliseconds: 30));
     }
@@ -100,7 +105,7 @@ void main() {
     await open(tester);
     final bytes = (await tester.runAsync(_png))!;
     clipboard = (image: bytes, files: const [], text: 'text that comes along with the picture');
-    await paste(tester);
+    await paste(tester, shown: 1);
     expect(pictures(), 1);
     expect(find.text('text that comes along with the picture'), findsNothing); // the picture wins
     await tester.pump(const Duration(seconds: 1)); // the autosave
@@ -117,7 +122,7 @@ void main() {
     final file = File('${dir.path}/copied.png');
     await tester.runAsync(() async => file.writeAsBytes(await _png()));
     clipboard = (image: null, files: ['/does/not/exist.png', '${dir.path}/notes.txt', file.path], text: null);
-    await paste(tester);
+    await paste(tester, shown: 1);
     expect(pictures(), 1);
   });
 
@@ -146,7 +151,7 @@ void main() {
 
     final bytes = (await tester.runAsync(_png))!;
     clipboard = (image: bytes, files: const [], text: null); // a screenshot: a picture and no text
-    await paste(tester);
+    await paste(tester, shown: 1);
     expect(pictures(), 1);
     expect(find.text('a box'), findsOneWidget); // the text is untouched
 
@@ -154,7 +159,7 @@ void main() {
     await tester.tapAt(origin + const Offset(60, 70)); // into the box again
     await tester.pumpAndSettle();
     clipboard = (image: bytes, files: const [], text: 'text and picture');
-    await paste(tester);
+    await paste(tester, shown: 1);
     expect(pictures(), 1);
   });
 
@@ -165,7 +170,7 @@ void main() {
     expect(find.byKey(const ValueKey('page-0')), findsOneWidget);
     final bytes = (await tester.runAsync(_png))!;
     clipboard = (image: bytes, files: const [], text: null);
-    await paste(tester);
+    await paste(tester, shown: 1);
     expect(pictures(), 1);
     // and it can be moved: the editor left the document for the mode that does that
     expect(find.text('Document'), findsOneWidget);

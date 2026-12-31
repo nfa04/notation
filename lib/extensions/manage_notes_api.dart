@@ -91,6 +91,14 @@ mixin ManageNotesApi on ExtensionApi {
   }
 
   @override
+  Future<String?> noteName(String id) async {
+    final here = (await managedNotes.listNotes()).where((n) => n.id == id).firstOrNull;
+    if (here != null) return here.locked ? null : here.title;
+    final gone = (await managedNotes.listTrash()).where((n) => n.id == id).firstOrNull;
+    return gone == null || gone.lockMode != 0 ? null : gone.title;
+  }
+
+  @override
   Future<void> trashNote(String id) async {
     if (isOpenNote(id)) throw ExtensionError('That is the note that is open: close it first.');
     await changeableNote(id);

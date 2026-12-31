@@ -42,6 +42,10 @@ class AgentTextChange extends AgentChange {
   /// What was there before the assistant came, and what it left there.
   final String before, after;
 
+  /// How this place was between the last request that had a part in it and the ones before, with the changes of those that were open in it
+  /// (and where in it they were): what taking back only that last request leaves. Null when one request made all of it.
+  ({String text, List<TextSpanAttribute> spans, List<(AgentTextChange, int, int)> open})? between;
+
   /// The formatting of [before] and of [after], counted from the start of each.
   final List<TextSpanAttribute> beforeSpans, afterSpans;
 
@@ -93,6 +97,12 @@ class AgentChanges extends ChangeNotifier {
 
   final List<AgentChange> _open = [];
 
+  /// Places where a later request took out again what an earlier one had done: the note is there as it was at first, so there is nothing to
+  /// show, but taking back that later request brings the earlier one's back (see [AgentTextChange.between]).
+  final List<AgentTextChange> _hidden = [];
+
+  void _add(AgentTextChange c) => (c.before == c.after && sameFormatting(c.beforeSpans, c.afterSpans) ? _hidden : _open).add(c);
+
   /// What the steps from now on belong to (the request of the person that is worked on); null: each step stands alone.
   Object? turn;
   Object? _turnSeen;
@@ -129,7 +139,7 @@ class AgentChanges extends ChangeNotifier {
     _was = {
       for (final c in texts) c: (text: c.text, spans: [for (final a in c.attributes) a.copy()]),
     };
-    _wasAt = {for (final c in _open.whereType<AgentTextChange>()) c: (c.start, c.end)};
+    _wasAt = {for (final c in [..._open.whereType<AgentTextChange>(), ..._hidden]) c: (c.start, c.end)};
     _wasApplied = [for (final c in _open.whereType<AgentOtherChange>()) if (c.applied()) c];
   }
 
@@ -138,11 +148,12 @@ class AgentChanges extends ChangeNotifier {
     final was = _was;
     _was = null;
     if (was == null) return;
+    final request = turn == null || !identical(turn, _turnSeen) ? _turnNo + 1 : _turnNo;
     var last = <AgentChange>[];
     for (final c in texts) {
       final before = was[c];
       if (before == null) continue;
-      last.addAll(_recordText(summary, c, before.text, before.spans));
+      last.addAll(_recordText(summary, c, before.text, before.spans, request));
     }
     for (var o in others) {
       final old = o.key == null ? null : _wasApplied.where((c) => c.key == o.key && _open.contains(c)).firstOrNull;
@@ -175,7 +186,7 @@ class AgentChanges extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<AgentChange> _recordText(String summary, RichInlineTextController c, String was, List<TextSpanAttribute> wasSpans) {
+  List<AgentChange> _recordText(String summary, RichInlineTextController c, String was, List<TextSpanAttribute> wasSpans, int request) {
     final now = c.text;
     final places = _placesChanged(was, now);
     // the same words looking otherwise, in the stretches between
@@ -191,7 +202,7 @@ class AgentChanges extends ChangeNotifier {
     final hunks = [...places, ...formats]..sort((x, y) => x.a0.compareTo(y.a0));
     final olds = <(AgentTextChange, int, int)>[];
     for (final e in _wasAt.entries) {
-      if (!identical(e.key.text, c) || !_open.contains(e.key)) continue;
+      if (!identical(e.key.text, c) || !(_open.contains(e.key) || _hidden.contains(e.key))) continue;
       final (s, t) = e.value;
       olds.add((e.key, s, t));
     }
@@ -243,43 +254,64 @@ class AgentChanges extends ChangeNotifier {
       final kept = [for (final (o, s, t) in k.olds) if (was.substring(s, t) == o.after && sameFormatting(spansWithin(wasSpans, s, t), o.afterSpans)) (o, s, t)];
       for (final (o, _, _) in k.olds) {
         _open.remove(o);
+        _hidden.remove(o);
       }
-      final before = StringBuffer();
-      final beforeSpans = <TextSpanAttribute>[];
-      var at = k.from;
-      void plain(int end) {
-        for (final a in spansWithin(wasSpans, at, end)) {
-          beforeSpans.add(a.moved(a.start + before.length, a.end + before.length));
+      kept.sort((x, y) => x.$2.compareTo(y.$2));
+      // what was there before any of it, or ([between]) before this request came to it
+      ({String text, List<TextSpanAttribute> spans, List<(AgentTextChange, int, int)> open}) stretch({required bool between}) {
+        final words = StringBuffer(), spans = <TextSpanAttribute>[], open = <(AgentTextChange, int, int)>[];
+        void put(String text, Iterable<TextSpanAttribute> own) {
+          for (final a in own) {
+            spans.add(a.moved(a.start + words.length, a.end + words.length));
+          }
+          words.write(text);
         }
-        before.write(was.substring(at, end));
-        at = end;
+
+        var at = k.from;
+        for (final (o, s, t) in kept) {
+          if (s < at) continue;
+          put(was.substring(at, s), spansWithin(wasSpans, at, s));
+          final middle = between && o.turns.contains(request) ? o.between : null;
+          if (between && !o.turns.contains(request)) {
+            open.add((o, words.length, words.length + o.after.length));
+            put(o.after, o.afterSpans);
+          } else if (middle != null) {
+            open.addAll([for (final (x, a, b) in middle.open) (x, words.length + a, words.length + b)]);
+            put(middle.text, middle.spans);
+          } else {
+            put(o.before, o.beforeSpans);
+          }
+          at = t;
+        }
+        put(was.substring(at, k.to), spansWithin(wasSpans, at, k.to));
+        return (text: words.toString(), spans: _merged(spans), open: open);
       }
 
-      for (final (o, s, t) in kept..sort((x, y) => x.$2.compareTo(y.$2))) {
-        if (s < at) continue;
-        plain(s);
-        for (final a in o.beforeSpans) {
-          beforeSpans.add(a.moved(a.start + before.length, a.end + before.length));
-        }
-        before.write(o.before);
-        at = t;
-      }
-      plain(k.to);
+      final first = stretch(between: false), middle = stretch(between: true);
       // (what was put in right at its start is part of it, not before it)
       final ahead = hunks.where((h) => h.a1 <= k.from && !k.hunks.contains(h)).fold<int>(0, (n, h) => n + (h.b1 - h.b0) - (h.a1 - h.a0));
       final b0 = k.from + ahead;
       final b1 = k.to + ahead + k.hunks.fold<int>(0, (n, h) => n + (h.b1 - h.b0) - (h.a1 - h.a0));
       final after = now.substring(b0, b1);
       final afterSpans = spansWithin(c.attributes, b0, b1);
-      final old = before.toString();
-      final merged = _merged(beforeSpans);
-      if (old == after && sameFormatting(merged, afterSpans)) continue;
+      final old = first.text, merged = first.spans;
+      if (old == after && sameFormatting(merged, afterSpans) && middle.open.isEmpty) continue;
+      // (this request took out again what it had done here: what the ones before did is open as it was)
+      if (middle.open.isNotEmpty && middle.text == after && sameFormatting(middle.spans, afterSpans)) {
+        for (final (o, from, to) in middle.open) {
+          _add(o
+            ..start = b0 + from
+            ..end = b0 + to);
+        }
+        continue;
+      }
       final change = AgentTextChange(summary, text: c, start: b0, end: b1, before: old, after: after, beforeSpans: merged, afterSpans: afterSpans, kind: _kindOf(old, after));
+      if (middle.open.isNotEmpty) change.between = middle;
       for (final (o, _, _) in kept) {
         change.steps.addAll(o.steps);
         change.turns.addAll(o.turns);
       }
-      _open.add(change);
+      _add(change);
       made.add(change);
     }
     return made;
@@ -319,10 +351,32 @@ class AgentChanges extends ChangeNotifier {
 
   void keepAll() {
     _open.clear();
+    _hidden.clear();
     _gone.clear();
     _current = 0;
     _watch();
     notifyListeners();
+  }
+
+  /// Puts [words] with their formatting [own] in the place of what is at [start, end) of [text].
+  static void _putBack(RichInlineTextController text, int start, int end, String words, List<TextSpanAttribute> own) {
+    final to = start + words.length;
+    text.replaceRanges([(start: start, end: end, text: words)]);
+    final spans = <TextSpanAttribute>[];
+    for (final a in text.attributes) {
+      if (a.end <= start || a.start >= to) {
+        spans.add(a);
+        continue;
+      }
+      if (a.start < start) spans.add(a.moved(a.start, start));
+      if (a.end > to) spans.add(a.moved(to, a.end));
+    }
+    spans.addAll([for (final a in own) a.moved(a.start + start, a.end + start)]);
+    final merged = _merged(spans);
+    text.attributes
+      ..clear()
+      ..addAll(merged);
+    text.attributesChanged();
   }
 
   /// Takes [change] back and leaves everything typed elsewhere alone; nothing is done when it was changed since.
@@ -333,23 +387,7 @@ class AgentChanges extends ChangeNotifier {
       case AgentTextChange c:
         if (!c.intact || !(there?.call(c.text) ?? true)) return AgentUndo.changed;
         _open.removeAt(at);
-        final s = c.start, to = s + c.before.length;
-        c.text.replaceRanges([(start: s, end: c.end, text: c.before)]);
-        final spans = <TextSpanAttribute>[];
-        for (final a in c.text.attributes) {
-          if (a.end <= s || a.start >= to) {
-            spans.add(a);
-            continue;
-          }
-          if (a.start < s) spans.add(a.moved(a.start, s));
-          if (a.end > to) spans.add(a.moved(to, a.end));
-        }
-        spans.addAll([for (final a in c.beforeSpans) a.moved(a.start + s, a.end + s)]);
-        final merged = _merged(spans);
-        c.text.attributes
-          ..clear()
-          ..addAll(merged);
-        c.text.attributesChanged();
+        _putBack(c.text, c.start, c.end, c.before, c.beforeSpans);
       case AgentOtherChange o:
         if (o.revert == null) return AgentUndo.impossible;
         if (!o.applied()) return o.byNoteUndo ? AgentUndo.impossible : AgentUndo.changed;
@@ -371,9 +409,32 @@ class AgentChanges extends ChangeNotifier {
     return stay;
   }
 
+  /// Takes back what the last request did to [c], where earlier ones had a part in it too: what those left is there again, and is open.
+  AgentUndo _undoToBetween(AgentTextChange c) {
+    final between = c.between;
+    if (between == null || !c.intact || !(there?.call(c.text) ?? true)) return AgentUndo.changed;
+    final at = _open.indexOf(c), s = c.start;
+    if (at < 0) {
+      _hidden.remove(c);
+    } else {
+      _open.removeAt(at);
+    }
+    _putBack(c.text, s, c.end, between.text, between.spans);
+    for (final (o, a, b) in between.open) {
+      _add(o
+        ..start = s + a
+        ..end = s + b);
+    }
+    final order = this.order;
+    if (order != null) _open.sort(order);
+    _settled(math.max(at, 0));
+    return AgentUndo.done;
+  }
+
   /// Takes back everything that is still open, whichever request did it, and says how much as [undoLast] does.
   ({int undone, int stay, int mixed}) undoEverything() {
     final open = _open.length, stay = undoAll();
+    _hidden.clear();
     return (undone: open - stay, stay: stay, mixed: 0);
   }
 
@@ -385,18 +446,20 @@ class AgentChanges extends ChangeNotifier {
   }
 
   /// Takes back what the last request that changed something did, and says how much: [undone] places, [stay] that were changed since
-  /// or cannot be taken back on their own, and [mixed] that an earlier request had a part in too (what was there between is not known).
+  /// or cannot be taken back on their own, and [mixed] that an earlier request had a part in too, where what was there between is not known.
   ({int undone, int stay, int mixed}) undoLast() {
     var at = _turnNo;
     while (_turnsUndone.contains(at)) {
       at--;
     }
-    final of = [for (final c in _open.reversed) if (c.turns.contains(at)) c];
+    final of = [for (final c in [..._open.reversed, ..._hidden.reversed]) if (c.turns.contains(at)) c];
     bool byNote(AgentChange c) => c is AgentOtherChange && c.byNoteUndo;
     var undone = 0, stay = 0, mixed = 0;
     for (final c in [...of.where(byNote), ...of.where((c) => !byNote(c))]) {
-      if (c.turns.length > 1) {
+      if (c.turns.length > 1 && (c is! AgentTextChange || c.between == null)) {
         mixed++;
+      } else if (c is AgentTextChange && c.turns.length > 1) {
+        _undoToBetween(c) == AgentUndo.done ? undone++ : stay++;
       } else if (undo(c) == AgentUndo.done) {
         undone++;
       } else {
@@ -416,7 +479,7 @@ class AgentChanges extends ChangeNotifier {
 
   /// Takes the marks away; the note stays as it is.
   void clear() {
-    if (_open.isEmpty && _gone.isEmpty && _was == null) return;
+    if (_open.isEmpty && _gone.isEmpty && _hidden.isEmpty && _was == null) return;
     _was = null;
     _wasAt = {};
     _wasApplied = const [];
@@ -448,7 +511,7 @@ class AgentChanges extends ChangeNotifier {
   // ---- following what is typed
 
   void _watch() {
-    final wanted = {for (final c in [..._open, ..._gone].whereType<AgentTextChange>()) c.text};
+    final wanted = {for (final c in [..._open, ..._gone, ..._hidden].whereType<AgentTextChange>()) c.text};
     for (final c in _watched.keys.toList()) {
       if (wanted.contains(c)) continue;
       c.removeListener(_watched.remove(c)!.listener);
@@ -471,7 +534,7 @@ class AgentChanges extends ChangeNotifier {
     final old = held.text, now = c.text;
     if (!identical(old, now) && old != now) {
       _watched[c] = (text: now, listener: held.listener);
-      final mine = [for (final x in [..._open, ..._gone]) if (x is AgentTextChange && identical(x.text, c)) x];
+      final mine = [for (final x in [..._open, ..._gone, ..._hidden]) if (x is AgentTextChange && identical(x.text, c)) x];
       final edit = _editOf(old, now, mine);
       final (p, q, n) = edit;
       final delta = n - (q - p);

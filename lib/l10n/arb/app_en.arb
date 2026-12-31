@@ -22,13 +22,7 @@
       }
     }
   },
-  "msg_so_it_asks_before_it_doe_0e24fa6f": "So it asks before it does this.",
   "msg_the_first_ones_are_shown_62d3fdc9": " (the first ones are shown)",
-  "msg_this_chat_has_read_a_pdf_cb21da55": "This chat has read a PDF or another file that you imported.",
-  "msg_this_chat_has_read_text_509508d1": "This chat has read text of unknown origin.",
-  "msg_this_chat_has_read_text_554d27f5": "This chat has read text that others can write in.",
-  "msg_this_chat_has_read_text_750a1861": "This chat has read text saved from the web.",
-  "msg_tidying_the_notes_databa_a75ac10b": "Tidying the notes database, this once. Opening and saving notes may wait until it is done.",
   "msg_title_improved_by_the_la_0254f463": " (title improved by the language model)",
   "msg_too_many_requests_or_no_fc1d02cd": " (too many requests, or no credit left)",
   "msg_tag_is_taken_off_n_notes_e6e42607": "\"#{tag}\" is taken off {n} notes. The notes are kept.",
@@ -698,6 +692,7 @@
   "msg_a_pen_was_found_7b9c2b59": "A pen was found.",
   "msg_a_picture_c1e6908d": "A picture",
   "msg_a_picture_at_the_top_of_71a9e055": "A picture at the top of a note, a folder or a day of the calendar.",
+  "msg_a_picture_cannot_be_adde_de79441d": "A picture cannot be added like this",
   "msg_a_picture_in_the_file_co_31098f9b": "A picture in the file could not be read and was left out",
   "msg_a_picture_in_the_file_ha_0d42a77b": "A picture in the file has the name of another picture on this device and was left out",
   "msg_a_picture_is_not_in_the_f1e63319": "A picture is not in the file and was left out",
@@ -1531,8 +1526,10 @@
   "msg_assistant_of_all_notes_p_f3f8609c": "Assistant of all notes: passages given",
   "msg_assistant_of_all_notes_r_0a539c1c": "Assistant of all notes: rules",
   "msg_assistant_tools_83078180": "Assistant tools",
+  "msg_assistant_a_change_that_aec45884": "Assistant: a change that is only claimed",
   "msg_assistant_a_change_was_a_e3c0e4d8": "Assistant: a change was asked for and none was made",
   "msg_assistant_a_change_while_029d8ae6": "Assistant: a change while only answering",
+  "msg_assistant_a_note_written_47a38d18": "Assistant: a note written out that is not so",
   "msg_assistant_a_page_that_co_a08d4bce": "Assistant: a page that could not be opened",
   "msg_assistant_a_question_wit_bdc331ea": "Assistant: a question with Web on",
   "msg_assistant_a_result_cut_s_e1e115f1": "Assistant: a result cut short",
@@ -1556,8 +1553,10 @@
   "msg_assistant_reading_web_pa_4b23e247": "Assistant: reading web pages",
   "msg_assistant_rules_on_a_not_531b3389": "Assistant: rules on a note",
   "msg_assistant_searching_the_cd8658e3": "Assistant: searching the web",
+  "msg_assistant_the_same_call_4d5a8cb5": "Assistant: the same call again and again",
   "msg_assistant_the_tool_that_2b9cf9cd": "Assistant: the tool that opens more tools",
   "msg_assistant_too_much_read_d9a95c7d": "Assistant: too much read",
+  "msg_assistant_two_things_wer_e383aadf": "Assistant: two things were meant and one was changed",
   "msg_assistant_what_a_documen_e08bb991": "Assistant: what a document understands",
   "msg_assistant_what_web_text_9cde571d": "Assistant: what web text is",
   "msg_at_most_time_a_day_9ec57f34": "At most {time} a day",
@@ -7351,6 +7350,14 @@
       }
     }
   },
+  "msg_only_the_head_of_a_table_92d370fc": "Only the head of a table: \"{text}\"",
+  "@msg_only_the_head_of_a_table_92d370fc": {
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
   "msg_only_the_left_side_chang_1924d30b": "Only the left side changed. What you do to one side of an equation you must do to the other side as well.",
   "msg_only_the_left_side_was_m_33cc4049": "Only the left side was multiplied or divided. Do the same to the right side as well.",
   "msg_only_the_newest_of_these_0bbede2a": "Only the newest of these versions is kept; the others are deleted. This cannot be undone.",
@@ -9507,6 +9514,14 @@
     }
   },
   "msg_settings_74a883a0": "Settings",
+  "msg_settings_this_version_do_cb526ad8": "Settings this version does not know were left out ({names})",
+  "@msg_settings_this_version_do_cb526ad8": {
+    "placeholders": {
+      "names": {
+        "type": "Object"
+      }
+    }
+  },
   "msg_shadow_4c764cb6": "Shadow",
   "msg_shadow_blur_81e2329f": "Shadow blur",
   "msg_shadow_distance_4dd90482": "Shadow distance",
@@ -9919,6 +9934,7 @@
   "msg_smart_features_2dee5b7a": "Smart features",
   "msg_smoothing_fcae13f0": "Smoothing",
   "msg_smooths_a_shaky_hand_the_896fbd49": "Smooths a shaky hand: the line follows the pen with a little delay, for clean lettering and line art.",
+  "msg_so_it_asks_before_it_doe_0e24fa6f": "So it asks before it does this.",
   "msg_soft_5964d467": "Soft",
   "msg_soft_edge_1ed6ba2a": "Soft edge",
   "msg_soft_light_5d4a886d": "Soft light",
@@ -9942,6 +9958,7 @@
   "msg_some_of_the_marks_b9359a8d": "Some of the marks",
   "msg_some_pages_are_given_066896f6": "Some pages are given",
   "msg_some_text_4c2e9e6d": "Some text",
+  "msg_some_things_are_still_lo_ab90acee": "Some things are still loading, so they may show as not set up. If the system asks to unlock its keystore, do that first.",
   "msg_some_writing_was_not_nex_68c86f9f": "Some writing was not next to a circle or a line and is left out.",
   "msg_someone_864c855e": "Someone",
   "msg_someone_is_working_on_th_6dca84c9": "Someone is working on this note right now",
@@ -10606,6 +10623,7 @@
   "msg_the_ai_is_writing_7ac243c5": "The AI is writing...",
   "msg_the_ai_model_did_not_fin_3f51bf57": "The AI model did not find any concepts that could be used. A bigger model, or another one, may do better.",
   "msg_the_ai_model_did_not_wri_69e5237d": "The AI model did not write any facts that could be used. A bigger model, or another one, may do better.",
+  "msg_the_ai_service_is_busy_t_674be686": "The AI service is busy. Trying again...",
   "msg_the_ai_service_is_overlo_76d37dc3": "The AI service is overloaded right now. Try again in a moment.",
   "msg_the_ai_service_takes_les_c17bb352": "The AI service takes less text a minute with this model than this needs. Choose another model, or have less text sent in the settings of the AI.",
   "msg_the_ai_service_was_chang_9a019382": "The AI service was changed. Nothing was searched.",
@@ -11107,6 +11125,7 @@
   "msg_the_line_above_bae759d6": "The line above:",
   "msg_the_line_being_written_i_d45805fd": "The line being written is drawn by a native layer that is closer to the screen, for less lag. Only for the plain pen, with no ruler, symmetry or stabiliser; everything else is drawn as usual.",
   "msg_the_line_is_right_ef3b1c95": "The line is right.",
+  "msg_the_line_that_is_left_ou_9e1ba074": "The line that is left out of a change",
   "msg_the_link_holds_the_secre_3d9ede1d": "The link holds the secret of your profile: send it only to yourself. It works for ten minutes, and a device in it still has to be let in here.",
   "msg_the_live_service_of_the_84d51936": "The live service of the server is starting again. Try again in a moment.",
   "msg_the_live_session_ended_dba688bf": "The live session ended",
@@ -12058,6 +12077,10 @@
   "msg_this_cannot_be_taken_bac_42dab34b": "This cannot be taken back on its own. Use the undo button of the note.",
   "msg_this_card_was_deleted_c4364034": "This card was deleted.",
   "msg_this_changes_every_event_7d356847": "This changes every event of the series.",
+  "msg_this_chat_has_read_a_pdf_cb21da55": "This chat has read a PDF or another file that you imported.",
+  "msg_this_chat_has_read_text_509508d1": "This chat has read text of unknown origin.",
+  "msg_this_chat_has_read_text_750a1861": "This chat has read text saved from the web.",
+  "msg_this_chat_has_read_text_554d27f5": "This chat has read text that others can write in.",
   "msg_this_code_is_shown_only_b7411936": "This code is shown only once. Copy it now and send it to the person: the server keeps no copy of it.",
   "msg_this_code_must_be_the_sa_9128489e": "This code must be the same on the other device:",
   "msg_this_code_uses_another_s_3909e9ba": "This code uses another server ({host}) than your devices ({own}). Go on only if you made this code yourself just now, in a browser in front of you.",
@@ -12217,6 +12240,14 @@
       }
     }
   },
+  "msg_this_line_is_in_the_note_2c3cae6d": "This line is in the note more than once: \"{text}\"",
+  "@msg_this_line_is_in_the_note_2c3cae6d": {
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
   "msg_this_line_is_not_the_sam_cda4402e": "This line is not the same as the line above: they give different values.",
   "msg_this_line_was_changed_af_d8e9a2f8": "This line was changed after it was drawn: its points are gone.",
   "msg_this_line_5866a59d": "This line:",
@@ -12311,6 +12342,22 @@
   "msg_this_source_cannot_be_op_4ade4a9e": "This source cannot be opened here.",
   "msg_this_source_is_not_in_th_765c7d93": "This source is not in the library.",
   "msg_this_step_lets_in_a_solu_a5ca2187": "This step lets in a solution the line above did not have.",
+  "msg_this_text_does_not_go_th_b0008026": "This text does not go there: \"{text}\"",
+  "@msg_this_text_does_not_go_th_b0008026": {
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
+  "msg_this_text_is_not_under_h_a327f6e7": "This text is not under \"{heading}\"",
+  "@msg_this_text_is_not_under_h_a327f6e7": {
+    "placeholders": {
+      "heading": {
+        "type": "Object"
+      }
+    }
+  },
   "msg_this_topic_fed0ca0e": "This topic",
   "msg_this_type_of_file_cannot_789d8dbd": "This type of file cannot be read into a document.",
   "msg_this_version_cannot_be_r_42d7a9ed": "This version cannot be read: {error}",
@@ -12360,6 +12407,7 @@
       }
     }
   },
+  "msg_tidying_the_notes_databa_a75ac10b": "Tidying the notes database, this once. Opening and saving notes may wait until it is done.",
   "msg_tilt_thickens_53eb7cf2": "Tilt thickens",
   "msg_time_33b93476": "Time",
   "msg_time_for_this_note_b8234f55": "Time for this note",
@@ -13008,6 +13056,14 @@
   "msg_what_for_2a85abca": "What for?",
   "msg_what_is_fading_and_a_qui_b2ac32c4": "What is fading, and a quiz on it",
   "msg_what_is_in_the_way_70d969b7": "What is in the way",
+  "msg_what_is_listed_above_was_d3463c21": "What is listed above was done. Then the AI service stopped: {problem}",
+  "@msg_what_is_listed_above_was_d3463c21": {
+    "placeholders": {
+      "problem": {
+        "type": "Object"
+      }
+    }
+  },
   "msg_what_is_meant_by_term_bce3a18b": "What is meant by {term}?",
   "@msg_what_is_meant_by_term_bce3a18b": {
     "placeholders": {
@@ -13087,17 +13143,43 @@
   "msg_when_cf9c7aa2": "When",
   "msg_when_a_change_was_not_wa_7b0d5304": "When a change was not wanted",
   "msg_when_a_note_is_to_be_put_0083b0a2": "When a note is to be put in order",
+  "msg_when_a_short_question_go_e23082bb": "When a short question goes on with the last one",
   "msg_when_a_term_moves_to_the_8c5364bd": "When a term moves to the other side of the equals sign, its sign changes. Check the sign of the term that moved.",
+  "msg_when_amounts_are_to_be_c_05d58fe6": "When amounts are to be changed for another number",
   "msg_when_handwriting_is_to_b_94ab90a6": "When handwriting is to be changed",
   "msg_when_mistakes_are_to_be_5c8b19e4": "When mistakes are to be corrected",
+  "msg_when_one_more_change_is_fd9af380": "When one more change is to be taken back",
   "msg_when_something_else_was_1d940349": "When something else was meant than what was changed",
   "msg_when_something_goes_betw_024ad5f9": "When something goes between two others",
   "msg_when_something_goes_wron_46402ab3": "When something goes wrong, a short note (time, version, the error and where it happened, never what your notes say) is kept in a small file here. Nothing is sent anywhere. You can turn it off here.",
-  "msg_when_something_is_to_be_f2c47b9c": "When something is to be calculated",
+  "msg_when_something_is_left_o_0c19ef98": "When something is left out of a change",
+  "msg_when_something_is_to_be_3b2b48de": "When something is to be calculated or checked",
+  "msg_when_something_is_to_sta_f555a846": "When something is to stay that a change took away",
+  "msg_when_something_the_user_2ce906e6": "When something the user told goes into the note",
   "msg_when_the_app_starts_when_cd84a42b": "When the app starts, when it comes to the front and every ten minutes, this device joins the meeting room for a minute and syncs if another device of yours is there. The server only learns of these short visits. Two devices that both only look from time to time meet only when their visits overlap; one that stays connected is always found.",
+  "msg_when_the_assistant_is_to_b574a144": "When the assistant is to find the right section",
+  "msg_when_the_assistant_took_11f6ee49": "When the assistant took out its own text again",
+  "msg_when_the_change_at_the_r_e6381a53": "When the change at the right place is still to come",
+  "msg_when_the_last_answer_is_fb73118d": "When the last answer is wanted in another form",
   "msg_when_the_model_is_unsure_204264e0": "When the model is unsure of a formula, it reads it again with a thinner and a thicker pen and keeps the surest reading. Normal does this for about one formula in ten and reads about 2 points more right; Often is about three in ten; Never is the quickest.",
+  "msg_when_the_note_has_a_line_505738d1": "When the note has a line open for the result",
   "msg_when_the_note_was_left_c8ddcce5": "When the note was left",
+  "msg_when_the_user_answers_a_11a42922": "When the user answers a question of the assistant",
+  "msg_when_the_user_asks_for_t_0028fce5": "When the user asks for the reason of something",
+  "msg_when_the_user_asks_when_8160edee": "When the user asks when or where something of their own is",
+  "msg_when_the_user_asks_wheth_3ba7af70": "When the user asks whether something still holds",
+  "msg_when_the_user_did_not_un_a46bce9d": "When the user did not understand an answer",
+  "msg_when_the_user_does_not_a_1bbc40a0": "When the user does not agree with an answer",
+  "msg_when_the_user_knows_a_su_a80c7154": "When the user knows a suggestion already",
+  "msg_when_the_user_reports_th_3165327e": "When the user reports that a task is done",
+  "msg_when_the_user_says_yes_w_4292c62e": "When the user says yes with a condition",
+  "msg_when_the_user_tells_some_6e3dfd28": "When the user tells something instead of asking",
+  "msg_when_the_user_wants_a_hi_cc8f5dcd": "When the user wants a hint to a question of the assistant",
+  "msg_when_the_user_wants_the_f7ce09eb": "When the user wants the next question of a quiz",
+  "msg_when_things_are_the_wron_b9e4824e": "When things are the wrong way round",
   "msg_when_to_study_9efda3d3": "When to study",
+  "msg_when_what_was_added_is_t_d9eee5f9": "When what was added is to stand at another place",
+  "msg_when_what_was_there_befo_ce2ed0dc": "When what was there before is wanted back",
   "msg_when_what_was_written_is_38d6f09b": "When what was written is to be shorter, longer or simpler",
   "msg_where_1daaa38f": "Where",
   "msg_where_did_i_note_somethi_a0c8a2c8": "Where did I note something about exams?",
@@ -13342,7 +13424,6 @@
   },
   "msg_wrong_a633bed8": "Wrong",
   "msg_wrong_answers_become_car_0b66d87e": "Wrong answers become cards",
-  "msg_your_notes_database_is_d_6b01574d": "Your notes database is damaged. Export a backup before you close Notation: it may not start again.",
   "msg_yyyy_mm_dd_6c48580b": "YYYY-MM-DD",
   "msg_year_89f68325": "Year",
   "msg_yellow_19dd83f1": "Yellow",
@@ -13445,6 +13526,7 @@
   "msg_your_notes_are_kept_on_t_0d015125": "Your notes are kept on this device, in the app. Nothing is sent anywhere unless you set it up.",
   "msg_your_notes_as_plain_md_f_9f2c5520": "Your notes as plain .md files in a folder you choose, in the same folders, with their pictures and PDFs next to them. It goes one way: the app writes the folder, it never reads it back, and it only changes or removes files it wrote itself. Locked notes are left out. The copy is brought up to date when you leave a note and every few hours.",
   "msg_your_notes_can_also_be_k_4f2034a8": "Your notes can also be kept in sync through this server's storage, also when your devices are not online at the same time.",
+  "msg_your_notes_database_is_d_6b01574d": "Your notes database is damaged. Export a backup before you close Notation: it may not start again.",
   "msg_your_notes_now_sync_thro_c35ca736": "Your notes now sync through this server.",
   "msg_your_other_notes_would_b_908249c4": "Your other notes would be sent to {name}",
   "@msg_your_other_notes_would_b_908249c4": {
@@ -17302,6 +17384,14 @@
       }
     }
   },
+  "msg_question_is_the_question_2e4b37aa": "{question} is the question the latest answer ended with",
+  "@msg_question_is_the_question_2e4b37aa": {
+    "placeholders": {
+      "question": {
+        "type": "Object"
+      }
+    }
+  },
   "msg_question_is_the_question_5b156984": "{question} is the question with its choices",
   "@msg_question_is_the_question_5b156984": {
     "placeholders": {
@@ -19534,14 +19624,5 @@
         "type": "int"
       }
     }
-  },
-  "msg_settings_this_version_do_cb526ad8": "Settings this version does not know were left out ({names})",
-  "@msg_settings_this_version_do_cb526ad8": {
-    "placeholders": {
-      "names": {
-        "type": "Object"
-      }
-    }
-  },
-  "msg_some_things_are_still_lo_ab90acee": "Some things are still loading, so they may show as not set up. If the system asks to unlock its keystore, do that first."
+  }
 }

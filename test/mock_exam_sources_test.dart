@@ -54,6 +54,16 @@ void main() {
     }
   }
 
+  /// Waits until [count] questions are marked: the next one comes up when the mark is kept, and a tap before that marks the same one again.
+  Future<void> marked(WidgetTester tester, MockExamRepository exams, int count) async {
+    for (var i = 0; i < 100; i++) {
+      final all = (await tester.runAsync(exams.all))!;
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      await tester.pump();
+      if (all.any((e) => e.marks.length >= count)) return;
+    }
+  }
+
   Future<(NoteRepository, CardRepository, MockExamRepository, CourseRepository, Database)> open(WidgetTester tester) async {
     late NoteRepository repo;
     late CardRepository cards;
@@ -112,14 +122,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('exam-hand-in')));
     await wait(tester, () => find.byKey(const ValueKey('exam-solution')).evaluate().isNotEmpty);
     expect(find.textContaining('It keeps the inside apart'), findsOneWidget, reason: 'the model answer is shown when marking');
-    for (final key in ['exam-mark-right', 'exam-mark-wrong', 'exam-mark-right']) {
+    for (final (i, key) in ['exam-mark-right', 'exam-mark-wrong', 'exam-mark-right'].indexed) {
       await tester.tap(find.byKey(ValueKey(key)));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
-      await tester.pump();
+      await marked(tester, exams, i + 1);
     }
     await wait(tester, () => find.byKey(const ValueKey('exam-score')).evaluate().isNotEmpty);
     expect(find.text('67 %'), findsOneWidget);
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    for (var i = 0; i < 50 && (await tester.runAsync(() => cards.all(source: 'bio')))!.length > 1; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
     expect((await tester.runAsync(() => cards.all(source: 'bio')))!.length, 1, reason: 'the two right ones are not kept as cards, the wrong one is');
   });
 
@@ -165,10 +177,9 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('exam-hand-in')));
     await wait(tester, () => find.byKey(const ValueKey('exam-solution')).evaluate().isNotEmpty);
-    for (final key in ['exam-mark-right', 'exam-mark-right', 'exam-mark-wrong']) {
+    for (final (i, key) in ['exam-mark-right', 'exam-mark-right', 'exam-mark-wrong'].indexed) {
       await tester.tap(find.byKey(ValueKey(key)));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
-      await tester.pump();
+      await marked(tester, exams, i + 1);
     }
     await wait(tester, () => find.byKey(const ValueKey('exam-score')).evaluate().isNotEmpty);
     // (removing a card that was right also lets go of its picture in the content store, so this waits for the count rather than a set time)

@@ -31,7 +31,7 @@ The workflows in `.github/workflows/` (every action is pinned to a commit SHA, e
 - `screenshots.yml` (dispatch / test changes): generates 9 phone + 9 desktop store screenshots under `xvfb-run`.
 - `coreml-check.yml`, `coreml-probe.yml`: Apple Neural Engine / GPU verification for GLM-OCR and TexTeller.
 
-Key tools in `tool/` include `profile_app.dart` (AOT profiling), `assistant_bench/`, `concept_bench/`, `retrieval_bench/`, `handwriting_bench/`, `chat_focus/`, `web_probe/`, `cross_version/`, `gpu_runtime/`, `security_tests.sh`, `pin_models.py`, `build_extensions.dart`, `uninotes_mcp.dart`, and `use_sqlite_source.sh`.
+Key tools in `tool/` include `profile_app.dart` (AOT profiling), `assistant_bench/`, `concept_bench/`, `retrieval_bench/`, `handwriting_bench/`, `chat_focus/`, `agent_e2e/`, `web_probe/`, `cross_version/`, `gpu_runtime/`, `security_tests.sh`, `pin_models.py`, `build_extensions.dart`, `uninotes_mcp.dart`, and `use_sqlite_source.sh`.
 
 After an upgrade of Flutter, run `python3 tool/fallback_fonts.py` and commit what it changes in `web/fallback_fonts/`: the web version serves
 the fonts for other scripts and emoji itself, and each Flutter names the files it wants (the web job of `builds.yml` fails if one is missing).
