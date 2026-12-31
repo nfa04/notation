@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 94;
+const int schemaVersion = 95;
 
 const List<String> createStatements = [
   _createFolders,
@@ -202,6 +202,7 @@ const List<String> createStatements = [
   _createCardMeta,
   ..._v79Indexes,
   _createNoteFts,
+  _createNoteSearchRows,
   _createNoteLinks,
   ..._noteLinkIndexes,
   _createCitedPlaces,
@@ -1221,6 +1222,18 @@ const String _createNoteFts = '''
   )
 ''';
 
+// Which rows of note_fts hold a note's text of a place ([ids] is a comma-separated list of rowids, empty: it has none). FTS5 can only
+// find rows by note_id by reading all of them; an ordinary save deletes by rowid from here (`NoteTextRepository`). No entry, or one that
+// does not fit the index, means: read them all. So the table may be incomplete or empty at any time.
+const String _createNoteSearchRows = '''
+  CREATE TABLE IF NOT EXISTS note_search_rows (
+    note_id TEXT NOT NULL,
+    place TEXT NOT NULL,
+    ids TEXT NOT NULL,
+    PRIMARY KEY (note_id, place)
+  ) WITHOUT ROWID
+''';
+
 const String _createNoteLinks = '''
   CREATE TABLE IF NOT EXISTS note_links (
     source_id    TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
@@ -1533,4 +1546,6 @@ const Map<int, List<String>> migrations = {
     'ALTER TABLE note_chunk_state ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1',
     ..._passageTriggers,
   ],
+  // (the table starts empty: each entry is made the first time its note is indexed, so the upgrade itself reads nothing)
+  94: [_createNoteSearchRows],
 };

@@ -85,8 +85,59 @@ class NoteTextRepository {
     return rows.isNotEmpty;
   }
 
-  /// Removes every FTS5 entry for [noteId] inside [txn].
+  /// The places of a note that are rows of `note_fts`.
+  static const _indexed = [SearchPlace.title, SearchPlace.pdfName, SearchPlace.document, SearchPlace.textBox, SearchPlace.pdfText, SearchPlace.handwriting];
+
+  /// (false in the copy made before an upgrade from an older schema, which is purged too)
+  static Future<bool> _hasSearchRows(DatabaseExecutor db) async =>
+      (await db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'note_search_rows'")).isNotEmpty;
+
+  static Future<void> _forgetSearchRows(DatabaseExecutor txn, String noteId) async {
+    if (await _hasSearchRows(txn)) await txn.delete('note_search_rows', where: 'note_id = ?', whereArgs: [noteId]);
+  }
+
+  /// Takes the rows of [places] of note [noteId] out of `note_fts`, for an ordinary save that writes them again. `note_search_rows` is
+  /// only a shortcut: a place is deleted by rowid when it has an entry and every row the entry names is still there and is of this note
+  /// and place. Otherwise it is found by note_id, which reads the whole index. Its entry is removed first, so that whatever fails
+  /// afterwards leaves it missing. (What removes text for good does not use this: see [deleteNoteFts] and [purgeNoteFts].)
+  static Future<void> _dropPlaces(DatabaseExecutor txn, String noteId, List<SearchPlace> places) async {
+    final known = <String, List<int>>{};
+    for (final r in await txn.query('note_search_rows', columns: ['place', 'ids'], where: 'note_id = ?', whereArgs: [noteId])) {
+      final text = r['ids'] as String;
+      final ids = [if (text.isNotEmpty) for (final part in text.split(',')) int.tryParse(part)];
+      if (!ids.contains(null)) known[r['place'] as String] = ids.cast<int>();
+    }
+    final named = [for (final p in places) ...?known[p.name]];
+    final found = <int, String>{};
+    if (named.isNotEmpty) {
+      // (numbers that were just parsed: written into the statement, as a long PDF has more rows than a statement may have parameters)
+      for (final r in await txn.rawQuery('SELECT rowid AS r, note_id, place FROM note_fts WHERE rowid IN (${named.join(',')})')) {
+        if (r['note_id'] == noteId) found[r['r'] as int] = r['place'] as String;
+      }
+    }
+    final direct = <int>[];
+    final search = <String>[];
+    for (final p in places) {
+      final ids = known[p.name];
+      if (ids != null && ids.every((id) => found[id] == p.name)) {
+        direct.addAll(ids);
+      } else {
+        search.add(p.name);
+      }
+    }
+    final marks = List.filled(places.length, '?').join(',');
+    await txn.delete('note_search_rows', where: 'note_id = ? AND place IN ($marks)', whereArgs: [noteId, for (final p in places) p.name]);
+    if (direct.isNotEmpty) await txn.rawDelete('DELETE FROM note_fts WHERE rowid IN (${direct.join(',')})');
+    if (search.length == _indexed.length) {
+      await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
+    } else if (search.isNotEmpty) {
+      await txn.delete('note_fts', where: 'note_id = ? AND place IN (${List.filled(search.length, '?').join(',')})', whereArgs: [noteId, ...search]);
+    }
+  }
+
+  /// Removes every FTS5 entry for [noteId] inside [txn], reading the whole index: nothing of the note may stay.
   static Future<void> deleteNoteFts(DatabaseExecutor txn, String noteId) async {
+    await _forgetSearchRows(txn, noteId);
     if (!await _hasFtsTable(txn)) return;
     try {
       await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
@@ -105,6 +156,7 @@ class NoteTextRepository {
   /// `PRAGMA secure_delete = ON` and a checkpoint, up to 17 of 1,500 words that only the deleted note had could still be read in the
   /// database file; after `rebuild`, none (test/security/locked_note_scrub_test.dart).
   static Future<void> purgeNoteFts(DatabaseExecutor txn, String noteId, {bool? wasLocked}) async {
+    await _forgetSearchRows(txn, noteId);
     if (!await _hasFtsTable(txn)) return;
     try {
       final removed = await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
@@ -129,7 +181,9 @@ class NoteTextRepository {
   }
 
   /// Rebuilds FTS5 rows for [noteId] inside [txn]; removes them if the note is missing, trashed, or locked.
-  static Future<void> reindexNoteFts(DatabaseExecutor txn, String noteId) => _reindexNoteFts(txn, noteId, null);
+  /// With [scan] the old rows are found by reading the whole index, not through `note_search_rows`: for a write that replaces the note
+  /// (a restore from a backup), after which nothing of what was there before may stay.
+  static Future<void> reindexNoteFts(DatabaseExecutor txn, String noteId, {bool scan = false}) => _reindexNoteFts(txn, noteId, null, scan: scan);
 
   /// Rebuilds only the specified [places] of [noteId] in `note_fts` inside [txn], leaving other places (such as large `pdf_text`) untouched.
   /// If the note is missing, trashed, or locked, all of its FTS5 rows are removed.
@@ -138,7 +192,7 @@ class NoteTextRepository {
     return _reindexNoteFts(txn, noteId, places);
   }
 
-  static Future<void> _reindexNoteFts(DatabaseExecutor txn, String noteId, Set<SearchPlace>? places) async {
+  static Future<void> _reindexNoteFts(DatabaseExecutor txn, String noteId, Set<SearchPlace>? places, {bool scan = false}) async {
     if (!await _hasFtsTable(txn)) return;
     try {
       final wantHandwriting = places == null || places.contains(SearchPlace.handwriting);
@@ -164,20 +218,17 @@ class NoteTextRepository {
         );
       }
       if (notes.isEmpty) {
-        await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
+        // (trashed, locked or gone: all of it goes)
+        await deleteNoteFts(txn, noteId);
         return;
       }
       final n = notes.single;
+      final wanted = places == null ? _indexed : [for (final p in _indexed) if (places.contains(p)) p];
       final batch = txn.batch();
-      if (places == null) {
-        batch.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
-      } else {
-        for (final place in places) {
-          batch.delete('note_fts', where: 'note_id = ? AND place = ?', whereArgs: [noteId, place.name]);
-        }
-      }
+      final added = <SearchPlace>[];
       void add(SearchPlace place, int page, String text) {
         if (text.isEmpty) return;
+        added.add(place);
         batch.insert('note_fts', {
           'note_id': noteId,
           'place': place.name,
@@ -216,7 +267,19 @@ class NoteTextRepository {
           }
         }
       }
-      await batch.commit(noResult: true);
+      if (scan) {
+        await deleteNoteFts(txn, noteId);
+      } else {
+        await _dropPlaces(txn, noteId, wanted);
+      }
+      final ids = await batch.commit();
+      final entries = txn.batch();
+      for (final place in wanted) {
+        entries.insert(
+            'note_search_rows', {'note_id': noteId, 'place': place.name, 'ids': [for (var i = 0; i < added.length; i++) if (added[i] == place) ids[i]].join(',')},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await entries.commit(noResult: true);
     } on DatabaseException {
       // FTS5 unavailable in this environment.
     }
