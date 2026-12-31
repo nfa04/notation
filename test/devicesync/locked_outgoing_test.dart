@@ -211,6 +211,59 @@ void main() {
     });
   }
 
+  test('an exam of which one device keeps a part back settles: its versions do not count up at every sync', () async {
+    final note = await a.repo.createNote(title: 'N');
+    const key = 'mock_exam:r';
+    final first = jsonEncode({'id': 'r', 'cards': ['c0', 'c1', 'c2'], 'q': {'c0': {'src': note}, 'c1': {'src': 'open'}, 'c2': {'src': 'open'}}});
+    for (final d in [a, b]) {
+      await d.settings.set(key, first);
+    }
+    // the tablet had the exam with everything before the note was locked on the laptop
+    await a.db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [note]);
+    Future<void> take(Device to, Device from) async => to.library.applySetting((await from.library.settingValue(key))!);
+    Future<List<int>> versions() async => [for (final d in [a, b]) (await d.settings.versioned(key))!.hlc];
+    Future<void> rounds() async {
+      for (var i = 0; i < 3; i++) {
+        await take(a, b);
+        await take(b, a);
+      }
+    }
+
+    final random = Random(7);
+    for (var run = 0; run < 20; run++) {
+      for (var step = 0; step < 8; step++) {
+        final d = random.nextBool() ? a : b;
+        if (random.nextInt(3) == 0) {
+          await take(d, d == a ? b : a);
+          continue;
+        }
+        final exam = (jsonDecode((await d.settings.get(key))!) as Map).cast<String, Object?>()..remove('_c');
+        final answers = {...?(exam['answers'] as Map?)};
+        final card = 'c${random.nextInt(3)}';
+        switch (random.nextInt(3)) {
+          case 0:
+            answers[card] = 'v$run.$step';
+          case 1:
+            answers.remove(card);
+          default:
+            exam['title'] = 't$run.$step';
+        }
+        answers.isEmpty ? exam.remove('answers') : exam['answers'] = answers;
+        await d.settings.set(key, jsonEncode(exam));
+      }
+      await rounds();
+      final settled = await versions();
+      await rounds();
+      expect(await versions(), settled, reason: 'run $run');
+      // what both give each other is the same on both
+      final kept = [for (final d in [a, b]) jsonDecode((await d.settings.get(key))!) as Map];
+      expect(kept[0]['title'], kept[1]['title'], reason: 'run $run');
+      for (final card in ['c1', 'c2']) {
+        expect((kept[0]['answers'] as Map?)?[card], (kept[1]['answers'] as Map?)?[card], reason: 'run $run, $card');
+      }
+    }
+  });
+
   test('the content reaches the other device in the lock, also what is made while the note is open', () async {
     final m = await make();
     await la.lockWithPasscode(m.note, '1234');
