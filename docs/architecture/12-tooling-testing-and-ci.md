@@ -60,12 +60,14 @@ flowchart TD
     G --> G4["german_coverage_test.dart + l10n_languages_test.dart\n(ARB schema, ICU syntax, generated sync) + l10n_icu_test.dart"]
     G --> G5["model_downloads_test.dart (SHA-256 pins)"]
     G --> G6["magic_extension_test.dart + extension_ui_test.dart\n(docs/extensions.md & docs/notation.d.ts contracts)"]
+    G --> G7["wiring_ratchet_test.dart (start waves, dispose, late assignments)"]
 ```
 
 - Running full suite on Linux: `LD_LIBRARY_PATH=build/linux/x64/debug/bundle/lib flutter test`.
 - Signalling conformance tests (`test/collab/signaling_test.dart`) launch the Dart server automatically unless `SIGNALING_URL` is set.
 - Cloud backend conformance (`test/cloudsync/backend_conformance_test.dart`): the same cases for every `CloudFolder` backend and every sharing provider's `folderAt`, against fake transports, with `FaultyAdapter` turning the account away or dropping an upload. A new backend is added to its `_backends` map.
 - Migrations: `test/upgrade_from_releases_test.dart` upgrades the schema of every release; `test/migrations_frozen_test.dart` keeps the steps up to 66 unchanged.
+- How the app is put together (`test/wiring_ratchet_test.dart`, read from the source of `lib/bootstrap/`): what is loaded before the first frame and in which wave after it, what is disposed, the assignments made after construction (each with its reason; none is added) and the length of `service_wiring.dart` (it only shrinks).
 - Web storage is tested on VM via `test/web/opfs_storage_test.dart` (`MigratingWebFileStore`, `WebFileDirtyTracker`, path normalization) and in headless Chrome via `test/web/opfs_web_test.dart`.
 - `test/web_tests.txt` enumerates browser tests run on Chrome (`--concurrency=1`).
 
