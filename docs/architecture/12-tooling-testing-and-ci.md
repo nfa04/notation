@@ -64,7 +64,7 @@ flowchart TD
 - Running full suite on Linux: `LD_LIBRARY_PATH=build/linux/x64/debug/bundle/lib flutter test`.
 - Signalling conformance tests (`test/collab/signaling_test.dart`) launch the Dart server automatically unless `SIGNALING_URL` is set.
 - Web storage is tested on VM via `test/web/opfs_storage_test.dart` (`MigratingWebFileStore`, `WebFileDirtyTracker`, path normalization) and in headless Chrome via `test/web/opfs_web_test.dart`.
-- `test/web_tests.txt` enumerates browser tests run on Chrome (`--concurrency=1`).
+- `test/web_tests.txt` enumerates browser tests run on Chrome (`--concurrency=1`). The job also prints what the Argon2id key of a lock takes: in `test/web/kdf_timing_web_test.dart` (unoptimised) and in a step that compiles `tool/web_kdf_timing.dart` with `dart compile js -O2` and runs it in Node (printed, never a failure).
 
 ---
 
