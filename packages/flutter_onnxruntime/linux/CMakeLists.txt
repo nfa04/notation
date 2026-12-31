@@ -74,7 +74,7 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
   include(FetchContent)
 
   # ONNX Runtime version to download. The app can override it by setting ONNXRUNTIME_VERSION before the plugins are
-  # added, plus ONNXRUNTIME_URL for a version the mirror below doesn't publish. The default is deliberately not a cache
+  # added, plus ONNXRUNTIME_URL for a version Microsoft doesn't publish. The default is deliberately not a cache
   # variable, so a new default in a later plugin version takes effect without `flutter clean`.
   if("${ONNXRUNTIME_VERSION}" STREQUAL "")
     set(ONNXRUNTIME_VERSION "1.28.0")
@@ -99,23 +99,16 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
 
   set(ONNXRUNTIME_ARCHIVE_NAME "onnxruntime-${ONNXRUNTIME_PLATFORM}-${ONNXRUNTIME_ARCH}-${ONNXRUNTIME_VERSION}")
 
-  # Microsoft's GitHub release downloads have been gone since November 2026 (#80). The official release URL is tried
-  # first, in case it is back, and then masicai/onnxruntime-binaries, which repackages Microsoft's signed NuGet
-  # package in the same layout; the two archives are packed differently, so each has its own SHA-256 and the download must match one of them. The app can
-  # download from elsewhere by setting ONNXRUNTIME_URL and pin that archive with ONNXRUNTIME_SHA256, the same way as
-  # ONNXRUNTIME_VERSION. The archive must hold a top-level ${ONNXRUNTIME_ARCHIVE_NAME} directory, as Microsoft's do.
+  # Microsoft's release is downloaded and checked against its SHA-256. The app can download from elsewhere by setting
+  # ONNXRUNTIME_URL and pin that archive with ONNXRUNTIME_SHA256, the same way as ONNXRUNTIME_VERSION. The archive must hold a
+  # top-level ${ONNXRUNTIME_ARCHIVE_NAME} directory, as Microsoft's do.
   set(ONNXRUNTIME_KNOWN_SHA256_onnxruntime-linux-x64-1.28.0
-      "604a71d53433a5b5e0351d5f055cd66e16df823516e86bd3220c93d2ed51ded9" # the mirror (repackaged from the NuGet package)
-      "a3e1b79d7bb1bf09696ce675f49e4064e6c81f6202b8225624fff0e93f8d6407") # Microsoft's own release
+      "a3e1b79d7bb1bf09696ce675f49e4064e6c81f6202b8225624fff0e93f8d6407")
   set(ONNXRUNTIME_KNOWN_SHA256_onnxruntime-linux-aarch64-1.28.0
-      "42d66c6b5fdb217e56cfb146bf755c4af9e2c960511de8dc21fd016db8c13de1" # the mirror (repackaged from the NuGet package)
-      "e15ff8b5d85afe6c144d97c6fd432254bf76a219daaf17658087d6ecb3e8f0bb") # Microsoft's own release
+      "e15ff8b5d85afe6c144d97c6fd432254bf76a219daaf17658087d6ecb3e8f0bb")
   if("${ONNXRUNTIME_URL}" STREQUAL "")
     set(ONNXRUNTIME_URL
         "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/${ONNXRUNTIME_ARCHIVE_NAME}.tgz"
-    )
-    set(ONNXRUNTIME_FALLBACK_URL
-        "https://github.com/masicai/onnxruntime-binaries/releases/download/v${ONNXRUNTIME_VERSION}/${ONNXRUNTIME_ARCHIVE_NAME}.tgz"
     )
     if("${ONNXRUNTIME_SHA256}" STREQUAL "")
       set(ONNXRUNTIME_SHA256 "${ONNXRUNTIME_KNOWN_SHA256_${ONNXRUNTIME_ARCHIVE_NAME}}")
@@ -135,16 +128,6 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
       STATUS ONNXRUNTIME_DOWNLOAD_STATUS
       SHOW_PROGRESS)
     list(GET ONNXRUNTIME_DOWNLOAD_STATUS 0 ONNXRUNTIME_DOWNLOAD_CODE)
-    if(NOT ONNXRUNTIME_DOWNLOAD_CODE EQUAL 0 AND NOT "${ONNXRUNTIME_FALLBACK_URL}" STREQUAL "")
-      message(STATUS "ONNX Runtime is not at ${ONNXRUNTIME_URL}, trying ${ONNXRUNTIME_FALLBACK_URL}")
-      file(REMOVE ${ONNXRUNTIME_ARCHIVE})
-      set(ONNXRUNTIME_URL "${ONNXRUNTIME_FALLBACK_URL}")
-      file(
-        DOWNLOAD ${ONNXRUNTIME_URL} ${ONNXRUNTIME_ARCHIVE}
-        STATUS ONNXRUNTIME_DOWNLOAD_STATUS
-        SHOW_PROGRESS)
-      list(GET ONNXRUNTIME_DOWNLOAD_STATUS 0 ONNXRUNTIME_DOWNLOAD_CODE)
-    endif()
     if(NOT ONNXRUNTIME_DOWNLOAD_CODE EQUAL 0)
       list(GET ONNXRUNTIME_DOWNLOAD_STATUS 1 ONNXRUNTIME_DOWNLOAD_ERROR)
       file(REMOVE ${ONNXRUNTIME_ARCHIVE})

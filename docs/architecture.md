@@ -58,6 +58,7 @@ See [01 — Bootstrap, Core, DI & Navigation](architecture/01-bootstrap-core-di.
 | Path | Role |
 | --- | --- |
 | `packages/notation_content/` | Pure-Dart shared core: note model, `.notation` codec (`UNST` v6), `Replica`, `TextCrdt`, `WetInk`, `CollabSession`, 3-way merge, `safe_zip`/`safe_names`, `SecureBox`. Powers headless live-session hosting. |
+| `packages/jsf/` | Vendored jsf 1.2.1 (QuickJS for extensions); only its Windows build differs: arm64 is compiled from source with llvm-mingw. |
 | `packages/flutter_onnxruntime/` | Vendored ORT 1.28.0 override adding Linux dynamic runtime packs (`dlopen`), `ScopedCLocale`, `lowPriority`/`ownThread` workers, Android arm64 QNN, and extended `OrtSessionOptions`. |
 | `pdf_overlay/` | Pure-Dart zero-rasterization PDF incremental-update merger, strict xref/ObjStm reader, AcroForm reader/appearance generator/flattener, comment/link annotations. |
 | `pure_audio/` | Pure-Dart media demuxer (MP4/MKV/Ogg/WAV/FLAC) & decoder (AAC/MP3/Opus/Vorbis) with zero native code or ffmpeg. |
