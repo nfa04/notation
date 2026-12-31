@@ -158,7 +158,7 @@ Wraps the app in `AppScope(services: services)` and a `ListenableBuilder` over `
 
 ## 2. Dependency Injection & `AppServices` (`lib/app_services.dart`)
 
-Notation uses **no service locator** and **no Riverpod/provider**. Services are constructed once in `main()`, grouped into six immutable bundles inside `AppServices`, and exposed through `AppScope` (an `InheritedWidget`). Both `AppServices.grouped(...)` and the flat `AppServices(...)` constructor (used in tests with fakes) exist; flat getters forward into the bundles. A `null` optional service hides the corresponding feature across the UI.
+`AppServices` is a **service locator** ([record 0014](../decisions/0014-app-services-is-a-service-locator.md)); there is **no Riverpod/provider**. Services are constructed once in `main()`, grouped into six immutable bundles inside `AppServices`, and exposed through `AppScope` (an `InheritedWidget`). Both `AppServices.grouped(...)` and the flat `AppServices(...)` constructor (used in tests with fakes) exist; flat getters forward into the bundles. A `null` optional service hides the corresponding feature across the UI. In a built app only `mcp` can be `null` (phones, web); the others are left out only by tests. A feature that is off is said by its switch, not by a missing service.
 
 ```mermaid
 classDiagram

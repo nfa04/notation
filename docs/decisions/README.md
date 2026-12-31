@@ -16,3 +16,4 @@ A record is not edited to say something else: a choice that is replaced gets a n
 | [0008](0008-block-editor.md) | The written document has its own block editor |
 | [0009](0009-incremental-pdf-overlay.md) | PDF export appends to the original file |
 | [0012](0012-no-platform-audio-decoders.md) | No platform audio decoders; limits on what a file may claim |
+| [0014](0014-app-services-is-a-service-locator.md) | `AppServices` is a service locator, and stays one |

@@ -1,6 +1,6 @@
 # 0007: No state-management framework
 
-**Status:** accepted.
+**Status:** accepted; what it says about a service locator is superseded by [0014](0014-app-services-is-a-service-locator.md).
 
 ## Context
 Services have to reach the screens, and tests have to replace them with fakes.
