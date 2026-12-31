@@ -313,6 +313,7 @@ import 'editor/editor_export_coordinator.dart';
 import 'editor/editor_ink_features.dart';
 import '../editor/editor_document_session.dart';
 import '../editor/note_doc.dart';
+import '../editor/note_undo.dart';
 import 'editor/editor_math_coordinator.dart';
 import 'editor/editor_media_coordinator.dart';
 import 'editor/editor_panel_actions.dart';
@@ -2131,9 +2132,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   List<String>? _pdfPageTexts;
 
   // undoing every kind of change (editor_undo.dart)
-  _Meta? _metaBase;
-  Timer? _metaTimer;
-  bool _recordingMeta = false;
   bool _favorite = false;
 
   /// The sounds of the note: the player (made when first needed), the recording that goes on while the note is written (the lecture
@@ -2357,7 +2355,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         if (!_ready.isCompleted) _ready.complete();
         _lastSavedSignature = _signature();
         _dbStamp = stamp;
-        _metaBase = _captureMeta();
+        _undo.base = _captureMeta();
         _refs.readCitationStyle();
         _media.loadSoundMarks();
         widget.repository.isFavorite(widget.noteId).then((v) {
@@ -2801,7 +2799,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _tools.dispose();
     _viewTick.dispose();
     widget.spell?.removeListener(_inkDictionaryChanged);
-    _metaTimer?.cancel();
+    _undo.dispose();
     _undoTick.dispose();
     _penDownNote.dispose();
     _drawTools.dispose();
@@ -3076,7 +3074,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     );
   }
 
-  final UndoStack _undoStack = UndoStack();
+  /// What can be taken back (see [NoteUndo]).
+  late final NoteUndo _undo = NoteUndo(_doc,
+      ready: () => mounted && _loaded,
+      busy: () => _currentActiveStroke != null || _strokeDragStart != null || _drag != null,
+      restored: _metaRestored,
+      recorded: () => _undoTick.value++); // (the undo button; not a setState, which would put the saving off)
+  UndoStack get _undoStack => _undo.stack;
 
   /// What the assistant changed and the person has not yet kept or taken back (see editor_agent_changes.dart).
   late final AgentChanges _agentChanges = AgentChanges()

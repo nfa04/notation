@@ -174,6 +174,7 @@ classDiagram
         +Coordinator objects via *Host adapters
         +ChangeNotifier Controllers
         +NoteDoc (lib/editor)
+        +NoteUndo (lib/editor)
     }
     class Coordinators {
         +EditorExportCoordinator
@@ -248,7 +249,7 @@ stateDiagram-v2
 ```
 
 - **Palm/finger handling:** `_penDownNote` (`ValueNotifier<bool>`) disables scroll physics while the pen is down without rebuilding pages. `FingerMode` (`auto`/`scroll`/`draw`) + `PalmFilter` + `_dropTouchStroke()` cancels accidental finger marks when a second touch lands. Two-finger quick tap in draw mode triggers undo.
-- **Undo/Redo (`editor_undo.dart`):** Single `UndoStack` (`limit = 200`). Non-stroke metadata uses `_Meta` snapshots with structurally shared immutable `_PageBoxesSnapshot`, `_PageImagesSnapshot`, and `_PageHighlightsSnapshot` (unchanged pages reuse previous instances).
+- **Undo/Redo (`lib/editor/note_undo.dart`):** `NoteUndo` owns the single `UndoStack` (`limit = 200`). Non-stroke content is noticed by comparing the note with `base` and kept as `NoteMeta` snapshots with structurally shared immutable `PageBoxesSnapshot`, `PageImagesSnapshot` and `PageHighlightsSnapshot` (unchanged pages reuse previous instances). `editor_undo.dart` holds the eraser and what the screen does after a step (selection, box layout, origin marks).
 - **Zoom & `PageList` (`editor_zoom.dart`, `page_list.dart`):** `PageList extends SliverVariedExtentList` with exact precomputed page `extents` and exact `estimateMaxScrollOffset()`. `_ZoomScrollPosition.moveWithZoom(to)` applies `correctPixels(to)` silently before layout, then notifies `BlockEditorState.pageResized()` post-frame. Hi-res PDF patches are scheduled 300 ms after zoom settles.
 - **Save & conflict copy (`editor_save_controller.dart`):** Debounced save with `[3, 10, 30]s` retry backoff and serialized `chain`. Conflict resolution reads `noteTimes` before `loadNote`, creates `<title> (conflict copy)` if `NoteDelta.digests` differ, and retries once (see [02-data-schema-and-storage.md](02-data-schema-and-storage.md)).
 

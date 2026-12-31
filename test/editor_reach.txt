@@ -1,6 +1,6 @@
 # What the note editor's state shares with its parts and adapters, checked by test/editor_reach_test.dart. The list may only get
 # shorter. Written by `dart run tool/editor_reach.dart`.
-# field: 266, part: 401, host: 207
+# field: 263, part: 399, host: 207
 field _activeToolbarProfile
 field _agentBoxText
 field _agentChanges
@@ -120,8 +120,6 @@ field _marginView
 field _math
 field _media
 field _menuOnUp
-field _metaBase
-field _metaTimer
 field _middlePan
 field _mode
 field _modeSettingsRead
@@ -191,7 +189,6 @@ field _readPieces
 field _readSheets
 field _reader
 field _ready
-field _recordingMeta
 field _refreshingFromStore
 field _refs
 field _replaceField
@@ -249,8 +246,8 @@ field _travel
 field _tutorPage
 field _twoTapAt
 field _twoTapTravel
+field _undo
 field _undoImagePaths
-field _undoStack
 field _undoTick
 field _usedIn
 field _usedSubs
@@ -453,8 +450,6 @@ part _mayChain
 part _measureDocument
 part _media
 part _menuOnUp
-part _metaBase
-part _metaTimer
 part _middlePan
 part _mode
 part _modeSettingsRead
@@ -561,7 +556,6 @@ part _readSheets
 part _readTextY
 part _reader
 part _ready
-part _recordingMeta
 part _refreshDbStamp
 part _refs
 part _rememberImagePath
@@ -645,6 +639,7 @@ part _travel
 part _tutorPage
 part _twoTapAt
 part _twoTapTravel
+part _undo
 part _undoStack
 part _undoTick
 part _usedIn

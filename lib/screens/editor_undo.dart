@@ -1,284 +1,32 @@
 part of 'fixed_page_note_editor.dart';
 
-bool _sameSpan(TextSpanAttribute a, TextSpanAttribute b) =>
-    a.start == b.start && a.end == b.end && a.type == b.type && a.value == b.value;
-
-bool _sameSpans(List<TextSpanAttribute> a, List<TextSpanAttribute> b) {
-  if (identical(a, b)) return true;
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (!_sameSpan(a[i], b[i])) return false;
-  }
-  return true;
-}
-
-/// A text box as it was: the box itself (kept, so that older steps still find it) and what can change in it.
-class _BoxCopy {
-  final TextBoxWidgetModel box;
-  final Offset position;
-  final Size size;
-  final String text;
-  final List<TextSpanAttribute> spans;
-  final int spansFingerprint;
-  final double textSize;
-  final TextBoxStyle style;
-  final String layer;
-  final String? chainId;
-  final int chainOrder;
-
-  _BoxCopy._({
-    required this.box,
-    required this.layer,
-    required this.chainId,
-    required this.chainOrder,
-    required this.position,
-    required this.size,
-    required this.text,
-    required this.spans,
-    required this.spansFingerprint,
-    required this.textSize,
-    required this.style,
-  });
-
-  factory _BoxCopy(TextBoxWidgetModel box) {
-    final spans = List<TextSpanAttribute>.unmodifiable([for (final a in box.attributes) a.copy()]);
-    return _BoxCopy._(
-      box: box,
-      layer: box.layer,
-      chainId: box.chainId,
-      chainOrder: box.chainOrder,
-      position: box.position,
-      size: box.size,
-      text: box.text,
-      spans: spans,
-      spansFingerprint: Object.hashAll([for (final a in spans) a.fingerprint]),
-      textSize: box.fontSize,
-      style: box.style,
-    );
-  }
-
-  bool matches(TextBoxWidgetModel b) =>
-      identical(box, b) &&
-      layer == b.layer &&
-      chainId == b.chainId &&
-      chainOrder == b.chainOrder &&
-      position == b.position &&
-      size == b.size &&
-      textSize == b.fontSize &&
-      style == b.style &&
-      text == b.text &&
-      _sameSpans(spans, b.attributes);
-
-  void restore() {
-    box.layer = layer;
-    box.chainId = chainId;
-    box.chainOrder = chainOrder;
-    box.position = position;
-    box.size = size;
-    if (box.text != text) box.text = text;
-    if (!_sameSpans(box.attributes, spans)) {
-      box.attributes
-        ..clear()
-        ..addAll(spans);
-    }
-    box.fontSize = textSize;
-    box.style = style;
-  }
-}
-
-class _ImageCopy {
-  final ImageItem image;
-  final Offset position;
-  final Size size;
-  final String layer;
-  _ImageCopy(this.image)
-      : layer = image.layer,
-        position = image.position,
-        size = image.size;
-
-  bool matches(ImageItem m) =>
-      identical(image, m) && layer == m.layer && position == m.position && size == m.size;
-
-  void restore() {
-    image.layer = layer;
-    image.position = position;
-    image.size = size;
-  }
-}
-
-/// Immutable per-page snapshot of text boxes, structurally shared across [_Meta] steps.
-class _PageBoxesSnapshot {
-  final List<_BoxCopy> boxes;
-  final int fingerprint;
-
-  _PageBoxesSnapshot._(this.boxes, this.fingerprint);
-
-  factory _PageBoxesSnapshot.capture(int page, List<TextBoxWidgetModel> current, _PageBoxesSnapshot? previous) {
-    if (previous != null && previous.boxes.length == current.length) {
-      var allMatch = true;
-      for (var i = 0; i < current.length; i++) {
-        if (!previous.boxes[i].matches(current[i])) {
-          allMatch = false;
-          break;
-        }
-      }
-      if (allMatch) return previous;
-    }
-    final copies = List<_BoxCopy>.unmodifiable([
-      for (var i = 0; i < current.length; i++)
-        previous != null && i < previous.boxes.length && previous.boxes[i].matches(current[i])
-            ? previous.boxes[i]
-            : _BoxCopy(current[i]),
-    ]);
-    final fp = Object.hashAll([
-      for (final b in copies)
-        Object.hash(page, b.box.id, b.position, b.size, b.textSize, b.style, b.text, b.spansFingerprint, b.layer, b.chainId, b.chainOrder),
-    ]);
-    return _PageBoxesSnapshot._(copies, fp);
-  }
-}
-
-/// Immutable per-page snapshot of images, structurally shared across [_Meta] steps.
-class _PageImagesSnapshot {
-  final List<_ImageCopy> images;
-  final int fingerprint;
-
-  _PageImagesSnapshot._(this.images, this.fingerprint);
-
-  factory _PageImagesSnapshot.capture(int page, List<ImageItem> current, _PageImagesSnapshot? previous) {
-    if (previous != null && previous.images.length == current.length) {
-      var allMatch = true;
-      for (var i = 0; i < current.length; i++) {
-        if (!previous.images[i].matches(current[i])) {
-          allMatch = false;
-          break;
-        }
-      }
-      if (allMatch) return previous;
-    }
-    final copies = List<_ImageCopy>.unmodifiable([
-      for (var i = 0; i < current.length; i++)
-        previous != null && i < previous.images.length && previous.images[i].matches(current[i])
-            ? previous.images[i]
-            : _ImageCopy(current[i]),
-    ]);
-    final fp = Object.hashAll([
-      for (final m in copies) Object.hash(page, m.image.id, m.position, m.size, m.layer),
-    ]);
-    return _PageImagesSnapshot._(copies, fp);
-  }
-}
-
-/// Immutable per-page snapshot of PDF highlights, structurally shared across [_Meta] steps.
-class _PageHighlightsSnapshot {
-  final List<PdfHighlight> highlights;
-  final int fingerprint;
-
-  _PageHighlightsSnapshot._(this.highlights, this.fingerprint);
-
-  factory _PageHighlightsSnapshot.capture(int page, List<PdfHighlight> current, _PageHighlightsSnapshot? previous) {
-    if (previous != null && previous.highlights.length == current.length) {
-      var allMatch = true;
-      for (var i = 0; i < current.length; i++) {
-        if (!identical(previous.highlights[i], current[i]) && previous.highlights[i].id != current[i].id) {
-          allMatch = false;
-          break;
-        }
-      }
-      if (allMatch) return previous;
-    }
-    final copies = List<PdfHighlight>.unmodifiable(current);
-    final fp = Object.hashAll([
-      for (final h in copies) Object.hash(page, h.id),
-    ]);
-    return _PageHighlightsSnapshot._(copies, fp);
-  }
-}
-
-/// Everything about a note that is not a pen stroke (those are taken back one by one): the title, the look of the pages, the
-/// written document, the text boxes, the pictures and the highlights. Two of them are the same note when [fingerprint] is.
-class _Meta {
-  final String title;
-  final PageBackground background;
-  final LayerStack layers;
-  final PageFormat format;
-  final bool landscape;
-  final double marginLeft, marginRight, marginTop, marginBottom;
-  final String? themeImage;
-  final String documentText;
-  final List<TextSpanAttribute> documentSpans;
-  final int documentSpansFingerprint;
-  final Map<int, _PageBoxesSnapshot> boxes;
-  final Map<int, _PageImagesSnapshot> images;
-  final Map<int, _PageHighlightsSnapshot> highlights;
-  final int fingerprint;
-
-  _Meta._(
-    this.title,
-    this.background,
-    this.layers,
-    this.format,
-    this.landscape,
-    this.marginLeft,
-    this.marginRight,
-    this.marginTop,
-    this.marginBottom,
-    this.themeImage,
-    this.documentText,
-    this.documentSpans,
-    this.documentSpansFingerprint,
-    this.boxes,
-    this.images,
-    this.highlights,
-  ) : fingerprint = Object.hashAll([
-          title,
-          background,
-          layers.fingerprint,
-          format,
-          landscape,
-          marginLeft,
-          marginRight,
-          marginTop,
-          marginBottom,
-          themeImage,
-          documentText,
-          documentSpansFingerprint,
-          for (final e in boxes.entries)
-            if (e.value.boxes.isNotEmpty) e.value.fingerprint,
-          for (final e in images.entries)
-            if (e.value.images.isNotEmpty) e.value.fingerprint,
-          for (final e in highlights.entries)
-            if (e.value.highlights.isNotEmpty) e.value.fingerprint,
-        ]);
-}
-
 @visibleForTesting
 Object? debugMetaBoxesPage(State state, int page) =>
-    state is _FixedPageNoteEditorState ? state._metaBase?.boxes[page] : null;
+    state is _FixedPageNoteEditorState ? state._undo.base?.boxes[page] : null;
 
 @visibleForTesting
 Object? debugMetaBoxCopy(State state, int page, int index) {
   if (state is! _FixedPageNoteEditorState) return null;
-  final list = state._metaBase?.boxes[page]?.boxes;
+  final list = state._undo.base?.boxes[page]?.boxes;
   if (list == null || index < 0 || index >= list.length) return null;
   return list[index];
 }
 
 @visibleForTesting
 Object? debugMetaImagesPage(State state, int page) =>
-    state is _FixedPageNoteEditorState ? state._metaBase?.images[page] : null;
+    state is _FixedPageNoteEditorState ? state._undo.base?.images[page] : null;
 
 @visibleForTesting
 Object? debugMetaHighlightsPage(State state, int page) =>
-    state is _FixedPageNoteEditorState ? state._metaBase?.highlights[page] : null;
+    state is _FixedPageNoteEditorState ? state._undo.base?.highlights[page] : null;
 
 @visibleForTesting
 Object? debugMetaDocumentSpans(State state) =>
-    state is _FixedPageNoteEditorState ? state._metaBase?.documentSpans : null;
+    state is _FixedPageNoteEditorState ? state._undo.base?.documentSpans : null;
 
 @visibleForTesting
 int? debugMetaFingerprint(State state) =>
-    state is _FixedPageNoteEditorState ? state._metaBase?.fingerprint : null;
+    state is _FixedPageNoteEditorState ? state._undo.base?.fingerprint : null;
 
 @visibleForTesting
 void debugRecordEditorMeta(State state) {
@@ -443,7 +191,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
     setState(() {
       _clearSelection();
       _undoStack.undo();
-      _metaBase = _captureMeta();
+      _undo.base = _captureMeta();
     });
     _agentChanges.reconcile(); // (a mark of the assistant goes with what was taken back, and comes back with it)
     _scheduleSave();
@@ -455,7 +203,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
     setState(() {
       _clearSelection();
       _undoStack.redo();
-      _metaBase = _captureMeta();
+      _undo.base = _captureMeta();
     });
     _agentChanges.reconcile(); // (a mark of the assistant goes with what was taken back, and comes back with it)
     _scheduleSave();
@@ -463,92 +211,21 @@ extension _EditorUndo on _FixedPageNoteEditorState {
 
   // ---- everything that is not a stroke: noticed a moment after it happened, and taken back as a whole
 
-  _Meta _captureMeta([_Meta? previous]) {
-    final prev = previous ?? _metaBase;
-    final currentSpans = _documentController.attributes;
-    final List<TextSpanAttribute> documentSpans;
-    final int documentSpansFingerprint;
-    if (prev != null && _sameSpans(prev.documentSpans, currentSpans)) {
-      documentSpans = prev.documentSpans;
-      documentSpansFingerprint = prev.documentSpansFingerprint;
-    } else {
-      documentSpans = List<TextSpanAttribute>.unmodifiable([for (final a in currentSpans) a.copy()]);
-      documentSpansFingerprint = Object.hashAll([for (final a in documentSpans) a.fingerprint]);
-    }
-    final boxes = Map<int, _PageBoxesSnapshot>.unmodifiable({
-      for (final e in _textBoxesPerPage.entries)
-        e.key: _PageBoxesSnapshot.capture(e.key, e.value, prev?.boxes[e.key]),
-    });
-    final images = Map<int, _PageImagesSnapshot>.unmodifiable({
-      for (final e in _imagesPerPage.entries)
-        e.key: _PageImagesSnapshot.capture(e.key, e.value, prev?.images[e.key]),
-    });
-    final highlights = Map<int, _PageHighlightsSnapshot>.unmodifiable({
-      for (final e in _highlightsPerPage.entries)
-        e.key: _PageHighlightsSnapshot.capture(e.key, e.value, prev?.highlights[e.key]),
-    });
-    return _Meta._(
-      _titleController.text,
-      _background,
-      _layers,
-      _pageFormat,
-      _landscape,
-      _marginLeft,
-      _marginRight,
-      _marginTop,
-      _marginBottom,
-      _themeImage,
-      _documentController.text,
-      documentSpans,
-      documentSpansFingerprint,
-      boxes,
-      images,
-      highlights,
-    );
-  }
+  NoteMeta _captureMeta([NoteMeta? previous]) => _undo.capture(previous);
 
-  void _applyMeta(_Meta m) {
-    _titleController.text = m.title;
-    _background = m.background;
-    _layers = m.layers;
-    _pageFormat = m.format;
-    _landscape = m.landscape;
-    _marginLeft = m.marginLeft;
-    _marginRight = m.marginRight;
-    _marginTop = m.marginTop;
-    _marginBottom = m.marginBottom;
-    _themeImage = m.themeImage;
-    if (_documentController.text != m.documentText) _documentController.text = m.documentText;
-    _documentController.attributes
-      ..clear()
-      ..addAll(m.documentSpans);
-    _textBoxesPerPage
-      ..clear()
-      ..addAll({
-        for (final e in m.boxes.entries)
-          e.key: [
-            for (final c in e.value.boxes)
-              () {
-                c.restore();
-                return c.box;
-              }(),
-          ],
-      });
-    _imagesPerPage
-      ..clear()
-      ..addAll({
-        for (final e in m.images.entries)
-          e.key: [
-            for (final c in e.value.images)
-              () {
-                c.restore();
-                return c.image;
-              }(),
-          ],
-      });
-    _highlightsPerPage
-      ..clear()
-      ..addAll({for (final e in m.highlights.entries) e.key: List.of(e.value.highlights)});
+  /// Notes that something may have changed; a moment after the last change it is looked at (see [NoteUndo.soon]).
+  void _metaSoon() => _undo.soon();
+
+  /// Looks at the note now: if something other than strokes changed since the last step, that is a step.
+  void _flushMeta() => _undo.flush();
+
+  void _recordMeta() => _undo.record();
+
+  /// A step of the drawing was made, or the others changed the note: what is different now belongs to it, not to a step of its own.
+  void _absorbMeta() => _undo.absorb();
+
+  /// After a step put the note back as it was: what is shown of it follows, and what is gone is not selected.
+  void _metaRestored() {
     _originChanged(); // (a mark may have come back or gone)
     _boxes.layouts.clear();
     _boxes.reflowAll(); // (the frames of a chain show the parts of the text as it is now)
@@ -556,47 +233,6 @@ extension _EditorUndo on _FixedPageNoteEditorState {
     if (_activeSelectedBox != null && !present.contains(_activeSelectedBox)) _activeSelectedBox = null;
     final images = {for (final l in _imagesPerPage.values) for (final i in l) i};
     if (_selectedImage != null && !images.contains(_selectedImage)) _selectedImage = null;
-  }
-
-  /// Notes that something may have changed; a moment after the last change it is looked at ([_recordMeta]).
-  void _metaSoon() {
-    if (_metaBase == null) return;
-    _metaTimer?.cancel();
-    _metaTimer = Timer(const Duration(milliseconds: 600), _recordMeta);
-  }
-
-  /// Looks at the note now: if something other than strokes changed since the last step, that is a step.
-  void _flushMeta() {
-    if (_metaTimer?.isActive ?? false) {
-      _metaTimer!.cancel();
-      _recordMeta();
-    }
-  }
-
-  void _recordMeta() {
-    final before = _metaBase;
-    if (!mounted || !_loaded || before == null) return;
-    // not in the middle of drawing or of dragging something: the step is the whole movement
-    if (_currentActiveStroke != null || _strokeDragStart != null || _drag != null) {
-      _metaTimer = Timer(const Duration(milliseconds: 300), _recordMeta);
-      return;
-    }
-    final after = _captureMeta(before);
-    if (after.fingerprint == before.fingerprint) return;
-    _recordingMeta = true;
-    _undoStack.push(UndoStep(
-      () => _applyMeta(before),
-      () => _applyMeta(after),
-    ));
-    _recordingMeta = false;
-    _metaBase = after;
-    _undoTick.value++; // (the undo button; not a setState, which would put the saving off)
-  }
-
-  /// A step of the drawing was made, or the others changed the note: what is different now belongs to it, not to a step of its own.
-  void _absorbMeta() {
-    if (_recordingMeta || !_loaded) return;
-    _metaBase = _captureMeta();
   }
 
   /// Erases what the eraser touches at [position] on [pageIndex], and on its way there from where it was at the event before (a quick

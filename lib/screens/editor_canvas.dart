@@ -286,7 +286,7 @@ extension _EditorCanvas on _FixedPageNoteEditorState {
       _zoom = 1.0;
       _viewPlaced = false; // (it starts at what is on it)
       _undoStack.clear(); // (the move above cannot be taken back)
-      _metaBase = _captureMeta(); // (nor the change of look, alone)
+      _undo.base = _captureMeta(); // (nor the change of look, alone)
     });
   }
 }
