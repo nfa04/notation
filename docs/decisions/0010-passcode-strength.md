@@ -12,6 +12,8 @@ New and changed passcodes have at least 6 characters, new and changed passphrase
 
 The key stays a matter of the secret alone: nothing kept in a device's keystore is mixed into it.
 
+A lock made outside a browser uses Argon2id with 46 MiB and 2 passes (19 MiB before), and an older one is raised when its secret is entered. The value is the same for every such device: a lock has to open wherever it arrives. A browser computes in Dart alone and keeps 19 MiB.
+
 ## Alternatives
 
 | | Longer secrets and a dearer key function (chosen) | A second secret from the keystore, shared by paired devices |

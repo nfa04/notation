@@ -1051,7 +1051,7 @@ The lock button of a note offers two ways, chosen per note. Both encrypt the not
   of a new or changed secret.) The note is encrypted like an encrypted note (below), but a short code can be guessed
   by someone who has the app's files and time, which the lock dialog says. Failed guesses make the next try wait longer, also after a restart.
 - **Encrypted**: a passphrase of at least 8 characters. The whole note, its title too, is a note file encrypted with AES-256-GCM under a random key of its own
-  (the *data key*); the passphrase only wraps that key (Argon2id, 19 MiB and 2 passes, with a salt of its own;
+  (the *data key*); the passphrase only wraps that key (Argon2id, 46 MiB and 2 passes, 19 MiB for a lock made in a browser, with a salt of its own;
   a lock from before it, made with PBKDF2-HMAC-SHA256, is made again with Argon2id when its secret is next entered), and both are kept in `note_locks`. Nothing of it is in the other tables, its picture and PDF files are overwritten and
   deleted, and its earlier versions are removed. Opening it (`NoteLockService.unlock`) puts it back for as long as it is open; while it
   is open its encrypted copy is written again after a save (at most every 20 seconds, and at once when the app goes out of sight), so if
