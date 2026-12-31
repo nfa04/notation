@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show debugPrint, kIsWeb, visibleForTest
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'app_database.dart';
+import 'scrub_checkpoint.dart';
 
 /// What became of a [DatabaseCleanup.run].
 enum CleanupResult {
@@ -58,7 +59,8 @@ class DatabaseCleanup {
       var size = await _size(db);
       if (hasCopy && await copy.length() > size) size = await copy.length();
       if (!await hasRoom(path, 2 * size + margin)) return CleanupResult.noRoom;
-      if (!await _rewrite(db)) return CleanupResult.failed;
+      await _rewrite(db);
+      if (!await ScrubCheckpoint.run(db)) return CleanupResult.failed;
       if (hasCopy && !await _rewriteCopy(copy)) return CleanupResult.failed;
       beforeDone?.call();
       await db.insert('settings', {'key': stateKey, 'value': 'done'}, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -74,8 +76,7 @@ class DatabaseCleanup {
     return await pragma('page_count') * await pragma('page_size');
   }
 
-  /// False when the log could not be cut off (another connection was reading it).
-  static Future<bool> _rewrite(Database db) async {
+  static Future<void> _rewrite(Database db) async {
     if ((await db.rawQuery("SELECT 1 FROM sqlite_master WHERE name = 'note_fts'")).isNotEmpty) {
       try {
         await db.execute("INSERT INTO note_fts(note_fts) VALUES('rebuild')");
@@ -84,8 +85,6 @@ class DatabaseCleanup {
       }
     }
     await db.execute('VACUUM');
-    final rows = await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
-    return rows.isEmpty || rows.first['busy'] == 0;
   }
 
   /// The copy from before an upgrade, kept for a week (see [AppDatabase.dropOldUpgradeCopy]), which counts from the time of the file:
@@ -97,7 +96,8 @@ class DatabaseCleanup {
     try {
       await copy.rawQuery('PRAGMA busy_timeout = 5000');
       await AppDatabase.secureDelete(copy);
-      cut = await _rewrite(copy);
+      await _rewrite(copy);
+      cut = await ScrubCheckpoint.cut(copy);
     } finally {
       await copy.close();
     }

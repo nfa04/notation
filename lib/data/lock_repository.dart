@@ -1,4 +1,3 @@
-import 'database_cleanup.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -6,6 +5,7 @@ import 'concept_repository.dart';
 import 'note_ai_repository.dart';
 import 'note_pdfs.dart';
 import 'content_store.dart';
+import 'database_cleanup.dart';
 import 'hidden_text.dart';
 import 'link_repository.dart';
 import 'locked_graphs.dart';
@@ -13,6 +13,7 @@ import 'learning_repository.dart';
 import 'locked_study.dart';
 import 'note_text_repository.dart';
 import 'repo_changes.dart';
+import 'scrub_checkpoint.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -191,6 +192,9 @@ class LockRepository {
     _lockChanged(id);
   }
 
+  /// Cuts off the log if a purge could not (see [ScrubCheckpoint]).
+  Future<void> finishCheckpoint() => ScrubCheckpoint.finishPending(_db);
+
   Future<void> _writeLock(String id, LockRow lock, Map<String, Object?> blob) async {
     await _db.transaction((txn) async {
       final wasLocked = await NoteTextRepository.lockedBefore(txn, id); // (asked before the lock is written below)
@@ -284,18 +288,15 @@ class LockRepository {
     }
     // (what other conversations say of it goes too; from here on nothing of it is written back)
     hidden.closing(id);
+    await ScrubCheckpoint.markPending(_db); // (an app that stops before the end does it at the next start)
     await _purge(id, tables, columns, hasMarksBase: hasMarksBase, hasDigestBase: hasDigestBase);
     await study.purge(id);
     await scrubGraphs(_db, {id});
     // (not in a copy from before an upgrade whose settings have no place for what is written)
     if (tables.contains('settings') && tables.contains('note_locks') && (await columnsOf('settings')).containsAll(const ['changed_at', 'hlc'])) await hidden.sweepChats();
     if (extraPurge != null) await extraPurge();
-    try {
-      // the write-ahead log still holds the pages that were changed: fold it into the file and cut it short
-      await _db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
-    } catch (_) {
-      // (not every platform has a log; the rows are zeroed in the file all the same)
-    }
+    // the write-ahead log still holds the pages that were changed: fold it into the file and cut it short
+    await ScrubCheckpoint.run(_db);
     RepoChanges.shared.announce(RepoKind.note, [id]);
     return files;
   }

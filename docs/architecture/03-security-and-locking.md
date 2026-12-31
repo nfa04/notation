@@ -88,7 +88,7 @@ sequenceDiagram
     LR->>DB: Delete rows from 20+ child tables & clear notes plaintext columns
     LR->>DB: purgeNoteFts (delete rows, rebuild only if words may remain)
     LR->>DB: scrubGraphs(db, {id}), study.purge(id), hidden.sweepChats()
-    LR->>DB: PRAGMA wal_checkpoint(TRUNCATE)
+    LR->>DB: ScrubCheckpoint.run: wal_checkpoint(TRUNCATE), repeated until not busy
     S->>LR: markClosed(open: false)
     S->>FS: wipePurged() -> overwrite zeros + delete unshared files
     S->>S: Zero _keys[id] bytes & remove from unlocked set

@@ -87,8 +87,9 @@ class SettingPolicy {
   static const Set<String> _backupExcludedExact = {
     'profile_id',
     'shared_with_me',
-    // (where the one-time clean-up of this database file stands, see DatabaseCleanup)
+    // (what this database file still has to have done to it, see DatabaseCleanup and ScrubCheckpoint)
     'db_cleanup',
+    'db_checkpoint_pending',
     'google_drive_client_id',
     'googledrive_client_id',
     'google_drive_client_secret',

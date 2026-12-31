@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../core/lock_crypto.dart';
 import 'app_secure_storage.dart';
 import 'locked_study.dart';
+import 'scrub_checkpoint.dart';
 import 'settings_repository.dart';
 
 /// What keeps a conversation free of the text of locked notes (see [HiddenText.seal]).
@@ -339,11 +340,7 @@ class HiddenText {
         await _db.update('mastery_log', {'ref': null}, where: "note_id = ? AND kind = 'quiz' AND ref IS NOT NULL", whereArgs: [id]);
       }
       await sweepChats();
-      try {
-        await _db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
-      } catch (_) {
-        // (not every platform has a log)
-      }
+      await ScrubCheckpoint.run(_db);
     }
     await restoreStudy();
     await _serial(() async {
