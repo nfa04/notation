@@ -28,7 +28,14 @@ const FlutterSecureStorage biometricSecureStorage = FlutterSecureStorage(
 /// in the browser, and what was written with the first can never be read again (the read throws, and what it held - the identity of
 /// this device, the secret of its profile - is gone at the next load). Writing one entry first, alone, makes the key before the rest
 /// ask for it. Nothing to do on the other platforms.
-Future<void> warmUpSecureStorage() async {
+///
+/// The first screen does not wait for this (a keystore may take long, or never answer): whatever reads or writes the keystore at the start
+/// calls this again and waits for that one write.
+Future<void> warmUpSecureStorage() => _warm ??= _warmUp();
+
+Future<void>? _warm;
+
+Future<void> _warmUp() async {
   if (!kIsWeb) return;
   try {
     await appSecureStorage.write(key: 'keystore_ready', value: '1');

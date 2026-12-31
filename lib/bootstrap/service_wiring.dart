@@ -140,14 +140,17 @@ import '../templates/templates.dart';
 import '../transcript/recording_transcriber.dart';
 import '../transcript/recording_transcription.dart';
 import '../util/error_log.dart';
+import '../util/startup_loads.dart';
 import '../util/update_check.dart';
+import 'deferred_start.dart';
 import 'platform_init.dart';
 import 'storage_init.dart';
 
 /// Result of wiring all application services before the first frame.
 typedef WiredApp = ({AppServices services, Future<void> Function() startLate, VoidCallback dispose});
 
-/// Phases D/E/F: constructs feature services, runs Wave-2 loading, starts background sources, and returns `startLate` for post-frame init.
+/// Phases D/E/F: constructs feature services, loads what the first frame is drawn from, starts background sources, and returns `startLate`
+/// for everything else (after the first frame).
 Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Function(String step) mark}) async {
   final db = storage.db;
   final navigation = storage.navigation;
@@ -158,6 +161,11 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   final noteFiles = storage.noteFiles;
   final audio = storage.audio;
   final locks = storage.locks;
+  final loads = StartupLoads();
+
+  // (the many settings the services below read before the first frame: from one read of the table. Nothing writes it past the repository
+  // until [dropReadAhead]: the syncs start after the first frame)
+  await settings.readAhead();
 
   final caldav = CalDavService(settings, tasks);
   final device = DeviceCalendarService.forPlatform(settings);
@@ -227,7 +235,8 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   // from the editor's build, where the read would queue the note's saves behind it
   unawaited(settings.get(HandProfile.settingsKey).then((t) => currentHandProfile.value = HandProfile.fromJsonText(t), onError: (Object _) {}));
   final subject = SubjectService();
-  final events = EventBus();
+  // (what happens before the rules are read - a shared page, the start of the app itself - waits for them)
+  final events = EventBus()..hold();
   final extensions = ExtensionService(settings.get, settings.set, bus: events, addTask: (title, due) async {
     await tasks.createTask(title, dueDate: due, auto: true);
   });
@@ -589,49 +598,36 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   // (the opt-in check for a newer version of a sideloaded build: nothing is asked unless the person turned it on, and not in a store build)
   final UpdateCheck? updates = updateCheckExists() ? (UpdateCheck.instance = UpdateCheck(settings.get, settings.set)) : null;
 
-  // Second wave: everything else the first screen is made of. What each of these keeps (settings, model files, the keystore) is read
-  // at the same time: none of them needs another to start (the AI service after the two models it offers).
+  // A failure in one part is logged and leaves the others alone.
+  Future<void> step(String part, Future<void> Function() body) async {
+    try {
+      await body();
+    } catch (e, stack) {
+      debugPrint('$part could not start: $e');
+      unawaited(ErrorLog.instance.record(e, stack, context: 'start: $part'));
+    }
+  }
+
+  // Before the first frame: what it is drawn from, and what only reads settings and the database (answered from memory, so none of it is
+  // worth a screen that does not know it yet). Nothing here may touch the keystore, a model's files or the network.
   await Future.wait([
-    withKeystore('The calendar account', caldav.load()),
+    caldav.load(), // (the account's address; its password is read from the keystore when it is used)
     device.load(),
     ics.load(),
-    speech.load(),
     appTheme.load(),
     accessibility.load(),
     stylus.load(),
     shortcuts.load(),
     style.load(),
-    handwriting.load(),
-    math.load(),
     profile.load(),
     features.load(),
-    spell.load().then((_) => followDictionaries(), onError: (Object _) => handwriting.glm.stopWaitingForPrompt()),
-    ocr.load(),
-    subject.load(),
-    extensions.load(),
     BrushLibrary(settings).load(),
-    withKeystore('The S3 storage', s3.load()),
-    withKeystore('The Notation Server account', notationServer.load()),
-    for (final s in oauthStorages) withKeystore(s.label, s.load()),
-    withKeystore('The relay for connections', ice.load()),
-    llm.load(),
-    embeddings.load(),
-    Future.wait([summaryModel.load(), withKeystore('The AI provider in the cloud', cloudModel.load())]).then((_) => ai.load()),
     aiSwitch.load(),
-    automations.load(),
-    mcp?.load() ?? Future<void>.value(),
+    ai.load(),
     reminders.load(),
-    // (what an agent deleted more than 30 days ago is gone for good)
-    () async {
-      try {
-        await tasks.purgeTrashed();
-        await reminders.reminders.purgeTrashed();
-      } catch (e) {
-        debugPrint('emptying the old trash of tasks and reminders failed: $e');
-      }
-    }(),
     if (updates != null) updates.load().then((_) => unawaited(updates.checkIfDue())),
   ]);
+  settings.dropReadAhead();
   if (!kIsWeb) {
     // the store's updates and revocations: a look a short while after start-up, then every few hours (the service only goes to the store once a day)
     Future<void> lookInStore() async {
@@ -643,7 +639,6 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     Timer.periodic(const Duration(hours: 6), (_) => unawaited(lookInStore()));
     // (files in images/ and pdfs/ that no row refers to any more: two minutes after start-up, so after the first frame, then every day)
     FileGc.schedule(db, noteFiles.supportDirectory);
-    unawaited(BlobStore.sweep(await noteFiles.supportDirectory()));
   }
   NoteEventSource(repository, automations.bus).start();
   IdleSource(repository, automations.bus).start();
@@ -680,25 +675,56 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   TickSource(automations.bus).start();
   mark('services');
 
-  // What is not on the first screen starts after it is up. A failure in one part is logged and leaves the others alone.
-  Future<void> step(String part, Future<void> Function() body) async {
-    try {
-      await body();
-    } catch (e, stack) {
-      debugPrint('$part could not start: $e');
-      unawaited(ErrorLog.instance.record(e, stack, context: 'start: $part'));
-    }
-  }
+  // (the keystore of a browser is made ready first, see warmUpSecureStorage)
+  StartStep kept(String part, Future<void> Function() load) => () => step(part, () async {
+        await warmUpSecureStorage();
+        await withKeystore(part, load());
+      });
 
+  // What is not on the first screen is loaded after it is up (see runDeferredStart for the order).
   Future<void> startLate() async {
-    await Future.wait([
-      step('The citations', citations.load),
-      step('The courses', courses.load),
-      step('The focus timer', focus.load),
-      step('The timetables', timetable.load),
+    await runDeferredStart(
+      loads: loads,
+      editor: [
+        () => step('The handwriting reader', handwriting.load),
+        () => step('The formula reader', math.load),
+        () => step('The extensions', extensions.load),
+        () => step('The chat model', summaryModel.load), // (the assistant of the note)
+      ],
+      local: [
+        () => step('The speech model', speech.load),
+        () => step('The spelling', () => spell.load().then((_) => followDictionaries(), onError: (Object e) {
+              handwriting.glm.stopWaitingForPrompt();
+              debugPrint('The spelling could not start: $e');
+            })),
+        () => step('The text reader of pictures', ocr.load),
+        () => step('The subject model', subject.load),
+        () => step('The title model', llm.load),
+        () => step('The sentence model', embeddings.load),
+        // (what an agent deleted more than 30 days ago is gone for good)
+        () => step('Emptying the old trash of tasks and reminders', () async {
+              await tasks.purgeTrashed();
+              await reminders.reminders.purgeTrashed();
+            }),
+      ],
+      keystore: [
+        kept('The S3 storage', s3.load),
+        kept('The Notation Server account', notationServer.load),
+        for (final s in oauthStorages) kept(s.label, s.load),
+        kept('The relay for connections', ice.load),
+        kept('The AI provider in the cloud', cloudModel.load),
+        if (mcp != null) kept('The agent connection', mcp.load),
+      ],
+      automations: () => step('The automations', automations.load),
+      release: events.release,
+      later: [
+      () => step('The citations', citations.load),
+      () => step('The courses', courses.load),
+      () => step('The focus timer', focus.load),
+      () => step('The timetables', timetable.load),
       // the plans, then what needs them: the calendar mirror (its first run keeps the to-dos of study sessions off the calendar)
       // and the reminders (a session's to-do is announced at the session's start)
-      step('The study plans', () async {
+      () => step('The study plans', () async {
         await planner.load();
         planner.start();
         await mirror.load();
@@ -706,8 +732,9 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
         mirror.runSoon();
         await reminders.start();
       }),
-      // the live sessions, the folder sync, the sync of devices and the shares, in this order
-      step('The sharing and the sync', () async {
+      // the live sessions, the folder sync, the sync of devices and the shares, in this order, once the storages are known
+      () => step('The sharing and the sync', () async {
+        await loads.keystore.done;
         await withKeystore('The markers of live sessions', share.markers.load());
         await withKeystore('The live sessions', collab.load());
         await withKeystore('The sync through a cloud folder', cloudSync!.load());
@@ -723,12 +750,15 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
           nativeShares.wake(); // (and the rooms of the shares the person works on live)
         });
       }),
-    ]);
+      ],
+    );
+    if (!kIsWeb) await step('Sweeping the files left of the sync', () async => BlobStore.sweep(await noteFiles.supportDirectory()));
     mark('late');
     debugPrint('The app was ready in ${startupMarks['late']} ms: ${startupMarks.entries.map((e) => '${e.key} ${e.value}').join(', ')}');
   }
 
   final services = AppServices(
+    loads: loads,
     navigation: navigation,
     repository: repository,
     tasks: tasks,

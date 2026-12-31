@@ -7569,6 +7569,7 @@ const Map<String, String> generatedGermanTexts = <String, String>{
   '{y} against {x}.': '{y} gegen {x}.',
   '“{title}” is fading. Go over it?': '«{title}» verblasst. Durchgehen?',
   'Settings this version does not know were left out ({names})': 'Einstellungen, die diese Version nicht kennt, wurden weggelassen ({names})',
+  'Some things are still loading, so they may show as not set up. If the system asks to unlock its keystore, do that first.': 'Einiges wird noch geladen und kann deshalb als nicht eingerichtet erscheinen. Falls das System zum Entsperren des Schlüsselspeichers auffordert, tun Sie das zuerst.',
 };
 
 /// Generated German ICU plural entries (`one\u0000many` -> ICU MessageFormat).

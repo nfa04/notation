@@ -11,6 +11,7 @@ This volume covers Notation's startup lifecycle, service container (`AppServices
 `main()` and `_start()` delegate startup across three focused modules under `lib/bootstrap/`:
 - `platform_init.dart`: `startupMarks`, `withKeystore`, `initPlatformAndErrors()` (Phase A), and `prepareDatabaseRuntime()`.
 - `storage_init.dart`: `BootstrapStorage` and `openStorageAndCoreSettings()` (Phase B + Wave 1).
+- `deferred_start.dart`: `runDeferredStart()`, the order of what loads after the first frame.
 - `service_wiring.dart`: `WiredApp` and `wireAppServices()` (Phases D/E/F, including lifted `UserActivity`, `GraphService`, `MasteryService`, `StudentContextSource`, and `NoteKnowledge`).
 
 Millisecond offsets from process start are recorded in the global `startupMarks` map (re-exported by `lib/main.dart`). `PROFILE_ONLY=startup` in `tool/profile_app.dart` prints each mark as `PERF start: <step>`.
@@ -22,13 +23,13 @@ sequenceDiagram
     participant DB as "AppDatabase & Stores"
     participant W1 as "Wave 1 (Settings)"
     participant SG as "Service Graph"
-    participant W2 as "Wave 2 (Services)"
+    participant W2 as "Before the first frame"
     participant UI as "NotationApp (First Frame)"
-    participant L as "startLate()"
+    participant L as "startLate (after the first frame)"
 
     M->>P: WidgetsFlutterBinding.ensureInitialized()
     M->>P: trustBundledRoots() (Windows only)
-    M->>P: warmUpSecureStorage(), wipeEndedTemporarySession()
+    M->>P: unawaited warmUpSecureStorage(), wipeEndedTemporarySession()
     M->>P: registerBundledLicenses(), parseAppVersion()
     M->>P: ErrorLog.instance.start() + install error hooks
     M->>DB: installWebFiles(), pdfrxFlutterInitialize() (web)
@@ -39,18 +40,21 @@ sequenceDiagram
     M->>W1: Future.wait(language, firstWeekday, ONNX accel/pad, AdvancedScope, locks.startup)
     W1-->>M: Complete
     Note over W1: startupMarks['settings']
-    M->>SG: Construct all services, ModelMemoryCoordinator, sync/collab/cloud, AI, study, MCP
-    M->>W2: Future.wait(_withKeystore-isolated loads, direct loads, spell->GLM prompt, AI->ai.load, trash purge, update check)
-    W2-->>M: Complete
-    M->>SG: Schedule extension updates (45s/6h), FileGc, BlobStore.sweep, 5 EventBus sources, BackgroundInkReading, RecordingTranscription
+    M->>SG: settings.readAhead(), EventBus.hold(), construct all services
+    M->>W2: Future.wait(settings and database loads only)
+    W2-->>M: Complete, settings.dropReadAhead()
+    M->>SG: Schedule extension updates, FileGc, 5 EventBus sources, BackgroundInkReading, RecordingTranscription
     Note over W2: startupMarks['services']
     M->>UI: runApp(NotationApp(services: AppServices(...)))
     UI-->>M: Post-frame callback -> mark('first-frame')
     M->>L: unawaited(startLate())
-    par Independent late steps
-        L->>L: citations.load, courses.load, focus.load, timetable.load
-        L->>L: planner.load -> start -> mirror.load -> caldav listener -> reminders.start
-        L->>L: share.markers -> collab -> cloudSync -> sync -> nativeShares -> refreshIncoming -> NetworkWatch
+    par runDeferredStart
+        L->>L: editor loads and other local loads (files, plugins)
+        L->>L: keystore loads (accounts, relay, cloud model, MCP)
+        L->>L: then automations.load -> events.release (keystore waited for 10 s at most)
+    and Late steps
+        L->>L: citations, courses, focus, timetables, study plans and reminders
+        L->>L: after the keystore loads: share.markers -> collab -> cloudSync -> sync -> nativeShares -> NetworkWatch
     end
     Note over L: startupMarks['late']
 ```
@@ -59,7 +63,7 @@ sequenceDiagram
 Runs sequentially before `_start()`:
 1. `WidgetsFlutterBinding.ensureInitialized()`.
 2. `await trustBundledRoots()` (`lib/net/extra_roots.dart`) — Windows only (`!kIsWeb && Platform.isWindows`); loads `assets/certs/ca-bundle.pem` into `SecurityContext.defaultContext` once (silently ignores errors).
-3. `await warmUpSecureStorage()` (`lib/data/app_secure_storage.dart`) — warms keystore before first writes.
+3. `unawaited(warmUpSecureStorage())` (`lib/data/app_secure_storage.dart`, web only) — the one write that makes the browser keystore's key. Not waited for: the keystore loads after the first frame call it again, which is the same future.
 4. `await wipeEndedTemporarySession()` (`lib/web/temporary_session.dart`) — clears leftover ephemeral browser session data if the tab closed earlier.
 5. `registerBundledLicenses()` (`lib/legal/bundled_licenses.dart`) — lazily registers 16 non-pub license entries via `LicenseRegistry.addLicense`.
 6. `appVersion = parseAppVersion(await rootBundle.loadString('pubspec.yaml'))` (`lib/app_version.dart`) — sets `({String name, String build}) appVersion` (try/catch).
@@ -95,10 +99,10 @@ Executed in parallel via `Future.wait` so localized strings and runtime flags ar
 3. `applyOnnxAcceleration(settings.get)`
 4. `applyOnnxPadding(settings.get)`
 5. `AdvancedScope.preload(settings)`
-6. `locks.startup().catchError(...)` (sweeps temp files, purges open locked notes left by crash, restores lockout state)
+6. `locks.startup().catchError(...)` (sweeps temp files, purges open locked notes left by crash, restores lockout state; it runs before anything else can read the settings or sync)
 
 ### Phase D — Synchronous Service Graph Wiring
-Constructs all services without awaiting (only two fire-and-forget reads):
+Constructs all services without awaiting, after `settings.readAhead()` (only two fire-and-forget reads):
 - Calendars/speech/UI: `CalDavService`, `DeviceCalendarService.forPlatform`, `IcsCalendarService`, `SpeechToText`, `AppTheme`, `AccessibilitySettings`, `StylusSettings`, `ShortcutService`, `StyleService`, `MathService`.
 - Identity/features/docs: `Authorship`, `UserProfile`, `FeatureSettings` (listener sets `chemistryChecking = features.chemistry`), `SpellService`, `CitationService`.
 - OCR/ink: `OcrService`, `HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), ...)`, `AdapterAutoTraining..start()`, first `HardwareKeyboard` handler calling `AppActivity.touch()`, `followDictionaries()` + `handwriting.glm.waitForPrompt()` + `spell.addListener(followDictionaries)` + `personalWords`/`wordCheck` callbacks.
@@ -110,20 +114,10 @@ Constructs all services without awaiting (only two fire-and-forget reads):
 - Sync/share: `NextcloudStorage`, `CollabService`, `CloudShare` (+ `LiveMarkers`), `DeviceSyncService` (with `onSettingsChanged` reloading `profile`, `appTheme`, `accessibility`, `stylus`, `AppLanguage.instance`, `features`, `citations`, `cloudSync`, `nativeSharesRef`), `ServerDeviceDirectory`, `CloudSyncService`, `NativeShareService` (`NextcloudShares`, `OneDriveShares`, `DropboxShares`, `NotationServerShares`), `collab.serverRoom` (`ServerRoomLink`), `CollabLiveNotes`.
 - Remaining: `TagRepository`, `CaptureService` (`onCaptured` emits `AutomationEvent.captureReceived`), `EventRepository`, `ReminderService` (reconciles on `eventRepository.changes`, `timetable`, `planner`), `AiService(providers: [summaryModel, cloudModel])`, `aiSwitch` listener unloading `llm`/`summaryModel`/`embeddings` when disabled, `NoteExportService`, `AutomationService`, `BookmarkRepository`, `McpNotes`/`McpService` (only if `mcpSupported`), `UpdateCheck.instance` (only if `updateCheckExists()`, i.e. `!storeBuild && !kIsWeb`).
 
-### Phase E — Wave 2 (`startupMarks['services']`)
-All loads run in parallel via `Future.wait`. `_withKeystore(part, future)` wraps every keyring-dependent load so missing or locked OS keyrings disable only that integration instead of aborting startup:
-- `_withKeystore`-wrapped: `caldav.load()`, `s3.load()`, `notationServer.load()`, each `o.load()` in `oauthStorages`, `ice.load()`.
-- Direct loads: `device`, `ics`, `speech`, `appTheme`, `accessibility`, `stylus`, `shortcuts`, `style`, `handwriting`, `math`, `profile`, `features`, `ocr`, `subject`, `extensions`, `BrushLibrary(settings).load()`, `llm`, `embeddings`, `aiSwitch`, `automations`, `mcp?.load()`, `reminders`.
-- Chained loads:
-  - `spell.load().then((_) => followDictionaries(), onError: (_) => handwriting.glm.stopWaitingForPrompt())`
-  - `Future.wait([summaryModel.load(), _withKeystore('The AI provider in the cloud', cloudModel.load())]).then((_) => ai.load())`
-  - Trash purge IIFE: `tasks.purgeTrashed()` + `reminders.reminders.purgeTrashed()` (try/catch).
-  - `if (updates != null) updates.load().then((_) => unawaited(updates.checkIfDue()))`.
+### Phase E — Before the first frame (`startupMarks['services']`)
+Nothing here touches the keystore, a model's files or the network. `settings.readAhead()` reads the `settings` table once, so the many reads of this phase are answered from memory (`get`, `withPrefix`; writes through any `SettingsRepository` of the database are seen at once), and `settings.dropReadAhead()` ends that before the syncs start: a transaction that writes the table past the repository is not seen while it lasts. In parallel: `caldav`, `device`, `ics`, `appTheme`, `accessibility`, `stylus`, `shortcuts`, `style`, `profile`, `features`, `BrushLibrary(settings)`, `aiSwitch`, `ai`, `reminders`, `updates` (its network check is not waited for). A failure here still ends the start (`_StartFailed`).
 
-Immediately after Wave 2 (non-web timers/GC):
-- `Timer(45s)` and `Timer.periodic(6h)` calling `extensions.checkStoreUpdates(await ExtensionStoreClient.forSettings())`.
-- `FileGc.schedule(db, noteFiles.supportDirectory)` (first run after 2 min, then daily).
-- `unawaited(BlobStore.sweep(await noteFiles.supportDirectory()))`.
+Then, non-web: the extension store look (`Timer(45s)`, `Timer.periodic(6h)`) and `FileGc.schedule(db, noteFiles.supportDirectory)`.
 
 Event sources & background workers started before `runApp`:
 - `NoteEventSource(repository, automations.bus).start()`
@@ -137,11 +131,25 @@ Event sources & background workers started before `runApp`:
 Finally, `runApp(NotationApp(services: AppServices(...)))` inline-constructs `NotePublisher`, `PaperReader(db)`, `LinkRepository(db)`, and `WeeklyReviewService`. A post-frame callback logs `startupMarks['first-frame']` and fires `unawaited(startLate())`.
 
 ### Phase F — Post-First-Frame `startLate()` (`startupMarks['late']`)
-Every branch is wrapped in `step(part, body)` (catches exceptions, logs, records `ErrorLog(context: 'start: $part')`):
+`startLate` calls `runDeferredStart` (`lib/bootstrap/deferred_start.dart`). Every load is wrapped in `step(part, body)` (catches, logs, records `ErrorLog(context: 'start: $part')`); keystore loads also wait for `warmUpSecureStorage()` and are wrapped in `withKeystore`, so a missing keyring disables only that part.
+
+| Group (`StartupLoads`) | Loads | Who waits for it |
+|---|---|---|
+| `editor` | `handwriting`, `math`, `extensions`, `summaryModel` | restoring the tabs, when a note tab is among them |
+| `local` (with `editor`) | `speech`, `spell` (then `followDictionaries`), `ocr`, `subject`, `llm`, `embeddings`, emptying the old trash of tasks and reminders | the settings and extensions pages |
+| `keystore` | `s3`, `notationServer`, the three OAuth storages, `ice`, `cloudModel`, `mcp` | the settings page, the sharing and sync step, the OAuth redirect |
+| `automations` | `automations.load`, after the three above (the keystore for 10 s at most), then `events.release()` | the automations and extensions pages, the date scan, the triggers |
+
+A page that waits is wrapped in `WhenLoaded` (`lib/widgets/when_loaded.dart`): a spinner until its parts are there, so that a service never looks off or empty while it is only not read; after 8 s it opens all the same with a notice. `AppServices.loads` is null in tests, where everything is there.
+
+`EventBus.hold()` (at construction) keeps what is announced before the rules listen (a shared or clipped page, `appStarted`); `release()` delivers it in order, and `emit` completes only then.
+
+Beside the loads run the late steps:
 1. Parallel: `citations.load`, `courses.load`, `focus.load`, `timetable.load`.
-2. Sequential study/reminder chain: `planner.load()` -> `planner.start()` -> `mirror.load()` -> `caldav.addListener(mirror.runSoon)` -> `mirror.runSoon()` -> `reminders.start()`.
-3. Sequential sharing/sync chain (each `_withKeystore`-wrapped): `share.markers.load()` -> `collab.load()` -> `cloudSync!.load()` -> `sync.load()` -> `nativeShares.load()` -> `unawaited(nativeShares.refreshIncoming())`.
-4. `NetworkWatch.guarded(() => Connectivity().onConnectivityChanged..., ...)` triggers `RtcChannel.dropAll()`, `collab.wake()`, `sync.wake()`, and `nativeShares.wake()` on network changes.
+2. `planner.load()` -> `planner.start()` -> `mirror.load()` -> `caldav.addListener(mirror.runSoon)` -> `mirror.runSoon()` -> `reminders.start()`.
+3. After the keystore loads: `share.markers.load()` -> `collab.load()` -> `cloudSync!.load()` -> `sync.load()` -> `nativeShares.load()` -> `unawaited(nativeShares.refreshIncoming())`, then `NetworkWatch.guarded(...)`.
+
+`BlobStore.sweep` follows (non-web).
 
 ### `NotationApp` Widget Root
 Wraps the app in `AppScope(services: services)` and a `ListenableBuilder` over `[appTheme, AppLanguage.instance, ?accessibility]`. `MaterialApp` receives `AppLanguage.instance.locale`, `AppLanguage.supportedLocales`, `AppLocalizations.delegate`, and Flutter global localization delegates. `builder` applies `accessibility!.apply(MediaQuery)` -> translucent `Listener` calling `AppActivity.touch()` -> optional `CitationScope`. `home` renders `IntroScreen` while `profile != null && features != null && !profile.introDone`, otherwise `MainShellNavigation`.

@@ -7569,6 +7569,7 @@ const Map<String, String> generatedSpanishTexts = <String, String>{
   '{y} against {x}.': '{y} frente a {x}.',
   '“{title}” is fading. Go over it?': '«{title}» se está olvidando. ¿Repasarlo?',
   'Settings this version does not know were left out ({names})': 'Se omitieron ajustes que esta versión no conoce ({names})',
+  'Some things are still loading, so they may show as not set up. If the system asks to unlock its keystore, do that first.': 'Algunas cosas aún se están cargando, así que pueden aparecer como no configuradas. Si el sistema pide desbloquear su almacén de claves, hazlo primero.',
 };
 
 /// Generated Spanish ICU plural entries (`one\u0000many` -> ICU MessageFormat).

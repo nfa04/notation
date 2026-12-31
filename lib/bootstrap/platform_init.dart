@@ -28,7 +28,7 @@ Future<void> withKeystore(String part, Future<void> load) =>
 /// Phase A: platform roots, keystore warm-up, temporary-session cleanup, licences, app version and global error handlers.
 Future<void> initPlatformAndErrors() async {
   await trustBundledRoots(); // (Windows: before the first request, see there)
-  await warmUpSecureStorage(); // (before anything writes to the keystore: see there)
+  unawaited(warmUpSecureStorage()); // (before anything writes to the keystore, and not waited for: see there)
   await wipeEndedTemporarySession(); // (a browser whose temporary session was closed forgets it before anything is opened)
   registerBundledLicenses();
   try {
