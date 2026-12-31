@@ -9,6 +9,8 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/events/event_bus.dart';
+import 'package:notes/l10n/text.dart';
+import 'package:notes/util/availability.dart';
 import 'package:notes/util/startup_loads.dart';
 import 'package:notes/widgets/when_loaded.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -122,5 +124,30 @@ void main() {
     await tester.pump();
     expect(find.textContaining('still loading'), findsNothing);
     expect(find.text('kept'), findsOneWidget);
+  });
+
+  testWidgets('what is only not read yet is loading, not unavailable', (tester) async {
+    final part = Loaded();
+    var there = false;
+    Widget line(Loaded? p) => MaterialApp(
+        home: AvailabilityBuilder(
+            part: p,
+            ready: () => there,
+            because: () => 'no key',
+            builder: (_, a) => switch (a) { Ready() => const Text('ready'), Loading() => const Text('loading'), Unavailable(:final because) => Text(because) }));
+    await tester.pumpWidget(line(part));
+    expect(find.text('loading'), findsOneWidget);
+    there = true;
+    part.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('ready'), findsOneWidget);
+    there = false;
+    await tester.pumpWidget(line(null));
+    expect(find.text('no key'), findsOneWidget);
+    await tester.pumpWidget(line(Loaded()));
+    expect(find.text('loading'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 9));
+    expect(find.text('no key'), findsOneWidget);
   });
 }

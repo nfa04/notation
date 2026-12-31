@@ -82,7 +82,17 @@ class _IntroScreenState extends State<IntroScreen> {
   bool _welcomeNote = true;
   Set<String>? _download;
   // (on mobile data nothing is ticked to begin with: the person ticks what is worth it on their plan)
-  Set<String> get _downloads => _download ??= _mobile ? {} : widget.smart?.defaultsFor(_tools) ?? {};
+  Set<String> get _downloads {
+    final chosen = _download;
+    if (chosen != null) return chosen;
+    final wanted = _mobile ? <String>{} : widget.smart?.defaultsFor(_tools) ?? {};
+    // (while the models are looked for, one that is there says it is not: nothing is settled yet)
+    if (widget.smart?.loading != true) _download = wanted;
+    return wanted;
+  }
+
+  /// The sizes the models had on screen when their step was left.
+  Map<String, int> _shownMb = const {};
 
   /// Whether to make a toolbar profile for each use (offered when the uses are of different kinds).
   bool _profiles = false;
@@ -156,7 +166,7 @@ class _IntroScreenState extends State<IntroScreen> {
     // skipped at the first start: the basics (skipped when the intro was asked for again: what is set stays)
     if (!skipped || _first) await widget.features.apply(skipped ? FeaturePresets.basics : _tools, areas: skipped ? const {} : _areas);
     if (!skipped && _profiles && _offerProfiles) await _makeProfiles();
-    if (!skipped) await widget.smart?.apply(aiOn: _ai, download: _downloads);
+    if (!skipped) await widget.smart?.apply(aiOn: _ai, download: _downloads, shownMb: _shownMb);
     // (the note that shows the tools is made when the intro is skipped at the first start too: the person who skips is who needs it most)
     if (_welcomeNote && (!skipped || _first)) await widget.welcome?.call(skipped ? FeaturePresets.basics : _tools);
     await widget.profile.finishIntro();
@@ -177,7 +187,12 @@ class _IntroScreenState extends State<IntroScreen> {
     final here = _order[_step];
     if (here == _Step.name) widget.profile.setName(_name.text);
     // the downloads start when the models have been chosen, and go on while the next steps are answered
-    if (here == _Step.smart) widget.smart?.apply(aiOn: _ai, download: _downloads);
+    if (here == _Step.smart) {
+      // (what was ticked on screen stays what is fetched, also when the models were still being looked for)
+      _download = {..._downloads};
+      _shownMb = {for (final m in widget.smart!.models) m.id: m.service.sizeMb};
+      widget.smart!.apply(aiOn: _ai, download: _download!, shownMb: _shownMb);
+    }
     if (_step + 1 >= _steps) {
       _finish(skipped: false);
     } else {
@@ -491,10 +506,15 @@ class _IntroScreenState extends State<IntroScreen> {
         );
 
   /// The AI switch and the models behind it, each with its size and a box to tick.
-  Widget _smartPage(BuildContext context, TextStyle? title, TextStyle hint) {
+  Widget _smartPage(BuildContext context, TextStyle? title, TextStyle hint) => FutureBuilder<void>(
+        future: widget.smart!.part?.done, // (drawn again once the models have been looked for: one may be there already)
+        builder: (context, _) => _smartModels(context, title, hint),
+      );
+
+  Widget _smartModels(BuildContext context, TextStyle? title, TextStyle hint) {
     final scheme = Theme.of(context).colorScheme;
     final smart = widget.smart!;
-    final mb = [for (final m in smart.models) if (_downloads.contains(m.id)) m.service.sizeMb].fold<int>(0, (a, b) => a + b);
+    final mb = [for (final m in smart.models) if (_downloads.contains(m.id) && m.service.status != HandwritingStatus.installed) m.service.sizeMb].fold<int>(0, (a, b) => a + b);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Smart features', style: title),
       const SizedBox(height: 12),
