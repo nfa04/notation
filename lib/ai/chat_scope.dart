@@ -119,9 +119,10 @@ class ScopeSource {
 
   /// The text a conversation is kept as: the list of its messages as it always was, with the sources beside it when they were changed.
   /// [web]: web text was in the conversation (see `AssistantChat.webRead`); it is kept with it, also when there is nothing else.
-  static String? encode(ChatScope? scope, ChatScope? initial, List<Object?> messages, {bool web = false}) {
+  /// [from]: where foreign text of the conversation is from (the names of `TextSource`), kept the same way.
+  static String? encode(ChatScope? scope, ChatScope? initial, List<Object?> messages, {bool web = false, List<String> from = const []}) {
     final chosen = scope != null && initial != null && !scope.sameAs(initial);
-    if (!chosen && !web) return messages.isEmpty ? null : jsonEncode(messages);
-    return jsonEncode({if (chosen) 's': scope.toJson(), 'm': messages, if (web) 'web': true});
+    if (!chosen && !web && from.isEmpty) return messages.isEmpty ? null : jsonEncode(messages);
+    return jsonEncode({if (chosen) 's': scope.toJson(), 'm': messages, if (web) 'web': true, if (from.isNotEmpty) 'from': from});
   }
 }

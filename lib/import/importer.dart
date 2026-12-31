@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../data/note_repository.dart';
+import '../data/text_sources.dart';
 import '../data/pdf_note.dart';
 import '../data/tag_repository.dart';
 import '../devicesync/hlc.dart';
@@ -230,6 +231,7 @@ Future<ImportReport> importNotes({
       final note = (await repository.loadNote(page.id))!;
       note.documentText = withPictures;
       await repository.saveNote(note);
+      await markTextSource(repository, page.id, TextSource.imported);
       if (isTable) {
         report.tables++;
       } else {
