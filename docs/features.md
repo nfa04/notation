@@ -1047,9 +1047,10 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
 
 The lock button of a note offers two ways, chosen per note. Both encrypt the note; they differ in the secret and in how the note behaves:
 
-- **Passcode**: a short code, quick to type. The note is encrypted like an encrypted note (below), but a short code can be guessed
+- **Passcode**: a code of at least 6 characters, quick to type. (A lock made with a shorter one goes on opening; the length is only asked
+  of a new or changed secret.) The note is encrypted like an encrypted note (below), but a short code can be guessed
   by someone who has the app's files and time, which the lock dialog says. Failed guesses make the next try wait longer, also after a restart.
-- **Encrypted**: a passphrase. The whole note, its title too, is a note file encrypted with AES-256-GCM under a random key of its own
+- **Encrypted**: a passphrase of at least 8 characters. The whole note, its title too, is a note file encrypted with AES-256-GCM under a random key of its own
   (the *data key*); the passphrase only wraps that key (Argon2id, 19 MiB and 2 passes, with a salt of its own;
   a lock from before it, made with PBKDF2-HMAC-SHA256, is made again with Argon2id when its secret is next entered), and both are kept in `note_locks`. Nothing of it is in the other tables, its picture and PDF files are overwritten and
   deleted, and its earlier versions are removed. Opening it (`NoteLockService.unlock`) puts it back for as long as it is open; while it

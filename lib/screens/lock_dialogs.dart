@@ -228,8 +228,9 @@ class _LockSetupDialogState extends State<_LockSetupDialog> {
 
   void _go() {
     final encrypted = _mode == LockMode.encrypted;
-    if (_secret.text.length < (encrypted ? 6 : 4)) {
-      setState(() => _problem = tr(encrypted ? 'Use at least 6 characters.' : 'Use at least 4 characters.'));
+    // (asked of a new secret only: unlocking never looks at the length, so a lock made with a shorter one goes on opening)
+    if (_secret.text.length < (encrypted ? 8 : 6)) {
+      setState(() => _problem = tr(encrypted ? 'Use at least 8 characters.' : 'Use at least 6 characters.'));
       return;
     }
     if (_secret.text != _again.text) {
@@ -284,7 +285,7 @@ class _LockSetupDialogState extends State<_LockSetupDialog> {
             if (!encrypted && !widget.upgrade)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Text('A short passcode is easy to guess. For more safety, use a long passcode or a passphrase.',
+                child: Text('Someone with a copy of your files can try passcodes as often as they like. Digits alone are quick to find. Use eight letters and digits or more.',
                     key: const ValueKey('lock-weak-warning'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12.5)),
               ),
             TextField(

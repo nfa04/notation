@@ -115,9 +115,9 @@ void main() {
       expect((await repo.loadNote(id))!.documentText, 'Dear diary, my secret');
     });
 
-    test('the lock dialog warns that a short passcode is weak, for a passcode and not for a passphrase', () async {
+    test('the lock dialog says what a passcode holds against, for a passcode and not for a passphrase', () async {
       // (the dialog itself is covered by lock_ui_test; here only that the key text exists in every language)
-      const text = 'A short passcode is easy to guess. For more safety, use a long passcode or a passphrase.';
+      const text = 'Someone with a copy of your files can try passcodes as often as they like. Digits alone are quick to find. Use eight letters and digits or more.';
       for (final (l, texts) in [('german', germanTexts), ('french', frenchTexts), ('italian', italianTexts), ('spanish', spanishTexts)]) {
         expect(texts[text], isNotEmpty, reason: l);
       }
