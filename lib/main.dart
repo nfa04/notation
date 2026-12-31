@@ -12,6 +12,7 @@ import 'bootstrap/storage_init.dart';
 import 'citations/citation_service.dart';
 import 'features/feature.dart';
 import 'ink/adapter_auto_training.dart';
+import 'l10n/generated/app_localizations.g.dart';
 import 'l10n/language.dart';
 import 'llm/onnx_chat_provider.dart';
 import 'screens/dashboard_view.dart' show welcomeNoteKey;
@@ -132,6 +133,7 @@ class NotationApp extends StatelessWidget {
           locale: AppLanguage.instance.locale,
           supportedLocales: AppLanguage.supportedLocales,
           localizationsDelegates: const [
+            AppLocalizations.delegate,
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
