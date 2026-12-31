@@ -49,7 +49,7 @@ class NoteFileService {
   /// The folder the app keeps its own files in (pictures, PDFs).
   Future<Directory> supportDirectory() => _support();
 
-  NoteFileService(this._notes, {Future<Directory> Function()? supportDirectory})
+  NoteFileService(this._notes, {Future<Directory> Function()? supportDirectory, this.audio, this.history})
       : _support = supportDirectory ?? getApplicationSupportDirectory;
 
   // ---- one note

@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// The names are compared without a module in front (`calendarModule.caldav.load` is `caldav.load`): moving code changes none of them.
 
 /// The most lines service_wiring.dart may have. Lower it when it shrinks.
-const _maxLines = 870;
+const _maxLines = 873;
 
 /// Waited for before the first frame.
 const _firstFrame = [
@@ -94,8 +94,6 @@ const _late = <String, String>{
   'PlatformDispatcher.instance.onError': 'global',
   'currentHandProfile.value': 'global',
   // to be handed to the constructor instead
-  'noteFiles.audio': 'order',
-  'noteFiles.history': 'order',
   '..lockedNotes': 'order', // planner.lockedNotes
   '..noteRepository': 'order', // planner.noteRepository
   'planner.focusMinutes': 'order',
@@ -113,7 +111,6 @@ const _late = <String, String>{
   'sync.live': 'order',
   'nativeShares.live': 'order',
   'nativeShares.onReceived': 'order',
-  '..onCaptured': 'order', // capture.onCaptured
 };
 
 /// [source] without its comments.

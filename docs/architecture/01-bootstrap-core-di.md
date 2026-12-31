@@ -88,7 +88,7 @@ Synchronous setup between Phase B and Wave 1:
 - `AppLanguage.instance = AppLanguage(settings)` (sets `contentTranslator = tr` and `contentLog = debugPrint`).
 - `FirstWeekday.instance = FirstWeekday(settings)`.
 - `NoteRepository(db)`, `NoteHistory(db, repository)..start()`, `NoteFileService(repository)`.
-- `AudioRepository(db, root: <supportDir>/audio)` wired to `noteFiles.audio`; `noteFiles.history = history`; `unawaited(audio.purgeOrphans().catchError((_) => 0))`.
+- `AudioRepository(db, root: <supportDir>/audio)`, then `NoteFileService(repository, audio:, history:)`; `unawaited(audio.purgeOrphans().catchError((_) => 0))`.
 - `NoteLockService(repository, noteFiles, onSealed: ...)` — sealing callback runs `history.forgetNote(id, wipe: true)`, `audio.removeAllFor(id, wipe: true)`, `NotePreviews.forget(...)`.
 - `unawaited(applyRefreshRate(settings.get))` (Android `MethodChannel('notation/display')` only).
 

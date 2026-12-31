@@ -493,12 +493,15 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   sync.live = liveNotes; // a note that is open on two of the person's devices is worked on live
   nativeShares.live = liveNotes; // and one that is open on a device of someone it is shared with
   final tags = TagRepository(db);
-  final capture = CaptureService(repository: repository, supportDirectory: noteFiles.supportDirectory)
-    ..onCaptured = (c) async {
+  final capture = CaptureService(
+    repository: repository,
+    supportDirectory: noteFiles.supportDirectory,
+    onCaptured: (c) async {
       final info = await repository.noteInfo(c.noteId);
       await events.emit(AppEvent(AutomationEvent.captureReceived.name,
           noteId: c.noteId, title: c.title, folderId: info?.folderId, data: eventVars({'kind': c.kind, 'url': c.url, 'site': c.site})));
-    };
+    },
+  );
   final eventRepository = EventRepository(db);
   final reminders = ReminderService(reminders: ReminderRepository(db), tasks: tasks, sink: LocalNotificationSink(), read: settings.get, write: settings.set)
     ..studyStart = planner.startOfTask // (a session's to-do is announced at the session's start)

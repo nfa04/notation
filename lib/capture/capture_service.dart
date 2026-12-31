@@ -51,6 +51,7 @@ class CaptureService {
     Future<Directory> Function()? supportDirectory,
     Future<String> Function(Uri url)? fetch,
     DateTime Function()? clock,
+    this.onCaptured,
   })  : _support = supportDirectory ?? getApplicationSupportDirectory,
         _fetch = fetch ?? fetchPage,
         _now = clock ?? DateTime.now;
