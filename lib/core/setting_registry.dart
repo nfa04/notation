@@ -231,6 +231,8 @@ final List<SettingKey> settingKeys = List.unmodifiable(<SettingKey>[
   _localPrefix('inbox_applied:', 'Changes taken from the inbox of a shared note.'),
   _never('shared_with_me', 'Notes others shared.'),
   _never('profile_id', 'The id of the person.'),
+  _never('db_cleanup', 'Whether the database file still has to be rewritten once (see `DatabaseCleanup`).'),
+  _never('db_checkpoint_pending', 'That the write-ahead log still has to be cut off (see `ScrubCheckpoint`).'),
   _never('profile_ids_before', 'The ids this device had before it took over another profile.'),
 
   // ---- this device: automations

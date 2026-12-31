@@ -14,6 +14,7 @@ const Map<String, String> generatedGermanTexts = <String, String>{
   'This chat has read text of unknown origin.': 'Dieser Chat hat Text unbekannter Herkunft gelesen.',
   'This chat has read text that others can write in.': 'Dieser Chat hat Text gelesen, in den andere schreiben können.',
   'This chat has read text saved from the web.': 'Dieser Chat hat Text gelesen, der aus dem Web gespeichert wurde.',
+  'Tidying the notes database, this once. Opening and saving notes may wait until it is done.': 'Die Notizdatenbank wird einmalig aufgeräumt. Das Öffnen und Speichern von Notizen kann so lange warten.',
   ' (title improved by the language model)': ' (Titel vom Sprachmodell verbessert)',
   ' (too many requests, or no credit left)': ' (zu viele Anfragen oder kein Guthaben mehr)',
   '"#{tag}" is taken off {n} notes. The notes are kept.': '"#{tag}" wird von {n} Notizen entfernt. Die Notizen bleiben erhalten.',

@@ -11,6 +11,7 @@
   "msg_this_chat_has_read_text_509508d1": "Questa chat ha letto testo di origine sconosciuta.",
   "msg_this_chat_has_read_text_554d27f5": "Questa chat ha letto testo in cui altri possono scrivere.",
   "msg_this_chat_has_read_text_750a1861": "Questa chat ha letto testo salvato dal web.",
+  "msg_tidying_the_notes_databa_a75ac10b": "Riordino del database delle note, solo questa volta. L’apertura e il salvataggio delle note potrebbero attendere la fine.",
   "msg_title_improved_by_the_la_0254f463": "(titolo migliorato dal modello linguistico)",
   "msg_too_many_requests_or_no_fc1d02cd": " (troppe richieste, o credito esaurito)",
   "msg_tag_is_taken_off_n_notes_e6e42607": "«#{tag}» viene tolta da {n} note. Le note restano.",

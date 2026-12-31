@@ -14,6 +14,7 @@ const Map<String, String> generatedFrenchTexts = <String, String>{
   'This chat has read text of unknown origin.': 'Cette discussion a lu du texte d\'origine inconnue.',
   'This chat has read text that others can write in.': 'Cette discussion a lu du texte dans lequel d\'autres peuvent écrire.',
   'This chat has read text saved from the web.': 'Cette discussion a lu du texte enregistré depuis le web.',
+  'Tidying the notes database, this once. Opening and saving notes may wait until it is done.': 'Nettoyage de la base de notes, cette fois seulement. L’ouverture et l’enregistrement des notes peuvent attendre qu’il soit terminé.',
   ' (title improved by the language model)': '(titre amélioré par le modèle de langue)',
   ' (too many requests, or no credit left)': ' (trop de requêtes, ou plus de crédit)',
   '"#{tag}" is taken off {n} notes. The notes are kept.': '« #{tag} » est retirée de {n} notes. Les notes sont conservées.',

@@ -37,7 +37,7 @@ import 'package:flutter/gestures.dart' show GestureBinding, PointerEvent;
 import 'package:flutter/material.dart' hide Text;
 import 'dart:ui' show AppExitResponse;
 import 'package:flutter/services.dart' show MethodChannel, HardwareKeyboard, KeyEvent;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import '../l10n/text.dart';
 import '../web/temporary_session.dart';
 import '../web/web_tab_guard.dart';
@@ -1449,6 +1449,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _inFront = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
     _graphReading.inFront = _inFront;
+    // (a phone may stop an app that is out of sight at any time: the next start is told that it was not in front then)
+    if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) ErrorLog.instance.setAway(!_inFront);
     if (kIsWeb) TabVisibility.hidden = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
     // an open locked note's encrypted copy is written now: the app may be stopped while out of sight
     if (state == AppLifecycleState.resumed) {

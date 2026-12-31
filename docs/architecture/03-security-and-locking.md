@@ -77,7 +77,7 @@ sequenceDiagram
     participant S as "NoteLockService"
     participant LS as "LockedStudy"
     participant LR as "LockRepository"
-    participant DB as "SQLite (secure_delete=ON)"
+    participant DB as "SQLite (secure_delete=ON on every connection)"
     participant FS as "Filesystem"
 
     S->>LS: Collect study rows into study.json
@@ -86,12 +86,10 @@ sequenceDiagram
     S->>LS: record() (store ids + digests only in locked_study)
     S->>LR: purgeContent(noteId)
     LR->>DB: Collect disk paths (pdf_path, pdf_files, theme_image, images, md image:...)
-    LR->>DB: PRAGMA secure_delete = ON
     LR->>DB: Delete rows from 20+ child tables & clear notes plaintext columns
     LR->>DB: purgeNoteFts (delete rows, rebuild only if words may remain)
     LR->>DB: scrubGraphs(db, {id}), study.purge(id), hidden.sweepChats()
-    LR->>DB: PRAGMA secure_delete = OFF
-    LR->>DB: PRAGMA wal_checkpoint(TRUNCATE)
+    LR->>DB: ScrubCheckpoint.run: wal_checkpoint(TRUNCATE), repeated until not busy
     S->>LR: markClosed(open: false)
     S->>FS: wipePurged() -> overwrite zeros + delete unshared files
     S->>S: Zero _keys[id] bytes & remove from unlocked set

@@ -92,7 +92,7 @@ class ErrorLog {
     }
   }
 
-  /// Whether [start] saw that the run before was closed in the proper way. False when it was not, and when that cannot be told (the
+  /// Whether [start] saw that the run before was closed in the proper way, or ended out of sight ([setAway]). False when it was not, and when that cannot be told (the
   /// log is off, or there is no file to look at).
   bool get lastRunClosedProperly => _closedProperly;
   bool _closedProperly = false;
@@ -109,9 +109,11 @@ class ErrorLog {
           if (marker == null) return;
           DateTime? since;
           final left = await marker.exists();
-          if (_markerPath == null) _closedProperly = !left; // (not the marker this run wrote itself)
+          // (the time the run started, and on a second line that it was out of sight when it was last heard of, see [setAway])
+          final lines = left ? (await marker.readAsString()).trim().split('\n') : const <String>[];
+          if (_markerPath == null) _closedProperly = !left || (lines.length > 1 && lines[1] == _away); // (not the marker this run wrote itself)
           if (left) {
-            since = DateTime.tryParse((await marker.readAsString()).trim()) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+            since = DateTime.tryParse(lines.first) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
           }
           if (since != null) {
             final entries = [
@@ -120,15 +122,32 @@ class ErrorLog {
             ];
             if (entries.isNotEmpty) pendingReport = _report(entries);
           }
-          await marker.writeAsString(_clock().toUtc().toIso8601String(), flush: true);
+          _started = _clock().toUtc().toIso8601String();
+          await marker.writeAsString(_started, flush: true);
           _markerPath = marker.path;
         } catch (e) {
           debugPrint('The error log could not be started: $e');
         }
       });
 
-  /// Where this run's marker was written (known once [start] has written it).
+  /// Where this run's marker was written (known once [start] has written it), and what [start] wrote into it.
   String? _markerPath;
+  String _started = '';
+  static const _away = 'away';
+
+  /// Notes in the marker that the app went out of sight ([away]) or is back in front. A phone stops apps that are out of sight without
+  /// a word, so a run that ended there counts as closed properly ([lastRunClosedProperly]); [pendingReport] is the same either way.
+  /// Never throws; written at once, as there may be no later moment.
+  void setAway(bool away) {
+    final path = _markerPath;
+    if (path == null) return;
+    try {
+      final f = File(path);
+      if (f.existsSync()) f.writeAsStringSync(away ? '$_started\n$_away' : _started, flush: true);
+    } catch (e) {
+      debugPrint('The error log could not be noted: $e');
+    }
+  }
 
   /// The app is closed in the proper way: the marker goes. Never throws. Done at once and without waiting (one small file): closing the
   /// window must not wait on the queue of writes, and the process may end right after.

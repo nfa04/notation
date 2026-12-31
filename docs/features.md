@@ -348,8 +348,14 @@ What the app tells a person is a short sentence in plain words ("The request too
 [docs/glossary.md](glossary.md).
 
 **Database check.** The database is checked for damage before the app opens when the last run did not end properly or an update
-changed it, and otherwise once a week after the start. A damaged database found by the weekly check is said in a note at the bottom of
+changed it, and otherwise once a week after the start. A phone that stopped the app while it was out of sight does not count as
+such a run. A damaged database found by the weekly check is said in a note at the bottom of
 the window, with the advice to export a backup: the next start does not open a damaged file.
+
+**Tidying the database, once.** Deleted content is overwritten in the database file. In a library with a locked note the file is also
+written anew one time, at a moment when nothing is open or syncing; a note at the bottom of the window says so. It takes seconds, in a
+very large library minutes, during which opening and saving notes wait, and needs free space of about twice the database; without it,
+or when the app is closed meanwhile, it is done at a later start.
 
 **The crash log** (`lib/util/error_log.dart`) is on by default. When something goes wrong, a short note (time, version, platform, the error
 and where it happened, never what a note says) is kept in two small files on the device (256 KB at most, 20 lines to an entry). *Settings >

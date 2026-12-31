@@ -5,16 +5,17 @@ import '../l10n/text.dart';
 import '../style/paper_tokens.dart';
 import 'paper.dart';
 
-/// A note above the page when the check of the database that runs after the start found it damaged (see `AppDatabase.open`). The next
-/// start checks before it opens and does not get past a damaged file, so the person is told to make a backup now.
+/// Notes above the page about the database: that it is being rewritten (see `DatabaseCleanup`), and that the check that runs after the
+/// start found it damaged (see `AppDatabase.open`). The next start checks before it opens and does not get past a damaged file, so the
+/// person is told to make a backup now.
 class DatabaseBanner extends StatelessWidget {
   const DatabaseBanner({super.key});
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-        valueListenable: AppDatabase.damaged,
-        builder: (context, show, _) {
-          if (!show) return const SizedBox.shrink();
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([AppDatabase.damaged, AppDatabase.tidying]),
+        builder: (context, _) {
+          if (!AppDatabase.damaged.value && !AppDatabase.tidying.value) return const SizedBox.shrink();
           return SafeArea(child: Material(color: Theme.of(context).colorScheme.surface, child: Padding(
             padding: const EdgeInsets.all(Paper.gapM),
             child: PaperPanel(
@@ -25,8 +26,11 @@ class DatabaseBanner extends StatelessWidget {
                 runSpacing: Paper.gapS,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text('Your notes database is damaged. Export a backup before you close Notation: it may not start again.'),
-                  TextButton(key: const ValueKey('database-dismiss'), onPressed: () => AppDatabase.damaged.value = false, child: Text('Dismiss')),
+                  if (AppDatabase.tidying.value) Text('Tidying the notes database, this once. Opening and saving notes may wait until it is done.'),
+                  if (AppDatabase.damaged.value) ...[
+                    Text('Your notes database is damaged. Export a backup before you close Notation: it may not start again.'),
+                    TextButton(key: const ValueKey('database-dismiss'), onPressed: () => AppDatabase.damaged.value = false, child: Text('Dismiss')),
+                  ],
                 ],
               ),
             ),

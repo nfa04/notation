@@ -63,7 +63,7 @@ Runs sequentially before `_start()`:
 4. `await wipeEndedTemporarySession()` (`lib/web/temporary_session.dart`) — clears leftover ephemeral browser session data if the tab closed earlier.
 5. `registerBundledLicenses()` (`lib/legal/bundled_licenses.dart`) — lazily registers 16 non-pub license entries via `LicenseRegistry.addLicense`.
 6. `appVersion = parseAppVersion(await rootBundle.loadString('pubspec.yaml'))` (`lib/app_version.dart`) — sets `({String name, String build}) appVersion` (try/catch).
-7. `await ErrorLog.instance.start()` (`lib/util/error_log.dart`) — checks/creates `running.marker` and `error_log.disabled` to detect unclean prior exits (`pendingReport`).
+7. `await ErrorLog.instance.start()` (`lib/util/error_log.dart`) — checks/creates `running.marker` and `error_log.disabled` to detect unclean prior exits (`pendingReport`). On Android and iOS `MainShell` notes in the marker whether the app is out of sight (`ErrorLog.setAway`); a run that ended there counts for `lastRunClosedProperly` as closed properly, `pendingReport` does not depend on it.
 8. Global error hooks installed:
    - `FlutterError.onError`: calls `FlutterError.presentError(details)`, `debugPrint` in `kReleaseMode` with `userMessage`, `unawaited(ErrorLog.instance.record(...))`.
    - `ErrorWidget.builder`: renders red monospace `Text('Something went wrong here:\n${userMessage(details.exception)}')`.
@@ -74,7 +74,7 @@ Runs sequentially before `_start()`:
 Sequential:
 1. `installWebFiles()` (`web_files_io.dart` / `web_files_web.dart`).
 2. `if (kIsWeb) await pdfrxFlutterInitialize()`.
-3. `AppDatabase.initFfi()` and `final db = await AppDatabase.open(uncleanExit: !ErrorLog.instance.lastRunClosedProperly, onDamaged: ...)`; a failed background check is recorded in `ErrorLog` and shown by `DatabaseBanner` (`lib/widgets/database_banner.dart`).
+3. `AppDatabase.initFfi()` and `final db = await AppDatabase.open(uncleanExit: !ErrorLog.instance.lastRunClosedProperly, onDamaged: ...)`; a failed background check is recorded in `ErrorLog` and shown by `DatabaseBanner` (`lib/widgets/database_banner.dart`). After the late start steps, `scheduleDatabaseCleanup` (`lib/bootstrap/database_cleanup_schedule.dart`) looks every 30 s for a quiet moment (app in front, no input for 30 s, no note open, no recording, no sync or share running) to run `DatabaseCleanup`, shown by the same banner.
 4. `if (!kIsWeb) await ContentStore.install(db)` or `if (kIsWeb) await keepWebFiles(db)`.
 5. Record `startupMarks['database']`.
 
@@ -353,7 +353,7 @@ Note: `lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `ex
 - `toolbar_profiles.dart`: `ToolbarProfile`, `profilesForAreas`, encode/decode persisted per-device or synced toolbar layouts.
 
 ### Utilities (`lib/util/`, `lib/net/`, `lib/legal/`, `lib/profile/`)
-- `ErrorLog` (`error_log.dart`): rotating `error_log.txt` / `error_log.1.txt` (`maxBytes = 256 KiB`, `maxEntryLines = 20`, memory-only on web), `running.marker` crash detection, `redact()` scrubbing Authorization/Bearer/Basic headers, `notation://` payloads, sensitive query params, and OS usernames; `issueUrl` capped at 7,000 chars.
+- `ErrorLog` (`error_log.dart`): rotating `error_log.txt` / `error_log.1.txt` (`maxBytes = 256 KiB`, `maxEntryLines = 20`, memory-only on web), `running.marker` crash detection (start time, and `away` while a phone app is out of sight), `redact()` scrubbing Authorization/Bearer/Basic headers, `notation://` payloads, sensitive query params, and OS usernames; `issueUrl` capped at 7,000 chars.
 - `UpdateCheck` (`update_check.dart`): opt-in daily check to GitHub `releases/latest` with generic `User-Agent: Notation-update-check`; disabled when `STORE_BUILD=true` or `kIsWeb`.
 - `StreamingZipWriter` (`backup_zip.dart`): streaming ZIP writer with UTF-8 flag `0x0800`, deflate/store, and ZIP64 support (`>= 0xFFFFFFFF` bytes or `>= 65535` entries).
 - `public_host.dart`: `isPrivateAddress`, `resolvePublicAddress`, `checkPublicHost`, `publicPinnedHttpClient` — DNS-pinning SSRF guard bypassing proxies.

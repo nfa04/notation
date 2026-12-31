@@ -5,6 +5,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/services.dart' show HardwareKeyboard;
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 
 import '../ai/ai_prompt.dart';
 import '../ai/ai_service.dart';
@@ -141,6 +142,7 @@ import '../transcript/recording_transcriber.dart';
 import '../transcript/recording_transcription.dart';
 import '../util/error_log.dart';
 import '../util/update_check.dart';
+import 'database_cleanup_schedule.dart';
 import 'platform_init.dart';
 import 'storage_init.dart';
 
@@ -724,6 +726,18 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
         });
       }),
     ]);
+    // (once per library, at a quiet moment: the database is rewritten, see DatabaseCleanup; what else uses it waits meanwhile)
+    scheduleDatabaseCleanup(db, quiet: () {
+      final front = WidgetsBinding.instance.lifecycleState;
+      return (front == null || front == AppLifecycleState.resumed || front == AppLifecycleState.inactive) &&
+          userActivity.since >= const Duration(seconds: 30) &&
+          !NoteInkReader.anyOpen &&
+          navigation.heldNotes().isEmpty &&
+          !LectureRecorder.anyRecording &&
+          sync.run.active == 0 &&
+          !(cloudSync?.running ?? false) &&
+          !nativeShares.running;
+    });
     mark('late');
     debugPrint('The app was ready in ${startupMarks['late']} ms: ${startupMarks.entries.map((e) => '${e.key} ${e.value}').join(', ')}');
   }

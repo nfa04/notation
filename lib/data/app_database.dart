@@ -11,6 +11,7 @@ import 'database_factory_io.dart' if (dart.library.js_interop) 'database_factory
 import 'database_schema.dart';
 import 'lock_repository.dart';
 import 'migration_runner.dart';
+import 'scrub_checkpoint.dart';
 
 /// Opens (and creates / migrates) the notes database.
 class AppDatabase {
@@ -23,7 +24,8 @@ class AppDatabase {
   /// [inMemoryDatabasePath] in tests.
   ///
   /// The integrity check (`PRAGMA quick_check(1)`) reads the whole database, so it holds up the start only when something may have
-  /// happened to the file: the run before did not end properly ([uncleanExit], true when that is not known), an upgrade ran, or the
+  /// happened to the file: the run before did not end properly ([uncleanExit], true when that is not known; a phone that stopped the
+  /// app out of sight is no such case, see `ErrorLog.setAway`), an upgrade ran, or the
   /// last check failed. Otherwise it runs at most every [checkEvery], [checkDelay] after opening and off this isolate; [onDamaged] is
   /// then told of a failure, and the next start checks before it opens.
   static Future<Database> open({
@@ -40,6 +42,9 @@ class AppDatabase {
         onConfigure: (db) async {
           await db.rawQuery('PRAGMA busy_timeout = 5000');
           await db.execute('PRAGMA foreign_keys = ON');
+          // what is deleted or replaced is overwritten with zeros, on every connection from the start: what a person removes from a note
+          // is not left in the file, whether the note is locked at that time or later (see [secureDelete])
+          await secureDelete(db);
           // a write-ahead log makes a small change cost one append instead of several syncs of the
           // whole file; NORMAL still survives a crash of the app (only a power cut can lose the last
           // commit). They are asked as queries: some platforms refuse these as statements.
@@ -110,6 +115,13 @@ class AppDatabase {
   /// Set when the check after the start found the database damaged (see `DatabaseBanner`); false again once the person dismissed the note.
   static final damaged = ValueNotifier<bool>(false);
 
+  /// Set while the database is being rewritten (see `DatabaseCleanup`).
+  static final tidying = ValueNotifier<bool>(false);
+
+  /// `PRAGMA secure_delete = ON` for [db], a connection that writes notes: deleted content is zeroed, also in pages that are freed
+  /// (`FAST` would leave those as they are). It costs deletes of large rows a write of their size.
+  static Future<void> secureDelete(Database db) => db.rawQuery('PRAGMA secure_delete = ON');
+
   /// How often the database is checked when nothing calls for it sooner.
   static const checkEvery = Duration(days: 7);
 
@@ -153,11 +165,23 @@ class AppDatabase {
   }
 
   /// The weekly check of the open database [db] at [dbPath], on a connection of its own on another isolate (queries of [db] go on).
-  /// A check that could not run (the file is busy, say) changes nothing and is tried again at the next start.
+  /// A check that could not run (the file is busy, say) changes nothing and is tried again at the next start. So does one that does not
+  /// start because a locked note is open or being put away, or that stops because one needs the log cut off (see [ScrubCheckpoint]).
   @visibleForTesting
   static Future<void> checkApart(Database db, String dbPath, void Function(String message)? onDamaged) async {
     try {
-      final verdict = await compute(_quickCheck, dbPath);
+      if ((await db.rawQuery('SELECT 1 FROM note_locks WHERE open = 1 LIMIT 1')).isNotEmpty) return;
+      final giveWay = File(ScrubCheckpoint.giveWayFile(db.path));
+      if (await giveWay.exists()) await giveWay.delete();
+      final String verdict;
+      ScrubCheckpoint.checking = db.path;
+      try {
+        verdict = await compute(_quickCheck, db.path);
+      } finally {
+        ScrubCheckpoint.checking = null;
+        if (await giveWay.exists()) await giveWay.delete();
+      }
+      if (verdict == _stopped) return;
       if (verdict == 'ok') {
         await _noteCheck(dbPath, '${DateTime.now().millisecondsSinceEpoch}');
         await dropOldUpgradeCopy(db, dbPath);
@@ -170,14 +194,34 @@ class AppDatabase {
     }
   }
 
-  /// What `quick_check(1)` says of the database at [path]: `ok`, or what is wrong. Throws when it could not be looked at.
+  /// What [checkTables] gives back when it was asked to stop.
+  static const _stopped = 'stopped';
+
+  /// What `quick_check(1)` says of [db], table by table, so that the connection lets go of the database between them: `ok`, what is
+  /// wrong, or `stopped` when [stop] says so.
+  @visibleForTesting
+  static Future<String> checkTables(Database db, bool Function() stop) async {
+    final tables = [
+      'sqlite_schema',
+      for (final r in await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'")) r['name'] as String,
+    ];
+    for (final table in tables) {
+      if (stop()) return _stopped;
+      final rows = await db.rawQuery("PRAGMA quick_check('${table.replaceAll("'", "''")}')");
+      final verdict = rows.isEmpty ? 'no result' : '${rows.first.values.first}';
+      if (verdict != 'ok') return verdict;
+    }
+    return 'ok';
+  }
+
+  /// [checkTables] of the database at [path] on a connection of its own. Throws when it could not be looked at.
   static Future<String> _quickCheck(String path) async {
     Database? db;
     try {
       db = await databaseFactoryFfiNoIsolate.openDatabase(path, options: OpenDatabaseOptions(readOnly: true, singleInstance: false));
       await db.rawQuery('PRAGMA busy_timeout = 5000');
-      final rows = await db.rawQuery('PRAGMA quick_check(1)');
-      return rows.isEmpty ? 'no result' : '${rows.first.values.first}';
+      final giveWay = File(ScrubCheckpoint.giveWayFile(path));
+      return await checkTables(db, giveWay.existsSync);
     } on DatabaseException catch (e) {
       // (damage that stops the check itself; any other failure says nothing about the file)
       final text = '$e';
@@ -282,6 +326,7 @@ class AppDatabase {
     try {
       db = await databaseFactory.openDatabase(copy, options: OpenDatabaseOptions(singleInstance: false));
       await db.rawQuery('PRAGMA busy_timeout = 5000');
+      await secureDelete(db);
       final hasLocks = (await db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'note_locks'")).isNotEmpty;
       if (hasLocks) {
         final repo = LockRepository(db);
@@ -294,7 +339,7 @@ class AppDatabase {
           await db.execute('VACUUM');
         }
       }
-      await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+      if (!await ScrubCheckpoint.cut(db)) throw StateError('its log could not be cut off');
     } catch (e) {
       // (a copy that cannot be cleaned is not kept: better none than one with a locked note in plain)
       debugPrint('The copy before the upgrade could not be cleaned of open locked notes, it is removed: $e');

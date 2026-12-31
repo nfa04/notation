@@ -11,6 +11,7 @@
   "msg_this_chat_has_read_text_509508d1": "Dieser Chat hat Text unbekannter Herkunft gelesen.",
   "msg_this_chat_has_read_text_554d27f5": "Dieser Chat hat Text gelesen, in den andere schreiben können.",
   "msg_this_chat_has_read_text_750a1861": "Dieser Chat hat Text gelesen, der aus dem Web gespeichert wurde.",
+  "msg_tidying_the_notes_databa_a75ac10b": "Die Notizdatenbank wird einmalig aufgeräumt. Das Öffnen und Speichern von Notizen kann so lange warten.",
   "msg_title_improved_by_the_la_0254f463": " (Titel vom Sprachmodell verbessert)",
   "msg_too_many_requests_or_no_fc1d02cd": " (zu viele Anfragen oder kein Guthaben mehr)",
   "msg_tag_is_taken_off_n_notes_e6e42607": "\"#{tag}\" wird von {n} Notizen entfernt. Die Notizen bleiben erhalten.",

@@ -28,6 +28,7 @@
   "msg_this_chat_has_read_text_509508d1": "This chat has read text of unknown origin.",
   "msg_this_chat_has_read_text_554d27f5": "This chat has read text that others can write in.",
   "msg_this_chat_has_read_text_750a1861": "This chat has read text saved from the web.",
+  "msg_tidying_the_notes_databa_a75ac10b": "Tidying the notes database, this once. Opening and saving notes may wait until it is done.",
   "msg_title_improved_by_the_la_0254f463": " (title improved by the language model)",
   "msg_too_many_requests_or_no_fc1d02cd": " (too many requests, or no credit left)",
   "msg_tag_is_taken_off_n_notes_e6e42607": "\"#{tag}\" is taken off {n} notes. The notes are kept.",

@@ -331,6 +331,11 @@ class NoteLockService extends ChangeNotifier {
       debugPrint('NoteLockService.startup failed putting away what was left of locked notes: $e');
     }
     try {
+      await repository.locks.finishCheckpoint();
+    } catch (e) {
+      debugPrint('NoteLockService.startup failed cutting off the log: $e');
+    }
+    try {
       final rows = await repository.settings.allWhere((k) => k.startsWith(_guessKey));
       for (final e in rows.entries) {
         final id = e.key.substring(_guessKey.length);

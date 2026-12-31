@@ -11,6 +11,7 @@
   "msg_this_chat_has_read_text_509508d1": "Este chat ha leído texto de origen desconocido.",
   "msg_this_chat_has_read_text_554d27f5": "Este chat ha leído texto en el que otros pueden escribir.",
   "msg_this_chat_has_read_text_750a1861": "Este chat ha leído texto guardado de la web.",
+  "msg_tidying_the_notes_databa_a75ac10b": "Ordenando la base de datos de notas, solo esta vez. Puede que abrir y guardar notas tenga que esperar a que termine.",
   "msg_title_improved_by_the_la_0254f463": "(título mejorado con el modelo de lenguaje)",
   "msg_too_many_requests_or_no_fc1d02cd": " (demasiadas solicitudes, o sin saldo)",
   "msg_tag_is_taken_off_n_notes_e6e42607": "«#{tag}» se quita de {n} notas. Las notas se conservan.",
