@@ -1,6 +1,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+/// Active storage backend name (`'disk'` on native platforms).
+String get webStorageBackendName => 'disk';
+
 /// Nothing to set up: this platform has real files.
 void installWebFiles() {}
 

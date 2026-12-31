@@ -4,20 +4,27 @@ import 'dart:io';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import 'package:file/file.dart' as f;
+import 'package:file/memory.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
 import 'package:web/web.dart' as web;
 
-import 'package:file/memory.dart';
-import 'package:file/file.dart' as f;
-import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
-import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-
 import 'chunk_store_codec.dart';
+import 'opfs_store_web.dart';
+import 'web_storage_backend.dart';
 
 /// The files of the web. A browser has no file system the app can open files in, so the rest of the app, which reads and
 /// writes `dart:io` files, gets a file system that lives in memory. What is kept under /support (the PDFs and pictures of the
-/// notes) is copied into the browser's IndexedDB ([keepWebFiles]) and put back when the page is opened again.
+/// notes) is persisted in the Origin Private File System ([OpfsFileStore]) with crash-safe migration and fallback to
+/// IndexedDB (`notation-files`), and restored when the page opens again.
 final MemoryFileSystem _fs = MemoryFileSystem();
+
+String _backendName = 'indexeddb';
+
+/// Active persistence backend (`'opfs'` or `'indexeddb'`).
+String get webStorageBackendName => _backendName;
 
 void installWebFiles() {
   _fs.directory('/support').createSync(recursive: true);
@@ -72,42 +79,57 @@ class _WebPaths extends PathProviderPlatform {
   Future<String?> getLibraryPath() async => '/support';
 }
 
-
-/// Puts back the files kept under /support and keeps every change to them in the browser from then on.
+/// Restores kept files under `/support` and persists dirty changes to OPFS (or IndexedDB fallback).
 ///
-/// They are kept in an IndexedDB store of their own, one entry per file, and not in the database: the browser's SQLite holds its
-/// whole database in memory, so a PDF there would be in memory twice. [db] is only read once, for files an earlier version kept
-/// in it. The browser is also asked to keep the site's storage for good (otherwise it may clear it when the disk is full).
+/// On first open with OPFS support, any legacy entries in IndexedDB (`notation-files`) are migrated
+/// one file at a time via [MigratingWebFileStore] before removing them from IndexedDB. Model weights stay where they are.
 ///
-/// The weights of a model (hundreds of MB) are not read at the start: such a file is there but empty ([_lazy]) until
-/// [ensureWebFile] reads it, which is done right before the model is opened.
+/// Large model weights (`/support/models/...`) remain lazy ([_lazy]) until [ensureWebFile] or
+/// [webFileBytes] loads them directly from the active backend.
 Future<void> keepWebFiles(Database db) async {
   unawaited(_askToPersist());
-  final store = _store = await _FileStore.open();
+  final idbStore = _IndexedDbFileBackend(await _FileStore.open());
+  final opfsStore = await OpfsFileStore.tryOpen();
+  final WebFileBackend backend;
+  if (opfsStore != null) {
+    final migrating = MigratingWebFileStore(primary: opfsStore, legacy: idbStore, stays: _isWeights);
+    final report = await migrating.migrateAll();
+    if (report.migrated > 0 || report.failed > 0) {
+      debugPrint('OPFS migration: ${report.migrated} moved, ${report.skippedExisting} kept, ${report.failed} failed');
+    }
+    backend = migrating;
+    _backendName = 'opfs';
+  } else {
+    backend = idbStore;
+    _backendName = 'indexeddb';
+  }
+  _backend = backend;
+
   _openFilesChannel();
-  for (final path in await store.keys()) {
+  for (final path in await backend.listKeys()) {
     final file = _fs.file(path);
     file.parent.createSync(recursive: true);
     if (_isWeights(path)) {
       file.writeAsBytesSync(const []);
       _lazy.add(path);
     } else {
-      file.writeAsBytesSync(await store.get(path) ?? Uint8List(0));
+      file.writeAsBytesSync(await backend.read(path) ?? Uint8List(0));
     }
-    _known[path] = _signature(file);
+    _tracker.markSynced(path, _signature(file));
   }
-  // what an earlier version kept in the database moves to the store
+
+  // Move anything an earlier version stored inside the SQLite `web_files` table into the active backend.
   try {
     for (final row in await db.query('web_files')) {
       final path = row['path']! as String;
       final bytes = row['data']! as Uint8List;
-      if (!_known.containsKey(path)) {
-        await store.put(path, bytes);
+      if (!_tracker.contains(path)) {
+        await backend.write(path, bytes);
         _postFileEvent('put', path);
         final file = _fs.file(path);
         file.parent.createSync(recursive: true);
         file.writeAsBytesSync(bytes);
-        _known[path] = _signature(file);
+        _tracker.markSynced(path, _signature(file));
       }
     }
     await db.execute('DROP TABLE web_files');
@@ -131,16 +153,17 @@ Future<void> keepWebFiles(Database db) async {
           for (final e in _fs.directory('/support').listSync(recursive: true)) {
             if (e is f.File) now[e.path] = _signature(e);
           }
-          for (final e in now.entries) {
-            if (_known[e.key] == e.value) continue;
-            _lazy.remove(e.key); // (written anew: what is in the store is the old one)
-            await store.put(e.key, _fs.file(e.key).readAsBytesSync());
-            _known[e.key] = e.value;
-            _postFileEvent('put', e.key);
+          final delta = _tracker.diff(now);
+          for (final path in delta.dirty) {
+            final sig = now[path]!;
+            _lazy.remove(path); // (written anew: backend copy is stale)
+            await backend.write(path, _fs.file(path).readAsBytesSync());
+            _tracker.markSynced(path, sig);
+            _postFileEvent('put', path);
           }
-          for (final gone in _known.keys.where((k) => !now.containsKey(k)).toList()) {
-            await store.delete(gone);
-            _known.remove(gone);
+          for (final gone in delta.deleted) {
+            await backend.delete(gone);
+            _tracker.markDeleted(gone);
             _lazy.remove(gone);
             _postFileEvent('delete', gone);
           }
@@ -154,15 +177,20 @@ Future<void> keepWebFiles(Database db) async {
   }
 
   Timer.periodic(const Duration(seconds: 2), (_) => save());
-  // a page that is hidden may be closed without another word: what changed is kept now
+  // Flush on both visibilitychange (hidden) and pagehide so tabs closing on mobile/desktop commit dirty writes.
   web.document.addEventListener(
       'visibilitychange',
       (web.Event _) {
         if (web.document.visibilityState == 'hidden') unawaited(save());
       }.toJS);
+  web.window.addEventListener(
+      'pagehide',
+      (web.Event _) {
+        unawaited(save());
+      }.toJS);
 }
 
-_FileStore? _store;
+WebFileBackend? _backend;
 web.BroadcastChannel? _channel;
 
 void _openFilesChannel() {
@@ -189,11 +217,11 @@ void _postFileEvent(String op, String path) {
 }
 
 bool _hasLocalChanges(f.File file, String path) =>
-    file.existsSync() && (!_known.containsKey(path) || _signature(file) != _known[path]);
+    file.existsSync() && (!_tracker.contains(path) || _signature(file) != _tracker.signatureOf(path));
 
 Future<void> _onRemoteFileEvent(JSAny? raw) async {
-  final store = _store;
-  if (store == null || raw == null || !raw.isA<JSString>()) return;
+  final backend = _backend;
+  if (backend == null || raw == null || !raw.isA<JSString>()) return;
   final String op;
   final String path;
   try {
@@ -217,7 +245,7 @@ Future<void> _onRemoteFileEvent(JSAny? raw) async {
         file.deleteSync();
       } catch (_) {}
     }
-    _known.remove(path);
+    _tracker.markDeleted(path);
     _lazy.remove(path);
     return;
   }
@@ -226,60 +254,58 @@ Future<void> _onRemoteFileEvent(JSAny? raw) async {
     if (_isWeights(path)) {
       file.parent.createSync(recursive: true);
       file.writeAsBytesSync(const []);
-      _known[path] = _signature(file);
+      _tracker.markSynced(path, _signature(file));
       _lazy.add(path);
       return;
     }
-    final bytes = await store.get(path);
+    final bytes = await backend.read(path);
     if (bytes == null || _hasLocalChanges(file, path)) return;
     file.parent.createSync(recursive: true);
     file.writeAsBytesSync(bytes);
-    _known[path] = _signature(file);
+    _tracker.markSynced(path, _signature(file));
     _lazy.remove(path);
   }
 }
 
-/// What each kept file was like when it was last put in the store (size and time), to see what changed.
-final Map<String, int> _known = {};
+/// Tracks what each kept file looked like when last persisted (size and mtime) to flush only dirty changes.
+final WebFileDirtyTracker _tracker = WebFileDirtyTracker();
 
-/// Files that are in the store but were left empty here until they are needed.
+/// Files that live in the backend but stay empty in memory until needed.
 final Set<String> _lazy = {};
 
-/// The big files of models: read when the model is opened, not at the start.
+/// Large model weights: loaded on demand rather than hydrated at startup.
 bool _isWeights(String path) =>
     path.startsWith('/support/models/') && RegExp(r'\.(onnx|onnx_data(_\d+)?|ort|bin)$').hasMatch(path);
 
-/// Makes sure the file at [path] has its content (see [keepWebFiles]), reading through from IndexedDB on a cache miss
-/// so files written by another tab can be picked up.
+/// Ensures [path] has its content in memory, reading through from the active backend on a cache miss.
 Future<void> ensureWebFile(String path) async {
   final file = _fs.file(path);
   if (!_lazy.contains(path) && file.existsSync()) return;
-  final bytes = await _store?.get(path);
+  final bytes = await _backend?.read(path);
   if (bytes == null) return;
   file.parent.createSync(recursive: true);
   file.writeAsBytesSync(bytes);
-  _known[path] = _signature(file);
+  _tracker.markSynced(path, _signature(file));
   _lazy.remove(path);
 }
 
-/// The content of the file at [path] for the runtime of a model. A file that is only in the store (or written by another tab)
-/// is read from there and not put in the memory file system first (a copy less, of hundreds of MB).
+/// Reads bytes for [path] directly from the active backend when lazy or missing in memory (avoids duplicate RAM copy).
 Future<Uint8List> webFileBytes(String path) async {
   final file = _fs.file(path);
   if (_lazy.contains(path) || !file.existsSync()) {
-    final bytes = await _store?.get(path);
+    final bytes = await _backend?.read(path);
     if (bytes != null) return bytes;
   }
   return file.readAsBytes();
 }
 
-/// Lets go of the content of the file at [path] again, which stays in the store (a model that was opened has its own copy).
+/// Drops in-memory bytes for a clean model weight file (remains persisted in OPFS/IndexedDB).
 Future<void> releaseWebFile(String path) async {
-  if (!_isWeights(path) || !_known.containsKey(path) || _lazy.contains(path)) return;
+  if (!_isWeights(path) || !_tracker.contains(path) || _lazy.contains(path)) return;
   final file = _fs.file(path);
-  if (_signature(file) != _known[path]) return; // (changed and not kept yet: it stays)
+  if (_signature(file) != _tracker.signatureOf(path)) return;
   file.writeAsBytesSync(const []);
-  _known[path] = _signature(file);
+  _tracker.markSynced(path, _signature(file));
   _lazy.add(path);
 }
 
@@ -294,7 +320,34 @@ Future<void> _askToPersist() async {
 
 int _signature(f.File file) => Object.hash(file.lengthSync(), file.lastModifiedSync().microsecondsSinceEpoch);
 
-/// One IndexedDB object store, path -> bytes.
+/// Adapter exposing the legacy IndexedDB [_FileStore] as a [WebFileBackend].
+class _IndexedDbFileBackend implements WebFileBackend {
+  final _FileStore _store;
+  _IndexedDbFileBackend(this._store);
+
+  @override
+  String get backendName => 'indexeddb';
+
+  @override
+  Future<Uint8List?> read(String path) => _store.get(path);
+
+  @override
+  Future<int?> size(String path) async => (await _store.get(path))?.length;
+
+  @override
+  Future<void> write(String path, Uint8List bytes) => _store.put(path, bytes);
+
+  @override
+  Future<void> delete(String path) => _store.delete(path);
+
+  @override
+  Future<List<String>> listKeys() => _store.keys();
+
+  @override
+  Future<void> clearAll() => _store.clear();
+}
+
+/// One IndexedDB object store, path -> bytes (chunked via [AtomicChunkStore]).
 class _FileStore {
   static const _name = 'notation-files', _store = 'files';
   final web.IDBDatabase _db;
@@ -322,6 +375,8 @@ class _FileStore {
   Future<void> put(String path, Uint8List bytes) => _chunks.put(path, bytes);
 
   Future<void> delete(String path) => _chunks.delete(path);
+
+  Future<void> clear() => _done(_objects('readwrite').clear());
 }
 
 class _IdbChunkAdapter implements ChunkStorageAdapter {

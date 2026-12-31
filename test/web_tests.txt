@@ -22,3 +22,4 @@ test/collab/succession_test.dart
 test/citation_style_test.dart
 test/citation_export_test.dart
 test/web/backup_web_test.dart
+test/web/opfs_web_test.dart
