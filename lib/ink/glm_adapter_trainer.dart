@@ -575,7 +575,6 @@ class GlmExamplePreparer {
   final GlmTrainingPairs pairs;
   final Future<GlmQuality> Function()? quality;
   final Future<Directory> Function() _cacheDirectory;
-  GlmTokenizer? _tokenizer;
 
   GlmExamplePreparer(this.glm, this.pairs, {this.quality, Future<Directory> Function()? cacheDirectory})
       : _cacheDirectory = cacheDirectory ?? (() async => Directory(p.join((await getApplicationCacheDirectory()).path, 'glm_train_features')));
@@ -585,7 +584,7 @@ class GlmExamplePreparer {
 
   Future<List<GlmTrainingExample>> prepare(void Function(int done, int total) progress) async {
     final usable = await usablePairs();
-    final tokenizer = _tokenizer ??= await GlmTokenizer.load();
+    final tokenizer = await glm.loadTokenizer();
     final tag = await glm.visionTag();
     final q = await quality?.call() ?? GlmQuality.standard;
     final kind = glm.promptKind;

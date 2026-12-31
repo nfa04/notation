@@ -6,9 +6,13 @@ import 'package:cryptography/cryptography.dart';
 import 'package:cryptography/dart.dart' show DartPbkdf2;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/database_schema.dart';
 import 'package:notes/data/lock_repository.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/data/settings_repository.dart';
+import 'package:notes/devicesync/sealed_lock.dart';
+import 'package:notes/devicesync/sync_library.dart';
 import 'package:notes/lock/lock_crypto.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/lock/pbkdf2_native_io.dart';
@@ -122,10 +126,10 @@ void main() {
     });
   });
 
-  group('NoteLockService AAD fallback and cross-note swap rejection', () {
+  group('NoteLockService AAD enforcement, legacy upgrade, and sync origin binding', () {
     const light = LockKdf.argon2id(memoryKiB: 64, iterations: 1, parallelism: 1);
 
-    test('unlocks AAD-bound lock for owning noteId and rejects swapped lock on another noteId', () async {
+    test('new locks write aadVersion 1 and strictly reject swapped or empty-AAD ciphertexts', () async {
       final locks = NoteLockService(
         repo,
         files,
@@ -139,44 +143,53 @@ void main() {
       await locks.lockEncrypted(noteA, 'passphrase');
       await locks.lockEncrypted(noteB, 'other');
 
-      // Re-seal noteA's row using note-bound v2 AAD for both wrapped key and payload.
       final rowA = (await repo.locks.lockRow(noteA))!;
+      expect(rowA.aadVersion, 1);
+      expect(rowA.aadNoteId, isNull);
+      expect(rowA.aadOriginVersion, isNull);
+
+      // Verify ciphertexts really use note-bound AAD and cannot decrypt with empty AAD.
       final kek = await deriveKeyWithKdf('passphrase', rowA.salt, light);
+      expect(
+        await decrypt(kek, Uint8List.sublistView(rowA.wrappedKey!, 0, 12), Uint8List.sublistView(rowA.wrappedKey!, 12), aad: const []),
+        isNull,
+      );
       final unwrappedKey = await decrypt(
         kek,
         Uint8List.sublistView(rowA.wrappedKey!, 0, 12),
         Uint8List.sublistView(rowA.wrappedKey!, 12),
-        aad: const [],
+        aad: NoteLockService.lockAad('wrap', noteA),
       );
       expect(unwrappedKey, isNotNull);
-      final payload = await decrypt(unwrappedKey!, rowA.nonce!, rowA.data!, aad: const []);
+      expect(await decrypt(unwrappedKey!, rowA.nonce!, rowA.data!, aad: const []), isNull);
+      final payload = await decrypt(unwrappedKey, rowA.nonce!, rowA.data!, aad: NoteLockService.lockAad('payload', noteA));
       expect(payload, isNotNull);
 
-      final aadWrapped = await encrypt(kek, unwrappedKey, aad: NoteLockService.lockAad('wrap', noteA));
-      final aadPayload = await encrypt(unwrappedKey, payload!, aad: NoteLockService.lockAad('payload', noteA));
-      final aadRow = LockRow(
+      // Transplanting noteA's AAD-v1 lock row onto noteB strictly fails.
+      await repo.locks.putLock(noteB, rowA.copyWith(open: false));
+      expect(await locks.unlock(noteB, 'passphrase'), isFalse);
+      expect(locks.isOpen(noteB), isFalse);
+
+      // An empty-AAD ciphertext falsely marked aadVersion == 1 is strictly rejected (no fallback).
+      final emptyWrapped = await encrypt(kek, unwrappedKey, aad: const []);
+      final emptyPayload = await encrypt(unwrappedKey, payload!, aad: const []);
+      final forgedV1 = LockRow(
         mode: rowA.mode,
         salt: rowA.salt,
         iterations: rowA.iterations,
-        nonce: aadPayload.nonce,
-        data: aadPayload.data,
+        nonce: emptyPayload.nonce,
+        data: emptyPayload.data,
         open: false,
-        wrappedKey: Uint8List.fromList([...aadWrapped.nonce, ...aadWrapped.data]),
+        wrappedKey: Uint8List.fromList([...emptyWrapped.nonce, ...emptyWrapped.data]),
         kdf: rowA.kdf,
+        aadVersion: 1,
       );
-
-      // Matching noteId succeeds.
-      await repo.locks.putLock(noteA, aadRow);
-      expect(await locks.unlock(noteA, 'passphrase'), isTrue);
-      expect((await repo.loadNote(noteA))!.documentText, 'Note A secret');
-
-      // Transplanting noteA's AAD-bound lock row onto noteB fails.
-      await repo.locks.putLock(noteB, aadRow);
-      expect(await locks.unlock(noteB, 'passphrase'), isFalse);
-      expect(locks.isOpen(noteB), isFalse);
+      await repo.locks.putLock(noteA, forgedV1);
+      expect(await locks.unlock(noteA, 'passphrase'), isFalse);
+      expect(locks.isOpen(noteA), isFalse);
     });
 
-    test('legacy empty-AAD locks remain unlockable via fallback', () async {
+    test('legacy aadVersion 0 lock unlocks via fallback and auto-upgrades to strict aadVersion 1', () async {
       final locks = NoteLockService(
         repo,
         files,
@@ -186,9 +199,189 @@ void main() {
       );
       final id = await createSampleNote(text: 'Compat body');
       await locks.lockEncrypted(id, 'secret');
-      expect(locks.isOpen(id), isFalse);
+
+      // Re-seal using legacy empty AAD and aadVersion 0.
+      final cur = (await repo.locks.lockRow(id))!;
+      final kek = await deriveKeyWithKdf('secret', cur.salt, light);
+      final dk = (await decrypt(
+        kek,
+        Uint8List.sublistView(cur.wrappedKey!, 0, 12),
+        Uint8List.sublistView(cur.wrappedKey!, 12),
+        aad: NoteLockService.lockAad('wrap', id),
+      ))!;
+      final clear = (await decrypt(dk, cur.nonce!, cur.data!, aad: NoteLockService.lockAad('payload', id)))!;
+      final legacyWrap = await encrypt(kek, dk, aad: const []);
+      final legacyData = await encrypt(dk, clear, aad: const []);
+      await repo.locks.putLock(
+        id,
+        LockRow(
+          mode: cur.mode,
+          salt: cur.salt,
+          iterations: cur.iterations,
+          nonce: legacyData.nonce,
+          data: legacyData.data,
+          open: false,
+          wrappedKey: Uint8List.fromList([...legacyWrap.nonce, ...legacyWrap.data]),
+          kdf: cur.kdf,
+          aadVersion: 0,
+        ),
+      );
+
       expect(await locks.unlock(id, 'secret'), isTrue);
       expect((await repo.loadNote(id))!.documentText, 'Compat body');
+
+      final upgraded = (await repo.locks.lockRow(id))!;
+      expect(upgraded.aadVersion, 1);
+      expect(upgraded.aadNoteId, isNull);
+      expect(upgraded.aadOriginVersion, isNull);
+      final newKek = await deriveKeyWithKdf('secret', upgraded.salt, light);
+      expect(
+        await decrypt(
+          newKek,
+          Uint8List.sublistView(upgraded.wrappedKey!, 0, 12),
+          Uint8List.sublistView(upgraded.wrappedKey!, 12),
+          aad: const [],
+        ),
+        isNull,
+      );
+      expect(await decrypt(dk, upgraded.nonce!, upgraded.data!, aad: const []), isNull);
+      await locks.seal(id);
+      expect(await locks.unlock(id, 'secret'), isTrue);
+      expect((await repo.loadNote(id))!.documentText, 'Compat body');
+    });
+
+    test('conflict copy preserves aadNoteId/aadOriginVersion, decrypts cleanly, and rejects forged origin in _applySealed', () async {
+      final locks = NoteLockService(
+        repo,
+        files,
+        deviceAuth: _RecordingAuth([]),
+        vault: _RecordingVault([]),
+        kdf: light,
+      );
+      final settings = SettingsRepository(repo.database);
+      final library = SyncLibrary(repo.database, repo, files, settings);
+
+      final id = await createSampleNote(text: 'Local locked version');
+      await locks.lockEncrypted(id, 'secret');
+      final origRow = (await repo.locks.lockRow(id))!;
+      final origInfo = (await library.noteInfo(id))!;
+
+      // Incoming conflicting sealed lock for the same note id (newer, unknown lineage).
+      final incomingVersion = origInfo.version + 10000;
+      final incomingRow = LockRow(
+        mode: 2,
+        salt: randomBytes(16),
+        iterations: 1,
+        nonce: randomBytes(12),
+        data: randomBytes(48),
+        wrappedKey: randomBytes(60),
+        kdf: light.encode(),
+        aadVersion: 1,
+      );
+      final incomingBytes = SealedLock.encode(incomingRow);
+      final incomingInfo = SyncNote(id, incomingVersion, origInfo.created, null, false, null, locked: true);
+      await library.applyNote('peer-1', incomingInfo, incomingBytes, data: true, meta: true);
+
+      final copyId = SyncLibrary.copyId(id, origInfo.version);
+      final copyRow = (await repo.locks.lockRow(copyId))!;
+      expect(copyRow.aadVersion, 1);
+      expect(copyRow.aadNoteId, id);
+      expect(copyRow.aadOriginVersion, origInfo.version);
+      expect(copyRow.data, origRow.data);
+
+      // SealedLock v3 round-trips origin/originVer and decrypts on unlock, upgrading to copyId.
+      final encodedCopy = SealedLock.encode(copyRow);
+      expect(encodedCopy[7], SealedLock.versionAad);
+      final decodedCopy = SealedLock.decode(encodedCopy)!;
+      expect(decodedCopy.aadNoteId, id);
+      expect(decodedCopy.aadOriginVersion, origInfo.version);
+
+      expect(await locks.unlock(copyId, 'secret'), isTrue);
+      expect((await repo.loadNote(copyId))!.documentText, 'Local locked version');
+      final rebound = (await repo.locks.lockRow(copyId))!;
+      expect(rebound.aadVersion, 1);
+      expect(rebound.aadNoteId, isNull);
+      expect(rebound.aadOriginVersion, isNull);
+
+      // Forged origin mismatch in _applySealed is rejected without creating the note.
+      final forgedId = 'forged-target-id';
+      final forgedInfo = SyncNote(forgedId, incomingVersion + 1000, 1, null, false, null, locked: true);
+      await library.applyNote('peer-1', forgedInfo, encodedCopy, data: true, meta: true);
+      expect(await repo.locks.lockRow(forgedId), isNull);
+      expect(await repo.database.query('notes', where: 'id = ?', whereArgs: [forgedId]), isEmpty);
+    });
+
+    test('v91->v93 and v92->v93 migrations add concept tables and aad columns with default 0', () async {
+      final dbDir = await Directory.systemTemp.createTemp('lock_mig_v93');
+      addTearDown(() => deleteTree(dbDir));
+
+      const legacyNoteLocks = '''
+        CREATE TABLE IF NOT EXISTS note_locks (
+          note_id     TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+          mode        INTEGER NOT NULL,
+          salt        BLOB NOT NULL,
+          iterations  INTEGER NOT NULL,
+          verifier    BLOB,
+          nonce       BLOB,
+          data        BLOB,
+          open        INTEGER NOT NULL DEFAULT 0,
+          wrapped_key BLOB,
+          data_sha    TEXT,
+          kdf         TEXT
+        )
+      ''';
+
+      Future<void> seedAndVerify(String name, int fromVersion, {required bool omitConcepts}) async {
+        final path = '${dbDir.path}/$name.db';
+        final old = await databaseFactory.openDatabase(
+          path,
+          options: OpenDatabaseOptions(
+            version: fromVersion,
+            onCreate: (d, _) async {
+              for (final sql in createStatements) {
+                if (omitConcepts && sql.contains('concept_')) continue;
+                if (sql.contains('aad_version')) {
+                  await d.execute(legacyNoteLocks);
+                } else {
+                  await d.execute(sql);
+                }
+              }
+              await d.insert('notes', {'id': 'legacy-n', 'title': '', 'created_at': 1, 'updated_at': 1, 'lock_mode': 2});
+              await d.insert('note_locks', {
+                'note_id': 'legacy-n',
+                'mode': 2,
+                'salt': Uint8List(16),
+                'iterations': 1,
+                'nonce': Uint8List(12),
+                'data': Uint8List(32),
+                'open': 0,
+                'wrapped_key': Uint8List(60),
+                'kdf': 'argon2id:64:1:1',
+              });
+            },
+          ),
+        );
+        await old.close();
+
+        final upgraded = await AppDatabase.open(path: path);
+        addTearDown(upgraded.close);
+        expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, schemaVersion);
+        final tables = {
+          for (final r in await upgraded.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'"))
+            r['name'] as String,
+        };
+        expect(tables, containsAll(['concept_mentions', 'concept_relations', 'concept_state', 'concept_same', 'concept_wrong']));
+        final cols = {for (final r in await upgraded.rawQuery('PRAGMA table_info(note_locks)')) r['name'] as String};
+        expect(cols, containsAll(['aad_version', 'aad_note_id', 'aad_origin_ver']));
+
+        final row = (await LockRepository(upgraded).lockRow('legacy-n'))!;
+        expect(row.aadVersion, 0);
+        expect(row.aadNoteId, isNull);
+        expect(row.aadOriginVersion, isNull);
+      }
+
+      await seedAndVerify('v91', 91, omitConcepts: true);
+      await seedAndVerify('v92', 92, omitConcepts: false);
     });
   });
 

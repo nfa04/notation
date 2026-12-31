@@ -26,6 +26,7 @@ class _SafetyRepository extends NoteRepository {
   Completer<void>? loadGate;
   String? overrideLoadedTitle;
   int noteTimesCalls = 0;
+  final List<int?> recordedExpectedUpdatedAt = [];
 
   @override
   Future<({DateTime created, DateTime edited})?> noteTimes(String id) async {
@@ -55,6 +56,7 @@ class _SafetyRepository extends NoteRepository {
 
   @override
   Future<void> saveNote(NoteData n, {int? expectedUpdatedAt, void Function()? onConflict}) async {
+    recordedExpectedUpdatedAt.add(expectedUpdatedAt);
     if (throwOnSave) throw StateError('save boom');
     return super.saveNote(n, expectedUpdatedAt: expectedUpdatedAt, onConflict: onConflict);
   }
@@ -260,6 +262,128 @@ void main() {
     // unmount the editor before tearDown closes db so no sqflite timer remains.
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await tester.pump();
+    await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('(f) normal saves pass expectedUpdatedAt matching _dbStamp and advance it', (tester) async {
+    await openEditor(tester);
+    final state = tester.state(find.byType(FixedPageNoteEditor)) as dynamic;
+    final initialStamp = (state.debugDbStamp as DateTime).millisecondsSinceEpoch;
+
+    repo.recordedExpectedUpdatedAt.clear();
+    await tester.enterText(find.byType(TextField).first, 'First Edit');
+    await tester.runAsync(() => (state.debugSaveNow() as Future<void>).timeout(const Duration(seconds: 5)));
+    await tester.pump();
+
+    expect(repo.recordedExpectedUpdatedAt, [initialStamp]);
+    final afterFirst = (state.debugDbStamp as DateTime).millisecondsSinceEpoch;
+    final dbAfterFirst = (await tester.runAsync(() => repo.noteTimes(noteId)))!.edited.millisecondsSinceEpoch;
+    expect(afterFirst, dbAfterFirst);
+
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
+    await tester.enterText(find.byType(TextField).first, 'Second Edit');
+    await tester.runAsync(() => (state.debugSaveNow() as Future<void>).timeout(const Duration(seconds: 5)));
+    await tester.pump();
+
+    expect(repo.recordedExpectedUpdatedAt, [initialStamp, afterFirst]);
+    final dbAfterSecond = (await tester.runAsync(() => repo.noteTimes(noteId)))!.edited.millisecondsSinceEpoch;
+    expect((state.debugDbStamp as DateTime).millisecondsSinceEpoch, dbAfterSecond);
+    expect(await tester.runAsync(() => repo.listNotes()), hasLength(1));
+  });
+
+  testWidgets('(g) refreshing _dbStamp after auxiliary writes avoids spurious conflict copies', (tester) async {
+    await openEditor(tester);
+    final state = tester.state(find.byType(FixedPageNoteEditor)) as dynamic;
+
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+      await repo.setNoteThemeImage(noteId, '/tmp/banner.png');
+      await (state.debugRefreshDbStamp() as Future<void>);
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+      await repo.keepAi(NoteAiRow(
+        noteId: noteId,
+        kind: 'saved',
+        key: 'k1',
+        content: 'Kept answer',
+        createdAt: DateTime.now(),
+      ));
+      await (state.debugRefreshDbStamp() as Future<void>);
+    });
+
+    final expectedStamp = (state.debugDbStamp as DateTime).millisecondsSinceEpoch;
+    repo.recordedExpectedUpdatedAt.clear();
+
+    await tester.enterText(find.byType(TextField).first, 'After Aux Writes');
+    await tester.runAsync(() => (state.debugSaveNow() as Future<void>).timeout(const Duration(seconds: 5)));
+    await tester.pump();
+
+    expect(repo.recordedExpectedUpdatedAt, [expectedStamp]);
+    expect(await tester.runAsync(() => repo.listNotes()), hasLength(1));
+    expect(find.textContaining('kept as a copy'), findsNothing);
+    expect((await tester.runAsync(() => repo.loadNote(noteId)))!.title, 'After Aux Writes');
+  });
+
+  testWidgets('(h) concurrent external edit preserves conflict copy in same folder, saves local edits, and notifies user', (tester) async {
+    await openEditor(tester);
+    final state = tester.state(find.byType(FixedPageNoteEditor)) as dynamic;
+
+    late String folderId;
+    await tester.runAsync(() async {
+      folderId = await repo.createFolder('Lectures');
+      await repo.moveNote(noteId, folderId);
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+      final external = (await repo.loadNote(noteId))!;
+      external.title = 'External Title';
+      external.documentText = 'External body';
+      await repo.saveNote(external);
+    });
+
+    await tester.enterText(find.byType(TextField).first, 'Local Title');
+    await tester.runAsync(() => (state.debugSaveNow() as Future<void>).timeout(const Duration(seconds: 5)));
+    await tester.pump();
+
+    // Local edit won on the original note.
+    final mainNote = await tester.runAsync(() => repo.loadNote(noteId));
+    expect(mainNote?.title, 'Local Title');
+
+    // External version was preserved as a conflict copy in the same folder.
+    final allNotes = (await tester.runAsync(() => repo.listNotes()))!;
+    expect(allNotes, hasLength(2));
+    final copySummary = allNotes.singleWhere((n) => n.id != noteId);
+    expect(copySummary.title, 'External Title (conflict copy)');
+    expect(copySummary.folderId, folderId);
+    final copyNote = await tester.runAsync(() => repo.loadNote(copySummary.id));
+    expect(copyNote?.documentText, 'External body');
+
+    // SnackBar notified the user.
+    expect(find.text('This note was changed elsewhere; the other version was kept as a copy.'), findsOneWidget);
+    expect(state.debugSaveState, NoteSaveState.saved);
+  });
+
+  testWidgets('(i) external hard deletion does not resurrect note and shows deletion SnackBar', (tester) async {
+    await openEditor(tester);
+    final state = tester.state(find.byType(FixedPageNoteEditor)) as dynamic;
+
+    // First save succeeds so lastSavedUpdatedAt is populated before deletion.
+    await tester.enterText(find.byType(TextField).first, 'Saved Once');
+    await tester.runAsync(() => (state.debugSaveNow() as Future<void>).timeout(const Duration(seconds: 5)));
+    await tester.pump();
+
+    // Delete the note row externally.
+    await tester.runAsync(() => db.delete('notes', where: 'id = ?', whereArgs: [noteId]).timeout(const Duration(seconds: 5)));
+
+    await tester.enterText(find.byType(TextField).first, 'After Delete');
+    await tester.runAsync(() => (state.debugSaveNow() as Future<void>).timeout(const Duration(seconds: 5)));
+    await tester.pump();
+
+    expect(await tester.runAsync(() => repo.loadNote(noteId).timeout(const Duration(seconds: 5))), isNull);
+    expect(state.debugSaveState, NoteSaveState.failed);
+    expect(find.text('This note was deleted elsewhere.'), findsOneWidget);
+
+    // Unmount and drain dispose()'s save attempt in runAsync so tearDown's
+    // db.close() cannot deadlock against a FakeAsync sqflite transaction.
     await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await tester.pumpAndSettle();

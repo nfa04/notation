@@ -386,4 +386,7 @@ const pinnedRepositories = <String, ({String revision, Map<String, String> files
     'onnx/encoder_model_uint8.onnx': '2af4a414ca47aa30f61246017e5fe82b0a8d229281d1255ba666a2a7f6b84d19',
     'tokenizer.json': '27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566',
   }),
+  'zai-org/GLM-OCR': (revision: '2e85a62840ccac27daa451df36c736c4636b8628', files: {
+    'tokenizer.json': 'aa0fd058c73a5718bb191f6672dc16d122ee0147b20c123d1726514298f9968a',
+  }),
 };

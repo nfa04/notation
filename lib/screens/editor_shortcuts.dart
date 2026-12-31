@@ -90,19 +90,19 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
         _toggleFavorite();
       case 'note.present':
         if (_infinite || !_on(Feature.present)) return false;
-        unawaited(_present());
+        unawaited(_panelActions.present());
       case 'note.history':
         if (widget.history == null || !_on(Feature.history)) return false;
-        _openHistory();
+        _panelActions.openHistory();
       case 'note.assistant':
         if (widget.ai == null || !_on(Feature.assistant)) return false;
         _toggleAssistant();
       case 'note.outline':
         if (!_on(Feature.outline) || (widget.bookmarks == null && widget.links == null)) return false;
-        unawaited(_openOutline());
+        unawaited(_panelActions.openOutline());
       case 'note.bookmark':
         if (widget.bookmarks == null || _infinite) return false;
-        unawaited(_toggleBookmark(_visiblePage().$1));
+        unawaited(_panelActions.toggleBookmark(_visiblePage().$1));
       case 'note.importPdf':
         if (!_on(Feature.pdf) || _infinite || _isLoadingPdf || _importedPdfName != null) return false;
         unawaited(_pickAndLoadPdfFile());
@@ -117,7 +117,7 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
         unawaited(_readAloud());
       case 'note.translate':
         if (widget.ai == null || !_on(Feature.translate)) return false;
-        unawaited(_translateNote());
+        unawaited(_refs.translateNote());
       case 'note.transcript':
         if (!_mayAddTranscript) return false;
         unawaited(_addTranscript());
@@ -128,7 +128,7 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
         if (widget.onCloseSplit != null) {
           widget.onCloseSplit!();
         } else if (widget.onOpenBeside != null) {
-          unawaited(_chooseNoteBeside());
+          unawaited(_panelActions.chooseNoteBeside());
         } else {
           return false;
         }
@@ -174,8 +174,8 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
         if (!_on(Feature.studyTape)) return false;
         _setAllTape(peel: id == 'tape.showAll');
       case 'vocabulary.makeCards':
-        if (!_canMakeVocabulary) return false;
-        unawaited(_makeVocabularyCards());
+        if (!_studyTools.canMakeVocabulary) return false;
+        unawaited(_studyTools.makeVocabularyCards());
       case 'tool.straighten':
         if (!_on(Feature.shapes)) return false;
         setState(() => _straighten = !_straighten);
@@ -198,10 +198,10 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
         unawaited(_insertTable());
       case 'insert.diagram':
         if (!_on(Feature.diagrams)) return false;
-        unawaited(_insertDiagram());
+        unawaited(_studyTools.insertDiagram());
       case 'insert.editDiagram':
-        if (!_on(Feature.diagrams) || _selectedDiagramGroup() == null) return false;
-        unawaited(_editDiagram());
+        if (!_on(Feature.diagrams) || _studyTools.selectedDiagramGroup() == null) return false;
+        unawaited(_studyTools.editDiagram());
       case 'insert.image':
         if (!_on(Feature.images)) return false;
         unawaited(_addImage());

@@ -28,7 +28,7 @@ void main() {
 
   testWidgets('read pages and write each line', (tester) async {
     await tester.runAsync(() async {
-      final vocabulary = GlmVocabulary.parse(File('assets/glm_ocr/vocab.txt').readAsStringSync());
+      final vocabulary = GlmVocabulary.parse(File('test/fixtures/glm_ocr/vocab.txt').readAsStringSync());
       final reader = GlmOnnxReader();
       final pages = jsonDecode(File(selectPath).readAsStringSync()) as List;
       final out = <String, Object?>{};

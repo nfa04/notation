@@ -190,7 +190,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
     final wide = MediaQuery.of(context).size.width >= _sidePanelFrom;
     List<Widget> panelItems() => <Widget>[
       if (_lookup != null && wide)
-        ..._sidePanel(
+        ..._panelActions.sidePanel(
           'lookup',
           LookupPanel(
             key: const ValueKey('lookup-panel'),
@@ -198,15 +198,15 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             source: _lookup!.source,
             address: _lookup!.address,
             page: widget.webPage,
-            onLinkPage: _linkWebPage,
-            onAddText: _addWebText,
-            language: _translateTo,
-            onLanguage: _setTranslateTo,
+            onLinkPage: _refs.linkWebPage,
+            onAddText: _refs.addWebText,
+            language: _refs.translateTo,
+            onLanguage: _refs.setTranslateTo,
             onClose: () => _panels.close(SidePanel.lookup),
           ),
         ),
       if (_assistantOpen && _assistant != null && wide)
-        ..._sidePanel(
+        ..._panelActions.sidePanel(
           'assistant',
           AssistantPanel(
             desk: _jobDesk(),
@@ -232,18 +232,18 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             made: (_) => _generatedPanel(),
             tutorEmpty: widget.student == null ? null : (context) => _tutorStarters(context, _assistant!, widget.student!),
             tutorKnows: widget.student == null ? null : (context, onBack) => _tutorKnows(context, _assistant!, widget.student!, onBack),
-            onShowWork: _showWorkLine,
+            onShowWork: _math.showWorkLine,
           ),
         ),
-      if (_coachOpen && wide) ..._sidePanel('coach-side', _coachPanel()),
-      if (_quotesOpen && wide) ..._sidePanel('quotes-side', _quotesPanel(close: () => _panels.close(SidePanel.quotes))),
-      if (_historyOpen && widget.history != null && wide) ..._sidePanel('history', _historyPanel(onClose: () => _panels.close(SidePanel.history))),
-      if (_layersOpen && wide) ..._sidePanel('layers', _layersPanel(onClose: () => _panels.close(SidePanel.layers))),
-      if (_outlineOpen && wide) ..._sidePanel('outline', _outlinePanel(onClose: () => _panels.close(SidePanel.outline))),
-      if (_findOpen && wide) ..._sidePanel('find', _findPanel()),
-      if (_pictureEditing != null && wide) ..._sidePanel('picture-edit', _pictureEditPanel()),
-      if (_stampsOpen && wide) ..._sidePanel('stamps', _stampsPanel(onClose: () => _panels.close(SidePanel.stamps))),
-      if (_audioOpen && widget.audio != null && wide) ..._sidePanel('audio', _audioPanel(onClose: () => _panels.close(SidePanel.audio))),
+      if (_coachOpen && wide) ..._panelActions.sidePanel('coach-side', _coachPanel()),
+      if (_quotesOpen && wide) ..._panelActions.sidePanel('quotes-side', _refs.quotesPanel(close: () => _panels.close(SidePanel.quotes))),
+      if (_historyOpen && widget.history != null && wide) ..._panelActions.sidePanel('history', _panelActions.historyPanel(onClose: () => _panels.close(SidePanel.history))),
+      if (_layersOpen && wide) ..._panelActions.sidePanel('layers', _layersPanel(onClose: () => _panels.close(SidePanel.layers))),
+      if (_outlineOpen && wide) ..._panelActions.sidePanel('outline', _panelActions.outlinePanel(onClose: () => _panels.close(SidePanel.outline))),
+      if (_findOpen && wide) ..._panelActions.sidePanel('find', _findPanel()),
+      if (_pictureEditing != null && wide) ..._panelActions.sidePanel('picture-edit', _pictureEditPanel()),
+      if (_stampsOpen && wide) ..._panelActions.sidePanel('stamps', _panelActions.stampsPanel(onClose: () => _panels.close(SidePanel.stamps))),
+      if (_audioOpen && widget.audio != null && wide) ..._panelActions.sidePanel('audio', _media.audioPanel(onClose: () => _panels.close(SidePanel.audio))),
     ];
     // on a phone the drawing tools stand in a row below the page (upright) or in a slim column that scrolls (sideways), and the
     // written document's formatting is a row above the keyboard
@@ -254,8 +254,8 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         ? null
         : draw && upright
             ? ListenableBuilder(listenable: _tools, builder: (context, _) => _buildPhoneDrawRow())
-            : _documentBarAtSide
-                ? _documentPhoneRow()
+            : _refs.documentBarAtSide
+                ? _refs.documentPhoneRow()
                 : null;
     // (the bars slide in and out, so that the page does not jump aside)
     final bars = PageWithSideBars(
@@ -269,7 +269,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       first: !draw || (phone && upright)
           ? null
           : _focusGroup(4, _beside(ListenableBuilder(listenable: _tools, builder: (context, _) => phone ? _buildPhoneDrawColumn() : _buildDrawToolBar()))),
-      second: _documentBarAtSide && !phone ? _focusGroup(4, _beside(SteadyBar(child: _documentSideBar()))) : null,
+      second: _refs.documentBarAtSide && !phone ? _focusGroup(4, _beside(SteadyBar(child: _refs.documentSideBar()))) : null,
     );
     if (!phone) return bars;
     return Column(children: [Expanded(child: bars), if (phoneRow != null) _focusGroup(4, phoneRow)]);
@@ -604,7 +604,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             value: tool,
             child: Row(
               children: [
-                _shapeIcon(tool),
+                shapeIcon(tool),
                 const SizedBox(width: 12),
                 Flexible(
                   child: Text(tr(tool.label), overflow: TextOverflow.ellipsis),
@@ -619,7 +619,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           shape: BoxShape.circle,
           color: shaped ? scheme.secondaryContainer : null,
         ),
-        child: _shapeIcon(
+        child: shapeIcon(
           _shape,
           color: shaped ? scheme.onSecondaryContainer : null,
         ),

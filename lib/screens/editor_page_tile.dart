@@ -98,43 +98,6 @@ class _SelectionScopedState extends State<_SelectionScoped> {
   }
 }
 
-/// Tells the editor while a page is built (on screen or about to be): the work for a page that is shown is never dropped.
-class _BuiltPage extends StatefulWidget {
-  final int index;
-  final void Function(int index, bool shown) onShown;
-  final Widget child;
-  const _BuiltPage({required this.index, required this.onShown, required this.child});
-
-  @override
-  State<_BuiltPage> createState() => _BuiltPageState();
-}
-
-class _BuiltPageState extends State<_BuiltPage> {
-  @override
-  void initState() {
-    super.initState();
-    widget.onShown(widget.index, true);
-  }
-
-  @override
-  void didUpdateWidget(_BuiltPage old) {
-    super.didUpdateWidget(old);
-    if (old.index != widget.index) {
-      old.onShown(old.index, false);
-      widget.onShown(widget.index, true);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.onShown(widget.index, false);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}
-
 /// The picture of a PDF page. It keeps a handle of the image of its own, so that the page being let go of by the editor (it is far from
 /// the one in view) or read again (the PDF changed) does not take the picture from under it; until the new picture is there the old
 /// one stays.
@@ -177,25 +140,9 @@ class _PageImageState extends State<_PageImage> {
   @override
   Widget build(BuildContext context) {
     final image = _image;
-    if (image == null) return const _PageSpinner();
+    if (image == null) return const EditorPageSpinner();
     return RawImage(image: image, width: widget.width, height: widget.height, fit: BoxFit.fill, filterQuality: widget.quality);
   }
-}
-
-class _PageSpinner extends StatelessWidget {
-  final String? label;
-  const _PageSpinner({this.label});
-
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-        color: Colors.white,
-        child: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const SizedBox(width: 28, height: 28, child: CircularProgressIndicator.adaptive(strokeWidth: 3)),
-            if (label != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text.verbatim(label!, style: const TextStyle(color: Colors.black54))),
-          ]),
-        ),
-      );
 }
 
 /// The paper of each sheet of a written document, with nothing of the gaps between them.
@@ -246,10 +193,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
         }),
     ];
     buttonItems.addAll(
-      _lookupItems(_currentSelectedText, hide),
+      _refs.lookupItems(_currentSelectedText, hide),
     );
     buttonItems.addAll(_extensionItemsForReading(_currentSelectedText, hide));
-    buttonItems.addAll(_summarizeItems(
+    buttonItems.addAll(_refs.summarizeItems(
       picked,
       hide,
       () async {
@@ -282,7 +229,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
       ),
     );
     if (_isDocumentPage(pageIndex)
-        ? _documentHighlighted(_selectedDocumentRanges(pageIndex, picked))
+        ? _media.documentHighlighted(_media.selectedDocumentRanges(pageIndex, picked))
         : (_highlightsPerPage[pageIndex] ?? const <PdfHighlight>[]).any((h) => h.commentBox == null)) {
       buttonItems.add(
         ContextMenuButtonItem(
@@ -347,7 +294,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
     final stacking = _stackingOf(index);
     return Stack(
       children: [
-        _quoteTarget(DocumentSheet(
+        _refs.quoteTarget(DocumentSheet(
           controller: _documentController,
           width: _paperWidth,
           minHeight: basePageHeight,
@@ -356,10 +303,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
           marginRight: _marginRight,
           marginTop: _marginTop,
           marginBottom: _marginBottom,
-          menuBuilder: (context, menu) => _calculateMenu(_MenuOn.blocks(menu), _documentController),
+          menuBuilder: (context, menu) => _refs.calculateMenu(EditorMenuOn.blocks(menu), _documentController),
           selectionControls: selectionControlsAtZoom(() => _pageScale),
-          onLink: _openLink,
-          onCitation: (run) => _editCitation(_documentController, run),
+          onLink: _refs.openLink,
+          onCitation: (run) => _refs.editCitation(_documentController, run),
           spell: widget.spell,
           pageHeight: _pageless ? null : basePageHeight,
           shadow: !_pageless,
@@ -370,7 +317,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   if ((h - _documentContentHeight).abs() > 1) setState(() => _documentContentHeight = h);
                 }
               : null,
-          onContent: _insertKeyboardPicture,
+          onContent: _media.insertKeyboardPicture,
           onLaidOut: _documentLaidOut,
           undoController: _documentUndo,
           onUndoTriggered: _absorbMeta,
@@ -407,12 +354,12 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                         layers: _layers,
                         pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6,
                         only: _usualInk(stacking),
-                        hidden: _inkHidden(index),
+                        hidden: _inkFeatures.inkHidden(index),
                       ),
                     ),
                   ),
                 ),
-                _shownTextLayer(index),
+                _inkFeatures.shownTextLayer(index),
                 ...(_textBoxesPerPage[index] ?? []).where((b) => !_inGutter(b) && _boxUsual(stacking, b)).map(_buildFloatingTextBox),
                 if (stacking != null) ..._stackedAbove(stacking, index),
               ],
@@ -421,8 +368,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
           )),
         ),
         // a tap on writing shown as text opens it, as on every page
-        _shownTextTaps(index),
-        if (_lookPeek != null) ?_lookPeekBar(index),
+        _inkFeatures.shownTextTaps(index),
+        if (_inkFeatures.lookPeek != null) ?_inkFeatures.lookPeekBar(index),
       ],
     );
   }
@@ -570,8 +517,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
             _coachInkOverlay(pageIndex),
             _inkFindOverlay(pageIndex),
             _citedOutline(pageIndex),
-            _followOverlay(pageIndex),
-            _inkLinkOverlay(pageIndex),
+            _media.followOverlay(pageIndex),
+            _inkFeatures.inkLinkOverlay(pageIndex),
             ?_pdfFileLabel(pageIndex),
 
             // Z-INDEX 2: Selectable Text Layer with Unrestricted Double-Tap Detection
@@ -672,7 +619,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                 child: ValueListenableBuilder<int>(
                   valueListenable: _inkRevisionOf(pageIndex),
                   builder: (context, _, _) => CustomPaint(
-                    painter: InkLayerPainter(strokes: _strokesPerPage[pageIndex] ?? pageStrokes, skip: _currentActiveStroke ?? _penEditing, layers: _layers, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, only: _usualInk(stacking), pixelScale: _inkPixelScale, hidden: _inkHidden(pageIndex)),
+                    painter: InkLayerPainter(strokes: _strokesPerPage[pageIndex] ?? pageStrokes, skip: _currentActiveStroke ?? _penEditing, layers: _layers, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, only: _usualInk(stacking), pixelScale: _inkPixelScale, hidden: _inkFeatures.inkHidden(pageIndex)),
                     isComplex: true,
                     size: Size(_paperWidth, pageHeight),
                   ),
@@ -680,7 +627,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
               ),
             ),
             // (the handwriting shown as text, where the ink of it is)
-            _shownTextLayer(pageIndex),
+            _inkFeatures.shownTextLayer(pageIndex),
             // (always there, so that a line begun needs no build: it paints the line only while it is being drawn here)
             IgnorePointer(
               child: RepaintBoundary(
@@ -760,7 +707,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       return;
                     }
                     // (writing shown as text: a tap shows its ink for a moment)
-                    if (!_addingToSelection && _peekAt(pageIndex, e.localPosition)) return;
+                    if (!_addingToSelection && _inkFeatures.peekAt(pageIndex, e.localPosition)) return;
                     final strokes =
                         _strokesPerPage[pageIndex] ?? const <DrawingStroke>[];
                     final i = strokes.lastIndexWhere(
@@ -772,9 +719,9 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       return;
                     }
                     // (ink that is a link opens it; to select it, lasso it in the draw mode)
-                    final link = _inkLinkAtPoint(pageIndex, e.localPosition);
+                    final link = _inkFeatures.inkLinkAtPoint(pageIndex, e.localPosition);
                     if (link != null) {
-                      unawaited(_openInkLink(link));
+                      unawaited(_inkFeatures.openInkLink(link));
                       return;
                     }
                     // (study tape: a tap peels it back, or puts it on again)
@@ -783,7 +730,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       _peelTape(tapeHit);
                       return;
                     }
-                    if (i >= 0) unawaited(_jumpSoundTo(strokes[i].id));
+                    if (i >= 0) unawaited(_media.jumpSoundTo(strokes[i].id));
                     if (i < 0 &&
                         _selection.isEmpty &&
                         _selectedImage == null &&
@@ -823,13 +770,13 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   if (_xform != null) return; // (a free transform is going on: the pen draws nothing)
                   if (_alongsideWriting(event)) return; // (a palm beside the pen)
                   // a finger that does not write (it scrolls) taps linked ink to open it; so does a click with Ctrl or Command
-                  if (!_drawsWith(event) && event.kind == PointerDeviceKind.touch && _inkLinkAtPoint(pageIndex, event.localPosition) != null) {
-                    _inkLinkTap = (pointer: event.pointer, at: event.localPosition, time: DateTime.now(), page: pageIndex);
+                  if (!_drawsWith(event) && event.kind == PointerDeviceKind.touch && _inkFeatures.inkLinkAtPoint(pageIndex, event.localPosition) != null) {
+                    _inkFeatures.inkLinkTap = (pointer: event.pointer, at: event.localPosition, time: DateTime.now(), page: pageIndex);
                   }
                   if (event.kind == PointerDeviceKind.mouse && (HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed)) {
-                    final link = _inkLinkAtPoint(pageIndex, event.localPosition);
+                    final link = _inkFeatures.inkLinkAtPoint(pageIndex, event.localPosition);
                     if (link != null) {
-                      unawaited(_openInkLink(link));
+                      unawaited(_inkFeatures.openInkLink(link));
                       return;
                     }
                   }
@@ -1035,12 +982,12 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   }
                 },
                 onPointerUp: (event) {
-                  final linkTap = _inkLinkTap;
+                  final linkTap = _inkFeatures.inkLinkTap;
                   if (linkTap != null && linkTap.pointer == event.pointer) {
-                    _inkLinkTap = null;
-                    final link = _inkLinkAtPoint(linkTap.page, linkTap.at);
+                    _inkFeatures.inkLinkTap = null;
+                    final link = _inkFeatures.inkLinkAtPoint(linkTap.page, linkTap.at);
                     if (link != null && (event.localPosition - linkTap.at).distance < 10 && DateTime.now().difference(linkTap.time) < const Duration(milliseconds: 400)) {
-                      unawaited(_openInkLink(link));
+                      unawaited(_inkFeatures.openInkLink(link));
                       return;
                     }
                   }
@@ -1120,8 +1067,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       }
                       _selectedStrokePage = pageIndex;
                       // (a tap with the lasso that took nothing: on writing shown as text it shows the ink)
-                      if (_travel < 6 && !_hasSelection) _peekAt(pageIndex, _downAt);
-                    } else if (stroke != null && tap && !_addingToSelection && _tapOnShownText(pageIndex, stroke, _downAt)) {
+                      if (_travel < 6 && !_hasSelection) _inkFeatures.peekAt(pageIndex, _downAt);
+                    } else if (stroke != null && tap && !_addingToSelection && _inkFeatures.tapOnShownText(pageIndex, stroke, _downAt)) {
                       // a tap on writing shown as text shows its ink for a moment: no dot is written on what is not seen
                       _clearSelection();
                     } else if (stroke != null && _travel < 6 && _shape == ShapeTool.freehand && !_erasesWith(event) && !_addingToSelection && _selection.isEmpty && _groupBoxes.isEmpty && _groupImages.isEmpty && event.kind != PointerDeviceKind.mouse) {
@@ -1326,7 +1273,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
             _gapGuideLayer(pageIndex, pageHeight), // (the insert-space tool's line and arrow)
 
             _selectionOverlay(pageIndex),
-            if (_lookPeek != null) ?_lookPeekBar(pageIndex),
+            if (_inkFeatures.lookPeek != null) ?_inkFeatures.lookPeekBar(pageIndex),
 
             // Z-INDEX 5: Floating Text Boxes
             ...pageBoxes.where((box) => !_inGutter(box) && _boxUsual(stacking, box)).map((box) => _buildFloatingTextBox(box)),
@@ -1339,10 +1286,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
             if (_penPath != null) _penToolBar(pageIndex, pageHeight),
 
             // what the maths check found, beside the lines
-            ..._markWidgets(pageIndex),
+            ..._math.markWidgets(pageIndex),
 
             // the words of the handwriting that are not spelled right
-            ..._spellWidgets(pageIndex),
+            ..._inkFeatures.spellWidgets(pageIndex),
           ],
         ),
       )),

@@ -324,9 +324,16 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     }
     await reader.dispose();
     final record = OriginRecord(id: id, at: DateTime.now(), from: was.from, ask: was.ask, textHash: originTextHash(text), words: originWords(text), sources: sources);
-    await repository.keepAi(NoteAiRow(noteId: noteId, kind: NoteAiRow.originKind, key: id, content: record.content, createdAt: record.at, cites: cites));
+    Future<void> keep() async {
+      await repository.keepAi(NoteAiRow(noteId: noteId, kind: NoteAiRow.originKind, key: id, content: record.content, createdAt: record.at, cites: cites));
+      if (mounted) await _refreshDbStamp();
+    }
+    if (mounted) {
+      await _saveCtrl.enqueue(keep);
+    } else {
+      await keep();
+    }
     if (!mounted) return;
-    await _adoptStamp();
     _originAsked.add(id);
     await _loadOrigins();
   }
@@ -356,7 +363,17 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     await _saveNow();
     final row = await originRow(repository, noteId, placing.id, placed, raw: placing.raw, cited: placing.cited, ask: placing.ask, others: placing.others, model: placing.model, reader: reader);
     await reader.dispose();
-    if (row != null) await repository.keepAi(row);
+    if (row != null) {
+      Future<void> keep() async {
+        await repository.keepAi(row);
+        if (mounted) await _refreshDbStamp();
+      }
+      if (mounted) {
+        await _saveCtrl.enqueue(keep);
+      } else {
+        await keep();
+      }
+    }
     if (!mounted) return;
     if (row == null) {
       into.attributes.removeWhere((a) => a.type == AttributeType.origin && a.value == placing.id);
@@ -365,7 +382,6 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
       _undoStack.joinSince(mark - 1);
       return;
     }
-    await _adoptStamp();
     _originAsked.add(placing.id);
     await _loadOrigins();
   }
@@ -386,9 +402,16 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     final repository = widget.repository, noteId = widget.noteId, model = widget.ai?.provider?.id ?? '';
     unawaited(() async {
       await _saveNow();
-      await keepAgentOrigin(repository, noteId, id, said, model: model);
+      Future<void> keep() async {
+        await keepAgentOrigin(repository, noteId, id, said, model: model);
+        if (mounted) await _refreshDbStamp();
+      }
+      if (mounted) {
+        await _saveCtrl.enqueue(keep);
+      } else {
+        await keep();
+      }
       if (!mounted) return;
-      await _adoptStamp();
       _originAsked.add(id);
       await _loadOrigins();
     }());

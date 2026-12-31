@@ -125,8 +125,8 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
             ),
           ),
         Positioned.fill(child: CustomPaint(painter: HighlightsPainter(highlights: _highlightsPerPage[index] ?? const [], behindText: true))),
-        Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: InkLayerPainter(strokes: _strokesPerPage[index] ?? const [], layers: _layers, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, pixelScale: _inkPixelScale, hidden: _inkHidden(index)), isComplex: true))),
-        for (final p in _looksOf(index).shown) placedLookText(p),
+        Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: InkLayerPainter(strokes: _strokesPerPage[index] ?? const [], layers: _layers, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, pixelScale: _inkPixelScale, hidden: _inkFeatures.inkHidden(index)), isComplex: true))),
+        for (final p in _inkFeatures.looksOf(index).shown) placedLookText(p),
         for (final box in _textBoxesPerPage[index] ?? const <TextBoxWidgetModel>[])
           Positioned(
             left: box.position.dx,
@@ -290,7 +290,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
   /// The pages moved (or the PDF is new): the ink is read after things are quiet, and at most every 100 ms what is wanted of PDFium is
   /// looked at again: the pages ahead are asked for, what went out of reach is dropped, what is on screen is made sharp.
   void _schedulePrefetch() {
-    _ink?.changed(); // (what is in view is read, after things are quiet)
+    _inkFeatures.ink?.changed(); // (what is in view is read, after things are quiet)
     if (_pageScroll.hasClients) {
       final offset = _pageScroll.offset;
       if (offset != _lastScrollOffset) _scrollingBack = offset < _lastScrollOffset;
@@ -505,9 +505,9 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
         _wordsNotifier(index).value = words;
         _trimWords();
         // (what the page says counts for the echoes when it is on screen)
-        if (!_infinite && _echoesOn) {
+        if (!_infinite && _refs.echoesOn) {
           final (first, last) = _screenPages();
-          if (index >= first && index <= last) _echoesOnView();
+          if (index >= first && index <= last) _refs.echoesOnView();
         }
       }
       return words;
@@ -703,7 +703,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
 
   /// A tap on a highlight: offers the other colours and taking it away. Returns whether there was a highlight under [at].
   bool _editHighlightAt(int pageIndex, Offset at, Offset globalAt) {
-    if (_isDocumentPage(pageIndex)) return _editDocumentHighlightAt(pageIndex, at, globalAt);
+    if (_isDocumentPage(pageIndex)) return _media.editDocumentHighlightAt(pageIndex, at, globalAt);
     final marks = _highlightsPerPage[pageIndex] ?? const <PdfHighlight>[];
     final hit = marks.where((h) => h.commentBox == null && h.rect.contains(at)).lastOrNull;
     if (hit == null) return false;
@@ -715,7 +715,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
       items: [
         for (final (name, color) in highlightColors)
           if (color != hit.color)
-            PopupMenuItem(value: color, child: Row(children: [Icon(Symbols.circle, color: color.withValues(alpha: 1), size: 16), const SizedBox(width: 8), Text.verbatim(_highlightName(name, color))])),
+            PopupMenuItem(value: color, child: Row(children: [Icon(Symbols.circle, color: color.withValues(alpha: 1), size: 16), const SizedBox(width: 8), Text.verbatim(_refs.highlightName(name, color))])),
         PopupMenuItem(value: Colors.transparent, child: Row(children: [const Icon(Symbols.format_color_reset, size: 16), const SizedBox(width: 8), Text(tr('Remove highlight'))])),
       ],
     ).then((picked) {
@@ -751,7 +751,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
             child: Row(children: [
               Icon(color == _highlightColor ? Symbols.check_circle : Symbols.circle, color: color.withValues(alpha: 1), size: 16),
               const SizedBox(width: 8),
-              Text.verbatim(_highlightName(name, color)),
+              Text.verbatim(_refs.highlightName(name, color)),
             ]),
           ),
       ],
@@ -764,7 +764,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
   /// Takes the plain highlights away from the selected text (comment marks go with their comment).
   void _removeHighlightFromSelection(int pageIndex, String? selectedText) async {
     if (selectedText == null || selectedText.trim().isEmpty) return;
-    if (_isDocumentPage(pageIndex)) return _removeDocumentHighlight(pageIndex, selectedText);
+    if (_isDocumentPage(pageIndex)) return _media.removeDocumentHighlight(pageIndex, selectedText);
     final pageData = await _pageWords(pageIndex, urgent: true);
     final spans = _selectedSpans(pageIndex, pageData, selectedText);
     final marks = _highlightsPerPage[pageIndex];
@@ -786,7 +786,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
     required bool isComment,
   }) async {
     if (selectedText == null || selectedText.trim().isEmpty) return;
-    if (_isDocumentPage(pageIndex)) return _markDocumentSelection(pageIndex, selectedText, comment: isComment);
+    if (_isDocumentPage(pageIndex)) return _media.markDocumentSelection(pageIndex, selectedText, comment: isComment);
 
     final pageData = await _pageWords(pageIndex, urgent: true);
     final scaleX = basePageWidth / pageData.pageWidth;

@@ -120,7 +120,7 @@ void main() {
   });
 
   group('the words', () {
-    final vocabulary = GlmVocabulary.parse(File('assets/glm_ocr/vocab.txt').readAsStringSync());
+    final vocabulary = GlmVocabulary.parse(File('test/fixtures/glm_ocr/vocab.txt').readAsStringSync());
 
     test('the vocabulary of the app is the model\'s: ids written by the model give the text it wrote', () {
       expect(vocabulary.pieces.length, glmOrdinaryTokens);
@@ -280,7 +280,7 @@ void main() {
         expect(hw.reader, HandwritingReader.glm); // (the standard)
         expect(hw.quality, GlmQuality.standard);
         expect(hw.installed, isFalse);
-        expect(hw.sizeMb, 815);
+        expect(hw.sizeMb, 822);
         expect(() => hw.recognize([_stroke(0, 0, 40, 40)]), throwsStateError);
 
         await hw.install();
@@ -395,7 +395,7 @@ void main() {
       expect(GlmOcrService.publishedChecksums[f], isNotNull, reason: f);
     }
     final total = android.values.fold<int>(0, (a, f) => a + f.megabytes);
-    expect(total, closeTo(GlmWeights.gpu.megabytes + 297 + 88, 10)); // (the parts are the whole network)
+    expect(total, closeTo(GlmWeights.gpu.megabytes + 297 + 88 + 7, 10)); // (the parts are the whole network)
 
     final desktop = GlmOcrService.filesFor(GlmWeights.gpu, android: false);
     expect(desktop.keys, containsAll(['vision-gpu.onnx', 'vision-gpu.onnx.data']));
@@ -428,7 +428,7 @@ void main() {
         addTearDown(() async {
           if (await dir.exists()) await deleteTree(dir);
         });
-        for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin']) {
+        for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin', 'tokenizer.json']) {
           File(p.join(dir.path, f)).writeAsStringSync('old $f');
         }
         final fetched = <String>[];
@@ -474,7 +474,7 @@ void main() {
         addTearDown(() async {
           if (await dir.exists()) await deleteTree(dir);
         });
-        for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin']) {
+        for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin', 'tokenizer.json']) {
           File(p.join(dir.path, f)).writeAsStringSync('old $f');
         }
         final glm = GlmOcrService(
@@ -488,7 +488,7 @@ void main() {
         expect(glm.installed, isTrue);
         expect(glm.textFileInUse, 'text.onnx');
         expect(File(p.join(dir.path, 'text.onnx')).existsSync(), isTrue);
-        expect(await dir.list().map((e) => p.basename(e.path)).toSet(), {'vision.onnx', 'text.onnx', 'embeddings.bin'});
+        expect(await dir.list().map((e) => p.basename(e.path)).toSet(), {'vision.onnx', 'text.onnx', 'embeddings.bin', 'tokenizer.json'});
       });
     });
   });

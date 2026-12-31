@@ -116,7 +116,7 @@ extension _EditorCollab on _FixedPageNoteEditorState {
   void _tellLiveAboutMaths() {
     final s = _live;
     if (s == null) return;
-    s.wantMathCheck(_checkOn);
+    s.wantMathCheck(_inkFeatures.checkOn);
     final math = widget.math;
     s.offerMathReading(math != null && math.status == HandwritingStatus.installed);
     // (and whether the handwriting is read here at all: when it is not, the guests read it for themselves)
@@ -156,11 +156,11 @@ extension _EditorCollab on _FixedPageNoteEditorState {
       if (!_reader.readsNow) _reader.pending.value = 0;
       if (reads && !was.$1) {
         _reader.shareAgain();
-        _ink?.changed();
+        _inkFeatures.ink?.changed();
         unawaited(_reader.startIndex());
       }
       // (reading by lines, with the formula reader, or not: for the check here or for the others)
-      if (now.$2 != was.$2 || now.$3 != was.$3) unawaited(_startInk());
+      if (now.$2 != was.$2 || now.$3 != was.$3) unawaited(_inkFeatures.startInk());
     }
     if (rebuild) setState(() {});
     _collab.changed();

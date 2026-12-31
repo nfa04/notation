@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ink/glm_ocr_service.dart';
 import 'package:notes/ink/math_service.dart';
 import 'package:notes/ink/paddle_vl_service.dart';
 import 'package:notes/llm/chat_models.dart';
@@ -43,6 +44,7 @@ void main() {
       ...urls,
       for (final l in OcrLanguage.all) ...[for (final path in ['detection/v3/det.onnx', 'languages/${l.id}/rec.onnx', 'languages/${l.id}/dict.txt']) 'https://huggingface.co/monkt/paddleocr-onnx/resolve/main/$path'],
       for (final w in TellerWeights.values) ...MathService.tellerFilesFor(w).values.map((f) => f.url),
+      for (final w in GlmWeights.values) ...GlmOcrService.filesFor(w).values.map((f) => f.url),
     };
     final bad = <String>[];
     for (final u in all) {

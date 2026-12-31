@@ -6,15 +6,15 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'note_data.dart';
 
 import '../core/fsrs.dart';
-import '../devicesync/card_sync.dart';
 import '../core/hlc.dart';
 import '../core/quote_keys.dart';
-import '../devicesync/learning_sync.dart';
 import '../util/whole_number.dart';
 import 'card_repository.dart';
+import 'card_sync.dart';
 import 'cited_places_repository.dart';
 import 'content_store.dart';
 import 'learning_repository.dart';
+import 'learning_sync.dart';
 import 'note_ai_repository.dart';
 import 'picture_refs.dart';
 import 'repo_changes.dart';

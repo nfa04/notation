@@ -613,7 +613,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
       final stroke = strokes[i];
       if (onlyHighlighter && !stroke.isHighlighterLine) continue;
       if (!stroke.isNear(position, radius, from: from) || !_layers.editable(stroke)) continue;
-      if (_eraserKeeps(pageIndex, stroke)) continue; // (not drawn: its ink is shown first)
+      if (_inkFeatures.eraserKeeps(pageIndex, stroke)) continue; // (not drawn: its ink is shown first)
       // (the pixel eraser: what is left of the line on either side takes its place; one that is not a plain line goes whole)
       final pieces = partly && stroke.canBeCut ? stroke.cutBy(position, radius, from: from) : null;
       if (partly && pieces == null && stroke.canBeCut) continue; // (it is near, but no point of it is under the eraser: nothing to take)

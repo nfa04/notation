@@ -40,3 +40,11 @@ class RepoChanges {
     _controller.add(RepoChange(kind, ids.isEmpty ? const {} : Set.unmodifiable(ids)));
   }
 }
+
+final _masteryChangedElsewhere = StreamController<void>.broadcast();
+
+/// Fires when mastery evidence was changed by something else than a `MasteryRepository` (a sync, deleting a note).
+Stream<void> get masteryChangedElsewhereStream => _masteryChangedElsewhere.stream;
+
+/// Says that evidence was changed by something else than a `MasteryRepository` (a sync), so that what shows it looks again.
+void masteryChangedElsewhere() => _masteryChangedElsewhere.add(null);

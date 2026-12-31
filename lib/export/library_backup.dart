@@ -464,11 +464,27 @@ class LibraryBackup {
         'data': l.data == null ? null : base64Encode(l.data!),
         'wrappedKey': l.wrappedKey == null ? null : base64Encode(l.wrappedKey!),
         if (l.kdf != null) 'kdf': l.kdf,
+        'aadVersion': l.aadVersion,
+        if (l.aadNoteId != null) 'aadNoteId': l.aadNoteId,
+        if (l.aadOriginVersion != null) 'aadOriginVersion': l.aadOriginVersion,
       };
 
   static LockRow _lockFromJson(Map<String, Object?> j) {
     Uint8List? b(String k) => j[k] == null ? null : base64Decode(j[k] as String);
-    return LockRow(mode: j['mode'] as int, salt: b('salt')!, iterations: j['iterations'] as int, verifier: b('verifier'), nonce: b('nonce'), data: b('data'), open: false, wrappedKey: b('wrappedKey'), kdf: j['kdf'] as String?);
+    return LockRow(
+      mode: j['mode'] as int,
+      salt: b('salt')!,
+      iterations: j['iterations'] as int,
+      verifier: b('verifier'),
+      nonce: b('nonce'),
+      data: b('data'),
+      open: false,
+      wrappedKey: b('wrappedKey'),
+      kdf: j['kdf'] as String?,
+      aadVersion: (j['aadVersion'] as int?) ?? 0,
+      aadNoteId: j['aadNoteId'] as String?,
+      aadOriginVersion: j['aadOriginVersion'] as int?,
+    );
   }
 
   static Object? _encodeValue(Object? v) => v is Uint8List ? {r'$b': base64Encode(v)} : v;

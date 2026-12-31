@@ -88,9 +88,9 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
       if (_isDocumentPage(page)) _documentController.text,
       for (final b in _textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[]) b.controller.text,
       if (_pdfPageTexts != null && page < _pdfPageTexts!.length) _pdfPageTexts![page],
-      if (_lockMode == LockMode.none && _ink != null)
+      if (_lockMode == LockMode.none && _inkFeatures.ink != null)
         for (final c in clusterStrokes(page, _strokesPerPage[page] ?? const <DrawingStroke>[]))
-          if (!c.strokes.any((s) => selected.contains(s.id))) _ink!.lookupText(c.strokes) ?? '',
+          if (!c.strokes.any((s) => selected.contains(s.id))) _inkFeatures.ink!.lookupText(c.strokes) ?? '',
     ].where((t) => t.trim().isNotEmpty).join('\n');
     final most = widget.ai!.aroundChars * 2;
     return [
@@ -111,20 +111,20 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
       read: strokes.isEmpty
           ? null
           : () async {
-              final read = await _textOfInk(strokes);
+              final read = await _inkFeatures.textOfInk(strokes);
               final formula = RegExp(r'^\$(.*)\$$', dotAll: true).firstMatch(read)?.group(1);
               return SelectionReading(kind: SelectionKind.ink, text: formula == null ? read : '', latex: formula, noteId: reading.noteId, page: reading.page, bounds: bounds, strokeIds: reading.strokeIds);
             },
       readMaths: strokes.isEmpty || math_ == null || math_.status != HandwritingStatus.installed
           ? null
           : () async {
-              final known = _ink?.lookupMath(strokes)?.trim();
+              final known = _inkFeatures.ink?.lookupMath(strokes)?.trim();
               if (known != null && known.isNotEmpty) return mathLines(known);
               final rows = [...clusterStrokes(page, strokes, rows: true)]..sort((a, b) => a.bounds.top.compareTo(b.bounds.top));
               final lines = <String>[];
               for (final row in rows) {
                 Future<String> read() => math_.recognize(row.strokes);
-                lines.add((await (_ink?.exclusive(read) ?? read())).trim());
+                lines.add((await (_inkFeatures.ink?.exclusive(read) ?? read())).trim());
                 if (!mounted) return const [];
               }
               return [for (final l in lines) if (l.isNotEmpty) l];
@@ -139,26 +139,26 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
               return prepareAiImage(png, label: tr('Page {n}', {'n': page + 1}));
             },
       background: ai == null ? null : () => _pageBackground(page, ids),
-      pictureCards: _canMakeCards
+      pictureCards: _studyTools.canMakeCards
           ? () {
               // (only of what is still selected: that is what the picture is made of)
               if (_selection.length != strokes.length || !_selection.every(strokes.contains)) return;
               _closeCard();
-              unawaited(_makeCardsFromSelection());
+              unawaited(_studyTools.makeCardsFromSelection());
             }
           : null,
       corrected: (text, {required bool maths}) {
-        final key = _ink?.correctableKey(strokes);
+        final key = _inkFeatures.ink?.correctableKey(strokes);
         if (key == null) return;
         if (maths) {
-          _ink?.correct(key, text);
-          _refreshMarks();
-        } else if (_ink?.correctText(key, text) ?? false) {
-          _refreshInkSpelling();
+          _inkFeatures.ink?.correct(key, text);
+          _math.refreshMarks();
+        } else if (_inkFeatures.ink?.correctText(key, text) ?? false) {
+          _inkFeatures.refreshInkSpelling();
           _reader.sendCorrection(key);
         }
       },
-      solutionShown: () => unawaited(_hintMastery('card/${reading.strokeIds.join(',')}', page < 0 ? 0 : page)),
+      solutionShown: () => unawaited(_math.recordHintMastery('card/${reading.strokeIds.join(',')}', page < 0 ? 0 : page)),
     );
   }
 
@@ -168,8 +168,8 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
     if (_selection.isEmpty) return false;
     if (_selection.where((s) => !isInkStroke(s)).length * 2 > _selection.length) return true;
     // (the reader looked and could make nothing of it)
-    final key = _ink?.correctableKey(_selection);
-    return key != null && (_ink?.couldNotRead(key) ?? false);
+    final key = _inkFeatures.ink?.correctableKey(_selection);
+    return key != null && (_inkFeatures.ink?.couldNotRead(key) ?? false);
   }
 
   /// Puts a rewrite where [place] was, as one step that is marked as the AI's.
@@ -233,7 +233,7 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
       checkOn: _on(Feature.checkMaths),
       solveOn: _on(Feature.solve),
       drawing: ink && _selectionIsDrawing,
-      language: _translateTo,
+      language: _refs.translateTo,
     );
     // (from a sheet or a page over the note: the card stands on the note)
     final route = ModalRoute.of(context);
@@ -297,7 +297,7 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
     // (of something that was said, the card rests on the moment)
     final added = await cards.addAll(widget.noteId, [card], anchor: r.at != null ? CitedPlace.momentAnchor(r.audioId, r.at!) : (r.strokeIds.toList()..sort()).join(','));
     if (!mounted) return;
-    _offerMoreCards();
+    _studyTools.offerMoreCards();
     messenger.showSnackBar(SnackBar(
       key: const ValueKey('cards-made'),
       content: Text.verbatim(added == 0 ? tr('These cards are kept for review already.') : trCount(added, '{n} card kept for review', '{n} cards kept for review')),
@@ -318,8 +318,8 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
     if (chat.cardMode) chat.openFlashcards(false);
     if (!r.isEmpty) _assistantQuote.value = r;
     _assistantMade.value = false;
-    if (_roomForSidePanel) {
-      if (!_assistantOpen) _toggleSidePanel(SidePanel.assistant);
+    if (_panelActions.roomForSidePanel) {
+      if (!_assistantOpen) _panelActions.toggleSidePanel(SidePanel.assistant);
     } else {
       _toggleAssistant();
     }

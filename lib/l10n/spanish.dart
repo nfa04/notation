@@ -7601,4 +7601,7 @@ const spanishTexts = <String, String>{
   'Right margin': 'Margen derecho',
   'Top margin': 'Margen superior',
   'Bottom margin': 'Margen inferior',
+  'conflict copy': 'copia en conflicto',
+  'This note was deleted elsewhere.': 'Esta nota se ha eliminado en otro sitio.',
+  'This note was changed elsewhere; the other version was kept as a copy.': 'Esta nota se ha modificado en otro sitio; la otra versión se ha guardado como copia.',
 };

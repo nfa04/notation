@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 92;
+const int schemaVersion = 93;
 
 const List<String> createStatements = [
   _createFolders,
@@ -799,17 +799,20 @@ const String _createTaskEvents = '''
 
 const String _createNoteLocks = '''
   CREATE TABLE IF NOT EXISTS note_locks (
-    note_id     TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
-    mode        INTEGER NOT NULL,
-    salt        BLOB NOT NULL,
-    iterations  INTEGER NOT NULL,
-    verifier    BLOB,
-    nonce       BLOB,
-    data        BLOB,                             -- the encrypted copy of the note; NULL when it is in the content store (data_sha)
-    open        INTEGER NOT NULL DEFAULT 0,
-    wrapped_key BLOB,                             -- the note's random data key, encrypted under the key the secret makes (nonce first)
-    data_sha    TEXT,                             -- the SHA-256 naming the file of the encrypted copy in the content store (version 69)
-    kdf         TEXT                              -- key derivation parameters ('pbkdf2' or 'argon2id:<m>:<t>:<p>', version 81)
+    note_id        TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+    mode           INTEGER NOT NULL,
+    salt           BLOB NOT NULL,
+    iterations     INTEGER NOT NULL,
+    verifier       BLOB,
+    nonce          BLOB,
+    data           BLOB,                             -- the encrypted copy of the note; NULL when it is in the content store (data_sha)
+    open           INTEGER NOT NULL DEFAULT 0,
+    wrapped_key    BLOB,                             -- the note's random data key, encrypted under the key the secret makes (nonce first)
+    data_sha       TEXT,                             -- the SHA-256 naming the file of the encrypted copy in the content store (version 69)
+    kdf            TEXT,                             -- key derivation parameters ('pbkdf2' or 'argon2id:<m>:<t>:<p>', version 81)
+    aad_version    INTEGER NOT NULL DEFAULT 0,       -- 0: legacy optional/empty AAD; 1: strict note-bound AES-GCM AAD (version 93)
+    aad_note_id    TEXT,                             -- original note id whose AAD binds a locked conflict copy (NULL: this note_id)
+    aad_origin_ver INTEGER                           -- original note version that produced the conflict copy id (NULL: not a conflict copy)
   )
   ''';
 
@@ -1243,6 +1246,13 @@ const List<String> _v90Indexes = [
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // AAD-versioned note lock binding and locked conflict-copy origin tracking (SealedLock v3)
+  92: [
+    _createNoteLocks,
+    'ALTER TABLE note_locks ADD COLUMN aad_version INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE note_locks ADD COLUMN aad_note_id TEXT',
+    'ALTER TABLE note_locks ADD COLUMN aad_origin_ver INTEGER',
+  ],
   // the concepts of the notes, their relations and the kept answers to which names are one
   91: _conceptTables,
   // indexes for sync, tasks, reminders, sharing, file GC, and note sorting

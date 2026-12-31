@@ -276,7 +276,14 @@ void main() {
   });
 
   group('SealedLock versioning', () {
-    LockRow makeLock({required int iterations, String? kdf}) => LockRow(
+    LockRow makeLock({
+      required int iterations,
+      String? kdf,
+      int aadVersion = 0,
+      String? aadNoteId,
+      int? aadOriginVersion,
+    }) =>
+        LockRow(
           mode: 2,
           salt: Uint8List.fromList(List.filled(16, 7)),
           iterations: iterations,
@@ -284,15 +291,21 @@ void main() {
           data: Uint8List.fromList(List.filled(32, 9)),
           wrappedKey: Uint8List.fromList(List.filled(60, 5)),
           kdf: kdf,
+          aadVersion: aadVersion,
+          aadNoteId: aadNoteId,
+          aadOriginVersion: aadOriginVersion,
         );
 
-    test('round-trips v1 (PBKDF2) and v2 (Argon2id)', () {
+    test('round-trips v1 (PBKDF2), v2 (Argon2id), and v3 (AAD-bound)', () {
       final v1Legacy = makeLock(iterations: 1000, kdf: null);
       final v1Encoded = SealedLock.encode(v1Legacy);
       expect(v1Encoded[7], SealedLock.version);
       final v1Decoded = SealedLock.decode(v1Encoded)!;
       expect(v1Decoded.iterations, 1000);
       expect(v1Decoded.kdf, isNull);
+      expect(v1Decoded.aadVersion, 0);
+      expect(v1Decoded.aadNoteId, isNull);
+      expect(v1Decoded.aadOriginVersion, isNull);
 
       final v1Explicit = makeLock(iterations: 250000, kdf: 'pbkdf2');
       final v1ExpEncoded = SealedLock.encode(v1Explicit);
@@ -305,9 +318,42 @@ void main() {
       final v2Decoded = SealedLock.decode(v2Encoded)!;
       expect(v2Decoded.iterations, 2);
       expect(v2Decoded.kdf, 'argon2id:19456:2:1');
+      expect(v2Decoded.aadVersion, 0);
+
+      final v3Pbkdf2 = makeLock(iterations: 250000, kdf: 'pbkdf2', aadVersion: 1);
+      final v3Pbkdf2Encoded = SealedLock.encode(v3Pbkdf2);
+      expect(v3Pbkdf2Encoded[7], SealedLock.versionAad);
+      final v3Pbkdf2Decoded = SealedLock.decode(v3Pbkdf2Encoded)!;
+      expect(v3Pbkdf2Decoded.iterations, 250000);
+      expect(v3Pbkdf2Decoded.kdf, 'pbkdf2');
+      expect(v3Pbkdf2Decoded.aadVersion, 1);
+      expect(v3Pbkdf2Decoded.aadNoteId, isNull);
+      expect(v3Pbkdf2Decoded.aadOriginVersion, isNull);
+
+      final v3Argon2 = makeLock(iterations: 2, kdf: 'argon2id:19456:2:1', aadVersion: 1);
+      final v3Argon2Encoded = SealedLock.encode(v3Argon2);
+      expect(v3Argon2Encoded[7], SealedLock.versionAad);
+      final v3Argon2Decoded = SealedLock.decode(v3Argon2Encoded)!;
+      expect(v3Argon2Decoded.iterations, 2);
+      expect(v3Argon2Decoded.kdf, 'argon2id:19456:2:1');
+      expect(v3Argon2Decoded.aadVersion, 1);
+
+      final v3Origin = makeLock(
+        iterations: 2,
+        kdf: 'argon2id:19456:2:1',
+        aadVersion: 1,
+        aadNoteId: 'origin-note-1',
+        aadOriginVersion: 42000,
+      );
+      final v3OriginEncoded = SealedLock.encode(v3Origin);
+      expect(v3OriginEncoded[7], SealedLock.versionAad);
+      final v3OriginDecoded = SealedLock.decode(v3OriginEncoded)!;
+      expect(v3OriginDecoded.aadVersion, 1);
+      expect(v3OriginDecoded.aadNoteId, 'origin-note-1');
+      expect(v3OriginDecoded.aadOriginVersion, 42000);
     });
 
-    test('rejects v2 with missing, invalid, non-string, or out-of-bounds kdf', () {
+    test('rejects invalid v1/v2/v3 fields and unknown v4 version', () {
       Uint8List raw(int ver, Map<String, Object?> extra) => Uint8List.fromList([
             ...ascii.encode('UNILOCK'),
             ver,
@@ -331,7 +377,26 @@ void main() {
       expect(SealedLock.decode(raw(2, {'kdf': 'argon2id:64:2:9'})), isNull);
       expect(SealedLock.decode(raw(1, {'kdf': 42})), isNull);
       expect(SealedLock.decode(raw(1, {'kdf': 'argon2id:999999:2:1'})), isNull);
+      // v1/v2 must reject AAD / origin fields
+      expect(SealedLock.decode(raw(1, {'aad': 1})), isNull);
+      expect(SealedLock.decode(raw(1, {'origin': 'n1', 'originVer': 10})), isNull);
+      expect(SealedLock.decode(raw(2, {'kdf': 'argon2id:19456:2:1', 'aad': 1})), isNull);
+      expect(SealedLock.decode(raw(2, {'kdf': 'argon2id:19456:2:1', 'origin': 'n1', 'originVer': 10})), isNull);
+      // v3 requires aad == 1 and paired valid origin/originVer
       expect(SealedLock.decode(raw(3, {'kdf': 'argon2id:19456:2:1'})), isNull);
+      expect(SealedLock.decode(raw(3, {'kdf': 'argon2id:19456:2:1', 'aad': 0})), isNull);
+      expect(SealedLock.decode(raw(3, {'kdf': 'argon2id:19456:2:1', 'aad': 2})), isNull);
+      expect(SealedLock.decode(raw(3, {'kdf': 'argon2id:19456:2:1', 'aad': '1'})), isNull);
+      expect(SealedLock.decode(raw(3, {'kdf': 'argon2id:19456:2:1', 'aad': 1, 'kdf_bad': true})), isNotNull);
+      expect(SealedLock.decode(raw(3, {'kdf': 123, 'aad': 1})), isNull);
+      expect(SealedLock.decode(raw(3, {'kdf': 'argon2id:999999:2:1', 'aad': 1})), isNull);
+      expect(SealedLock.decode(raw(3, {'kdf': 'argon2id:19456:2:1', 'aad': 1, 'origin': 'n1'})), isNull);
+      expect(SealedLock.decode(raw(3, {'kdf': 'argon2id:19456:2:1', 'aad': 1, 'originVer': 10})), isNull);
+      expect(SealedLock.decode(raw(3, {'kdf': 'argon2id:19456:2:1', 'aad': 1, 'origin': '', 'originVer': 10})), isNull);
+      expect(SealedLock.decode(raw(3, {'kdf': 'argon2id:19456:2:1', 'aad': 1, 'origin': 123, 'originVer': 10})), isNull);
+      expect(SealedLock.decode(raw(3, {'kdf': 'argon2id:19456:2:1', 'aad': 1, 'origin': 'n1', 'originVer': '10'})), isNull);
+      // v4 is unknown and rejected
+      expect(SealedLock.decode(raw(4, {'kdf': 'argon2id:19456:2:1', 'aad': 1})), isNull);
     });
   });
 

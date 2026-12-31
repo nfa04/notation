@@ -66,7 +66,7 @@ extension _EditorSemantics on _FixedPageNoteEditorState {
   String _pageLabel(int pageIndex) {
     final strokes = (_strokesPerPage[pageIndex] ?? const <DrawingStroke>[]).length;
     final text = [
-      for (final r in _ink?.readings() ?? const <({InkCluster block, String? text, String? latex})>[])
+      for (final r in _inkFeatures.ink?.readings() ?? const <({InkCluster block, String? text, String? latex})>[])
         if (r.block.page == pageIndex && (r.text ?? r.latex) != null) (r.text ?? r.latex)!,
       for (final b in _textBoxesPerPage[pageIndex] ?? const <TextBoxWidgetModel>[])
         if (b.text.trim().isNotEmpty) b.text.trim(),

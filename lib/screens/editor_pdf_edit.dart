@@ -506,7 +506,7 @@ extension _PdfEdit on _FixedPageNoteEditorState {
       future: _getOrLoadPage(index),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
-          return SizedBox(width: _paperWidth, height: _heightOf(index), child: _PageSpinner(label: tr('Loading Page {n}...', {'n': index + 1})));
+          return SizedBox(width: _paperWidth, height: _heightOf(index), child: EditorPageSpinner(label: tr('Loading Page {n}...', {'n': index + 1})));
         }
         final data = snapshot.data!;
         final scale = _paperWidth / data.pageWidth;

@@ -52,7 +52,7 @@ void main() {
 
   testWidgets('both readers read real handwritten formulas', (tester) async {
     await tester.runAsync(() async {
-      final vocabulary = GlmVocabulary.parse(File('assets/glm_ocr/vocab.txt').readAsStringSync());
+      final vocabulary = GlmVocabulary.parse(File('test/fixtures/glm_ocr/vocab.txt').readAsStringSync());
       final glm = GlmOnnxReader();
       final teller = MathService(defaultModel: FormulaModel.texteller, tellerDirectory: () async => Directory(mathDir));
       await teller.load();

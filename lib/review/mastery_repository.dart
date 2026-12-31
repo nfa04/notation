@@ -4,9 +4,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../data/learning_repository.dart';
 import '../data/page_move_repository.dart';
+import '../data/repo_changes.dart';
 import '../util/whole_number.dart';
 import '../core/new_id.dart';
 import '../core/page_moves.dart';
+
+export '../data/repo_changes.dart' show masteryChangedElsewhere;
 
 /// One piece of evidence that something is known: a graded quiz answer or a marked exam question, at a place in a note.
 class MasteryEntry {
@@ -56,18 +59,13 @@ class MasteryEntry {
       );
 }
 
-final _changedElsewhere = StreamController<void>.broadcast();
-
-/// Says that evidence was changed by something else than a [MasteryRepository] (a sync), so that what shows it looks again.
-void masteryChangedElsewhere() => _changedElsewhere.add(null);
-
 /// The evidence log (table `mastery_log`): what quizzes and mock exams showed of what is known, as rows with a place and a score. Only
 /// added to, never changed; it goes with its note (see `NoteRepository.deleteNote`) and travels between devices as a union (see `MasterySync`).
 class MasteryRepository {
   final Database _db;
 
   MasteryRepository(this._db) {
-    _changedElsewhere.stream.listen((_) => _changed());
+    masteryChangedElsewhereStream.listen((_) => _changed());
     PageMoveStore(_db).changes.listen((_) => _changed());
     // (where a problem of a sheet is about decides where its rows count)
     LearningRepository(_db).changes.where((g) => g.any((x) => x.startsWith(LearningRepository.sheetPrefix))).listen((_) => _changed());

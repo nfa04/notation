@@ -67,7 +67,9 @@ The parts below are each sound alone; the bugs were where two of them meet. Who 
   the editor. The one exception is a look for a newer copy that the editor asked for, and it is asked again just before the write
   (`applyNote(allow:)`). Never keep such a permission in shared state: another sync may be running.
 * **Who loads a note, changes it and saves it** without an editor passes `expectedUpdatedAt` to `saveNote` and starts again on a
-  conflict. The editor does not: on a conflict `saveNote` returns without having written.
+  conflict. The editor also passes `expectedUpdatedAt` (from `_dbStamp`), refreshes `_dbStamp` after its own auxiliary writes
+  (`setNoteThemeImage`, `keepAi`, `saveInkText`, lock changes), and on a conflict preserves concurrent external edits as a conflict copy
+  before retrying once (or warns without resurrecting if the note was deleted elsewhere).
 * **A folder's parent** comes from other devices and may lead in a circle. What walks up the parents stops at one it has seen, and
   `NoteRepository.cutFolderCircles` runs after a sync that took folders in.
 * **A file named in a table** is safe from the clean-up only if `FileGc` looks in that column.

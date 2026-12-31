@@ -14,21 +14,7 @@ const _above = {
 };
 
 /// The imports that go against it still. This list may only get shorter: when one is gone, its line is taken out; none is added.
-const _still = {
-  'data/audio_repository.dart -> transcript/recording_transcript.dart',
-  'data/audio_repository.dart -> transcript/said_around.dart',
-  'data/audio_repository.dart -> transcript/spoken.dart',
-  'data/card_repository.dart -> ai/flashcards.dart',
-  'data/card_repository.dart -> review/study_plan.dart',
-  'data/hidden_text.dart -> lock/lock_crypto.dart',
-  'data/learning_repository.dart -> review/mastery_repository.dart',
-  'data/locked_study.dart -> devicesync/card_sync.dart',
-  'data/locked_study.dart -> devicesync/learning_sync.dart',
-  'data/note_file_service.dart -> cloudsync/cloud_folder.dart',
-  'data/note_file_service.dart -> export/backup_zip.dart',
-  'data/note_file_service.dart -> transcript/recording_transcript.dart',
-  'data/note_repository.dart -> review/mastery_repository.dart',
-};
+const _still = <String>{};
 
 void main() {
   test('the lower layers do not import what is built on them', () {

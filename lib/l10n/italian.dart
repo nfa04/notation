@@ -7601,4 +7601,7 @@ const italianTexts = <String, String>{
   'Right margin': 'Margine destro',
   'Top margin': 'Margine superiore',
   'Bottom margin': 'Margine inferiore',
+  'conflict copy': 'copia in conflitto',
+  'This note was deleted elsewhere.': 'Questa nota è stata eliminata altrove.',
+  'This note was changed elsewhere; the other version was kept as a copy.': 'Questa nota è stata modificata altrove; l\'altra versione è stata salvata come copia.',
 };

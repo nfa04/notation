@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import '../data/note_file_service.dart';
+
 /// A folder on cloud storage the devices of one person can all reach, as the sync through a folder (see `FolderSync`) uses it:
 /// named files in directories below a root, read, written and removed one at a time. Paths are written `dir/name` with `/`; the
 /// root is the folder the person chose and is made when the first file is written.
@@ -196,3 +198,23 @@ const kSyncDir = '.notation-sync';
 /// Whether a move from [from] to [to] cannot be done because one path is inside the other (a directory into itself, or onto a directory
 /// that holds it, where replacing the target would remove the source with it).
 bool movesIntoItself(String from, String to) => to.startsWith('$from/') || from.startsWith('$to/');
+
+extension NoteFileCloudExport on NoteFileService {
+  /// Like [NoteFileService.exportInto], into a folder on cloud storage: returns the file name, or null if there is no such note.
+  Future<String?> exportIntoCloud(String noteId, CloudFolder folder) async {
+    final name = await fileNameForNote(noteId);
+    if (name == null) return null;
+    final bytes = await exportBytes(noteId);
+    if (bytes == null) return null;
+    await folder.write(name, bytes);
+    final tail = name.substring(name.lastIndexOf(' ('));
+    try {
+      for (final other in await folder.list('')) {
+        if (other != name && other.endsWith(tail)) await folder.delete(other);
+      }
+    } catch (_) {
+      // the folder cannot be listed: the new file is there all the same
+    }
+    return name;
+  }
+}

@@ -139,7 +139,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
   }) {
     final hit = _pageAt(global);
     if (hit == null) return;
-    _drag = _ElementDrag(
+    _drag = ElementDrag(
       pointer ?? _lastPointerDown,
       element,
       hit.local - topLeft,
@@ -496,7 +496,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       visualDensity: VisualDensity.compact,
                       onPressed: () => unawaited(_continueOnNextPage(b)),
                     ),
-                  _handWriteButton(b),
+                  _studyTools.handWriteButton(b),
                   IconButton(
                     key: const ValueKey('duplicate-text-box'),
                     icon: const Icon(Symbols.copy_all, size: 20),
@@ -560,8 +560,8 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                         return;
                       }
                       // (selected ink that is a link opens it)
-                      final link = _inkLinkAtPoint(pageIndex, r.topLeft + d.localPosition);
-                      if (link != null) unawaited(_openInkLink(link));
+                      final link = _inkFeatures.inkLinkAtPoint(pageIndex, r.topLeft + d.localPosition);
+                      if (link != null) unawaited(_inkFeatures.openInkLink(link));
                     },
                     child: box,
                   ),
@@ -610,7 +610,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
     if (strokes.isEmpty || bounds == null) return;
 
     // read ahead of time (see the automation "Read the writing and formulas ahead of time"): it is there at once
-    final ready = math ? _ink?.lookupMath(strokes) : _ink?.lookupText(strokes);
+    final ready = math ? _inkFeatures.ink?.lookupMath(strokes) : _inkFeatures.ink?.lookupText(strokes);
 
     if (ready == null && hw.status != HandwritingStatus.installed) {
       final ok = await showDialog<bool>(
@@ -691,13 +691,13 @@ extension _EditorSelection on _FixedPageNoteEditorState {
     }
 
     if (ready == null) {
-      final flag = ValueNotifier<bool>(_ink == null);
+      final flag = ValueNotifier<bool>(_inkFeatures.ink == null);
       started = flag;
       final opened = DateTime.now();
       showGeneralDialog<void>(
         context: context,
         barrierDismissible: false,
-        pageBuilder: (context, _, _) => _DisposeOnUnmount(
+        pageBuilder: (context, _, _) => DisposeOnUnmount(
           onDispose: () {
             waitDisposed = true;
             flag.dispose();
@@ -748,12 +748,12 @@ extension _EditorSelection on _FixedPageNoteEditorState {
     try {
       // (one job at a time with what is being read in the background)
       text = ready ??
-          await (_ink?.exclusive(() {
+          await (_inkFeatures.ink?.exclusive(() {
                 if (!waitDisposed) started?.value = true;
                 return hw.recognize(strokes);
               }) ??
               hw.recognize(strokes));
-      if (ready == null) _ink?.remember(strokes, text, math: math);
+      if (ready == null) _inkFeatures.ink?.remember(strokes, text, math: math);
     } catch (e) {
       closeBusy();
       messenger.showSnackBar(
@@ -770,7 +770,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
           builder: (context) => _RecognizedTextDialog(
             initialText: text,
             math: math,
-            onSolve: (current) => _solveDialog(context, current),
+            onSolve: (current) => _refs.solveDialog(context, current),
           ),
         );
     if (choice == null || choice.text.trim().isEmpty || !mounted) return;
@@ -780,7 +780,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
     if (choice.show) {
       // (read again block by block unless what it says was typed over, or is a formula: the field has it without its dollar signs)
       final typed = result != text.trim();
-      return _showAsText(page, strokes, read: typed || math ? shown : null, typed: typed);
+      return _inkFeatures.showAsText(page, strokes, read: typed || math ? shown : null, typed: typed);
     }
     _addTextBoxAt(
       page,
@@ -796,27 +796,6 @@ extension _EditorSelection on _FixedPageNoteEditorState {
       });
     }
   }
-}
-
-class _DisposeOnUnmount extends StatefulWidget {
-  final VoidCallback onDispose;
-  final Widget child;
-
-  const _DisposeOnUnmount({required this.onDispose, required this.child});
-
-  @override
-  State<_DisposeOnUnmount> createState() => _DisposeOnUnmountState();
-}
-
-class _DisposeOnUnmountState extends State<_DisposeOnUnmount> {
-  @override
-  void dispose() {
-    widget.onDispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }
 
 class _RecognizedTextDialog extends StatefulWidget {

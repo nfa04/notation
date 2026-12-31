@@ -23,7 +23,7 @@ import 'support/selection_more.dart';
 HandwritingService fakeService(Directory dir, {bool installed = true, List<List<int>>? tokens}) {
   if (installed) {
     Directory('${dir.path}/m').createSync(recursive: true);
-    for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin']) {
+    for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin', 'tokenizer.json']) {
       File('${dir.path}/m/$f').writeAsBytesSync([1]);
     }
   }

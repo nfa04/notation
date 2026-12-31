@@ -87,7 +87,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       tooltip: below ? tr('Open another note below this one') : tr('Open another note beside this one'),
       visualDensity: _barDensity,
       icon: Icon(below ? Symbols.horizontal_split : Symbols.vertical_split, size: 20),
-      onPressed: _chooseNoteBeside,
+      onPressed: _panelActions.chooseNoteBeside,
     );
   }
 
@@ -130,7 +130,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         key: const ValueKey('add-truth-table'),
         tooltip: tr('Make the truth table of a formula'),
         icon: const Icon(Symbols.grid_on, size: 20),
-        onPressed: _insertTruthTable,
+        onPressed: _studyTools.insertTruthTable,
       ),
       if (_on(Feature.images))
       IconButton(
@@ -144,7 +144,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         key: const ValueKey('stamps'),
         tooltip: tr('Stamps: drawings kept to put on a page again'),
         icon: Icon(Symbols.approval, size: 20, color: _stampsOpen ? Theme.of(context).colorScheme.primary : null),
-        onPressed: _openStamps,
+        onPressed: _panelActions.openStamps,
       ),
 
       if (_on(Feature.themeImages) && !_infinite)
@@ -160,16 +160,16 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           key: const ValueKey('ideas-button'),
           tooltip: tr('Ideas from the assistant: colours, drawing prompts, characters, stories'),
           icon: const Icon(Symbols.lightbulb_outline, size: 20),
-          onPressed: _openIdeas,
+          onPressed: _studyTools.openIdeas,
         ),
       ],
       'note': [
-      if (_canShapePages || (!_infinite && _cardsOn)) _pagesMenu() else IconButton(key: const ValueKey('replay-writing'), tooltip: tr('Replay writing'), icon: const Icon(Symbols.replay, size: 20), onPressed: _replayWriting),
-      if (_on(Feature.outline) && (widget.bookmarks != null || widget.links != null)) _outlineButton(),
-      if (!_infinite && _on(Feature.present)) _playPagesButton(),
-      if ((widget.audio != null || widget.speech != null || widget.readAloud != null) && _on(Feature.audio)) _soundButton(),
+      if (_canShapePages || (!_infinite && _studyTools.cardsOn)) _pagesMenu() else IconButton(key: const ValueKey('replay-writing'), tooltip: tr('Replay writing'), icon: const Icon(Symbols.replay, size: 20), onPressed: _panelActions.replayWriting),
+      if (_on(Feature.outline) && (widget.bookmarks != null || widget.links != null)) _panelActions.outlineButton(),
+      if (!_infinite && _on(Feature.present)) _panelActions.playPagesButton(),
+      if ((widget.audio != null || widget.speech != null || widget.readAloud != null) && _on(Feature.audio)) _media.soundButton(),
       if (AppScope.maybeOf(context)?.focus case final focus?) FocusStartButton(focus: focus, placeNow: () => FocusPlace(noteId: widget.noteId, page: _infinite ? null : _penPage)),
-      if (widget.ai != null && _on(Feature.translate)) _translateButton(),
+      if (widget.ai != null && _on(Feature.translate)) _refs.translateButton(),
       if (widget.reminders != null && _on(Feature.reminders))
         IconButton(
           key: const ValueKey('remind-note'),
@@ -186,7 +186,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           icon: const Icon(Symbols.subtitles, size: 20),
           onPressed: _addTranscript,
         ),
-      if (widget.locks != null && _on(Feature.lock)) _lockButton(),
+      if (widget.locks != null && _on(Feature.lock)) _panelActions.lockButton(),
       ?_extensionsMenu(),
       IconButton(
         key: const ValueKey('trash-note'),
@@ -262,12 +262,12 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         icon: const Icon(Symbols.text_fields_rounded, size: 20),
         onPressed: _addTextBoxHere,
       ),
-      if (_isBoard)
+      if (_panelActions.isBoard)
       IconButton(
         key: const ValueKey('add-note-card'),
         tooltip: tr('Add a note card'),
         icon: const Icon(Symbols.sticky_note_2, size: 20),
-        onPressed: _addNoteCard,
+        onPressed: _panelActions.addNoteCard,
       ),
       if (_on(Feature.tables))
       IconButton(
@@ -281,16 +281,16 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         key: const ValueKey('add-diagram'),
         tooltip: tr('Make a mind map or a flowchart from a text'),
         icon: const Icon(Symbols.account_tree, size: 20),
-        onPressed: _insertDiagram,
+        onPressed: _studyTools.insertDiagram,
       ),
       if (_on(Feature.images))
       PopupMenuButton<String>(
         key: const ValueKey('scan-menu'),
         tooltip: tr('Scan a page or read text from a picture'),
         icon: const Icon(Symbols.document_scanner, size: 20),
-        onSelected: _scanAction,
+        onSelected: _panelActions.scanAction,
         itemBuilder: (_) => [
-          if (_hasCamera) PopupMenuItem(value: 'camera', child: Text('Scan a page with the camera')),
+          if (_panelActions.hasCamera) PopupMenuItem(value: 'camera', child: Text('Scan a page with the camera')),
           PopupMenuItem(value: 'file', child: Text('Scan a page from a picture...')),
           PopupMenuItem(value: 'read', child: Text('Read text from a picture...')),
         ],
@@ -411,13 +411,13 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           key: const ValueKey('history-button'),
           tooltip: tr('History of this note'),
           icon: Icon(Symbols.history, size: 20, color: _historyOpen ? Theme.of(context).colorScheme.primary : null),
-          onPressed: _openHistory,
+          onPressed: _panelActions.openHistory,
         ),
       ],
       'files': [
-      ?_quotesButton(),
-      ?_citationsButton(),
-      ?_bibliographyButton(),
+      ?_refs.quotesButton(),
+      ?_refs.citationsButton(),
+      ?_refs.bibliographyButton(),
       // the file: the PDF it is made from and the one it makes
       if (_pdfTable != null) ...[
         _pdfFilesMenu(),
@@ -641,7 +641,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
     );
     final pageLeft = _pagesLeft;
     final room = _pageRoom;
-    return _BuiltPage(
+    return EditorBuiltPage(
       index: index,
       onShown: _pageBuilt,
       child: Listener(
@@ -728,7 +728,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       key: const ValueKey('text-view'),
       color: const Color(0xFFFFFFFF), // (the paper of the pages, which is white also in the dark theme),
       child: SingleChildScrollView(
-        controller: _pageScroll,
+        controller: _textScroll,
         child: DocumentSheet(
           controller: _documentController,
           width: box.maxWidth,
@@ -738,12 +738,12 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           marginRight: _documentInsets.$3, // (room for the rail of the margin)
           marginTop: 12,
           marginBottom: 96,
-          menuBuilder: (context, menu) => _calculateMenu(_MenuOn.blocks(menu), _documentController),
-          onLink: _openLink,
-          onCitation: (run) => _editCitation(_documentController, run),
+          menuBuilder: (context, menu) => _refs.calculateMenu(EditorMenuOn.blocks(menu), _documentController),
+          onLink: _refs.openLink,
+          onCitation: (run) => _refs.editCitation(_documentController, run),
           spell: widget.spell,
           blocksKey: _documentEditor,
-          onContent: _insertKeyboardPicture,
+          onContent: _media.insertKeyboardPicture,
           onLaidOut: _documentLaidOut,
           undoController: _documentUndo,
           onUndoTriggered: _absorbMeta,
@@ -775,7 +775,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           : SizedBox(
               width: _paperWidth,
               height: _heightOf(index),
-              child: _PageSpinner(label: tr('Loading Page {n}...', {'n': index + 1})),
+              child: EditorPageSpinner(label: tr('Loading Page {n}...', {'n': index + 1})),
             ),
     );
   }

@@ -74,6 +74,9 @@ class LockRepository {
       open: (r['open'] as int) == 1,
       wrappedKey: r['wrapped_key'] == null ? null : Uint8List.fromList(r['wrapped_key'] as List<int>),
       kdf: r['kdf'] as String?,
+      aadVersion: (r['aad_version'] as int?) ?? 0,
+      aadNoteId: r['aad_note_id'] as String?,
+      aadOriginVersion: r['aad_origin_ver'] as int?,
     );
   }
 
@@ -85,16 +88,28 @@ class LockRepository {
   }
 
   /// Writes only the encrypted copy of a note that is open (every save of it does), leaving the rest of its lock as it is.
-  Future<void> putSealed(String id, Uint8List nonce, Uint8List data) {
+  Future<void> putSealed(String id, Uint8List nonce, Uint8List data, {int? aadVersion}) {
     // (without a store the bytes stay in the row, and nothing else is looked at: no extra step on the way)
-    if (_blobs == null) return _db.update('note_locks', {'nonce': nonce, 'data': data, 'data_sha': null}, where: 'note_id = ?', whereArgs: [id]);
-    return _putSealedInStore(id, nonce, data);
+    if (_blobs == null) {
+      return _db.update(
+        'note_locks',
+        {'nonce': nonce, 'data': data, 'data_sha': null, 'aad_version': ?aadVersion},
+        where: 'note_id = ?',
+        whereArgs: [id],
+      );
+    }
+    return _putSealedInStore(id, nonce, data, aadVersion: aadVersion);
   }
 
-  Future<void> _putSealedInStore(String id, Uint8List nonce, Uint8List data) async {
+  Future<void> _putSealedInStore(String id, Uint8List nonce, Uint8List data, {int? aadVersion}) async {
     final was = await BlobColumn.lockData.shaOf(_db, id);
     // (the file is whole before the row points to it)
-    await _db.update('note_locks', {'nonce': nonce, ...await BlobColumn.lockData.pack(_blobs, data)}, where: 'note_id = ?', whereArgs: [id]);
+    await _db.update(
+      'note_locks',
+      {'nonce': nonce, ...await BlobColumn.lockData.pack(_blobs, data), 'aad_version': ?aadVersion},
+      where: 'note_id = ?',
+      whereArgs: [id],
+    );
     await BlobColumn.release(_db, _blobs, was);
   }
 
@@ -193,6 +208,9 @@ class LockRepository {
             'open': lock.open ? 1 : 0,
             'wrapped_key': lock.wrappedKey,
             'kdf': lock.kdf,
+            'aad_version': lock.aadVersion,
+            'aad_note_id': lock.aadNoteId,
+            'aad_origin_ver': lock.aadOriginVersion,
           },
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
@@ -388,8 +406,52 @@ class LockRow {
   /// Key derivation parameters (`'pbkdf2'`, `'argon2id:<m>:<t>:<p>'`, or null for legacy PBKDF2).
   final String? kdf;
 
-  const LockRow({required this.mode, required this.salt, required this.iterations, this.verifier, this.nonce, this.data, this.open = false, this.wrappedKey, this.kdf});
+  /// Associated-data binding version: `0` for legacy optional/empty AAD, `1` for strict note-bound AES-GCM AAD.
+  final int aadVersion;
 
-  LockRow copyWith({Uint8List? nonce, Uint8List? data, bool? open, String? kdf}) => LockRow(
-      mode: mode, salt: salt, iterations: iterations, verifier: verifier, nonce: nonce ?? this.nonce, data: data ?? this.data, open: open ?? this.open, wrappedKey: wrappedKey, kdf: kdf ?? this.kdf);
+  /// Original note ID whose AAD binds a locked conflict copy (null when bound to the row's own `note_id`).
+  final String? aadNoteId;
+
+  /// Original note version that produced the conflict copy ID (null when not a conflict copy).
+  final int? aadOriginVersion;
+
+  const LockRow({
+    required this.mode,
+    required this.salt,
+    required this.iterations,
+    this.verifier,
+    this.nonce,
+    this.data,
+    this.open = false,
+    this.wrappedKey,
+    this.kdf,
+    this.aadVersion = 0,
+    this.aadNoteId,
+    this.aadOriginVersion,
+  });
+
+  LockRow copyWith({
+    Uint8List? nonce,
+    Uint8List? data,
+    bool? open,
+    String? kdf,
+    int? aadVersion,
+    String? aadNoteId,
+    int? aadOriginVersion,
+    bool clearAadOrigin = false,
+  }) =>
+      LockRow(
+        mode: mode,
+        salt: salt,
+        iterations: iterations,
+        verifier: verifier,
+        nonce: nonce ?? this.nonce,
+        data: data ?? this.data,
+        open: open ?? this.open,
+        wrappedKey: wrappedKey,
+        kdf: kdf ?? this.kdf,
+        aadVersion: aadVersion ?? this.aadVersion,
+        aadNoteId: clearAadOrigin ? null : (aadNoteId ?? this.aadNoteId),
+        aadOriginVersion: clearAadOrigin ? null : (aadOriginVersion ?? this.aadOriginVersion),
+      );
 }

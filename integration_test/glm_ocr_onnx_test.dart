@@ -35,7 +35,7 @@ int _distance(String a, String b) {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  final vocabulary = GlmVocabulary.parse(File('assets/glm_ocr/vocab.txt').readAsStringSync());
+  final vocabulary = GlmVocabulary.parse(File('test/fixtures/glm_ocr/vocab.txt').readAsStringSync());
   Future<List<String>> read(List<GlmPicture> pics) async {
     final watch = Stopwatch()..start();
     final tokens = await GlmOnnxReader(keepOpen: Duration.zero).read('$modelDir/vision.onnx', '$modelDir/text.onnx', '$modelDir/embeddings.bin', pics);

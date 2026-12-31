@@ -22,7 +22,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('where the time of a line goes', (tester) async {
-    final vocabulary = GlmVocabulary.parse(File('assets/glm_ocr/vocab.txt').readAsStringSync());
+    final vocabulary = GlmVocabulary.parse(File('test/fixtures/glm_ocr/vocab.txt').readAsStringSync());
     final truth = {
       for (final l in File('$linesDir/truth.tsv').readAsLinesSync().where((l) => l.contains('\t'))) l.split('\t')[0]: l.split('\t')[1],
     };

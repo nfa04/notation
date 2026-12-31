@@ -156,9 +156,9 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
   /// The bar at the bottom of the screen: the formatting bar for the Markdown being edited, and the bottom toolbar. On a phone the
   /// toolbar starts with the "+" button, and Draw and Document have it in their own rows instead.
   Widget? _bottomBars() {
-    final formatting = _bottomBar();
+    final formatting = _refs.bottomBar();
     final phone = _phoneBars;
-    if (phone && (_mode == CanvasInteractionMode.draw || _documentBarAtSide)) return formatting;
+    if (phone && (_mode == CanvasInteractionMode.draw || _refs.documentBarAtSide)) return formatting;
     final buttons = _toolbarBottomIds().isEmpty ? <Widget>[] : _toolbarButtons(context, bottom: true);
     if (buttons.isEmpty && !phone) return formatting;
     final strip = _buttonStrip(buttons, key: const ValueKey('bottom-strip'), center: !phone);
@@ -204,7 +204,7 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
       _toolbarBottom = placed.$2;
       _toolbarHidden = {...target.hidden};
     });
-    _syncMathCheck(); // (the check of the maths is a tool too)
+    _math.syncMathCheck(); // (the check of the maths is a tool too)
     await _saveToolbar();
   }
 
@@ -544,7 +544,7 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
         _toolbarProfiles = saved.profiles;
         _activeToolbarProfile = saved.active;
       });
-      _syncMathCheck();
+      _math.syncMathCheck();
       return;
     }
     // (to this device alone: what is in front of the person is kept for it, and the shared one is left as it is)
@@ -558,7 +558,7 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
       _toolbarProfiles = profiles;
       _activeToolbarProfile = active;
     });
-    _syncMathCheck();
+    _math.syncMathCheck();
     await _saveToolbar();
   }
 }

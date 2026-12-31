@@ -7,7 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/cloze.dart';
-import '../ai/flashcards.dart';
+import '../models/flashcard.dart';
 import '../core/fsrs.dart';
 import '../core/spaced_repetition.dart';
 import 'cited_places_repository.dart';
@@ -18,7 +18,7 @@ import 'picture_refs.dart';
 import 'repo_changes.dart';
 import 'settings_repository.dart';
 import '../core/page_moves.dart';
-import '../review/study_plan.dart';
+import '../core/card_stats.dart';
 import '../util/whole_number.dart';
 
 /// A flashcard kept for review, with its place in the schedule.

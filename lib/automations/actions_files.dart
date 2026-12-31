@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'dart:io';
 
+import '../cloudsync/cloud_folder.dart';
 import '../export/library_backup.dart';
 import '../export/markdown_mirror.dart';
 import '../l10n/language.dart';

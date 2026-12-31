@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/hlc.dart';
-import '../review/mastery_repository.dart' show MasteryEntry;
+import '../core/new_id.dart';
 import '../util/whole_number.dart';
 import 'cited_places_repository.dart';
 import 'note_data.dart';
@@ -157,7 +157,7 @@ class LearningRepository {
   static int pagesSince(Map<String, Object?> data, int updatedAt) => data['pt'] is int ? data['pt'] as int : updatedAt;
 
   /// A random id for a new row.
-  static String newId() => MasteryEntry.newId();
+  static String newId() => newTimedId();
 
   static final _feeds = Expando<StreamController<Set<String>>>();
 

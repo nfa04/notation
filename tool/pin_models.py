@@ -4,7 +4,8 @@ import json, hashlib, urllib.request, re, sys
 repos = """onnx-community/PaddleOCR-VL-1.5-ONNX onnx-community/Qwen3-0.6B-ONNX Xenova/paraphrase-multilingual-MiniLM-L12-v2 Xenova/all-MiniLM-L6-v2
 onnx-community/whisper-tiny onnx-community/whisper-base monkt/paddleocr-onnx breezedeus/pix2text-mfr-1.5
 onnx-community/Qwen3.5-0.8B-Text-ONNX onnx-community/Qwen3.5-2B-ONNX onnx-community/Qwen3.5-4B-ONNX onnx-community/Qwen3-1.7B-ONNX
-onnx-community/Qwen2.5-0.5B-Instruct onnx-community/Qwen2.5-1.5B-Instruct onnx-community/Qwen3-4B-Instruct-2507-ONNX onnx-community/Qwen3-8B-ONNX onnx-community/Qwen3-14B-ONNX""".split()
+onnx-community/Qwen2.5-0.5B-Instruct onnx-community/Qwen2.5-1.5B-Instruct onnx-community/Qwen3-4B-Instruct-2507-ONNX onnx-community/Qwen3-8B-ONNX onnx-community/Qwen3-14B-ONNX
+zai-org/GLM-OCR""".split()
 def get(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent':'pin-script'}), timeout=60)
 out = {}

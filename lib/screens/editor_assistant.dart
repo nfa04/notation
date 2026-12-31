@@ -114,7 +114,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       ..restoreCards()
       ..restoreChat();
     if (widget.student case final student?) tellTutor(chat, student, noteId: id);
-    chat.checker = _checkForChat;
+    chat.checker = _math.checkForChat;
     return chat;
   }
 
@@ -370,10 +370,11 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       },
       onAddText: _addGenerated,
       onAddTask: widget.onAddTask,
-      onEdited: () => unawaited(_adoptStamp()),
+      onEdited: () => unawaited(_saveCtrl.enqueue(_refreshDbStamp)),
       cards: widget.cards,
       unread: _unreadInk(),
     );
+    if (!mounted) return;
     _generatedTick.value++; // (something may have been made, or made again)
   }
 
@@ -384,7 +385,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   /// What the AI made of the note: the "Made" tab of the assistant, opened at once.
   void _showMade() {
     _assistantMade.value = true;
-    if (!_assistantOpen || !_roomForSidePanel) _toggleAssistant();
+    if (!_assistantOpen || !_panelActions.roomForSidePanel) _toggleAssistant();
   }
 
   /// The "Made" tab of the assistant: what the AI made of the note and kept with it, and what it can make.
@@ -401,7 +402,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
         },
         top: widget.ai == null || _assistant == null ? null : SourcesMadeList(chat: _assistant!, noteAi: NoteAi(widget.repository, widget.ai!), noteId: widget.noteId, onAdd: onAdd ?? _addGenerated, onPlayMoment: onPlay ?? _openCitedMoment),
         onOpen: (kind) => _openNoteAi(kind),
-        onEdited: () => unawaited(_adoptStamp()),
+        onEdited: () => unawaited(_saveCtrl.enqueue(_refreshDbStamp)),
         onFlashcards: _on(Feature.flashcards) && _assistant != null
             ? () {
                 _assistantMade.value = false;
@@ -409,13 +410,6 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
               }
             : null,
       );
-
-  /// What the person wrote of what the AI made moved the note's time on (that is how the sync hears of it): it is this editor's own
-  /// change, not a newer copy to be read again (see [refreshFromStore]).
-  Future<void> _adoptStamp() async {
-    final t = await widget.repository.noteTimes(widget.noteId);
-    if (mounted && t != null && _dbStamp != null) _dbStamp = t.edited;
-  }
 
   /// Goes to [page] and lights up [quote], a few words of an answer's source, there (the assistant stays open).
   void _showPassage(int page, String quote) => unawaited(_showCitation(page, quote));
@@ -434,7 +428,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   /// Plays a cited moment of a recording of this note ([noteId] null or its own), or opens the note it is in.
   void _openCitedMoment(String? noteId, String audioId, int ms) {
     if (noteId == null || noteId == widget.noteId) {
-      unawaited(_playMoment(audioId, ms));
+      unawaited(_media.playMoment(audioId, ms));
     } else if (widget.onOpenMoment != null) {
       widget.onOpenMoment!(noteId, audioId, ms);
     } else {
@@ -445,8 +439,8 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   void _toggleAssistant() {
     final chat = _assistant;
     if (chat == null) return;
-    if (_roomForSidePanel) {
-      _toggleSidePanel(SidePanel.assistant);
+    if (_panelActions.roomForSidePanel) {
+      _panelActions.toggleSidePanel(SidePanel.assistant);
       return;
     }
     Navigator.of(context).push(MaterialPageRoute<void>(
@@ -509,7 +503,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
               Navigator.pop(context);
               // (once the note is laid out again under it)
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _showWorkLine(line);
+                if (mounted) _math.showWorkLine(line);
               });
             },
             made: (_) => _generatedPanel(onAdd: (text, target, {title}) {
@@ -599,16 +593,18 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     final answer = _assistant?.messages.where((m) => !m.fromUser && webWritten(m.text, m.web).trim() == text).lastOrNull;
     final cites = await citedPlacesOf(widget.repository, widget.noteId, text, sources: answer?.check?.sources ?? const []);
     final others = {for (final c in cites) c.noteId, ...?answer?.drew}..remove(widget.noteId);
-    if (others.isEmpty) {
-      await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now(), cites: cites));
-    } else {
-      // (it may say what is in another note, and has to go into the block of that one if it is locked)
-      final drawn = {...others, widget.noteId}..removeAll([for (final c in cites) c.noteId]);
-      await keepMade(widget.repository, keptKind, kept, [...cites, for (final id in drawn) CitedPlace(id)], noteId: widget.noteId);
-    }
-    await _adoptStamp();
-    _generatedTick.value++;
+    await _saveCtrl.enqueue(() async {
+      if (others.isEmpty) {
+        await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now(), cites: cites));
+      } else {
+        // (it may say what is in another note, and has to go into the block of that one if it is locked)
+        final drawn = {...others, widget.noteId}..removeAll([for (final c in cites) c.noteId]);
+        await keepMade(widget.repository, keptKind, kept, [...cites, for (final id in drawn) CitedPlace(id)], noteId: widget.noteId);
+      }
+      await _refreshDbStamp();
+    });
     if (!mounted) return;
+    _generatedTick.value++;
     final wide = MediaQuery.of(context).size.width >= _sidePanelFrom;
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
@@ -641,11 +637,14 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
 }
 
 /// What the assistant can do with the note that is open. It is the API of the extensions, for the whole note instead of a selection.
-class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi, _EditorWorkApi implements UndoApi, PlacingApi {
+class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi implements WorkCheckApi, UndoApi, PlacingApi {
   @override
   final _FixedPageNoteEditorState _editor;
 
   _EditorAgentApi(this._editor);
+
+  @override
+  Future<String> checkWork(int? page) => _editor._math.checkWork(page);
 
   @override
   bool get writesAreAi => true;

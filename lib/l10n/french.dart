@@ -7601,4 +7601,7 @@ const frenchTexts = <String, String>{
   'Right margin': 'Marge droite',
   'Top margin': 'Marge supérieure',
   'Bottom margin': 'Marge inférieure',
+  'conflict copy': 'copie de conflit',
+  'This note was deleted elsewhere.': 'Cette note a été supprimée ailleurs.',
+  'This note was changed elsewhere; the other version was kept as a copy.': 'Cette note a été modifiée ailleurs ; l\'autre version a été conservée en copie.',
 };

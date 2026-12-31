@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../lock/lock_crypto.dart';
+import '../core/lock_crypto.dart';
 import 'app_secure_storage.dart';
 import 'locked_study.dart';
 import 'settings_repository.dart';

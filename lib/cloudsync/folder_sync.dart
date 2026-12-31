@@ -505,8 +505,8 @@ class FolderSync {
       }
       if (theirs != null) {
         await library.rememberPeerSound(e.key, theirs.manifest.audio != null);
-        // (0.3.0 reads the locks and does not say so; only when it has transcripts is it known from its manifest)
-        await library.rememberPeerLocks(e.key, theirs.locks >= SealedLock.versionArgon2 || theirs.manifest.transcripts != null ? true : null, theirs: theirs.manifest);
+        // Only peers advertising SealedLock.versionAad can read strict AAD-bound locks written here; older peers have missing locks counted.
+        await library.rememberPeerLocks(e.key, theirs.locks >= SealedLock.versionAad ? true : null, theirs: theirs.manifest);
       }
     }
     if (audioChanged) await settings.set('$keyPrefix$_kAudioDevices', jsonEncode(audioDevices));
@@ -1659,7 +1659,7 @@ class FolderSync {
       'v': _shared ? sharedFormatVersion : (blobRefs.isEmpty ? formatVersion : blobFormatVersion),
       'device': deviceId,
       'name': deviceName,
-      if (library.carriesLocks) 'locks': SealedLock.versionArgon2,
+      if (library.carriesLocks) 'locks': SealedLock.versionAad,
       if (encrypted && book != null) 'devices': [for (final d in book!.published) d.toJson()],
       'm': (encrypted && failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty && failedMoves.isEmpty && failedLearn.isEmpty && failedAudio.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], outSettings, manifest.tombs,
                       lockedNotes: [for (final n in manifest.lockedNotes) if (!failed.contains(n.id)) n],

@@ -170,8 +170,8 @@ extension _EditorMarginPlaces on _FixedPageNoteEditorState {
 
   /// The handwriting of [cluster] as a selection says it: what was read of it, or read now.
   Future<SelectionReading?> _readBeside(InkCluster cluster) async {
-    var text = _ink?.lookupText(cluster.strokes)?.trim() ?? '';
-    final latex = _ink?.lookupMath(cluster.strokes)?.trim();
+    var text = _inkFeatures.ink?.lookupText(cluster.strokes)?.trim() ?? '';
+    final latex = _inkFeatures.ink?.lookupMath(cluster.strokes)?.trim();
     final reader = widget.handwriting;
     final ready = reader != null && reader.status == HandwritingStatus.installed;
     if (text.isEmpty && (latex ?? '').isEmpty && ready) {

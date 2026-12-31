@@ -15,8 +15,8 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     final strokes = List.of(_selection);
     return SelectionReading(
       kind: SelectionKind.ink,
-      text: _ink?.lookupText(strokes)?.trim() ?? '',
-      latex: _ink?.lookupMath(strokes)?.trim(),
+      text: _inkFeatures.ink?.lookupText(strokes)?.trim() ?? '',
+      latex: _inkFeatures.ink?.lookupMath(strokes)?.trim(),
       noteId: widget.noteId,
       page: _selectedStrokePage < 0 ? null : _selectedStrokePage,
       bounds: _selectionBounds(),
@@ -65,8 +65,8 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     }
     _assistantQuote.value = reading;
     _assistantMade.value = false;
-    if (_roomForSidePanel) {
-      if (!_assistantOpen) _toggleSidePanel(SidePanel.assistant);
+    if (_panelActions.roomForSidePanel) {
+      if (!_assistantOpen) _panelActions.toggleSidePanel(SidePanel.assistant);
     } else {
       _toggleAssistant();
     }
@@ -121,7 +121,7 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     // (of something that was said, the card rests on the moment)
     final added = await cards.addAll(widget.noteId, made, anchor: r.at != null ? CitedPlace.momentAnchor(r.audioId, r.at!) : (r.strokeIds.toList()..sort()).join(','));
     if (!mounted) return;
-    _offerMoreCards();
+    _studyTools.offerMoreCards();
     messenger.showSnackBar(SnackBar(
       key: const ValueKey('cards-made'),
       content: Text.verbatim(added == 0 ? tr('These cards are kept for review already.') : trCount(added, '{n} card kept for review', '{n} cards kept for review')),
@@ -135,7 +135,7 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     if (!mounted) return;
     final answer = await showDialog<({InkLink? link, bool remove})>(
       context: context,
-      builder: (context) => _InkLinkDialog(notes: notes, current: null, pages: _pageCount, titleOf: (id) => notes.where((n) => n.id == id).firstOrNull?.shownTitle),
+      builder: (context) => InkLinkDialog(notes: notes, current: null, pages: _pageCount, titleOf: (id) => notes.where((n) => n.id == id).firstOrNull?.shownTitle),
     );
     final link = answer?.link;
     if (link == null || !mounted) return;
@@ -175,7 +175,7 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
       link: link ?? run(() => _linkText(r)),
       copy: run(() => _copyReading(r)),
       // (handwriting only: the reading is laid where the ink is)
-      showAsText: r.kind == SelectionKind.ink && _selectedStrokePage >= 0 && _selection.any(isInkStroke) ? run(() => _showAsText(_selectedStrokePage, List.of(_selection))) : null,
+      showAsText: r.kind == SelectionKind.ink && _selectedStrokePage >= 0 && _selection.any(isInkStroke) ? run(() => _inkFeatures.showAsText(_selectedStrokePage, List.of(_selection))) : null,
       keys: keys,
     );
   }
@@ -230,8 +230,8 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
       _sharedHandlers(
         reading,
         anchor: _onPage(reading.page, reading.bounds),
-        makeCards: _canMakeCards ? () => unawaited(_makeCardsFromSelection()) : null,
-        link: _selection.isEmpty ? null : () => unawaited(_linkSelection()),
+        makeCards: _studyTools.canMakeCards ? () => unawaited(_studyTools.makeCardsFromSelection()) : null,
+        link: _selection.isEmpty ? null : () => unawaited(_inkFeatures.linkSelection()),
         keys: const {SharedAction.makeCards: ValueKey('make-cards-from-selection'), SharedAction.link: ValueKey('link-from-ink')},
       ),
     );
@@ -244,26 +244,26 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     }
 
     final hasSel = _selection.isNotEmpty;
-    add(widget.handwriting != null && hasSel, 'convert-to-text', _readyDot(Symbols.abc, math: false), 'Convert handwriting to text', () => _convertSelection(widget.handwriting!));
-    add(hasSel && _ink?.correctableKey(_selection) != null, 'correct-reading', const Icon(Symbols.edit), 'Correct what the handwriting says', () => unawaited(_correctReading(_ink!.correctableKey(_selection)!)));
-    add(widget.math != null && hasSel, 'convert-to-math', _readyDot(Symbols.functions, math: true), 'Convert a handwritten formula to LaTeX', () => _convertSelection(widget.math!, math: true));
-    add(widget.math != null && hasSel && _on(Feature.checkMaths), 'check-selected-maths', const Icon(Symbols.rule), 'Check the maths in the selection', _checkSelectedMaths);
+    add(widget.handwriting != null && hasSel, 'convert-to-text', _inkFeatures.readyDot(Symbols.abc, math: false), 'Convert handwriting to text', () => _convertSelection(widget.handwriting!));
+    add(hasSel && _inkFeatures.ink?.correctableKey(_selection) != null, 'correct-reading', const Icon(Symbols.edit), 'Correct what the handwriting says', () => unawaited(_inkFeatures.correctReading(_inkFeatures.ink!.correctableKey(_selection)!)));
+    add(widget.math != null && hasSel, 'convert-to-math', _inkFeatures.readyDot(Symbols.functions, math: true), 'Convert a handwritten formula to LaTeX', () => _convertSelection(widget.math!, math: true));
+    add(widget.math != null && hasSel && _on(Feature.checkMaths), 'check-selected-maths', const Icon(Symbols.rule), 'Check the maths in the selection', _math.checkSelectedMaths);
     add(_mayNeaten, 'neaten-selection', const Icon(Symbols.format_align_center), 'Neaten: level the lines of writing and even out words', _neatenSelection);
     add(hasSel, 'style-selection', const Icon(Symbols.palette), 'Style: colour, width, dashes and fill', _styleSelection);
     add(_mayTransform, 'transform-selection', const Icon(Symbols.transform), 'Transform: distort, perspective, skew, rotate, warp', _beginTransform);
     // (rarely used: behind "More")
-    add(_selection.length >= 3 && _on(Feature.diagrams), 'diagram-from-drawing', const Icon(Symbols.account_tree), 'Make a state diagram, tree or graph of this drawing', () => unawaited(_diagramFromDrawing()), inMore: true);
-    add(_on(Feature.diagrams) && _selectedDiagramGroup() != null, 'edit-diagram', const Icon(Symbols.edit_note), 'Edit diagram...', () => unawaited(_editDiagram()), inMore: true);
-    add(_mayMakeTableFromInk, 'table-from-ink', const Icon(Symbols.table), 'Make a table', () => unawaited(_tableFromInk()), inMore: true);
-    add(_mayMakeVocabularyFromInk, 'vocabulary-from-ink', const Icon(Symbols.translate), 'Make vocabulary cards of this list', () => unawaited(_tableFromInk(vocabulary: true)), inMore: true);
+    add(_selection.length >= 3 && _on(Feature.diagrams), 'diagram-from-drawing', const Icon(Symbols.account_tree), 'Make a state diagram, tree or graph of this drawing', () => unawaited(_studyTools.diagramFromDrawing()), inMore: true);
+    add(_on(Feature.diagrams) && _studyTools.selectedDiagramGroup() != null, 'edit-diagram', const Icon(Symbols.edit_note), 'Edit diagram...', () => unawaited(_studyTools.editDiagram()), inMore: true);
+    add(_inkFeatures.mayMakeTableFromInk, 'table-from-ink', const Icon(Symbols.table), 'Make a table', () => unawaited(_inkFeatures.tableFromInk()), inMore: true);
+    add(_studyTools.mayMakeVocabularyFromInk, 'vocabulary-from-ink', const Icon(Symbols.translate), 'Make vocabulary cards of this list', () => unawaited(_inkFeatures.tableFromInk(vocabulary: true)), inMore: true);
     add(_canTapeSelection, 'tape-over-selection', const Icon(Symbols.layers_clear), 'Tape over this, to hide it', _tapeOverSelection, inMore: true);
-    add(_mayLabel, 'label-selection', Icon(Symbols.text_rotation_angleup, color: _selection.isEmpty || _selection.first.label == null ? null : scheme.primary), 'Text on the line or in the shape', _editLabel, inMore: true);
+    add(_studyTools.mayLabel, 'label-selection', Icon(Symbols.text_rotation_angleup, color: _selection.isEmpty || _selection.first.label == null ? null : scheme.primary), 'Text on the line or in the shape', _studyTools.editLabel, inMore: true);
     add(_mayEditCurve, 'edit-points', const Icon(Symbols.polyline), 'Edit the points of this line', _editCurve, inMore: true);
-    add(hasSel && _on(Feature.stamps), 'save-stamp', const Icon(Symbols.bookmark_add), 'Save as a stamp', _saveAsStamp, inMore: true);
+    add(hasSel && _on(Feature.stamps), 'save-stamp', const Icon(Symbols.bookmark_add), 'Save as a stamp', _panelActions.saveAsStamp, inMore: true);
 
     // (buttons of their own kinds, which are shown as they are)
     final extra = <Widget>[
-      if (_soundPointOfSelection() != null) _playFromHereButton(),
+      if (_media.soundPointOfSelection() != null) _media.playFromHereButton(),
       if (_selection.any((s) => s.link != null)) _routeButton(forSelection: true),
       if (_mayArrange) _arrangeButton(),
       ..._groupButtons(),

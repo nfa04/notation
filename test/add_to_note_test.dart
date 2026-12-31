@@ -212,9 +212,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('add-target-keep')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('add-target-keep')));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Kept with the note'), findsOneWidget);
+    final keptNotice = find.text('Kept with the note');
+    for (var i = 0; i < 20 && keptNotice.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(keptNotice, findsOneWidget);
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.', reason: 'not in the written document');
     final rows = (await tester.runAsync(() => repo.ai.of(id)))!;
     expect(rows.map((r) => (r.kind, r.content)), [('saved', 'Greece had city-states.')]);

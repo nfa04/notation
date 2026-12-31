@@ -594,7 +594,7 @@ class SyncLibrary {
     Object now = reads ?? 0;
     if (reads == null) {
       final there = {for (final n in theirs?.lockedNotes ?? const <SyncNote>[]) n.id};
-      final here = await _db.rawQuery("SELECT note_id FROM note_locks WHERE kdf LIKE 'argon2id:%'");
+      final here = await _db.rawQuery("SELECT note_id FROM note_locks WHERE kdf LIKE 'argon2id:%' OR aad_version >= 1");
       now = here.where((r) => !there.contains(r['note_id'])).length;
     }
     if (known == now) return;
@@ -1451,6 +1451,10 @@ class SyncLibrary {
   Future<void> _applySealed(String peer, SyncNote info, Uint8List bytes, Map<String, Object?>? existing, {required bool meta}) async {
     final lock = SealedLock.decode(bytes);
     if (lock == null) return; // (not a lock this build can read: the note is asked for again)
+    if (lock.aadNoteId != null &&
+        (lock.aadOriginVersion == null || info.id != SyncLibrary.copyId(lock.aadNoteId!, lock.aadOriginVersion!))) {
+      return; // (origin binding does not match this conflict copy's deterministic id)
+    }
     final here = existing == null ? null : _versionOf(existing);
     final lockedHere = existing != null && existing['lock_mode'] != 0;
     var ancestors = info.ancestors;
@@ -1534,7 +1538,12 @@ class SyncLibrary {
       'hlc': version,
       'folder_id': folderId,
     });
-    await notes.locks.putLock(copyId, lock!.copyWith(open: false));
+    await notes.locks.putLock(
+      copyId,
+      lock!.aadVersion >= 1
+          ? lock.copyWith(open: false, aadNoteId: lock.aadNoteId ?? id, aadOriginVersion: lock.aadOriginVersion ?? version)
+          : lock.copyWith(open: false),
+    );
     await _setLineage(copyId, (cur: version, anc: ancestors));
   }
 

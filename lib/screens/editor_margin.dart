@@ -7,27 +7,27 @@ extension _EditorMargin on _FixedPageNoteEditorState {
   void _initMargin() {
     _marginRegistry
       ..register(ReadMarks(
-        readings: () => _ink?.readings() ?? const [],
-        unsureOf: (key) => _ink?.unsureOf(key) ?? const <String>{},
-        couldNotRead: (key) => _ink?.couldNotRead(key) ?? false,
+        readings: () => _inkFeatures.ink?.readings() ?? const [],
+        unsureOf: (key) => _inkFeatures.ink?.unsureOf(key) ?? const <String>{},
+        couldNotRead: (key) => _inkFeatures.ink?.couldNotRead(key) ?? false,
         alternatives: (word) => widget.spell != null && widget.spell!.active ? widget.spell!.checker.suggestions(word, max: 4) : const [],
         correct: (key, text) {
-          if (_ink?.correctText(key, text) ?? false) {
-            _refreshInkSpelling();
+          if (_inkFeatures.ink?.correctText(key, text) ?? false) {
+            _inkFeatures.refreshInkSpelling();
             _reader.sendCorrection(key);
           }
           _margin.refreshSoon();
         },
-        edit: _correctReading,
+        edit: _inkFeatures.correctReading,
         showAsText: (key, text) {
-          final found = (_ink?.readings() ?? const []).where((r) => r.block.key == key).firstOrNull;
-          if (found != null) unawaited(_showAsText(found.block.page, found.block.strokes));
+          final found = (_inkFeatures.ink?.readings() ?? const []).where((r) => r.block.key == key).firstOrNull;
+          if (found != null) unawaited(_inkFeatures.showAsText(found.block.page, found.block.strokes));
         },
         ask: widget.ai != null && _assistant != null ? (key, text) => _askAboutReading(text) : null,
       ))
       ..register(AiMarks(_aiSpans))
       ..register(ChangedLookMarks(
-        changed: _changedLooks,
+        changed: _inkFeatures.changedLooks,
         again: (page, p) {
           // the writing as it is now: the blocks the strokes of the look are part of
           final ids = p.look.ids.toSet();
@@ -35,19 +35,19 @@ extension _EditorMargin on _FixedPageNoteEditorState {
             for (final c in clusterStrokes(page, _strokesPerPage[page] ?? const <DrawingStroke>[]))
               if (c.ids.any(ids.contains)) ...c.strokes,
           ];
-          unawaited(_showAsText(page, strokes.isEmpty ? p.strokes : strokes));
+          unawaited(_inkFeatures.showAsText(page, strokes.isEmpty ? p.strokes : strokes));
         },
-        keepInk: (page, p) => _showInk(p.look),
+        keepInk: (page, p) => _inkFeatures.showInk(p.look),
       ))
       ..register(EchoMarks(
-        echoes: () => _echoes,
-        titles: () => _echoTitles,
-        hidden: () => _echoHidden,
+        echoes: () => _refs.echoes,
+        titles: () => _refs.echoTitles,
+        hidden: () => _refs.echoHidden,
         page: () => _textView ? _marginDocPage : _screenPages().$1,
         open: (e) => widget.onOpenNoteAt != null ? widget.onOpenNoteAt!(e.noteId, e.page) : widget.onOpenNote?.call(e.noteId),
-        more: (e, at) => unawaited(_echoMenu(e, at)),
+        more: (e, at) => unawaited(_refs.echoMenu(e, at)),
         hide: () {
-          _echoHidden = true;
+          _refs.hideEchoes();
           _margin.refresh();
         },
       ))
@@ -55,23 +55,27 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         noteId: widget.noteId,
         pageCount: () => _pageCount,
         index: () => widget.mastery?.index,
-        practise: widget.cards == null ? null : (page) => unawaited(_practisePage(page)),
+        practise: widget.cards == null ? null : (page) => unawaited(_studyTools.practisePage(page)),
       ))
-      ..register(CardOfferMarks(offered: _offeredCards, choose: () => unawaited(_chooseCards(_offeredCards())), putAway: () => unawaited(_putAwayCards(_offeredCards()))))
+      ..register(CardOfferMarks(
+        offered: _studyTools.offeredCards,
+        choose: () => unawaited(_studyTools.chooseCards(_studyTools.offeredCards())),
+        putAway: () => unawaited(_studyTools.putAwayCards(_studyTools.offeredCards())),
+      ))
       ..register(UsedMarks(
         entries: () => _usedIn,
-        blocks: () => [for (final r in _ink?.readings() ?? const []) (key: r.block.key, page: r.block.page, bounds: r.block.bounds, ids: r.block.ids.toSet())],
+        blocks: () => [for (final r in _inkFeatures.ink?.readings() ?? const []) (key: r.block.key, page: r.block.page, bounds: r.block.bounds, ids: r.block.ids.toSet())],
         strokes: (page) => _strokesPerPage[page] ?? const [],
         pageCount: () => _pageCount,
         open: (item) => unawaited(_openUsedIn(item)),
-        writtenAt: _writtenAt,
+        writtenAt: _media.writtenAt,
       ))
       ..register(SaidMarks(
         recordings: () => _lockMode == LockMode.none ? _heard : const [],
-        blocks: _saidBlocks,
-        play: (audioId, ms) => unawaited(_playMoment(audioId, ms)),
+        blocks: _media.saidBlocks,
+        play: (audioId, ms) => unawaited(_media.playMoment(audioId, ms)),
       ))
-      ..register(_workMarks)
+      ..register(_math.workMarks)
       ..register(QuestionMarks(enabled: () => _questionMarksOn, strokes: _questionStrokes, ask: (mark, page) => unawaited(_askAboutQuestion(mark, page))));
     for (final changes in [widget.repository.cited.changes, LearningRepository(widget.repository.database).changes, ?widget.cards?.changes]) {
       _usedSubs.add(changes.listen((_) => unawaited(_loadUsedIn())));
@@ -81,7 +85,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
       if (c.kind == RepoKind.note && _usedIn.any((u) => u.owner != widget.noteId && c.ids.contains(u.owner))) unawaited(_loadUsedIn());
     }));
     unawaited(_loadUsedIn());
-    if (widget.audio case final audio?) _usedSubs.add(audio.changes.listen((_) => unawaited(_loadSaid())));
+    if (widget.audio case final audio?) _usedSubs.add(audio.changes.listen((_) => unawaited(_media.loadSaid())));
     widget.stylus?.addListener(_margin.refreshSoon);
     _inkView.addListener(_margin.refreshSoon);
     _reader.pending.addListener(_margin.refreshSoon);
@@ -106,9 +110,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
   }
 
   void _disposeMargin() {
-    _workCancel?.cancel();
     _marginPrefsSub?.cancel();
-    _noteCardsSub?.cancel();
     for (final s in _usedSubs) {
       s.cancel();
     }
@@ -166,18 +168,18 @@ extension _EditorMargin on _FixedPageNoteEditorState {
     if (!mounted) return;
     final echoWas = _margin.prefs.shows('echo');
     _margin.prefs = prefs;
-    if (!echoWas && prefs.shows('echo')) _echoesOnView(); // (the notes are looked for again now that they are shown)
+    if (!echoWas && prefs.shows('echo')) _refs.echoesOnView(); // (the notes are looked for again now that they are shown)
   }
 
   /// Keeps what the person chose for the margin (on this device).
   void _setMarginPrefs(MarginPrefs prefs) {
     _margin.prefs = prefs;
     unawaited(widget.repository.settings.set(MarginPrefs.settingKey, prefs.encode()));
-    if (prefs.shows('echo')) _echoesOnView();
+    if (prefs.shows('echo')) _refs.echoesOnView();
   }
 
   Future<void> _askAboutReading(String text) async {
-    if (!_assistantOpen || !_roomForSidePanel) _toggleAssistant();
+    if (!_assistantOpen || !_panelActions.roomForSidePanel) _toggleAssistant();
     await _assistant?.ask(tr('Explain what I wrote: “{text}”', {'text': text}));
   }
 
@@ -188,7 +190,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
     var right = _viewportW - 40; // (the page scrollbar is there)
     if (_textView) {
       // the written document as text, the width of the screen: it is the one "page", and there is no scrollbar beside it
-      final v = _pageScroll.hasClients ? _pageScroll.offset : 0.0;
+      final v = _textScroll.hasClients ? _textScroll.offset : 0.0;
       rects[_marginDocPage] = Rect.fromLTWH(0, -v, _viewportW, v + _viewportH);
       right = _viewportW;
     } else if (_pageScroll.hasClients && !_infinite) {
