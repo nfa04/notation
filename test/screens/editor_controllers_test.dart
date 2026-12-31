@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/pdf/pdf_content_editor.dart';
 import 'package:notes/editor/document_layout_controller.dart';
-import 'package:notes/screens/editor_save_controller.dart';
+import 'package:notes/editor/editor_save_controller.dart';
 import 'package:notes/screens/pdf_edit_controller.dart';
 
 void main() {

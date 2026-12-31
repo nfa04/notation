@@ -1,6 +1,6 @@
 # What the note editor's state shares with its parts and adapters, checked by test/editor_reach_test.dart. The list may only get
 # shorter. Written by `dart run tool/editor_reach.dart`.
-# field: 263, part: 399, host: 207
+# field: 258, part: 399, host: 206
 field _activeToolbarProfile
 field _agentBoxText
 field _agentChanges
@@ -23,7 +23,6 @@ field _bookmarks
 field _boxes
 field _builtPages
 field _card
-field _changes
 field _chosenDrawTool
 field _citationStyle
 field _cited
@@ -34,7 +33,6 @@ field _coachLit
 field _coachShare
 field _coachSkipGiven
 field _collab
-field _confirmedChanges
 field _connectFrom
 field _connectOver
 field _connectorRoute
@@ -182,7 +180,6 @@ field _pinchStartDistance
 field _pinchStartZoom
 field _predictor
 field _presenting
-field _queuedSignature
 field _readParagraphsKept
 field _readParagraphsOf
 field _readPieces
@@ -196,9 +193,8 @@ field _replaceFocus
 field _replaceOpen
 field _replyController
 field _replyingTo
-field _saveCtrl
-field _saveState
 field _savedMode
+field _saver
 field _scaleBaseTurn
 field _scaleBaseZoom
 field _scaleCount
@@ -260,7 +256,6 @@ field _viewportH
 field _viewportW
 field _wordFutures
 field _wordsOf
-field _writing
 field _zoomBox
 field _zoomLaidOutSoon
 field _zoomSettle
@@ -823,7 +818,6 @@ host _refs
 host _reshapePages
 host _rulerExtent
 host _saveCtrl
-host _saveFailures
 host _saveNow
 host _scheduleSave
 host _screenPages
