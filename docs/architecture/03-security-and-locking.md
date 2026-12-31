@@ -87,7 +87,7 @@ sequenceDiagram
     LR->>DB: Collect disk paths (pdf_path, pdf_files, theme_image, images, md image:...)
     LR->>DB: PRAGMA secure_delete = ON
     LR->>DB: Delete rows from 20+ child tables & clear notes plaintext columns
-    LR->>DB: purgeNoteFts + INSERT INTO note_fts(note_fts) VALUES('rebuild')
+    LR->>DB: purgeNoteFts (delete rows, rebuild only if words may remain)
     LR->>DB: scrubGraphs(db, {id}), study.purge(id), hidden.sweepChats()
     LR->>DB: PRAGMA secure_delete = OFF
     LR->>DB: PRAGMA wal_checkpoint(TRUNCATE)
@@ -96,7 +96,9 @@ sequenceDiagram
     S->>S: Zero _keys[id] bytes & remove from unlocked set
 ```
 
-Tables purged for `note_id`: `strokes`, `text_boxes`, `highlights`, `images`, `pdf_text`, `ink_text`, `ink_reads`, `note_embeddings`, `note_chunks`, `note_chunk_state`, `note_ai`, `facts`, `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `note_properties`, `audio_marks`, `note_branches`, `note_refs`, `note_links`, `cited_places`, `note_fts` (plus full FTS5 `rebuild` to erase shadow index segments!), `assistant_chat:<id>`, and coach learning items. `notes` plaintext columns (`title`, `document_text`, `document_spans`, `theme_image`, `pdf_*`, `native_pages`, `document_page`, `form_values`, `ink_looks`, `layers`) are blanked, `mastery_log.ref` is nulled for quiz rows, `sync_marks.base`/`sync_digest.base` are cleared and orphaned `sync_bases` pruned, and `ConceptRepository.forgetUnusedNames` cleans orphaned concept labels.
+Tables purged for `note_id`: `strokes`, `text_boxes`, `highlights`, `images`, `pdf_text`, `ink_text`, `ink_reads`, `note_embeddings`, `note_chunks`, `note_chunk_state`, `note_ai`, `facts`, `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `note_properties`, `audio_marks`, `note_branches`, `note_refs`, `note_links`, `cited_places`, `note_fts` (see below), `assistant_chat:<id>`, and coach learning items. `notes` plaintext columns (`title`, `document_text`, `document_spans`, `theme_image`, `pdf_*`, `native_pages`, `document_page`, `form_values`, `ink_looks`, `layers`) are blanked, `mastery_log.ref` is nulled for quiz rows, `sync_marks.base`/`sync_digest.base` are cleared and orphaned `sync_bases` pruned, and `ConceptRepository.forgetUnusedNames` cleans orphaned concept labels.
+
+**The search index (`NoteTextRepository.purgeNoteFts`):** Deleting rows of an FTS5 table leaves their words in its shadow tables, so the purge is followed by a full `rebuild` when words may remain: the note goes from unlocked to locked, or it still had rows. A note that is already locked is never indexed, so putting it away again rebuilds nothing. FTS5's `secure-delete` option is not used: it leaves words in `note_fts_idx`.
 
 ---
 

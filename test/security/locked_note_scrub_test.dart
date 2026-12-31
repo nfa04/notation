@@ -12,6 +12,7 @@ import 'package:notes/data/audio_repository.dart';
 import 'package:notes/data/bookmark_repository.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/data/note_text_repository.dart';
 import 'package:notes/data/reminder_repository.dart';
 import 'package:notes/data/tag_repository.dart';
 import 'package:notes/export/library_backup.dart';
@@ -164,6 +165,56 @@ void main() {
     expect(await plainAudioFile.exists(), isTrue);
     expect(await history.list(plainId), hasLength(1));
     expect(await pPlain.exists(), isTrue);
+  });
+
+  test('the words of a locked note are not in the database bytes, and putting it away again does not rebuild the search index', () async {
+    // (rows are zeroed as they are deleted from the start, so that what is read below is what the lock leaves behind, not what an
+    // ordinary save freed before it)
+    await db.rawQuery('PRAGMA secure_delete = ON');
+    // (enough different words for several pages of the index: the first word of a page also stands in note_fts_idx)
+    final words = [for (final c in 'abcdefghij'.split('')) for (var i = 0; i < 150; i++) '${c}qzx$i'];
+    final lockedId = await repo.createNote(title: 'Diary', id: 'words-1');
+    final n = (await repo.loadNote(lockedId))!;
+    n.documentText = words.join(' ');
+    await repo.saveNote(n);
+    final other = (await repo.loadNote(await repo.createNote(title: 'Other', id: 'words-2')))!;
+    other.documentText = 'ordinary words that stay searchable';
+    await repo.saveNote(other);
+
+    Future<List<String>> found() async {
+      final bytes = StringBuffer();
+      for (final f in [File(p.join(dir.path, 'notes.db')), File(p.join(dir.path, 'notes.db-wal'))]) {
+        if (await f.exists()) bytes.write(latin1.decode(await f.readAsBytes(), allowInvalid: true));
+      }
+      final all = bytes.toString();
+      return [for (final w in words) if (all.contains(w)) w];
+    }
+
+    Future<List<String>> indexData() async =>
+        [for (final r in await db.rawQuery('SELECT id, hex(block) AS block FROM note_fts_data ORDER BY id')) '${r['id']}:${r['block']}'];
+
+    expect(await found(), isNotEmpty);
+    await locks.lockEncrypted(lockedId, 'correct horse');
+    expect(await found(), isEmpty);
+    expect(await db.rawQuery('SELECT note_id FROM note_fts WHERE note_fts MATCH ?', ['ordinary']), hasLength(1));
+
+    // opened and put away again: nothing of it went into the index, so there is nothing to rebuild it for
+    final before = await indexData();
+    expect(await locks.unlock(lockedId, 'correct horse'), isTrue);
+    await locks.seal(lockedId);
+    expect(await indexData(), before);
+    expect(await db.query('note_fts', where: 'note_id = ?', whereArgs: [lockedId]), isEmpty);
+    final terms = [for (final r in await db.rawQuery('SELECT CAST(term AS TEXT) AS term FROM note_fts_idx')) r['term'] as String];
+    expect(terms.where((t) => t.contains('qzx')), isEmpty);
+  });
+
+  test('rows of a locked note that are still in the search index are taken out of its shadow tables too', () async {
+    final id = await repo.createNote(title: 'Diary', id: 'words-3');
+    await db.update('notes', {'lock_mode': 2}, where: 'id = ?', whereArgs: [id]);
+    await db.insert('note_fts', {'note_id': id, 'place': 'document', 'page': 0, 'text': 'aqzxleftover'});
+    await NoteTextRepository.purgeNoteFts(db, id);
+    final blocks = [for (final r in await db.rawQuery('SELECT block FROM note_fts_data')) latin1.decode(r['block'] as List<int>, allowInvalid: true)];
+    expect(blocks.where((b) => b.contains('qzx')), isEmpty);
   });
 
   test('LibraryBackup redacts locked note titles, tags, bookmarks, reminders and Drive OAuth client settings', () async {

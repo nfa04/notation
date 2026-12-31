@@ -214,9 +214,10 @@ class LockRepository {
           },
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
+        final wasLocked = await NoteTextRepository.isLockedNote(txn, id);
         await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
         if (lock.mode != 0) {
-          await NoteTextRepository.purgeNoteFts(txn, id);
+          await NoteTextRepository.purgeNoteFts(txn, id, wasLocked: wasLocked);
           await LinkRepository.deleteNoteLinks(txn, id);
         } else {
           await NoteTextRepository.reindexNoteFts(txn, id);
