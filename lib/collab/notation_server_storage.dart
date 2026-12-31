@@ -263,7 +263,7 @@ class ServerFolder implements CloudFolder, ConditionalFolder {
       if (e is! Map || e['name'] is! String) {
         throw CloudFolderException(tr('The server answered with an error ({code}).', {'code': 200}), 200);
       }
-      out.add(e['name'] as String);
+      if (e['type'] != 'dir') out.add(e['name'] as String); // (the files directly in it, as [CloudFolder.list] says)
     }
     return out;
   }
