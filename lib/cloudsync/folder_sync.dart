@@ -505,8 +505,8 @@ class FolderSync {
       }
       if (theirs != null) {
         await library.rememberPeerSound(e.key, theirs.manifest.audio != null);
-        // Only peers advertising SealedLock.versionAad can read strict AAD-bound locks written here; older peers have missing locks counted.
-        await library.rememberPeerLocks(e.key, theirs.locks >= SealedLock.versionAad ? true : null, theirs: theirs.manifest);
+        // (0.3.0 reads the locks and does not say so; only when it has transcripts is it known from its manifest)
+        await library.rememberPeerLocks(e.key, theirs.locks >= SealedLock.writtenVersion || (SealedLock.writtenVersion == SealedLock.versionArgon2 && theirs.manifest.transcripts != null) ? true : null, theirs: theirs.manifest);
       }
     }
     if (audioChanged) await settings.set('$keyPrefix$_kAudioDevices', jsonEncode(audioDevices));

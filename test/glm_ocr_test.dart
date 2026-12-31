@@ -120,7 +120,7 @@ void main() {
   });
 
   group('the words', () {
-    final vocabulary = GlmVocabulary.parse(File('test/fixtures/glm_ocr/vocab.txt').readAsStringSync());
+    final vocabulary = GlmVocabulary.parse(File('assets/glm_ocr/vocab.txt').readAsStringSync());
 
     test('the vocabulary of the app is the model\'s: ids written by the model give the text it wrote', () {
       expect(vocabulary.pieces.length, glmOrdinaryTokens);
@@ -252,6 +252,29 @@ void main() {
       expect(GlmOcrService.joinChunks([]), isEmpty);
     });
 
+    // An update of the app must not turn the reader off: `load` counts a model with a file missing as not installed, and nothing fetches
+    // the file by itself. A new file the reader needs goes into the app, or is fetched with `fetchFile` while the old ones still read.
+    testWidgets('the files 0.3.2 downloaded are a whole model for this version', (tester) async {
+      await tester.runAsync(() async {
+        const by032 = {
+          GlmWeights.standard: ['vision.onnx', 'text.onnx', 'embeddings.bin'],
+          GlmWeights.gpu: ['vision-gpu.onnx', 'vision-gpu.onnx.data', 'text.onnx', 'embeddings.bin'],
+        };
+        for (final e in by032.entries) {
+          expect(GlmOcrService.filesFor(e.key).keys.toSet().difference(e.value.toSet()), isEmpty, reason: 'needed by ${e.key.name} and not on the device after an update');
+        }
+        final dir = await Directory.systemTemp.createTemp('glm_ocr_032');
+        addTearDown(() => deleteTree(dir));
+        for (final f in by032[GlmWeights.standard]!) {
+          File(p.join(dir.path, f)).writeAsStringSync('x');
+        }
+        final glm = GlmOcrService(modelDirectory: () async => dir, weights: GlmWeights.standard);
+        addTearDown(glm.dispose);
+        await glm.load();
+        expect(glm.installed, isTrue);
+      });
+    });
+
     testWidgets('the service reads each line as a picture and writes the words (stand-in networks here), and the reader and the quality can be chosen', (tester) async {
       await tester.runAsync(() async {
         final dir = await Directory.systemTemp.createTemp('glm_ocr');
@@ -280,7 +303,7 @@ void main() {
         expect(hw.reader, HandwritingReader.glm); // (the standard)
         expect(hw.quality, GlmQuality.standard);
         expect(hw.installed, isFalse);
-        expect(hw.sizeMb, 822);
+        expect(hw.sizeMb, 815);
         expect(() => hw.recognize([_stroke(0, 0, 40, 40)]), throwsStateError);
 
         await hw.install();
@@ -395,7 +418,7 @@ void main() {
       expect(GlmOcrService.publishedChecksums[f], isNotNull, reason: f);
     }
     final total = android.values.fold<int>(0, (a, f) => a + f.megabytes);
-    expect(total, closeTo(GlmWeights.gpu.megabytes + 297 + 88 + 7, 10)); // (the parts are the whole network)
+    expect(total, closeTo(GlmWeights.gpu.megabytes + 297 + 88, 10)); // (the parts are the whole network)
 
     final desktop = GlmOcrService.filesFor(GlmWeights.gpu, android: false);
     expect(desktop.keys, containsAll(['vision-gpu.onnx', 'vision-gpu.onnx.data']));
@@ -428,7 +451,7 @@ void main() {
         addTearDown(() async {
           if (await dir.exists()) await deleteTree(dir);
         });
-        for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin', 'tokenizer.json']) {
+        for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin']) {
           File(p.join(dir.path, f)).writeAsStringSync('old $f');
         }
         final fetched = <String>[];
@@ -474,7 +497,7 @@ void main() {
         addTearDown(() async {
           if (await dir.exists()) await deleteTree(dir);
         });
-        for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin', 'tokenizer.json']) {
+        for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin']) {
           File(p.join(dir.path, f)).writeAsStringSync('old $f');
         }
         final glm = GlmOcrService(
@@ -488,7 +511,7 @@ void main() {
         expect(glm.installed, isTrue);
         expect(glm.textFileInUse, 'text.onnx');
         expect(File(p.join(dir.path, 'text.onnx')).existsSync(), isTrue);
-        expect(await dir.list().map((e) => p.basename(e.path)).toSet(), {'vision.onnx', 'text.onnx', 'embeddings.bin', 'tokenizer.json'});
+        expect(await dir.list().map((e) => p.basename(e.path)).toSet(), {'vision.onnx', 'text.onnx', 'embeddings.bin'});
       });
     });
   });

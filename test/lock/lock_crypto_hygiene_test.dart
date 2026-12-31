@@ -129,13 +129,56 @@ void main() {
   group('NoteLockService AAD enforcement, legacy upgrade, and sync origin binding', () {
     const light = LockKdf.argon2id(memoryKiB: 64, iterations: 1, parallelism: 1);
 
-    test('new locks write aadVersion 1 and strictly reject swapped or empty-AAD ciphertexts', () async {
+    // The app reads the bound locks but does not make them yet: 0.3.0 to 0.3.2 leave them out without a word (LockRow.writtenAad).
+    test('a new lock, and an old one that is opened and put away again, stays in the format 0.3.x reads', () async {
+      /// What `SealedLock.decode` of 0.3.0 to 0.3.2 takes: format 1 or 2, and its `decrypt` knows no associated data.
+      Future<bool> opensOn032(Uint8List bytes, String secret) async {
+        if (ascii.decode(bytes.sublist(0, 7)) != 'UNILOCK' || (bytes[7] != 1 && bytes[7] != 2)) return false;
+        final j = jsonDecode(utf8.decode(bytes.sublist(8))) as Map;
+        final salt = base64.decode(j['salt'] as String), wrapped = base64.decode(j['key'] as String);
+        final kek = await deriveKeyWithKdf(secret, salt, LockKdf.parse(j['kdf'] as String?, j['it'] as int));
+        final dataKey = await decrypt(kek, wrapped.sublist(0, 12), wrapped.sublist(12));
+        return dataKey != null && await decrypt(dataKey, base64.decode(j['nonce'] as String), base64.decode(j['data'] as String)) != null;
+      }
+
+      // (as the app makes the service, but for the cheaper key derivation)
+      NoteLockService service(LockKdf kdf) => NoteLockService(repo, files, deviceAuth: _RecordingAuth([]), vault: _RecordingVault([]), kdf: kdf);
+      Future<Uint8List> sent(String id) async => SealedLock.encode((await repo.locks.lockRow(id))!);
+
+      final id = await createSampleNote(text: 'Words');
+      await service(light).lockEncrypted(id, 'secret');
+      expect(await opensOn032(await sent(id), 'secret'), isTrue, reason: 'a new lock');
+
+      // Opened with the same key derivation (nothing to strengthen) and with a stronger one (the key is wrapped again).
+      for (final kdf in [light, const LockKdf.argon2id(memoryKiB: 128, iterations: 1, parallelism: 1)]) {
+        final locks = service(kdf);
+        expect(await locks.unlock(id, 'secret'), isTrue);
+        expect((await repo.loadNote(id))!.documentText, 'Words');
+        await locks.seal(id);
+        expect((await repo.locks.lockRow(id))!.kdf, kdf.encode());
+        expect(await opensOn032(await sent(id), 'secret'), isTrue, reason: 'opened and put away with ${kdf.encode()}');
+      }
+
+      // A bound lock (from a device that makes them) opens here and is not made weaker.
+      final bound = await createSampleNote(text: 'Bound words');
+      await NoteLockService(repo, files, deviceAuth: _RecordingAuth([]), vault: _RecordingVault([]), kdf: light, writtenAad: 1).lockEncrypted(bound, 'secret');
+      final locks = service(const LockKdf.argon2id(memoryKiB: 128, iterations: 1, parallelism: 1));
+      expect(await locks.unlock(bound, 'secret'), isTrue);
+      expect((await repo.loadNote(bound))!.documentText, 'Bound words');
+      await locks.seal(bound);
+      expect((await repo.locks.lockRow(bound))!.aadVersion, 1);
+      expect(await locks.unlock(bound, 'secret'), isTrue);
+      expect((await repo.loadNote(bound))!.documentText, 'Bound words');
+    });
+
+    test('locks written with aadVersion 1 strictly reject swapped or empty-AAD ciphertexts', () async {
       final locks = NoteLockService(
         repo,
         files,
         deviceAuth: _RecordingAuth([]),
         vault: _RecordingVault([]),
         kdf: light,
+        writtenAad: 1,
       );
       final noteA = await createSampleNote(text: 'Note A secret');
       final noteB = await createSampleNote(text: 'Note B secret');
@@ -196,6 +239,7 @@ void main() {
         deviceAuth: _RecordingAuth([]),
         vault: _RecordingVault([]),
         kdf: light,
+        writtenAad: 1,
       );
       final id = await createSampleNote(text: 'Compat body');
       await locks.lockEncrypted(id, 'secret');
@@ -257,6 +301,7 @@ void main() {
         deviceAuth: _RecordingAuth([]),
         vault: _RecordingVault([]),
         kdf: light,
+        writtenAad: 1,
       );
       final settings = SettingsRepository(repo.database);
       final library = SyncLibrary(repo.database, repo, files, settings);

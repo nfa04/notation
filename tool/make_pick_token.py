@@ -55,7 +55,7 @@ for b in range(256):
 def word_byte(b):
     return 48 <= b <= 57 or 65 <= b <= 90 or 97 <= b <= 122 or b in (0x27, 0x2D) or b >= 0x80
 
-pieces = open('test/fixtures/glm_ocr/vocab.txt', encoding='utf-8').read().split('\n')[:-1]
+pieces = open('assets/glm_ocr/vocab.txt', encoding='utf-8').read().split('\n')[:-1]
 assert len(pieces) == GLM_ORDINARY, len(pieces)
 ends = np.zeros(GLM_ROWS, dtype=np.uint8)
 for i, piece in enumerate(pieces):

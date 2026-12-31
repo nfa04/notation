@@ -243,7 +243,7 @@ Future<Map<String, List<Sample>>> samplesBySize() async {
   return out;
 }
 
-GlmVocabulary get vocabulary => GlmVocabulary.parse(File('test/fixtures/glm_ocr/vocab.txt').readAsStringSync());
+GlmVocabulary get vocabulary => GlmVocabulary.parse(File('assets/glm_ocr/vocab.txt').readAsStringSync());
 
 GlmOnnxReader? _reader;
 GlmOnnxReader get reader => _reader ??= GlmOnnxReader(keepOpen: const Duration(hours: 2));

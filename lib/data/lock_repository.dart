@@ -409,6 +409,13 @@ class LockRow {
   /// Associated-data binding version: `0` for legacy optional/empty AAD, `1` for strict note-bound AES-GCM AAD.
   final int aadVersion;
 
+  /// The [aadVersion] new locks are made with. It is 0 (format 2 of `SealedLock`) although this build reads 1 (format 3): 0.3.0 to 0.3.2
+  /// leave a lock of format 3 out without a word, so a note locked, or only opened, here would stop reaching a device that is not updated
+  /// yet, and what that device has of it would stay readable there. Set it to 1 once the versions people still use read format 3. What is
+  /// kept of the other devices (`sync_lock_peers`) was learnt for format 2 and has to be learnt again then (docs/profile-sync.md,
+  /// "Locked notes").
+  static const writtenAad = 0;
+
   /// Original note ID whose AAD binds a locked conflict copy (null when bound to the row's own `note_id`).
   final String? aadNoteId;
 

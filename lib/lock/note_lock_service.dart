@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -193,6 +194,9 @@ class NoteLockService extends ChangeNotifier {
   /// Key derivation configuration for newly created or strengthened locks.
   final LockKdf _kdf;
 
+  /// The [LockRow.aadVersion] new and strengthened locks get ([LockRow.writtenAad]; tests of the newer kind give another).
+  final int _writtenAad;
+
   /// Wrong secrets in a row for each note, and when the next try is allowed: each one after the third doubles the wait (up to 15 minutes).
   /// Kept in the settings too (on this device only, they do not sync), so that closing the app does not start the count again; this
   /// map is what is read, and [startup] and each try load what was kept.
@@ -296,8 +300,9 @@ class NoteLockService extends ChangeNotifier {
   final Map<String, Future<void>> _chain = {};
   final Map<String, Future<void>> _queuedRefresh = {};
 
-  NoteLockService(this.repository, this.files, {DeviceAuth? deviceAuth, PassphraseVault? vault, this.onSealed, int? iterations, LockKdf? kdf, DateTime Function()? clock, this.refreshEvery = const Duration(seconds: 20)})
+  NoteLockService(this.repository, this.files, {DeviceAuth? deviceAuth, PassphraseVault? vault, this.onSealed, int? iterations, LockKdf? kdf, int writtenAad = LockRow.writtenAad, DateTime Function()? clock, this.refreshEvery = const Duration(seconds: 20)})
       : _kdf = kdf ?? (iterations != null ? LockKdf.pbkdf2(iterations) : LockKdf.standardArgon2id),
+        _writtenAad = writtenAad,
         _clock = clock ?? DateTime.now,
         deviceAuth = deviceAuth ?? LocalDeviceAuth(),
         vault = vault ?? const KeystoreVault() {
@@ -495,7 +500,8 @@ class NoteLockService extends ChangeNotifier {
   /// Versioned AES-GCM associated data binding a ciphertext to its purpose (`'wrap'` or `'payload'`) and [noteId].
   ///
   /// Locks with `aadVersion >= 1` (SealedLock v3) strictly encrypt and decrypt with this AAD and never fall back to empty AAD.
-  /// Legacy locks with `aadVersion == 0` try this AAD first on decrypt and fall back to empty AAD until upgraded on unlock.
+  /// Locks with `aadVersion == 0` try this AAD first on decrypt and fall back to empty AAD; they are made again as strict ones on unlock
+  /// once those are written ([LockRow.writtenAad]).
   static Uint8List lockAad(String purpose, String noteId) => Uint8List.fromList(utf8.encode('notation-lock-v2:$purpose:$noteId'));
 
   static String _vaultValue(Uint8List dataKey) => '$keyPrefix${base64.encode(dataKey)}';
@@ -517,7 +523,7 @@ class NoteLockService extends ChangeNotifier {
     return await decrypt(dataKey, nonce, data, aad: lockAad('payload', aadId)) ?? await decrypt(dataKey, nonce, data);
   }
 
-  static Future<Uint8List> _wrap(Uint8List kek, Uint8List dataKey, {required String aadId, int aadVersion = 1}) async {
+  static Future<Uint8List> _wrap(Uint8List kek, Uint8List dataKey, {required String aadId, required int aadVersion}) async {
     final w = await encrypt(kek, dataKey, aad: aadVersion >= 1 ? lockAad('wrap', aadId) : const []);
     return Uint8List.fromList([...w.nonce, ...w.data]);
   }
@@ -528,8 +534,8 @@ class NoteLockService extends ChangeNotifier {
     final kek = await deriveKeyWithKdf(secret, salt, _kdf);
     try {
       final dataKey = randomBytes(32);
-      final wrapped = await _wrap(kek, dataKey, aadId: noteId, aadVersion: 1);
-      final sealed = await encrypt(dataKey, bytes, aad: lockAad('payload', noteId));
+      final wrapped = await _wrap(kek, dataKey, aadId: noteId, aadVersion: _writtenAad);
+      final sealed = await encrypt(dataKey, bytes, aad: _writtenAad >= 1 ? lockAad('payload', noteId) : const []);
       return (
         LockRow(
           mode: mode,
@@ -540,7 +546,7 @@ class NoteLockService extends ChangeNotifier {
           open: open,
           wrappedKey: wrapped,
           kdf: _kdf.encode(),
-          aadVersion: 1,
+          aadVersion: _writtenAad,
         ),
         dataKey,
       );
@@ -696,23 +702,24 @@ class NoteLockService extends ChangeNotifier {
     repository.locks.hidden.announce();
   }
 
-  /// A lock made with a weaker KDF or without strict note-bound AAD keeps its data key and wraps it again under the target KDF
-  /// and `lockAad('wrap', noteId)` (and a new salt), re-encrypting the payload under `lockAad('payload', noteId)` when upgrading
-  /// from `aadVersion < 1` or from a conflict copy's `aadNoteId`. If anything goes wrong the old lock stays in place.
+  /// A lock made with a weaker KDF, or bound to its note less than new locks are ([_writtenAad]), keeps its data key and wraps it again
+  /// under the target KDF (and a new salt), encrypting the payload again when the binding changes (also that of a conflict copy, from
+  /// its `aadNoteId` to its own id). A lock is never bound less than it was. If anything goes wrong the old lock stays in place.
   Future<void> _strengthen(String noteId, String secret, Uint8List dataKey) async {
     try {
       final lock = await repository.locks.lockRow(noteId);
       if (lock == null) return;
       final currentKdf = LockKdf.parse(lock.kdf, lock.iterations);
       final weakKdf = currentKdf.isWeakerThan(_kdf);
-      final needsAadUpgrade = lock.aadVersion < 1 || lock.aadNoteId != null;
+      final targetAad = math.max(lock.aadVersion, _writtenAad);
+      final needsAadUpgrade = lock.aadVersion < targetAad || lock.aadNoteId != null;
       if (!weakKdf && !needsAadUpgrade) return;
       final targetKdf = weakKdf ? _kdf : currentKdf;
       final salt = randomBytes(16);
       final kek = await deriveKeyWithKdf(secret, salt, targetKdf);
       final Uint8List wrapped;
       try {
-        wrapped = await _wrap(kek, dataKey, aadId: noteId, aadVersion: 1);
+        wrapped = await _wrap(kek, dataKey, aadId: noteId, aadVersion: targetAad);
       } finally {
         kek.fillRange(0, kek.length, 0);
       }
@@ -724,7 +731,7 @@ class NoteLockService extends ChangeNotifier {
             ? null
             : await _decryptPayload(dataKey, nonce, data, aadId: oldAadId, aadVersion: lock.aadVersion);
         if (clear == null) return;
-        final sealed = await encrypt(dataKey, clear, aad: lockAad('payload', noteId));
+        final sealed = await encrypt(dataKey, clear, aad: targetAad >= 1 ? lockAad('payload', noteId) : const []);
         nonce = sealed.nonce;
         data = sealed.data;
       }
@@ -739,7 +746,7 @@ class NoteLockService extends ChangeNotifier {
           open: true,
           wrappedKey: wrapped,
           kdf: targetKdf.encode(),
-          aadVersion: 1,
+          aadVersion: targetAad,
         ),
       );
     } catch (_) {

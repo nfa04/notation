@@ -60,7 +60,7 @@ void main() {
 
   testWidgets('read the generated pages and score the readings', (tester) async {
     await tester.runAsync(() async {
-      final vocabulary = GlmVocabulary.parse(File('test/fixtures/glm_ocr/vocab.txt').readAsStringSync());
+      final vocabulary = GlmVocabulary.parse(File('assets/glm_ocr/vocab.txt').readAsStringSync());
       final reader = GlmOnnxReader();
       MathService? formulas;
       if (mathDir.isNotEmpty) {

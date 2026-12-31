@@ -33,7 +33,7 @@ One mechanism, three layers. Anything that fetches a model or a runtime goes thr
 
 | Service | Host | Pinned | Commit (looked at 2026-11-30) |
 |---|---|---|---|
-| Handwriting (GLM-OCR; vision 8-bit, 4-bit, 16-bit for graphics cards; text; words; tokenizer) | `nfa04/glm-ocr-onnx`; tokenizer from `zai-org/GLM-OCR` | yes (all), by checksum and table | ours; `zai-org/GLM-OCR` `2e85a62840cc` |
+| Handwriting (GLM-OCR; vision 8-bit, 4-bit, 16-bit for graphics cards; text; words) | `nfa04/glm-ocr-onnx` | yes (all), by checksum | ours |
 | Formulas (TexTeller 8-bit) | `nfa04/texteller-onnx-8bit` (+ release); 32-bit encoder from `OleehyO/TexTeller` | yes, by checksum | ours; OleehyO `7b96df06b9d8` (in the URL) |
 | Formulas (pix2text, older) | `breezedeus/pix2text-mfr-1.5` | yes, table | `1cef9f0bdcd6` |
 | Background removal | `nfa04/u2netp-onnx` (+ rembg release) | yes, by checksum | ours |

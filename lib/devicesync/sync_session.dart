@@ -448,8 +448,8 @@ class SyncSession {
       final theirs = SyncManifest.fromJson((await _next('manifest'))['m'] as Map);
       _peerAudio = theirs.audio != null;
       await library.rememberPeerSound(peerId, _peerAudio);
-      // Locks written here use SealedLock.versionAad (strict note-bound AES-GCM AAD); only peers advertising it can read them.
-      if (!lazyNotes) await library.rememberPeerLocks(peerId, devices['locks'] is int && (devices['locks'] as int) >= SealedLock.versionAad);
+      // (0.3.0 reads those of format 2 too and does not say so, but it says 'inkPics', which no version before it does)
+      if (!lazyNotes) await library.rememberPeerLocks(peerId, (devices['locks'] is int && (devices['locks'] as int) >= SealedLock.writtenVersion) || (SealedLock.writtenVersion == SealedLock.versionArgon2 && devices['inkPics'] == 1));
       library.deferredIds.clear();
 
       final plan = await library.plan(peerId, identity.id, theirs, lazy: lazyNotes);

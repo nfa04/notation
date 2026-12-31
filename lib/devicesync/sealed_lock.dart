@@ -16,6 +16,9 @@ class SealedLock {
   static const versionArgon2 = 2;
   static const versionAad = 3;
 
+  /// The newest format this build writes (see [LockRow.writtenAad]): a device that reads it reads the locks made here.
+  static const writtenVersion = LockRow.writtenAad >= 1 ? versionAad : versionArgon2;
+
   /// Whether a lock can be sent: it has a data key and a current encrypted copy.
   static bool sendable(LockRow? lock) => lock != null && lock.wrappedKey != null && lock.data != null && lock.nonce != null && (lock.mode == 1 || lock.mode == 2);
 

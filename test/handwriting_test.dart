@@ -137,7 +137,7 @@ void main() {
       expect(s.weights, GlmWeights.platformDefault);
       await s.setWeights(GlmWeights.standard);
       await s.install();
-      expect(fetched, ['vision.onnx', 'text.onnx', 'embeddings.bin', 'tokenizer.json']);
+      expect(fetched, ['vision.onnx', 'text.onnx', 'embeddings.bin']);
       expect(s.status, HandwritingStatus.installed);
 
       fetched.clear();
@@ -170,7 +170,7 @@ void main() {
       expect(s.recommendedWeights, GlmWeights.gpu);
       expect(s.weights, GlmWeights.gpu);
       await s.install();
-      expect(fetched, ['vision-gpu.onnx', 'vision-gpu.onnx.data', 'text.onnx', 'embeddings.bin', 'tokenizer.json']);
+      expect(fetched, ['vision-gpu.onnx', 'vision-gpu.onnx.data', 'text.onnx', 'embeddings.bin']);
       expect(settings.containsKey(HandwritingService.weightsKey), isFalse); // (not a choice: it follows the device)
 
       // someone who installed the standard network before keeps reading with it, without a new download

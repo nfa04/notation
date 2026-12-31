@@ -2,9 +2,9 @@ import 'dart:async' show Completer;
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:typed_data' show Float32List, Uint8List;
-import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/services.dart';
 
 import '../export/pdf_ink_text.dart' show plainI;
 import '../llm/model_files.dart';
@@ -80,8 +80,6 @@ class GlmOcrService extends ModelFilesService {
   /// another place are not checked against [publishedChecksums] (they may be built differently).
   static const defaultRepo = 'https://huggingface.co/nfa04/glm-ocr-onnx/resolve/main';
   static const repo = String.fromEnvironment('GLM_OCR_REPO', defaultValue: defaultRepo);
-  static const tokenizerRepo = 'https://huggingface.co/zai-org/GLM-OCR/resolve/main';
-  static const tokenizerFile = 'tokenizer.json';
 
   /// The vision network's file. A browser gets a variant with 4-bit weights (261 MB, read 2.4 points worse on the benchmark: 13.3 % against
   /// 10.9 %): the browser's graphics card (WebGPU) cannot run the 8-bit one (its MatMulNBits takes 2 and 4 bits only), and the 8-bit one on
@@ -101,7 +99,6 @@ class GlmOcrService extends ModelFilesService {
         },
         if (adapterText) adapterTextFile: (url: '$repo/$adapterTextFile', megabytes: 297) else textFile: (url: '$repo/$textFile', megabytes: 297),
         'embeddings.bin': (url: '$repo/embeddings.bin', megabytes: 88),
-        tokenizerFile: (url: '$tokenizerRepo/$tokenizerFile', megabytes: 7),
       };
 
   /// The language model as first published, and the same with the inputs of a personal adapter added (`lora.*`, 192 of them, zeros read
@@ -133,7 +130,6 @@ class GlmOcrService extends ModelFilesService {
     'train_step.onnx': '1caa512507d46ff4e62ab74f078719dae70f0081046d5d2744b0993195092290',
     'train_step.onnx.data': '5bec307183e13651e81db3f370bef7d3e8474f071e0a88fadddb8a01d6051a56',
     'embeddings.bin': '9f74c48b8b5a645fbc438f2ee3c317a2102948149ff1deb3dfc678675b8094d5',
-    'tokenizer.json': 'aa0fd058c73a5718bb191f6672dc16d122ee0147b20c123d1726514298f9968a',
   };
 
   /// A word is called unsure when the model gave one of its tokens less than this much probability (a log, e^-0.5 = 0.6). On 68 lines of
@@ -149,13 +145,11 @@ class GlmOcrService extends ModelFilesService {
 
   /// Turns the pictures of lines into token ids, with how sure the model was of each. Tests pass a fake (of tokens only: sure of them).
   final Future<List<GlmReading>> Function(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, GlmWordBias? bias, GlmRepick? repick) _read;
-  final Future<String> Function()? _loadVocab;
-  final Future<GlmTokenizer> Function()? _loadTokenizer;
+  final Future<String> Function() _loadVocab;
 
   GlmOcrService({
     Future<List<List<int>>> Function(String, String, String, List<GlmPicture>)? read,
     Future<String> Function()? loadVocab,
-    Future<GlmTokenizer> Function()? loadTokenizer,
     Map<String, String>? checksums,
     GlmWeights? weights,
     super.modelDirectory,
@@ -164,8 +158,7 @@ class GlmOcrService extends ModelFilesService {
         _read = read == null
             ? ((a, b, c, d, bias, repick) => _onnx.readScored(a, b, c, d, bias: bias, repick: repick))
             : ((a, b, c, d, _, _) async => [for (final t in await read(a, b, c, d)) (tokens: t, confidence: 1.0, logProbs: List.filled(t.length, 0.0))]),
-        _loadVocab = loadVocab,
-        _loadTokenizer = loadTokenizer,
+        _loadVocab = loadVocab ?? (() => rootBundle.loadString('assets/glm_ocr/vocab.txt')),
         super(files: filesFor(_inUseOf(weights ?? GlmWeights.platformDefault)), folderName: 'glm_ocr', checksums: checksums ?? (repo == defaultRepo ? publishedChecksums : const {})) {
     onnxAccelerationVersion.addListener(_follow);
   }
@@ -290,20 +283,12 @@ class GlmOcrService extends ModelFilesService {
   GlmTokenizer? _tokenizer;
   List<Uint8List?>? _tokenBytes;
 
-  /// The model's tokenizer, read from [tokenizerFile] in the model's folder and kept until [unload].
-  Future<GlmTokenizer> loadTokenizer() async {
-    final known = _tokenizer;
-    if (known != null) return known;
-    final override = _loadTokenizer;
-    return _tokenizer = override != null ? await override() : GlmTokenizer.parseTokenizerJson(await (await file(tokenizerFile)).readAsString());
-  }
-
   /// The dictionary re-pick for one reading, or null when there is no dictionary (or [glmRepickEnabled] is off).
   Future<GlmRepick?> _repick(GlmVocabulary vocabulary) async {
     final check = wordCheck;
     if (!glmRepickEnabled || check == null) return null;
     try {
-      final tokenizer = await loadTokenizer();
+      final tokenizer = _tokenizer ??= await GlmTokenizer.load();
       return GlmRepick(unsureBelow: unsureLimit, dictionary: check, encode: tokenizer.encode, bytes: _tokenBytes ??= glmTokenBytes(vocabulary));
     } catch (e) {
       debugPrint('glm: no dictionary re-pick ($e)');
@@ -459,7 +444,6 @@ class GlmOcrService extends ModelFilesService {
   @override
   Future<void> unload() async {
     _vocabulary = null;
-    _tokenizer = null;
     _tokenBytes = null;
     await _onnx.close();
   }
@@ -474,10 +458,7 @@ class GlmOcrService extends ModelFilesService {
     if (!installed) throw StateError('The handwriting model is not installed.');
     await _promptKnown?.future;
     final pictures = await _pictures(lines, quality);
-    final loadVocab = _loadVocab;
-    final vocabulary = _vocabulary ??= loadVocab != null
-        ? GlmVocabulary.parse(await loadVocab())
-        : GlmVocabulary.parseTokenizerJson(await (await file(tokenizerFile)).readAsString());
+    final vocabulary = _vocabulary ??= GlmVocabulary.parse(await _loadVocab());
     final bias = await _wordBias(vocabulary);
     final repick = await _repick(vocabulary);
     final tokens = await whileInUse(() async {

@@ -227,7 +227,7 @@ void main() {
           lines[name] = picture;
         }
       }
-      final vocabulary = GlmVocabulary.parse(File('$repo/test/fixtures/glm_ocr/vocab.txt').readAsStringSync());
+      final vocabulary = GlmVocabulary.parse(File('$repo/assets/glm_ocr/vocab.txt').readAsStringSync());
       final reader = GlmOnnxReader(keepOpen: const Duration(minutes: 5));
       final reading = Stopwatch()..start();
       final read = await reader.readScored(gpu, text, table, lines.values.toList());

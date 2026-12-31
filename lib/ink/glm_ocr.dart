@@ -168,24 +168,6 @@ class GlmVocabulary {
 
   factory GlmVocabulary.parse(String source) => GlmVocabulary(source.split('\n')..removeLast());
 
-  /// Parses `model.vocab` from Hugging Face `tokenizer.json` into the id-indexed token list (same shape as [GlmVocabulary.parse]).
-  factory GlmVocabulary.parseTokenizerJson(String source) {
-    final decoded = jsonDecode(source) as Map<String, dynamic>;
-    final model = decoded['model'] as Map<String, dynamic>;
-    final vocab = model['vocab'] as Map<String, dynamic>;
-    var maxId = -1;
-    for (final value in vocab.values) {
-      final id = (value as num).toInt();
-      if (id > maxId) maxId = id;
-    }
-    final pieces = List<String>.filled(maxId + 1, '');
-    vocab.forEach((piece, value) {
-      final id = (value as num).toInt();
-      if (id >= 0) pieces[id] = piece;
-    });
-    return GlmVocabulary(pieces);
-  }
-
   /// The text of [ids]; the special tokens (the end, the picture, the roles) are left out.
   String decode(Iterable<int> ids) {
     final bytes = <int>[];

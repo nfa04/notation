@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show rootBundle;
+
 import 'glm_ocr.dart';
 
 /// Turns text into the token ids GLM-OCR knows, exactly as the tokenizer of the model does (checked on `test/fixtures/glm_tok_golden.json`,
@@ -42,34 +44,8 @@ class GlmTokenizer {
     return GlmTokenizer._(ids, ranks);
   }
 
-  /// From Hugging Face `tokenizer.json` (`model.vocab` and `model.merges`, supporting both `[left, right]` lists and `"left right"` strings).
-  factory GlmTokenizer.parseTokenizerJson(String source) {
-    final decoded = jsonDecode(source) as Map<String, dynamic>;
-    final model = decoded['model'] as Map<String, dynamic>;
-    final vocab = model['vocab'] as Map<String, dynamic>;
-    final ids = <String, int>{};
-    vocab.forEach((piece, value) {
-      ids[piece] = (value as num).toInt();
-    });
-    final ranks = <String, int>{};
-    var rank = 0;
-    final merges = model['merges'] as List<dynamic>? ?? const [];
-    for (final entry in merges) {
-      final String key;
-      if (entry is List) {
-        if (entry.length != 2) continue;
-        key = '${entry[0]} ${entry[1]}';
-      } else if (entry is String) {
-        if (entry.isEmpty || entry.startsWith('#version')) continue;
-        key = entry;
-      } else {
-        continue;
-      }
-      ranks.putIfAbsent(key, () => rank);
-      rank++;
-    }
-    return GlmTokenizer._(ids, ranks);
-  }
+  /// From the files the app carries (`assets/glm_ocr`).
+  static Future<GlmTokenizer> load() async => GlmTokenizer.parse(await rootBundle.loadString('assets/glm_ocr/vocab.txt'), await rootBundle.loadString('assets/glm_ocr/merges.txt'));
 
   /// The pattern that cuts text into the pieces that are joined on their own (from the model's tokenizer.json; the `(?i:...)` of its first
   /// part is written out, since Dart has no such group).
