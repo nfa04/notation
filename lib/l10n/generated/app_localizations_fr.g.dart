@@ -7570,6 +7570,7 @@ const Map<String, String> generatedFrenchTexts = <String, String>{
   '{y} against {x}.': '{y} en fonction de {x}.',
   '“{title}” is fading. Go over it?': '« {title} » s’estompe. La revoir ?',
   'Settings this version does not know were left out ({names})': 'Des réglages que cette version ne connaît pas ont été omis ({names})',
+  'Some things are still loading, so they may show as not set up. If the system asks to unlock its keystore, do that first.': 'Certains éléments sont encore en cours de chargement et peuvent apparaître comme non configurés. Si le système demande de déverrouiller son trousseau, faites-le d’abord.',
 };
 
 /// Generated French ICU plural entries (`one\u0000many` -> ICU MessageFormat).

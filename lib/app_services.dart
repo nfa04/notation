@@ -67,6 +67,7 @@ import 'sync/caldav_service.dart';
 import 'sync/device_calendar_service.dart';
 import 'sync/ics_service.dart';
 import 'sync/task_calendar_mirror.dart';
+import 'util/startup_loads.dart';
 
 /// The notes and what is kept with them: repositories, files, history, locks, tags, links, audio, capture, automations, the profile and the tools that are on.
 class CoreServices {
@@ -335,6 +336,9 @@ class AppServices {
   /// Where services publish what the window should show, and what the window answers while it is there (see [NavigationRequests]).
   final NavigationRequests navigation;
 
+  /// What is still being loaded after the first frame; null: everything is there (tests).
+  final StartupLoads? loads;
+
   AppServices.grouped({
     required this.coreServices,
     this.aiServices = const AiServices(),
@@ -343,6 +347,7 @@ class AppServices {
     required this.calendarServices,
     required this.platformServices,
     NavigationRequests? navigation,
+    this.loads,
   }) : navigation = navigation ?? NavigationRequests() {
     _connect();
   }
@@ -407,6 +412,7 @@ class AppServices {
     SpellService? spell,
     ExtensionService? extensions,
     NavigationRequests? navigation,
+    StartupLoads? loads,
   }) : this.grouped(
           coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, publisher: publisher, profile: profile, features: features, style: style, citations: citations, activity: activity),
           aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, models: models, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech, transcription: transcription, knowledge: knowledge),
@@ -415,6 +421,7 @@ class AppServices {
           calendarServices: CalendarServices(events: events, caldav: caldav, device: device, ics: ics, mirror: mirror, reminders: reminders),
           platformServices: PlatformServices(appTheme: appTheme, accessibility: accessibility, stylus: stylus, shortcuts: shortcuts, spell: spell, extensions: extensions),
           navigation: navigation,
+          loads: loads,
         );
 
   NoteRepository get repository => coreServices.repository;

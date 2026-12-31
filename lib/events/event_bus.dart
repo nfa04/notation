@@ -58,9 +58,33 @@ class EventBus {
     return () => _handlers.remove(handler);
   }
 
+  /// Events announced since [hold], waiting for [release]; null: delivered at once.
+  List<({AppEvent event, Completer<void> delivered})>? _held;
+
+  /// Keeps what is announced from now on until [release]: at the start of the app things happen before the rules that react to them
+  /// are read, and they are not to be lost.
+  void hold() => _held ??= [];
+
+  /// Delivers what was held, in the order it came, and delivers at once from now on.
+  void release() {
+    final held = _held;
+    _held = null;
+    for (final h in held ?? const <({AppEvent event, Completer<void> delivered})>[]) {
+      unawaited(_deliver(h.event).whenComplete(h.delivered.complete));
+    }
+  }
+
   /// Completes when every handler has finished. A handler that throws does not keep the others
   /// from running.
-  Future<void> emit(AppEvent event) async {
+  Future<void> emit(AppEvent event) {
+    final held = _held;
+    if (held == null) return _deliver(event);
+    final delivered = Completer<void>();
+    held.add((event: event, delivered: delivered));
+    return delivered.future;
+  }
+
+  Future<void> _deliver(AppEvent event) async {
     for (final h in List.of(_handlers)) {
       try {
         await h(event);

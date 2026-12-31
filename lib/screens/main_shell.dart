@@ -51,6 +51,8 @@ import 'sync_settings.dart';
 import 'account_panel.dart';
 
 import '../collab/cloud_share.dart';
+import '../util/startup_loads.dart';
+import '../widgets/when_loaded.dart';
 import '../nativeshare/native_share_provider.dart' show ShareNaming;
 import '../collab/collab_service.dart';
 import '../collab/invite.dart';
@@ -304,6 +306,11 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       if (raw == null || !mounted) return;
       final data = jsonDecode(raw) as Map<String, dynamic>;
       final saved = [for (final k in data['tabs'] as List) k as String];
+      // (a note opens with the readers and extensions it uses there, not as if they were missing)
+      if (_app.loads case final loads? when !loads.editor.isDone && saved.any(_isNote)) {
+        await loads.editor.done;
+        if (!mounted) return;
+      }
       final live = <String>[], openable = <String>{};
       // (a graph deleted since, here or on another device, is not brought back)
       Set<int>? graphIds;
@@ -1126,6 +1133,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     if (automations == null || handle == null || !_f(Feature.calendar)) return; // (the dates go to the calendar)
     if (await _app.repository.locks.lockModeOf(id) != 0) return;
     final info = await _app.repository.noteInfo(id);
+    await _app.loads?.automations.done; // (what was acted on before is read first, so that it is not written over)
     final report = await automations.scanForDates(handle, noteId: id, folderId: info?.folderId);
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -1213,7 +1221,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   void _onLink(Uri uri) {
     // the way back from signing in to a storage service
     if (uri.scheme == 'notation' && uri.host == 'oauth') {
-      _app.collab?.cloudShare?.handleRedirect(uri).then((took) {
+      // (the app may have been started by this link: the sign-in that was begun is in the keystore, which is read after the first frame)
+      (_app.loads?.keystore.done ?? Future<void>.value()).then((_) async => await _app.collab?.cloudShare?.handleRedirect(uri) ?? false).then((took) {
         if (took && mounted) _go(index: 5);
       });
       return;
@@ -1650,6 +1659,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     if (id != null && await _app.repository.locks.lockModeOf(id) != 0) return;
     final handle = id == null ? null : _editorOf(id);
     final info = id == null ? null : await _app.repository.noteInfo(id);
+    await _app.loads?.automations.done; // (pressed right after the start: the rules are counted once they are read)
+    if (!mounted) return;
     final rules = automations.all.where((a) => a.enabled && a.event == AutomationEvent.triggerPressed && (a.params['trigger'] ?? '1') == '$n').length;
     await automations.bus.emit(AppEvent(AutomationEvent.triggerPressed.name,
         noteId: id,
@@ -2064,6 +2075,12 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     );
   }
 
+  /// A page that shows services which are loaded after the first frame, once they are.
+  Widget _whenLoaded(List<Loaded> Function(StartupLoads loads) parts, WidgetBuilder page) {
+    final loads = _app.loads;
+    return loads == null ? Builder(builder: page) : WhenLoaded(parts: parts(loads), builder: page);
+  }
+
   Widget _pageView(int place) {
     switch (place) {
       case 1:
@@ -2181,13 +2198,13 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       case 4:
         final automations = _app.automations;
         if (automations == null) return const Center(child: Text('Automations are not available here.'));
-        return AutomationsView(service: automations, repository: _app.repository, extensions: _app.extensions, ai: _aiOn ? _app.ai : null, templates: _templates);
+        return _whenLoaded((l) => [l.automations], (_) => AutomationsView(service: automations, repository: _app.repository, extensions: _app.extensions, ai: _aiOn ? _app.ai : null, templates: _templates));
       case 11:
         final extensions = _app.extensions;
         if (extensions == null) return const SizedBox.shrink();
-        return ExtensionsPage(service: extensions, ai: _aiOn ? _app.ai : null, automations: _app.automations);
+        return _whenLoaded((l) => [l.local, l.automations], (_) => ExtensionsPage(service: extensions, ai: _aiOn ? _app.ai : null, automations: _app.automations));
       case 5:
-        return SettingsScreen.fromServices(_app, onOpenNote: (id) => _go(index: 3, note: id), firstWin: _firstWin);
+        return _whenLoaded((l) => [l.local, l.keystore], (_) => SettingsScreen.fromServices(_app, onOpenNote: (id) => _go(index: 3, note: id), firstWin: _firstWin));
       case 0:
       default:
         return DashboardView(

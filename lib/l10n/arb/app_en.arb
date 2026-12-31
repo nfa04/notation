@@ -19542,5 +19542,6 @@
         "type": "Object"
       }
     }
-  }
+  },
+  "msg_some_things_are_still_lo_ab90acee": "Some things are still loading, so they may show as not set up. If the system asks to unlock its keystore, do that first."
 }

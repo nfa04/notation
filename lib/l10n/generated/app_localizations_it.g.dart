@@ -7570,6 +7570,7 @@ const Map<String, String> generatedItalianTexts = <String, String>{
   '{y} against {x}.': '{y} in funzione di {x}.',
   '“{title}” is fading. Go over it?': '«{title}» sta sbiadendo. Ripassarlo?',
   'Settings this version does not know were left out ({names})': 'Sono state omesse impostazioni che questa versione non conosce ({names})',
+  'Some things are still loading, so they may show as not set up. If the system asks to unlock its keystore, do that first.': 'Alcuni elementi sono ancora in caricamento e possono risultare non configurati. Se il sistema chiede di sbloccare l’archivio delle chiavi, fallo prima.',
 };
 
 /// Generated Italian ICU plural entries (`one\u0000many` -> ICU MessageFormat).
