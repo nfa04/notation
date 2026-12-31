@@ -556,7 +556,7 @@ erDiagram
   8. `cited_places_card_gone` (`AFTER DELETE ON review_cards`)
   9. `cited_places_item_gone` (`AFTER DELETE ON learning_items`)
   10. `cited_places_item_removed` (`AFTER UPDATE OF removed ON learning_items WHEN NEW.removed != 0`)
-  *(Because `INSERT OR REPLACE` does not fire `DELETE` triggers, writers clear `cited_places` explicitly.)*
+  *(`INSERT OR REPLACE` does not fire `DELETE` triggers: where a `note_ai` row or a `learning_items` row gets new content, the writer replaces its places; removing learning items updates the row, so trigger 10 clears them.)*
 
 ### Migration Milestones (v1–v92)
 - **v1–v19:** theme images (1, 8), `tasks`+`settings` (2–3), `styles` (4), `page_format`/`landscape` (5), `images` (6), margins (7, 28–29), `text_boxes.style` (9), `last_opened_at` (10), `ics_calendars` (11), `comment_box` (12), `note_embeddings` (13), stroke/highlight `uid` (14), `note_versions` (15), `author` cols (16), `pdf_text` (17), `favorite` (18), `templates` (19).

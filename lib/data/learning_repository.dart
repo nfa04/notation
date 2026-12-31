@@ -362,13 +362,9 @@ class LearningRepository {
       for (final r in await txn.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc'], where: '$where AND removed = 0', whereArgs: args)) {
         final id = r['id'] as String, grp = r['grp'] as String, kind = r['kind'] as String;
         final hlc = Hlc.tick(wholeNumber(r['hlc']));
-        batch.insert('learning_items', {'id': id, 'grp': grp, 'kind': kind, 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
-        // (a row written over another is not a delete for the triggers: what it cited is taken away here)
-        final madeKind = _madeKind(grp, kind);
-        if (madeKind != null) {
-          batch.delete('cited_places', where: 'made_kind = ? AND made_id = ?', whereArgs: [madeKind, id]);
-          cited = true;
-        }
+        // (an update, not a row written over another: the trigger takes away what it cited)
+        batch.update('learning_items', {'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, where: 'id = ?', whereArgs: [id]);
+        if (_madeKind(grp, kind) != null) cited = true;
         groups.add(grp);
       }
       await batch.commit(noResult: true);

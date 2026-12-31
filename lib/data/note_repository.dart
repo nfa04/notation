@@ -856,9 +856,8 @@ class NoteRepository {
       final line = (r['grp'] as String).startsWith(LearningRepository.examSheetPrefix) && data['noteId'] == id;
       if (!line && r['grp'] != '${LearningRepository.noteMadePrefix}$id' && !(cites.isNotEmpty && cites.every((c) => c.noteId == id))) continue;
       final hlc = Hlc.tick(wholeNumber(r['hlc']));
-      await txn.insert('learning_items', {'id': r['id'], 'grp': r['grp'], 'kind': r['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
-      // (a row replaced fires no trigger)
-      await txn.delete('cited_places', where: "made_kind = 'course' AND made_id = ?", whereArgs: [r['id']]);
+      // (an update, not a row written over another: the trigger takes away what it cited)
+      await txn.update('learning_items', {'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, where: 'id = ?', whereArgs: [r['id']]);
       announcedGroups.add(r['grp'] as String);
     }
     for (final r in await txn.query('learning_items', columns: ['grp', 'data'], where: "kind = 'question' AND removed = 0 AND data LIKE ?", whereArgs: ['%${id.replaceAll('%', '').replaceAll('_', '')}%'])) {

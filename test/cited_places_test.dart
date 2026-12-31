@@ -98,6 +98,14 @@ void main() {
     expect(await rows(), 0);
   });
 
+  test('a made item that goes with its note loses what it cites in other notes too', () async {
+    final a = await repo.createNote(title: 'A'), b = await repo.createNote(title: 'B');
+    await LearningRepository(db).put('mn:$a', 'made', {'kind': 'summary', 'content': 'x', 'cites': [CitedPlace(b).toJson()]});
+    expect((await repo.cited.citing(b)).single.madeKind, CitedPlacesRepository.course);
+    await repo.deleteNote(a);
+    expect(await rows(), 0);
+  });
+
   test('what a card and a course item cite goes with them to another device', () async {
     final note = await repo.createNote(title: 'N');
     await cards.addAll(note, const [Flashcard('q', 'a', page: 0)], anchor: 's1');
