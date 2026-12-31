@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../ai/ai_switch.dart';
@@ -32,7 +34,13 @@ class IntroSmart {
   /// null: not known. It must not throw: a system that cannot tell answers false.
   final Future<bool> Function()? onMobileData;
 
-  const IntroSmart({required this.aiSwitch, required this.models, this.onMobileData});
+  /// Done when the models have been looked for on the device; until then one that is there still says it is not. Null: they have been.
+  final Future<void> Function()? loaded;
+
+  const IntroSmart({required this.aiSwitch, required this.models, this.onMobileData, this.loaded});
+
+  /// The models whose download was just asked for and may not say so yet (the intro applies on two of its steps).
+  static final _starting = <DownloadableModel>{};
 
   /// What is wanted for these tools.
   Set<String> defaultsFor(Set<Feature> tools) => {for (final m in models) if (m.wantedWith(tools) && m.service.status != HandwritingStatus.installed) m.id};
@@ -42,9 +50,16 @@ class IntroSmart {
   Future<void> apply({required bool aiOn, required Set<String> download}) async {
     await aiSwitch.setEnabled(aiOn);
     if (!aiOn) return;
+    unawaited(_download(download)); // (not awaited: it runs while the app opens)
+  }
+
+  Future<void> _download(Set<String> ids) async {
+    // (a download begun before the look at the device is done would fetch what is there, and the look would then reset its state)
+    final look = loaded;
+    if (look != null) await look();
     for (final m in models) {
-      if (download.contains(m.id) && m.service.status == HandwritingStatus.notInstalled) {
-        m.service.install(); // (not awaited: it runs while the app opens)
+      if (ids.contains(m.id) && m.service.status == HandwritingStatus.notInstalled && _starting.add(m.service)) {
+        unawaited(m.service.install().whenComplete(() => _starting.remove(m.service)));
       }
     }
   }
