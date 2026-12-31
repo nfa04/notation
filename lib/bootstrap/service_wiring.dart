@@ -14,7 +14,6 @@ import '../audio/lecture_recorder.dart';
 import '../automations/automation.dart' show AutomationEvent;
 import '../automations/automation_service.dart';
 import '../automations/note_sorter.dart';
-import '../capture/capture_service.dart';
 import '../cloudsync/cloud_sync_service.dart';
 import '../cloudsync/server_devices.dart';
 import '../collab/cloud_share.dart';
@@ -36,14 +35,12 @@ import '../collab/share_crypto.dart';
 import '../collab/share_storage.dart';
 import '../collab/webrtc_transport.dart' show RtcChannel;
 import '../data/app_secure_storage.dart';
-import '../data/bookmark_repository.dart';
 import '../data/brush_library.dart';
 import '../data/card_repository.dart';
 import '../data/file_gc.dart';
 import '../data/link_repository.dart';
 import '../data/locked_outgoing.dart';
 import '../data/reminder_repository.dart';
-import '../data/tag_repository.dart';
 import '../devicesync/app_accounts.dart';
 import '../devicesync/blob_exchange.dart' show BlobStore;
 import '../devicesync/device_sync_service.dart';
@@ -55,9 +52,7 @@ import '../devicesync/sync_keys.dart' show SyncSecret;
 import '../devicesync/sync_library.dart';
 import '../events/event_bus.dart';
 import '../events/event_sources.dart';
-import '../export/note_export_service.dart';
 import '../export/note_publisher.dart';
-import '../extensions/extension_service.dart';
 import '../extensions/extension_store.dart';
 import '../features/feature.dart';
 import '../ink/ink_recognizer.dart' show HandwritingStatus;
@@ -109,6 +104,8 @@ import 'modules/person_module.dart';
 import 'modules/ink_module.dart';
 import 'modules/ai_module.dart';
 import 'modules/models_module.dart';
+import 'modules/extensions_module.dart';
+import 'modules/library_module.dart';
 
 /// Result of wiring all application services before the first frame.
 typedef WiredApp = ({AppServices services, Future<void> Function() startLate, VoidCallback dispose});
@@ -135,11 +132,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   final LookModule(:appTheme, :accessibility, :stylus, :shortcuts, :style, :spell, :updates) = LookModule(db: db, settings: settings);
   final PersonModule(:authorship, :profile, :features, :citations) = PersonModule(db: db, settings: settings, repository: repository);
   final InkModule(:speech, :math, :ocr, :handwriting, :subject, :followDictionaries) = InkModule(settings: settings, repository: repository, spell: spell);
-  // (what happens before the rules are read - a shared page, the start of the app itself - waits for them)
-  final events = EventBus()..hold();
-  final extensions = ExtensionService(settings.get, settings.set, bus: events, addTask: (title, due) async {
-    await tasks.createTask(title, dueDate: due, auto: true);
-  });
+  final ExtensionsModule(:events, :extensions) = ExtensionsModule(settings: settings, tasks: tasks);
   final s3 = S3Storage(settings);
   final notationServer = NotationServerStorage(settings);
   ReconnectingSocket.tokenFor = notationServer.tokenFor;
@@ -357,16 +350,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   );
   collab.nativeShares = nativeShares;
   nativeSharesRef = nativeShares;
-  final tags = TagRepository(db);
-  final capture = CaptureService(
-    repository: repository,
-    supportDirectory: noteFiles.supportDirectory,
-    onCaptured: (c) async {
-      final info = await repository.noteInfo(c.noteId);
-      await events.emit(AppEvent(AutomationEvent.captureReceived.name,
-          noteId: c.noteId, title: c.title, folderId: info?.folderId, data: eventVars({'kind': c.kind, 'url': c.url, 'site': c.site})));
-    },
-  );
+  final LibraryModule(:tags, :capture, :exporter, :bookmarks) = LibraryModule(db: db, repository: repository, noteFiles: noteFiles, events: events, citations: citations, stylus: stylus, handwriting: handwriting, aiSwitch: aiSwitch, features: features);
   final reminders = ReminderService(reminders: ReminderRepository(db), tasks: tasks, sink: LocalNotificationSink(), read: settings.get, write: settings.set)
     ..studyStart = planner.startOfTask // (a session's to-do is announced at the session's start)
     ..eventAlarms = ((from, to) async => [...await localEventAlarms(eventRepository, from, to), ...timetable.alarms(from, to)]);
@@ -379,14 +363,6 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   final userActivity = UserActivity.shared;
   final masteryService = MasteryService(cards: cards, log: mastery);
   final studentContext = StudentContextSource(notes: repository, mastery: masteryService, cards: cards, planner: planner);
-  // exports a note from what is stored (a closed note, a lot of notes, an automation, an agent); the shell gives it a place to draw on
-  final exporter = NoteExportService(
-    repository,
-    citations: citations,
-    stylus: stylus,
-    readInk: (strokes) => aiSwitch.enabled ? handwriting.recognize(strokes) : throw StateError('The AI features are turned off.'),
-    inkReady: () => aiSwitch.enabled && features.on(Feature.handwriting) && handwriting.status == HandwritingStatus.installed,
-  );
   final automations = AutomationService(
     exporter: exporter,
     repository,
@@ -418,7 +394,6 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     cloudAccounts: () => cloudSync?.providers ?? const [],
     bus: events,
   );
-  final bookmarks = BookmarkRepository(db);
   final AgentModule(:mcp) = AgentModule(repository: repository, tasks: tasks, tags: tags, history: history, navigation: navigation, exporter: exporter, settings: settings, cards: cards, bookmarks: bookmarks, caldav: caldav, device: device, ics: ics, reminders: reminders, authorship: authorship);
   // A failure in one part is logged and leaves the others alone.
   Future<void> step(String part, Future<void> Function() body) async {
