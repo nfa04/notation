@@ -77,7 +77,11 @@ class AudioRepository {
 
   /// Counts up when what was said in the recordings of note [noteId] changes (written down, corrected, removed), for what holds it.
   int saidVersionOf(String noteId) => _saidVersions[noteId] ?? 0;
-  void _saidChanged(String noteId) => _saidVersions[noteId] = saidVersionOf(noteId) + 1;
+  void _saidChanged(String noteId) {
+    _saidVersions[noteId] = saidVersionOf(noteId) + 1;
+    // (what is said is kept in files, which no trigger sees: the kept passages of the note are behind)
+    unawaited(_db.update('note_chunk_state', {'dirty': 1}, where: 'note_id = ?', whereArgs: [noteId]).then((_) {}, onError: (Object _) {}));
+  }
 
   final _changes = StreamController<void>.broadcast();
 

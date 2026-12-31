@@ -57,7 +57,7 @@ String _inventory() {
 
   final schema = createStatements.join(';\n');
   final tables = [for (final m in _all(r'CREATE\s+(VIRTUAL\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)', schema)) (name: m[2]!, virtual: m[1] != null)]..sort((a, b) => a.name.compareTo(b.name));
-  final triggers = _all(r'CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s+((?:BEFORE|AFTER|INSTEAD OF)\s+(?:INSERT|UPDATE|DELETE)(?:\s+OF\s+\w+)?)\s+ON\s+(\w+)', schema);
+  final triggers = _all(r'CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s+((?:BEFORE|AFTER|INSTEAD OF)\s+(?:INSERT|UPDATE|DELETE)(?:\s+OF\s+\w+(?:\s*,\s*\w+)*)?)\s+ON\s+(\w+)', schema);
   heading('Database');
   out.writeln('Schema version **$schemaVersion** (`schemaVersion` in `lib/data/database_schema.dart`). A new database has ${tables.length} tables and ${triggers.length} triggers.');
   out.writeln('\n### Tables\n');

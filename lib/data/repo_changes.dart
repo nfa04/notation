@@ -48,3 +48,12 @@ Stream<void> get masteryChangedElsewhereStream => _masteryChangedElsewhere.strea
 
 /// Says that evidence was changed by something else than a `MasteryRepository` (a sync), so that what shows it looks again.
 void masteryChangedElsewhere() => _masteryChangedElsewhere.add(null);
+
+final _noteLockChanged = StreamController<String>.broadcast(sync: true);
+
+/// Fires, at once, with the id of a note that is being locked or put away, or whose lock was taken off: whoever holds something of its
+/// content in memory lets it go now.
+Stream<String> get noteLockChangedStream => _noteLockChanged.stream;
+
+/// Says that the lock of note [id] changes (see [noteLockChangedStream]).
+void noteLockChanged(String id) => _noteLockChanged.add(id);

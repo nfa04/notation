@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 93;
+const int schemaVersion = 94;
 
 const List<String> createStatements = [
   _createFolders,
@@ -207,6 +207,7 @@ const List<String> createStatements = [
   _createCitedPlaces,
   ..._citedPlaceExtras,
   ..._v90Indexes,
+  ..._passageTriggers,
 ];
 
 /// Flashcards kept for spaced repetition: the card and where it is in its schedule (see `CardSchedule`). [source] is the note
@@ -427,6 +428,9 @@ const String _createNoteChunks = '''
     label   TEXT NOT NULL,                        -- 'Page 3', 'Title'
     text    TEXT NOT NULL,
     vector  BLOB,                                 -- packed little-endian float32; null: no model was there to read it
+    terms   BLOB,                                 -- the hashes of its words with their counts (see PassageTerms); null: not worked out
+    audio_id TEXT NOT NULL DEFAULT '',            -- of something that was said: the recording
+    at_ms   INTEGER,                              -- and the moment it begins at
     PRIMARY KEY (note_id, idx)
   )
 ''';
@@ -436,9 +440,33 @@ const String _createNoteChunkState = '''
   CREATE TABLE IF NOT EXISTS note_chunk_state (
     note_id   TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
     model     TEXT NOT NULL,
-    text_hash INTEGER NOT NULL
+    text_hash INTEGER NOT NULL,
+    dirty     INTEGER NOT NULL DEFAULT 1          -- 0: the passages are those of the note as it is; 1: it changed; 2: being made
   )
 ''';
+
+/// Marks the passages of a note as behind its text when something they are made of changes (see `NoteKnowledge`). Nothing that keeps
+/// passages writes to these tables, and after the first change a statement only finds that the note is marked already. A removed stroke
+/// counts where text was typed over handwriting: such a text is left out when a stroke under it is gone.
+const List<String> _passageTriggers = [
+  "CREATE TRIGGER IF NOT EXISTS passages_notes AFTER UPDATE OF title, pdf_name, pdf_path, document_text, ink_looks, pdf_page_count, native_pages, document_page ON notes WHEN OLD.title IS NOT NEW.title OR OLD.pdf_name IS NOT NEW.pdf_name OR OLD.pdf_path IS NOT NEW.pdf_path OR OLD.document_text IS NOT NEW.document_text OR OLD.ink_looks IS NOT NEW.ink_looks OR OLD.pdf_page_count IS NOT NEW.pdf_page_count OR OLD.native_pages IS NOT NEW.native_pages OR OLD.document_page IS NOT NEW.document_page BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = NEW.id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_box_added AFTER INSERT ON text_boxes WHEN NEW.text != '' BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = NEW.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_box_changed AFTER UPDATE OF text, page_index, seq ON text_boxes WHEN OLD.text IS NOT NEW.text OR OLD.page_index IS NOT NEW.page_index OR OLD.seq IS NOT NEW.seq BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = NEW.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_box_removed AFTER DELETE ON text_boxes WHEN OLD.text != '' BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = OLD.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_pdf_added AFTER INSERT ON pdf_text BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = NEW.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_pdf_changed AFTER UPDATE ON pdf_text WHEN OLD.text IS NOT NEW.text OR OLD.page_index IS NOT NEW.page_index BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = NEW.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_pdf_removed AFTER DELETE ON pdf_text BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = OLD.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_ink_added AFTER INSERT ON ink_text BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = NEW.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_ink_changed AFTER UPDATE ON ink_text WHEN OLD.text IS NOT NEW.text OR OLD.page_index IS NOT NEW.page_index OR OLD.top IS NOT NEW.top OR OLD.left IS NOT NEW.left BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = NEW.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_ink_removed AFTER DELETE ON ink_text BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = OLD.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_formula_added AFTER INSERT ON ink_reads WHEN NEW.latex IS NOT NULL BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = NEW.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_formula_changed AFTER UPDATE ON ink_reads WHEN OLD.latex IS NOT NEW.latex OR OLD.page_index IS NOT NEW.page_index OR OLD.top IS NOT NEW.top OR OLD.left IS NOT NEW.left BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = NEW.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_formula_removed AFTER DELETE ON ink_reads WHEN OLD.latex IS NOT NULL BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = OLD.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_stroke_removed AFTER DELETE ON strokes WHEN EXISTS (SELECT 1 FROM notes WHERE id = OLD.note_id AND ink_looks IS NOT NULL) BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = OLD.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_sound_added AFTER INSERT ON note_audio BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = NEW.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_sound_changed AFTER UPDATE OF kind, title ON note_audio WHEN OLD.kind IS NOT NEW.kind OR OLD.title IS NOT NEW.title BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = NEW.note_id AND dirty != 1; END",
+  "CREATE TRIGGER IF NOT EXISTS passages_sound_removed AFTER DELETE ON note_audio BEGIN UPDATE note_chunk_state SET dirty = 1 WHERE note_id = OLD.note_id AND dirty != 1; END",
+];
 
 /// What the AI made of a note (a summary, a presentation, flashcards...), kept with the note so that it is not made again
 /// (unless the person asks). `source_hash` is of the text it was made from, to tell that the note has changed since.
@@ -1497,5 +1525,12 @@ const Map<int, List<String>> migrations = {
   7: [
     'ALTER TABLE notes ADD COLUMN margin_left REAL NOT NULL DEFAULT 56',
     'ALTER TABLE notes ADD COLUMN margin_right REAL NOT NULL DEFAULT 56',
+  ],
+  93: [
+    'ALTER TABLE note_chunks ADD COLUMN terms BLOB',
+    "ALTER TABLE note_chunks ADD COLUMN audio_id TEXT NOT NULL DEFAULT ''",
+    'ALTER TABLE note_chunks ADD COLUMN at_ms INTEGER',
+    'ALTER TABLE note_chunk_state ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1',
+    ..._passageTriggers,
   ],
 };

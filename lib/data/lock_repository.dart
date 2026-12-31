@@ -184,6 +184,7 @@ class LockRepository {
   }
 
   void _lockChanged(String id) {
+    noteLockChanged(id);
     _db.tellWritten((changes) => changes.add(RepoKind.note, [id]));
     hidden.announce();
   }
@@ -291,6 +292,7 @@ class LockRepository {
     }
     // (what other conversations say of it goes too; from here on nothing of it is written back)
     hidden.closing(id);
+    noteLockChanged(id);
     await ScrubCheckpoint.markPending(_db); // (an app that stops before the end does it at the next start)
     await _purge(id, tables, columns, hasMarksBase: hasMarksBase, hasDigestBase: hasDigestBase);
     await study.purge(id);
@@ -300,6 +302,7 @@ class LockRepository {
     if (extraPurge != null) await extraPurge();
     // the write-ahead log still holds the pages that were changed: fold it into the file and cut it short
     await ScrubCheckpoint.run(_db);
+    noteLockChanged(id);
     _db.tellWritten((changes) => changes.add(RepoKind.note, [id]));
     return files;
   }

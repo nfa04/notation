@@ -332,6 +332,20 @@ void main() {
     expect((await knowledge.retrieve('Ribosomes make proteins', relevant: true)).passages.first.text, contains('Ribosomes'));
   });
 
+  test('the background holds no note to find out what changed, and takes the newest in once', () async {
+    final (repo, _, _, _) = await notes();
+    await repo.database.delete('notes', where: "title NOT IN ('Biology', 'Contract law', 'Holiday')");
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true, maxCachedNotes: 1);
+    expect(await knowledge.indexInBackground(batch: 100, pdf: false), 0);
+    expect(knowledge.cachedNoteCount, 1);
+    final held = knowledge.cachedNoteIds;
+    final read = embedder.calls;
+    expect(await knowledge.indexInBackground(batch: 100, pdf: false), 0);
+    expect(knowledge.cachedNoteIds, held);
+    expect(embedder.calls, read);
+  });
+
   test('a question reaches every note, also those the sentence model has not read, and reads nothing but itself', () async {
     final (repo, bio, _, _) = await notes();
     final old = await repo.createNote(title: 'Old');
@@ -539,6 +553,37 @@ void main() {
       api.notesKnowledge = withModel;
       expect((await api.searchNotes('mitochondria energy ATP')).where((m) => m['id'] == bio), isEmpty);
       expect(() => api.readNote(bio), throwsA(isA<ExtensionError>()));
+    });
+
+    test('by the words alone: notes with all the telling words come first, then some of them, rare ones counting more', () async {
+      final (repo, _, api, _) = await setUp();
+      api.notesKnowledge = null;
+      Future<String> add(String title, String text) async {
+        final id = await repo.createNote(title: title);
+        final note = (await repo.loadNote(id))!..documentText = text;
+        await repo.saveNote(note);
+        return id;
+      }
+
+      final all = await add('Zq one', 'The zyxel gadget has a frobnicator.');
+      final rare = await add('Zq two', 'A wibblewort grows here.');
+      final common = [for (var i = 0; i < 3; i++) await add('Zq common $i', 'The gadget, the gadget, the gadget.')];
+      Future<List<Object?>> found(String query, [int limit = 20]) async => [for (final m in await api.searchNotes(query, limit: limit)) m['id']];
+
+      // (a question asked as a sentence: its small words are nowhere asked for)
+      final hits = await found('Where is the zyxel frobnicator and the gadget?');
+      expect(hits.first, all);
+      expect(hits, containsAll(common));
+      final two = await found('gadget wibblewort');
+      expect(two.first, rare);
+      expect(two, containsAll([all, ...common]));
+      // a note with all of them is not pushed out by ones with some
+      expect(await found('zyxel gadget', 1), [all]);
+      // accents and endings do not matter
+      expect(await found('gädgets frobnicators zyxel', 1), [all]);
+      // small words alone are looked for as before: all of them
+      expect(await found('the has a'), contains(all));
+      expect(await found('the has a'), isNot(contains(rare)));
     });
 
     test('notes.read goes page by page', () async {

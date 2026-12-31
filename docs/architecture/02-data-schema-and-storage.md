@@ -8,7 +8,7 @@ This volume documents Notation's complete persistence layer: the SQLite schema (
 
 ## 1. SQLite Configuration & Migrations (`lib/data/app_database.dart`, `database_schema.dart`, `migration_runner.dart`)
 
-- **Current `schemaVersion`:** `93`
+- **Current `schemaVersion`:** `94`
 - **Database file:** `notes.db` in `getApplicationSupportDirectory()` (named `notes.db` on web via `database_factory_web.dart`).
 - **Connection pragmas (`onConfigure`):**
   - `PRAGMA busy_timeout = 5000`
@@ -274,11 +274,15 @@ erDiagram
         int page
         string text
         blob vector
+        blob terms
+        string audio_id
+        int at_ms
     }
     note_chunk_state {
         string note_id PK
         string model
         string text_hash
+        int dirty
     }
     note_ai {
         string note_id PK
@@ -563,7 +567,7 @@ The full list, generated from the schema, is in the [inventory](inventory.md#dat
   10. `cited_places_item_removed` (`AFTER UPDATE OF removed ON learning_items WHEN NEW.removed != 0`)
   *(`INSERT OR REPLACE` does not fire `DELETE` triggers: where a `note_ai` row or a `learning_items` row gets new content, the writer replaces its places; removing learning items updates the row, so trigger 10 clears them.)*
 
-### Migration Milestones (schema 1 to 93)
+### Migration Milestones (schema 1 to 94)
 The number in brackets is the step `migrations[v]`, which leads from schema `v` to `v + 1`.
 
 - **Steps 1–19:** theme images (1, 8), `tasks`+`settings` (2–3), `styles` (4), `page_format`/`landscape` (5), `images` (6), margins (7, 28–29), `text_boxes.style` (9), `last_opened_at` (10), `ics_calendars` (11), `comment_box` (12), `note_embeddings` (13), stroke/highlight `uid` (14), `note_versions` (15), `author` cols (16), `pdf_text` (17), `favorite` (18), `templates` (19).
@@ -571,6 +575,9 @@ The number in brackets is the step `migrations[v]`, which leads from schema `v` 
 - **Steps 40–59:** `native_pages` (40), connector `link` (41), `paper` (42), `layers`/`layer` (43–44), `grp`/`curve`/`gradient`/`label` (45–47), `audio_marks` (48), `sync_digest` (49), `graph_snapshots` -> `saved_graphs` + `uid`/`updated_at` (50–51), `sync_stubs` (52), `ink_reads` (53–54), `unsure` (55), `graph_versions` (56), `ink_reads` place cols (57), multi-PDF `pdf_files` (58), `local_calendars`/`local_events` (59).
 - **Steps 60–79:** `attendees` (60), FSRS + `review_log` + `card_pictures` + `base` (61–62), `note_locks.wrapped_key` (63), `trashed_at` on tasks/reminders (64), `tasks.synced_copy` (65), **HLC migration** + `sync_bases` + HLC triggers (66), `sync_peers`/`sync_told` (67), **ContentStore** `data_sha`/`png_sha` (68), `note_properties` (69), `form_values` (70), text box chains (71), `mastery_log` (72), `note_audio` HLC cols (73), `document_page` (74), `learning_items`+`card_meta` (75), `locked_study` (76), `ink_link` (77), hot-path indexes (78), **`note_fts` (FTS5) + `note_links`** (79).
 - **Steps 80–92:** `note_locks.kdf` Argon2id/PBKDF2 (80), `ink_text` corrections (81, 84), `strokes.synthetic` (82), `reader` model tag (83), `cited_places` (85), `ink_looks` (86), **commit graph** (`note_versions` DAG + `note_refs`) (87), `notes_hlc_tick` random jitter + `sync_peers.got_hlc = 0` (88), `page_moves` (89), v90 indexes (90), concept tables (91), `aad_version`/`aad_note_id`/`aad_origin_ver` for `SealedLock` v3 (92, the step to schema 93; read, not yet written for new locks).
+- **Step 93** (to schema 94): `note_chunks.terms`, `audio_id`, `at_ms` and `note_chunk_state.dirty` for the search over all notes, and the `passages_*` triggers. It only adds columns and triggers; rows from before are marked as behind (`dirty = 1`) and filled by the background a few notes at a time.
+
+**Passages behind their note.** `note_chunk_state.dirty` is 0 while the kept passages are those of the note as it is, 1 after a change and 2 while they are being made. The `passages_*` triggers set 1 when something the passages are made of changes: the note's title, PDF, written document and typed-over handwriting, text boxes, PDF text, readings of handwriting and formulas, recordings, and a removed stroke where text was typed over handwriting. A pen stroke that is added sets nothing. Keeping passages writes to none of these tables. Transcripts are files, so `AudioRepository` marks the note itself.
 
 ---
 

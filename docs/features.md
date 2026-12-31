@@ -1273,9 +1273,15 @@ other sources (Anki decks, decks written by hand, the graph) are kept.
 
 The "Assistant" page in the left menu ("Ask your notes", it takes the whole page; it is gone while the AI is off) answers questions from every note. The passages of all notes are compared with the question by
 their words and by their meaning, the notes with the best ones are chosen, and their passages are given to the assistant; the answer names the notes and pages
-(tap to open). Without the sentence model the words alone find the passages. `lib/ai/note_knowledge.dart`.
+(tap to open). Without the sentence model the words alone find the passages, and words of another language are not matched. `lib/ai/note_knowledge.dart`.
 
-- **Every note takes part in every question.** Vectors are made in the background only (`note_chunks`; of a changed note only the passages that changed). A note
+The search of the assistant's tools and of extensions (`notes.search`) without the model, or without the passages, goes by the words: small words do not
+count, notes with all the other words come first and then those with some of them, a word that few notes have counting more.
+
+- **Large libraries.** Of each passage only its words as numbers and a small form of its vector are held in memory; the text is read for the passages a
+  question comes to. There is a bound, the newest notes first: past 100,000 passages (40,000 in a browser) older ones are found by their words only, and
+  past 400,000 (150,000) they are left out.
+- **Every note takes part in every question** (up to those bounds). Vectors are made in the background only (`note_chunks`; of a changed note only the passages that changed). A note
   the model has not read yet, or not as it is now, is found by its words, and the line under the answer says how many notes that were.
 - **Passages** (`lib/ai/search_passages.dart`): the handwriting of a page together in reading order (in pieces of about 320 characters), its text boxes together, the written document on its real page,
   the PDF by page, the title with the name of the PDF. The model reads each with the title of the note and the heading it is under. `chunksOfNote` is another cut of the

@@ -65,6 +65,63 @@ class KnowledgeRepository {
     return rows.isEmpty ? null : (model: rows.single['model'] as String, textHash: wholeNumber( rows.single['text_hash']),);
   }
 
+  /// Says that the passages of note [id] are about to be made from its text as it is now: a change from here on marks them as behind
+  /// again (see the `passages_*` triggers). Call it before the text is read.
+  Future<void> beginChunks(String id) => _db.transaction((txn) async {
+        if (await txn.update('note_chunk_state', {'dirty': 2}, where: 'note_id = ?', whereArgs: [id]) > 0) return;
+        if ((await txn.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [id])).isEmpty) return;
+        await txn.insert('note_chunk_state', {'note_id': id, 'model': '', 'text_hash': 0, 'dirty': 2});
+      });
+
+  /// Whether the passages kept of note [id] each have their words worked out in the form [version].
+  Future<bool> chunksHaveTerms(String id, int version) async =>
+      (await _db.rawQuery('SELECT 1 FROM note_chunks WHERE note_id = ? AND (terms IS NULL OR substr(terms, 1, 1) != ?) LIMIT 1', [id, Uint8List.fromList([version])])).isEmpty;
+
+  /// What was kept is what the note says: unmarks it, unless it changed since [beginChunks].
+  Future<void> settleChunks(String id) => _db.update('note_chunk_state', {'dirty': 0}, where: 'note_id = ? AND dirty = 2', whereArgs: [id]);
+
+  /// The notes of [ids] whose kept passages are those of their text as it is, read by [model] (any model when it is empty).
+  Future<Set<String>> freshChunks(List<String> ids, String model) async {
+    final out = <String>{};
+    for (var i = 0; i < ids.length; i += 400) {
+      final part = ids.skip(i).take(400).toList();
+      final rows = await _db.query('note_chunk_state',
+          columns: ['note_id'],
+          where: "dirty = 0 AND note_id IN (${List.filled(part.length, '?').join(',')})${model.isEmpty ? '' : ' AND model = ?'}",
+          whereArgs: [...part, if (model.isNotEmpty) model]);
+      out.addAll([for (final r in rows) r['note_id'] as String]);
+    }
+    return out;
+  }
+
+  /// The passages of the notes [ids] without their text, for the search to hold: place, words, vector. In their order.
+  Future<List<Map<String, Object?>>> chunkIndexRows(List<String> ids) => _db.query('note_chunks',
+      columns: ['note_id', 'idx', 'page', 'label', 'vector', 'terms', 'audio_id', 'at_ms'],
+      where: "note_id IN (${List.filled(ids.length, '?').join(',')})",
+      whereArgs: ids,
+      orderBy: 'note_id, idx');
+
+  /// Text, words and exact vector of single passages: of each note of [wanted] those at the places given.
+  Future<Map<String, Map<int, ({String text, Uint8List? terms, Float32List? vector})>>> chunkTexts(Map<String, List<int>> wanted) async {
+    final batch = _db.batch();
+    final ids = wanted.keys.toList();
+    for (final id in ids) {
+      final at = wanted[id]!;
+      batch.query('note_chunks', columns: ['idx', 'text', 'terms', 'vector'], where: "note_id = ? AND idx IN (${at.join(',')})", whereArgs: [id]);
+    }
+    final results = await batch.commit();
+    return {
+      for (final (i, id) in ids.indexed)
+        id: {
+          for (final r in results[i] as List)
+            (r as Map)['idx'] as int: (text: r['text'] as String, terms: r['terms'] as Uint8List?, vector: _vectorOf(r['vector'] as Uint8List?)),
+        },
+    };
+  }
+
+  static Float32List? _vectorOf(Uint8List? bytes) =>
+      bytes == null ? null : Float32List.fromList(Float32List.view(bytes.buffer, bytes.offsetInBytes, bytes.lengthInBytes ~/ 4));
+
   /// The passage state for notes in [ids] that were read by [model], batched in chunks of 400.
   Future<Map<String, ({int textHash, String model})>> chunkStatesOfAll(List<String> ids, String model) async {
     final out = <String, ({int textHash, String model})>{};
@@ -85,6 +142,8 @@ class KnowledgeRepository {
 
   /// Keeps [chunks] as the passages of note [id].
   Future<void> saveChunks(String id, String model, int textHash, List<StoredChunk> chunks) => _db.transaction((txn) async {
+        // (a note locked while its passages were made keeps none of them)
+        if (chunks.isNotEmpty && (await txn.query('notes', columns: ['id'], where: 'id = ? AND lock_mode != 0', whereArgs: [id])).isNotEmpty) return;
         await txn.delete('note_chunks', where: 'note_id = ?', whereArgs: [id]);
         final batch = txn.batch();
         for (var i = 0; i < chunks.length; i++) {
@@ -96,10 +155,15 @@ class KnowledgeRepository {
             'label': c.label,
             'text': c.text,
             'vector': c.vector == null ? null : Uint8List.view(c.vector!.buffer, c.vector!.offsetInBytes, c.vector!.lengthInBytes),
+            'terms': c.terms,
+            'audio_id': c.audioId,
+            'at_ms': c.at,
           });
         }
         await batch.commit(noResult: true);
-        await txn.insert('note_chunk_state', {'note_id': id, 'model': model, 'text_hash': textHash}, conflictAlgorithm: ConflictAlgorithm.replace);
+        // (current only when [beginChunks] came before and nothing changed the note since)
+        final updated = await txn.rawUpdate('UPDATE note_chunk_state SET model = ?, text_hash = ?, dirty = CASE dirty WHEN 2 THEN 0 ELSE dirty END WHERE note_id = ?', [model, textHash, id]);
+        if (updated == 0) await txn.insert('note_chunk_state', {'note_id': id, 'model': model, 'text_hash': textHash});
       });
 
   Future<List<StoredChunk>> chunksOf(String id) async => [
