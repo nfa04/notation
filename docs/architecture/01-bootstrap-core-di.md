@@ -425,7 +425,7 @@ Notation avoids hidden mutable singletons. All deliberate process-level globals 
 | `FirstWeekday.instance` | `lib/l10n/dates.dart` | Calendar/week start preference |
 | `ErrorLog.instance` | `lib/util/error_log.dart` | Crash/error hooks and rotating log |
 | `UpdateCheck.instance` | `lib/util/update_check.dart` | Opt-in daily GitHub release check |
-| `RepoChanges.shared` | `lib/data/repo_changes.dart` | Post-commit library change stream |
+| `RepoChanges.shared` | `lib/data/repo_changes.dart` | Post-commit library change stream, told by `db.write` (`lib/data/repo_write.dart`) |
 | `ContentStore.shared` | `lib/data/content_store.dart` | Content-addressed blob directory |
 | `startupMarks` | `lib/main.dart` | Startup phase timing telemetry |
 | `appVersion` | `lib/app_version.dart` | Parsed `pubspec.yaml` name & build |
