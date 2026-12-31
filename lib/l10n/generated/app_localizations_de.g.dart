@@ -7568,6 +7568,7 @@ const Map<String, String> generatedGermanTexts = <String, String>{
   '{w} wide': '{w} breit',
   '{y} against {x}.': '{y} gegen {x}.',
   '“{title}” is fading. Go over it?': '«{title}» verblasst. Durchgehen?',
+  'Settings this version does not know were left out ({names})': 'Einstellungen, die diese Version nicht kennt, wurden weggelassen ({names})',
 };
 
 /// Generated German ICU plural entries (`one\u0000many` -> ICU MessageFormat).

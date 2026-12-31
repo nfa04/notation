@@ -7568,6 +7568,7 @@ const Map<String, String> generatedItalianTexts = <String, String>{
   '{w} wide': 'larga {w}',
   '{y} against {x}.': '{y} in funzione di {x}.',
   '“{title}” is fading. Go over it?': '«{title}» sta sbiadendo. Ripassarlo?',
+  'Settings this version does not know were left out ({names})': 'Sono state omesse impostazioni che questa versione non conosce ({names})',
 };
 
 /// Generated Italian ICU plural entries (`one\u0000many` -> ICU MessageFormat).

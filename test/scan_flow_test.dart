@@ -43,7 +43,7 @@ void main() {
     late Directory dir;
     await tester.runAsync(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
-      await db.delete('settings', where: "key LIKE 'automations%'");
+      await db.delete('settings', where: "key LIKE 'automation%'");
       await db.delete('tasks');
       dir = await Directory.systemTemp.createTemp('flow_');
       final doc = pw.Document();

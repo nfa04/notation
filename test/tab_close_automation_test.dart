@@ -33,7 +33,7 @@ void main() {
     late String folder;
     await tester.runAsync(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
-      await db.delete('settings', where: "key = 'automations'");
+      await db.delete('settings', where: "key = 'automations' OR key LIKE 'automation:%'");
       dir = await Directory.systemTemp.createTemp('closing_');
       notes = NoteRepository(db);
       tasks = TaskRepository(db);

@@ -531,6 +531,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     exporter: exporter,
     repository,
     tasks,
+    settings: settings,
     noteFiles: noteFiles,
     sorter: NoteSorter(repository, embeddings, ready: () => aiSwitch.enabled && embeddings.installed),
     smartTitle: (text) => aiSwitch.enabled ? llm.shortTitle(text) : Future.value(null),

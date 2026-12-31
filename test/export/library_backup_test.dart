@@ -10,6 +10,7 @@ import 'package:notes/ai/text_provider.dart' show AiCancel;
 import 'package:notes/audio/sound_marks.dart';
 import 'package:notes/audio/wav.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/automation_rules.dart';
 import 'package:notes/data/audio_repository.dart';
 import 'package:notes/data/note_file.dart' show sameNoteContent;
 import 'package:notes/data/note_file_service.dart';
@@ -375,6 +376,41 @@ void main() {
     await b.db.update('tasks', {'title': 'Edited here', 'done_at': DateTime.now().millisecondsSinceEpoch + 100000}, where: 'id = ?', whereArgs: ['t1']);
     await b.backup.restore(second, mode: RestoreMode.merge);
     expect((await b.db.query('tasks', where: 'id = ?', whereArgs: ['t1'])).single['title'], 'Edited here');
+  });
+
+  test('a key nothing declares is left out and the backup says so; a restore keeps one that an older backup holds', () async {
+    final a = await _Lib.make('a', root);
+    final b = await _Lib.make('b', root);
+    await a.repo.settings.set('app_accent', '7');
+    await a.repo.settings.set('made_up_thing', '1');
+    await a.repo.settings.set('made_up_token', 'sk-SECRET');
+    final path = '${root.path}/out/unknown.notationbackup';
+    final summary = await a.backup.write(path);
+    expect(summary.warnings.single, contains('made_up_thing'));
+    expect(summary.warnings.single, isNot(contains('made_up_token')));
+    await b.backup.restore(path, mode: RestoreMode.merge);
+    expect(await b.repo.settings.get('app_accent'), '7');
+    expect(await b.repo.settings.get('made_up_thing'), isNull);
+    expect(await b.repo.settings.get('made_up_token'), isNull);
+  });
+
+  test('the automation rules of a backup that kept them in one list become rules, also where one was deleted since', () async {
+    final a = await _Lib.make('a', root);
+    final b = await _Lib.make('b', root);
+    const rule = '{"id":"1","event":"appStarted","action":"addTask","params":{"title":"x"}}';
+    await a.repo.settings.set('automations', '[$rule]');
+    final path = '${root.path}/out/rules.notationbackup';
+    await a.backup.write(path);
+    final rules = AutomationRules(b.repo.settings);
+    await rules.put('2', {'id': '2', 'event': 'appStarted', 'action': 'addTask', 'params': const <String, String>{}});
+    await rules.publish();
+    await b.backup.restore(path, mode: RestoreMode.merge);
+    expect((await rules.all()).keys, ['1', '2']);
+    await rules.delete('1');
+    await rules.publish();
+    await b.backup.restore(path, mode: RestoreMode.merge);
+    expect((await rules.all()).keys, ['1', '2']);
+    expect(await b.repo.settings.get('automations'), contains('"id":"1"'));
   });
 
   test('a locked note that is there already is never replaced by a merge', () async {

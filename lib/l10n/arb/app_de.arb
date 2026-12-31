@@ -7716,5 +7716,6 @@
   "plural_n_to_do_line_is_in_your_e1caa736": "{n, plural, one{{n} Aufgabenzeile steht jetzt in deinen Notizen} other{{n} Aufgabenzeilen stehen jetzt in deinen Notizen}}",
   "plural_n_topic_f2949da8": "{n, plural, one{{n} Thema} other{{n} Themen}}",
   "plural_n_week_565e6cbf": "{n, plural, one{{n} Woche} other{{n} Wochen}}",
-  "plural_n_week_skipped_05a3c84d": "{n, plural, one{{n} Woche ausgelassen} other{{n} Wochen ausgelassen}}"
+  "plural_n_week_skipped_05a3c84d": "{n, plural, one{{n} Woche ausgelassen} other{{n} Wochen ausgelassen}}",
+  "msg_settings_this_version_do_cb526ad8": "Einstellungen, die diese Version nicht kennt, wurden weggelassen ({names})"
 }

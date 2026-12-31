@@ -7716,5 +7716,6 @@
   "plural_n_to_do_line_is_in_your_e1caa736": "{n, plural, one{{n} ligne à faire est maintenant dans vos notes} other{{n} lignes à faire sont maintenant dans vos notes}}",
   "plural_n_topic_f2949da8": "{n, plural, one{{n} thème} other{{n} thèmes}}",
   "plural_n_week_565e6cbf": "{n, plural, one{{n} semaine} other{{n} semaines}}",
-  "plural_n_week_skipped_05a3c84d": "{n, plural, one{{n} semaine sautée} other{{n} semaines sautées}}"
+  "plural_n_week_skipped_05a3c84d": "{n, plural, one{{n} semaine sautée} other{{n} semaines sautées}}",
+  "msg_settings_this_version_do_cb526ad8": "Des réglages que cette version ne connaît pas ont été omis ({names})"
 }

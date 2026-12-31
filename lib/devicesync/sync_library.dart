@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/setting_policy.dart';
 import '../data/knowledge_repository.dart' show SavedGraph;
+import '../data/automation_rules.dart';
 import '../data/brush_library.dart';
 import '../data/note_data.dart';
 import '../data/note_file.dart';
@@ -982,6 +983,12 @@ class SyncLibrary {
         continue;
       }
       final c = Hlc.compare(r.hlc, l.hlc);
+      // (the list of automation rules is read into the rules, never put in their place: also an older one may hold a rule that is not
+      // here, from a device that knows only the list)
+      if (r.key == AutomationRules.listKey) {
+        if (r.value != l.value && await AutomationRules(settings).brings(r.value, r.hlc)) plan.settings.add(r.key);
+        continue;
+      }
       if (c > 0 || (c == 0 && r.value != l.value && theirWin)) plan.settings.add(r.key);
     }
     return plan;
@@ -1180,7 +1187,9 @@ class SyncLibrary {
   Future<void> applySetting(SyncSettingValue s) async {
     if (!syncedSetting(s.key)) return;
     if (quoteContentNote(s.key) case final note? when (await LockedStudy.closedNotes(_db)).contains(note)) return;
+    if (s.key == AutomationRules.listKey) return AutomationRules(settings).take(s.value, s.at, hlc: s.hlc);
     await settings.setFromSync(s.key, s.value, s.at, hlc: s.hlc);
+    if (s.key.startsWith(AutomationRules.prefix)) await AutomationRules(settings).publish();
     // (a brush that came from another device is drawn with from now on)
     if (s.key.startsWith(BrushLibrary.keyPrefix)) await BrushLibrary(settings).load();
   }

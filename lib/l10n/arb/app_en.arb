@@ -19533,5 +19533,13 @@
         "type": "int"
       }
     }
+  },
+  "msg_settings_this_version_do_cb526ad8": "Settings this version does not know were left out ({names})",
+  "@msg_settings_this_version_do_cb526ad8": {
+    "placeholders": {
+      "names": {
+        "type": "Object"
+      }
+    }
   }
 }

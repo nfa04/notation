@@ -7568,6 +7568,7 @@ const Map<String, String> generatedFrenchTexts = <String, String>{
   '{w} wide': '{w} de large',
   '{y} against {x}.': '{y} en fonction de {x}.',
   '“{title}” is fading. Go over it?': '« {title} » s’estompe. La revoir ?',
+  'Settings this version does not know were left out ({names})': 'Des réglages que cette version ne connaît pas ont été omis ({names})',
 };
 
 /// Generated French ICU plural entries (`one\u0000many` -> ICU MessageFormat).
