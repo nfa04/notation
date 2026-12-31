@@ -530,16 +530,19 @@ class _MockExamScreenState extends State<MockExamScreen> {
   }
 
   Future<void> _mark(Mark m) async {
+    final id = _id; // (the question that was on the screen when it was tapped)
     if (_keeping case final kept?) await kept;
-    final marks = {..._exam.marks, _id: m};
-    setState(() => _exam = _exam.copyWith(marks: marks));
+    if (!mounted) return;
+    final marks = {..._exam.marks, id: m};
+    // The next question comes at once, not after the save: a second tap meanwhile would mark this one again and leave the next one out.
+    setState(() {
+      _exam = _exam.copyWith(marks: marks);
+      if (_id == id && !_exam.marked) {
+        _at = [for (var i = 1; i <= _exam.cardIds.length; i++) (_at + i) % _exam.cardIds.length].firstWhere((i) => !marks.containsKey(_exam.cardIds[i]), orElse: () => _at);
+      }
+    });
     await widget.exams.save(_exam);
-    if (_exam.marked) {
-      await _apply();
-    } else if (mounted) {
-      final next = [for (var i = 1; i <= _exam.cardIds.length; i++) (_at + i) % _exam.cardIds.length].firstWhere((i) => !marks.containsKey(_exam.cardIds[i]), orElse: () => _at);
-      setState(() => _at = next);
-    }
+    if (_exam.marked) await _apply();
   }
 
   /// Once all are marked: the wrong cards come back again, the half right ones as hard, and the score is kept as a practice result.

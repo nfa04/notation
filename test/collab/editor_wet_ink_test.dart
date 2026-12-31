@@ -57,12 +57,21 @@ Future<Pair> openSession(WidgetTester tester) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
   });
   await tester.pumpAndSettle();
+  // (and to start the session)
+  for (var i = 0; i < 100 && service.inviteFor(id) == null; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+  }
   late JoinAttempt attempt;
   await tester.runAsync(() async {
     attempt = guestService.join(service.inviteFor(id)!);
     await Future<void>.delayed(const Duration(milliseconds: 300));
   });
   await tester.pumpAndSettle();
+  for (var i = 0; i < 100 && find.text('Let in').evaluate().isEmpty; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+  }
   await tester.runAsync(() async {
     await tester.tap(find.text('Let in'));
     await Future<void>.delayed(const Duration(milliseconds: 400));

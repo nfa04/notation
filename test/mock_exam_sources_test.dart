@@ -166,8 +166,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('exam-hand-in')));
     await wait(tester, () => find.byKey(const ValueKey('exam-solution')).evaluate().isNotEmpty);
     for (final key in ['exam-mark-right', 'exam-mark-right', 'exam-mark-wrong']) {
+      // (one after the other without giving the save time: each tap marks the question that is shown)
       await tester.tap(find.byKey(ValueKey(key)));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
       await tester.pump();
     }
     await wait(tester, () => find.byKey(const ValueKey('exam-score')).evaluate().isNotEmpty);
