@@ -688,7 +688,7 @@ class StudyPlanner extends ChangeNotifier {
   String _device = '';
   StreamSubscription<String>? _syncSub;
 
-  StudyPlanner(this._settings, this._cards, this._tasks, {this.calendar, this.readNote, DateTime Function()? now}) : _now = now ?? DateTime.now;
+  StudyPlanner(this._settings, this._cards, this._tasks, {this.calendar, this.readNote, this.lockedNotes, this.noteRepository, this.focusMinutes, DateTime Function()? now}) : _now = now ?? DateTime.now;
 
   List<StudyPlanEntry> get plans => List.unmodifiable(_plans);
 

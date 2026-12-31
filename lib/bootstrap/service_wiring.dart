@@ -96,19 +96,31 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   final aiRoles = AiRoleRepository(settings)..load();
   final focus = FocusService(settings);
   final timetable = TimetableRepository(settings, folderNames: () async => {for (final f in await repository.listFolders()) f.id: f.name});
-  final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id, texts: repository.text))
-    ..lockedNotes = (() => LockedOutgoing.lockedNotes(db))
-    ..noteRepository = repository;
+  final planner = StudyPlanner(
+    settings,
+    cards,
+    tasks,
+    calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics),
+    readNote: (id) => readNoteShape(db, id, texts: repository.text),
+    lockedNotes: () => LockedOutgoing.lockedNotes(db),
+    noteRepository: repository,
+    focusMinutes: focus.log.minutesForSession, // (the minutes of the focus timer count as time spent in a session)
+  );
   locks.addListener(() => unawaited(planner.hideLocked()));
   // (before the mirror's first run, which is after the planner is loaded: the to-dos of study sessions are kept off its calendar)
-  final mirror = TaskCalendarMirror(settings, tasks, caldav: caldav, device: device)..keepOff = planner.ownsTask;
+  final mirror = TaskCalendarMirror(settings, tasks, caldav: caldav, device: device, keepOff: planner.ownsTask);
   final SharingModule(:s3, :notationServer, :oauthStorages, :ice, :nextcloud, :collab, :share, :sync, :cloudSync, :nativeShares) = SharingModule(db: db, settings: settings, repository: repository, noteFiles: noteFiles, history: history, audio: audio, locks: locks, authorship: authorship, profile: profile, features: features, citations: citations, appTheme: appTheme, accessibility: accessibility, stylus: stylus, caldav: caldav, events: events);
   final LibraryModule(:tags, :capture, :exporter, :bookmarks) = LibraryModule(db: db, repository: repository, noteFiles: noteFiles, events: events, citations: citations, stylus: stylus, handwriting: handwriting, aiSwitch: aiSwitch, features: features);
-  final reminders = ReminderService(reminders: ReminderRepository(db), tasks: tasks, sink: LocalNotificationSink(), read: settings.get, write: settings.set)
-    ..studyStart = planner.startOfTask // (a session's to-do is announced at the session's start)
-    ..eventAlarms = ((from, to) async => [...await localEventAlarms(eventRepository, from, to), ...timetable.alarms(from, to)]);
+  final reminders = ReminderService(
+    reminders: ReminderRepository(db),
+    tasks: tasks,
+    sink: LocalNotificationSink(),
+    read: settings.get,
+    write: settings.set,
+    studyStart: planner.startOfTask, // (a session's to-do is announced at the session's start)
+    eventAlarms: (from, to) async => [...await localEventAlarms(eventRepository, from, to), ...timetable.alarms(from, to)],
+  );
   eventRepository.changes.listen((_) => unawaited(reminders.reconcile())); // (an event with alarms was made, moved or deleted)
-  planner.focusMinutes = focus.log.minutesForSession; // (the minutes of the focus timer count as time spent in a session)
   focus.announce = (end) => announceFocusPhase(end, reminders, navigation);
   timetable.addListener(() => unawaited(reminders.reconcile())); // (a course asked for reminders before its slots)
   planner.addListener(() => unawaited(reminders.reconcile())); // (the plans' sessions change after their to-dos are made)
