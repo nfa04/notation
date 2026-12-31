@@ -15,15 +15,12 @@ import '../ai/note_knowledge.dart';
 import '../ai/openai_provider.dart';
 import '../ai/student_context.dart';
 import '../ai/text_provider.dart' show ProviderState;
-import '../algebra/chemistry.dart' show chemistryChecking;
 import '../app_services.dart';
 import '../audio/lecture_recorder.dart';
 import '../automations/automation.dart' show AutomationEvent;
 import '../automations/automation_service.dart';
 import '../automations/note_sorter.dart';
 import '../capture/capture_service.dart';
-import '../citations/citation_repository.dart';
-import '../citations/citation_service.dart';
 import '../cloudsync/cloud_sync_service.dart';
 import '../cloudsync/server_devices.dart';
 import '../collab/cloud_share.dart';
@@ -48,12 +45,10 @@ import '../data/app_secure_storage.dart';
 import '../data/bookmark_repository.dart';
 import '../data/brush_library.dart';
 import '../data/card_repository.dart';
-import '../data/event_repository.dart';
 import '../data/file_gc.dart';
 import '../data/link_repository.dart';
 import '../data/locked_outgoing.dart';
 import '../data/reminder_repository.dart';
-import '../data/style_repository.dart';
 import '../data/tag_repository.dart';
 import '../devicesync/app_accounts.dart';
 import '../devicesync/blob_exchange.dart' show BlobStore;
@@ -89,13 +84,11 @@ import '../llm/llm_service.dart';
 import '../llm/model_memory.dart';
 import '../llm/model_registry.dart';
 import '../llm/onnx_chat_provider.dart';
-import '../models/authorship.dart';
 import '../nativeshare/dropbox_shares.dart';
 import '../nativeshare/native_share_service.dart';
 import '../nativeshare/nextcloud_shares.dart';
 import '../nativeshare/notation_server_shares.dart';
 import '../nativeshare/onedrive_shares.dart';
-import '../profile/user_profile.dart';
 import '../reminders/local_notification_sink.dart';
 import '../reminders/reminder_service.dart';
 import '../review/ai_role.dart';
@@ -119,17 +112,9 @@ import '../screens/notation_server_settings.dart' show NotationServerSection;
 import '../screens/share_storage_settings.dart' show storageAccountSection;
 import '../search/background_ink_reader.dart';
 import '../search/ink_indexer.dart' show inkIndexSetting;
-import '../shortcuts/shortcut_service.dart';
 import '../speech/speech_to_text.dart';
-import '../spelling/spell_service.dart';
-import '../style/accessibility.dart';
-import '../style/app_theme.dart';
-import '../style/style_service.dart';
-import '../style/stylus_settings.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
 import '../sync/caldav_service.dart';
-import '../sync/device_calendar_service.dart';
-import '../sync/ics_service.dart';
 import '../sync/local_events.dart';
 import '../sync/task_calendar_mirror.dart';
 import '../templates/templates.dart';
@@ -137,12 +122,14 @@ import '../transcript/recording_transcriber.dart';
 import '../transcript/recording_transcription.dart';
 import '../util/error_log.dart';
 import '../util/startup_loads.dart';
-import '../util/update_check.dart';
 import 'database_cleanup_schedule.dart';
 import 'deferred_start.dart';
 import 'platform_init.dart';
 import 'storage_init.dart';
 import 'modules/agent_module.dart';
+import 'modules/calendar_module.dart';
+import 'modules/look_module.dart';
+import 'modules/person_module.dart';
 
 /// Result of wiring all application services before the first frame.
 typedef WiredApp = ({AppServices services, Future<void> Function() startLate, VoidCallback dispose});
@@ -165,47 +152,11 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   // until [dropReadAhead]: the syncs start after the first frame)
   await settings.readAhead();
 
-  final caldav = CalDavService(settings, tasks);
-  final device = DeviceCalendarService.forPlatform(settings);
-  final ics = IcsCalendarService(db);
+  final CalendarModule(:caldav, :device, :ics, :eventRepository) = CalendarModule(db: db, settings: settings, tasks: tasks);
   final speech = SpeechToText(settings: settings);
-  final appTheme = AppTheme(settings);
-  final accessibility = AccessibilitySettings(settings);
-  final stylus = StylusSettings(settings);
-  final shortcuts = ShortcutService(settings);
-  final style = StyleService(StyleRepository(db), settings, appTheme);
+  final LookModule(:appTheme, :accessibility, :stylus, :shortcuts, :style, :spell, :updates) = LookModule(db: db, settings: settings);
   final math = MathService(readSetting: settings.get, writeSetting: settings.set);
-  // who the person is (a name and an id of their own), and which tools they want
-  final authorship = Authorship();
-  final profile = UserProfile(settings.get, settings.set, authorship: authorship);
-  final features = FeatureSettings(settings.get, settings.set);
-  // the chemistry pack of the maths checker follows the use area (the sciences)
-  features.addListener(() => chemistryChecking = features.chemistry);
-  final spell = SpellService(settings.get, settings.set);
-  final citations = CitationService(
-    CitationRepository(settings, legacy: db),
-    enabled: () => features.on(Feature.citations),
-    // the folders a note is in, nearest first, for the style a folder chooses
-    folderChain: (noteId) async {
-      final folders = {for (final f in await repository.listFolders()) f.id: f.parentId};
-      final chain = <String>[];
-      for (var id = (await repository.noteInfo(noteId))?.folderId; id != null && !chain.contains(id); id = folders[id]) {
-        chain.add(id);
-      }
-      return chain;
-    },
-    // where each source is cited, for the library
-    citedIn: (isSource) async {
-      final titles = {for (final n in await repository.listNotes()) n.id: n.title};
-      final out = <String, List<NoteRef>>{};
-      for (final e in (await repository.knowledge.noteCitations(isSource: isSource)).entries) {
-        for (final key in e.value) {
-          (out[key] ??= []).add((id: e.key, title: titles[e.key] ?? ''));
-        }
-      }
-      return out;
-    },
-  );
+  final PersonModule(:authorship, :profile, :features, :citations) = PersonModule(db: db, settings: settings, repository: repository);
   final ocr = OcrService(settings.get, settings.set);
   // the handwriting reader, and the training of the person's adapter: by itself once enough corrections came, while charging and quiet
   // (see AdapterAutoTraining), on the lines the person corrected
@@ -506,7 +457,6 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
           noteId: c.noteId, title: c.title, folderId: info?.folderId, data: eventVars({'kind': c.kind, 'url': c.url, 'site': c.site})));
     },
   );
-  final eventRepository = EventRepository(db);
   final reminders = ReminderService(reminders: ReminderRepository(db), tasks: tasks, sink: LocalNotificationSink(), read: settings.get, write: settings.set)
     ..studyStart = planner.startOfTask // (a session's to-do is announced at the session's start)
     ..eventAlarms = ((from, to) async => [...await localEventAlarms(eventRepository, from, to), ...timetable.alarms(from, to)]);
@@ -585,9 +535,6 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   );
   final bookmarks = BookmarkRepository(db);
   final AgentModule(:mcp) = AgentModule(repository: repository, tasks: tasks, tags: tags, history: history, navigation: navigation, exporter: exporter, settings: settings, cards: cards, bookmarks: bookmarks, caldav: caldav, device: device, ics: ics, reminders: reminders, authorship: authorship);
-  // (the opt-in check for a newer version of a sideloaded build: nothing is asked unless the person turned it on, and not in a store build)
-  final UpdateCheck? updates = updateCheckExists() ? (UpdateCheck.instance = UpdateCheck(settings.get, settings.set)) : null;
-
   // A failure in one part is logged and leaves the others alone.
   Future<void> step(String part, Future<void> Function() body) async {
     try {

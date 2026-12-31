@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// The names are compared without a module in front (`calendarModule.caldav.load` is `caldav.load`): moving code changes none of them.
 
 /// The most lines service_wiring.dart may have. Lower it when it shrinks.
-const _maxLines = 851;
+const _maxLines = 798;
 
 /// Waited for before the first frame.
 const _firstFrame = [
