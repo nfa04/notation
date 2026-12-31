@@ -60,7 +60,10 @@ class _Served extends ChangeNotifier implements TextModelProvider, ContextSized,
   @override
   Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
     final asked = jsonEncode([env['BENCH_LLM_MODEL'], maxTokens, prompt.noThinking, prompt.system, prompt.user]);
-    if (_answers[asked] case final String answer) return answer;
+    if (_answers[asked] case final String answer) {
+      onPartial?.call(answer);
+      return answer;
+    }
     final request = await _client.postUrl(Uri.parse('${env['BENCH_LLM']}/chat/completions'));
     request.headers.contentType = ContentType.json;
     if (env['BENCH_LLM_KEY'] case final String key) request.headers.set('authorization', 'Bearer $key');
@@ -68,6 +71,7 @@ class _Served extends ChangeNotifier implements TextModelProvider, ContextSized,
       'model': env['BENCH_LLM_MODEL'],
       'temperature': 0,
       'max_tokens': maxTokens,
+      'stream': true,
       // (a small model that thinks uses up the room for its answer)
       if (prompt.noThinking) 'reasoning_effort': 'none',
       'messages': [
@@ -76,9 +80,33 @@ class _Served extends ChangeNotifier implements TextModelProvider, ContextSized,
       ],
     })));
     final response = await request.close();
-    final body = await response.transform(utf8.decoder).join();
-    if (response.statusCode != 200) throw StateError('${response.statusCode}: $body');
-    final answer = ((jsonDecode(body) as Map)['choices'] as List).first['message']['content'] as String;
+    if (response.statusCode != 200) throw StateError('${response.statusCode}: ${await response.transform(utf8.decoder).join()}');
+    var answer = '', whole = false;
+    // (told of as it comes, so that an answer that runs away is ended as in the app; leaving the loop closes the connection, and the
+    // server stops writing)
+    await for (final line in response.transform(utf8.decoder).transform(const LineSplitter())) {
+      if (!line.startsWith('data:')) continue;
+      final data = line.substring(5).trim();
+      if (data == '[DONE]') {
+        whole = true;
+        break;
+      }
+      final part = jsonDecode(data) as Map;
+      if (part['error'] != null) throw StateError('${part['error']}');
+      final choice = (part['choices'] as List).firstOrNull as Map?;
+      if (choice == null) continue;
+      if (choice['finish_reason'] != null) whole = true;
+      final text = (choice['delta'] as Map?)?['content'] as String?;
+      if (text == null || text.isEmpty) continue;
+      answer += text;
+      onPartial?.call(answer);
+      if (cancel?.cancelled ?? false) {
+        whole = true;
+        break;
+      }
+    }
+    // (a connection that broke off is no answer)
+    if (!whole) throw StateError('the answer broke off');
     _answers[asked] = answer;
     _file?.writeAsStringSync('${jsonEncode([asked, answer])}\n', mode: FileMode.append, flush: true);
     return answer;
