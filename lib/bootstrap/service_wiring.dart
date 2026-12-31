@@ -8,12 +8,9 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 
 import '../ai/student_context.dart';
-import '../ai/text_provider.dart' show ProviderState;
 import '../app_services.dart';
 import '../audio/lecture_recorder.dart';
 import '../automations/automation.dart' show AutomationEvent;
-import '../automations/automation_service.dart';
-import '../automations/note_sorter.dart';
 import '../cloudsync/cloud_sync_service.dart';
 import '../cloudsync/server_devices.dart';
 import '../collab/cloud_share.dart';
@@ -54,8 +51,6 @@ import '../events/event_bus.dart';
 import '../events/event_sources.dart';
 import '../export/note_publisher.dart';
 import '../extensions/extension_store.dart';
-import '../features/feature.dart';
-import '../ink/ink_recognizer.dart' show HandwritingStatus;
 import '../ink/note_ink_reader.dart';
 import '../l10n/language.dart';
 import '../nativeshare/dropbox_shares.dart';
@@ -83,14 +78,10 @@ import '../screens/graph_study.dart';
 import '../screens/notation_server_settings.dart' show NotationServerSection;
 import '../screens/share_storage_settings.dart' show storageAccountSection;
 import '../search/background_ink_reader.dart';
-import '../search/ink_indexer.dart' show inkIndexSetting;
 import '../sync/caldav_remote.dart' show DayEvent;
 import '../sync/caldav_service.dart';
 import '../sync/local_events.dart';
 import '../sync/task_calendar_mirror.dart';
-import '../templates/templates.dart';
-import '../transcript/recording_transcriber.dart';
-import '../transcript/recording_transcription.dart';
 import '../util/error_log.dart';
 import '../util/startup_loads.dart';
 import 'database_cleanup_schedule.dart';
@@ -106,6 +97,8 @@ import 'modules/ai_module.dart';
 import 'modules/models_module.dart';
 import 'modules/extensions_module.dart';
 import 'modules/library_module.dart';
+import 'modules/background_module.dart';
+import 'modules/automation_module.dart';
 
 /// Result of wiring all application services before the first frame.
 typedef WiredApp = ({AppServices services, Future<void> Function() startLate, VoidCallback dispose});
@@ -363,37 +356,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   final userActivity = UserActivity.shared;
   final masteryService = MasteryService(cards: cards, log: mastery);
   final studentContext = StudentContextSource(notes: repository, mastery: masteryService, cards: cards, planner: planner);
-  final automations = AutomationService(
-    exporter: exporter,
-    repository,
-    tasks,
-    settings: settings,
-    noteFiles: noteFiles,
-    sorter: NoteSorter(repository, embeddings, ready: () => aiSwitch.enabled && embeddings.installed),
-    smartTitle: (text) => aiSwitch.enabled ? llm.shortTitle(text) : Future.value(null),
-    readInk: (strokes) => aiSwitch.enabled ? handwriting.recognize(strokes) : throw StateError('The AI features are turned off.'),
-    inkReady: () => aiSwitch.enabled && handwriting.status == HandwritingStatus.installed,
-    extensions: extensions,
-    ai: ai,
-    cards: cards,
-    tags: tags,
-    citations: citations,
-    templates: TemplateService(repository, noteFiles),
-    reminders: reminders,
-    authorship: authorship,
-    aiReady: () => aiSwitch.enabled && ai.provider?.state == ProviderState.ready,
-    // (a calendar that cannot be read is left out)
-    upcomingEvents: (from, to) async {
-      final lists = await Future.wait([
-        if (caldav.isConnected) caldav.events(from, to).catchError((Object _) => <DayEvent>[]),
-        device.events(from, to).catchError((Object _) => <DayEvent>[]),
-        ics.events(from, to).catchError((Object _) => <DayEvent>[]),
-      ]);
-      return [for (final l in lists) for (final e in l) UpcomingEvent(e.title, e.start, allDay: e.allDay, end: e.end, uid: e.uid.isEmpty ? null : e.uid)];
-    },
-    cloudAccounts: () => cloudSync?.providers ?? const [],
-    bus: events,
-  );
+  final AutomationModule(:automations) = AutomationModule(exporter: exporter, repository: repository, tasks: tasks, settings: settings, noteFiles: noteFiles, embeddings: embeddings, aiSwitch: aiSwitch, llm: llm, handwriting: handwriting, extensions: extensions, ai: ai, cards: cards, tags: tags, citations: citations, reminders: reminders, authorship: authorship, caldav: caldav, device: device, ics: ics, cloudAccounts: () => cloudSync?.providers ?? const [], events: events);
   final AgentModule(:mcp) = AgentModule(repository: repository, tasks: tasks, tags: tags, history: history, navigation: navigation, exporter: exporter, settings: settings, cards: cards, bookmarks: bookmarks, caldav: caldav, device: device, ics: ics, reminders: reminders, authorship: authorship);
   // A failure in one part is logged and leaves the others alone.
   Future<void> step(String part, Future<void> Function() body) async {
@@ -446,26 +409,8 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     userActivity.touch();
     return false;
   });
-  // (and after them the lecture recordings are written down, under the same rule; neither runs beside the other)
-  late final BackgroundInkReading inkReading;
-  final transcription = RecordingTranscription(
-    audio: audio,
-    transcriber: WhisperRecordingTranscriber(speech),
-    wanted: () async => aiSwitch.enabled && features.on(Feature.audio) && await repository.settings.get(transcribeRecordingsSetting) == '1',
-    busy: () => NoteInkReader.anyOpen || LectureRecorder.anyRecording || inkReading.running,
-    activity: userActivity,
-  );
-  inkReading = BackgroundInkReading(
-    repository: repository,
-    editorOpen: () => NoteInkReader.anyOpen || transcription.running,
-    read: handwriting.recognize,
-    readMath: math.recognize,
-    mathReady: () => math.status == HandwritingStatus.installed,
-    readerTag: handwriting.readerTag,
-    canRead: () => aiSwitch.enabled && features.on(Feature.handwriting) && handwriting.status == HandwritingStatus.installed,
-    wanted: () async => await repository.settings.get(inkIndexSetting) != '0',
-    activity: userActivity,
-  )..start();
+  final BackgroundModule(:transcription, :inkReading) = BackgroundModule(audio: audio, speech: speech, repository: repository, aiSwitch: aiSwitch, features: features, handwriting: handwriting, math: math, userActivity: userActivity);
+  inkReading.start();
   transcription.start();
   ActivitySource(repository, automations.bus, tasks: tasks, audio: audio).start();
   MinuteSource(automations.bus).start();

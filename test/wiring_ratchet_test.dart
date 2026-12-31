@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// The names are compared without a module in front (`calendarModule.caldav.load` is `caldav.load`): moving code changes none of them.
 
 /// The most lines service_wiring.dart may have. Lower it when it shrinks.
-const _maxLines = 658;
+const _maxLines = 603;
 
 /// Waited for before the first frame.
 const _firstFrame = [
@@ -55,7 +55,7 @@ const _waves = <String, List<String>>{
 /// What is started while wiring, in this order (before the first frame is up).
 const _started = [
   'settings.readAhead(', 'settings.dropReadAhead(', 'checkStoreUpdates(', 'FileGc.schedule(', 'NoteEventSource(', 'IdleSource(', //
-  'addGlobalRoute(', 'addHandler(', 'BackgroundInkReading(', 'transcription.start(', 'ActivitySource(', 'MinuteSource(', 'TickSource(',
+  'addGlobalRoute(', 'addHandler(', 'inkReading.start(', 'transcription.start(', 'ActivitySource(', 'MinuteSource(', 'TickSource(',
 ];
 
 /// What `dispose` of the wired app does, in this order.
