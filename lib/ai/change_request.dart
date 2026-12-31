@@ -67,6 +67,11 @@ bool asksForChange(String request) {
       RegExp(r'^\W*(?:(?:and|und|et|y|e|oh|ah|ok) )?(?:one more|another|noch eine?n?|encore une?|une? autre|otr[oa]|un.?altr[oa])\s+(?!(?:question|thing|idea|problem|request|frage|sache|idee|problem|bitte|chose|id\u00e9e|probl\u00e8me|pregunta|cosa|idea|problema|domanda|time|try|mal|versuch)\b)[\p{L}-]+(?: [\p{L}-]+)?\s*:\s*\S', caseSensitive: false, unicode: true).hasMatch(request)) {
     return true;
   }
+  // ("Actually call the vacuole line "Vacuole: stores water and salts".")
+  if (!request.contains('?') &&
+      RegExp(r'^\W*(?:(?:actually|no|oh|ok|well|please|then|and|instead|rather|eigentlich|nein|doch|bitte|dann|und|en fait|non|en realidad|anzi)[, ]+)*(?:call|name|nenne?|appelle|llama|chiama) [^"“„«]{2,60}["“„«]', caseSensitive: false).hasMatch(request)) {
+    return true;
+  }
   // ("what is a kernel, one line under the dim line": a question whose answer is given a place)
   if (RegExp(r'[,:;]\s*(?:in |as |als |en )?(?:just |only |nur )?(?:one|a|two|1|2|einen?|eine[rm]?|zwei|une?|deux|una?|dos|due)\s+(?:short |kurze[rn]? |courte |breve )?(?:lines?|sentences?|zeilen?|satz|s\u00e4tze|lignes?|phrases?|l\u00edneas?|frases?|righe|riga|frasi?|frase)\s+(?:right |directly |direkt |juste )?(?:under|below|after|above|before|unter|nach|\u00fcber|vor|sous|apr\u00e8s|avant|debajo|despu\u00e9s|bajo|sotto|dopo)\b', caseSensitive: false, unicode: true).hasMatch(request)) {
     return true;

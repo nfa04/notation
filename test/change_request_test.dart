@@ -1047,4 +1047,13 @@ void main() {
       expect(asksForChange(r), isFalse, reason: r);
     }
   });
+
+  test('a line is to be called something', () {
+    for (final q in const ['Actually call the vacuole line "Vacuole: stores water and salts".', 'Nenn die erste Überschrift „Zellen“', 'Call it "Cells"']) {
+      expect(asksForChange(q), isTrue, reason: q);
+    }
+    for (final q in const ['Do they call the first stage "prophase"?', 'They call this stage "prophase".']) {
+      expect(asksForChange(q), isFalse, reason: q);
+    }
+  });
 }
