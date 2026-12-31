@@ -1279,7 +1279,7 @@ The search of the assistant's tools and of extensions (`notes.search`) without t
 count, notes with all the other words come first and then those with some of them, a word that few notes have counting more.
 
 - **Large libraries.** Of each passage only its words as numbers and a small form of its vector are held in memory; the text is read for the passages a
-  question comes to. There is a bound, the newest notes first: past 100,000 passages (40,000 in a browser) older ones are found by their words only, and
+  question comes to. There is a bound, the newest notes first: past 100,000 passages (40,000 in a browser and on phones and tablets) older ones are found by their words only, and
   past 400,000 (150,000) they are left out.
 - **Every note takes part in every question** (up to those bounds). Vectors are made in the background only (`note_chunks`; of a changed note only the passages that changed). A note
   the model has not read yet, or not as it is now, is found by its words, and the line under the answer says how many notes that were.
