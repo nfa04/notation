@@ -24,6 +24,15 @@ void main() {
     expect(merged.single.key, 'schrodinger equation');
   });
 
+  test('an abbreviation of the last words only is no name of the whole', () {
+    final merged = mergeConcepts([_m('n1', 'Production of adenosine triphosphate (ATP)'), _m('n2', 'ATP'), _m('n3', 'Adenosine triphosphate (ATP)')]).concepts;
+    expect(merged.map((c) => c.name).toSet(), {'Production of adenosine triphosphate (ATP)', 'Adenosine triphosphate (ATP)'});
+    // (one that none of the words begins as, and the abbreviation written first)
+    expect(splitAcronym('Fettsäuresynthese (mtFASII)').acronym, 'mtFASII');
+    expect(splitAcronym('Sauerstoff (O2)').base, 'Sauerstoff (O2)');
+    expect(splitAcronym('BST (binary search tree)').acronym, 'BST');
+  });
+
   test('an abbreviation on its own joins the one concept it was written beside', () {
     final merged = mergeConcepts([_m('n1', 'Binary search tree (BST)'), _m('n2', 'BST')]).concepts;
     expect(merged.single.name, 'Binary search tree');

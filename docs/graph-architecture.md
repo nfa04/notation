@@ -150,7 +150,7 @@ reading counts). If the request fails or is stopped, nothing of the note is kept
 Otherwise they become *related to*: under its limits, and before the other *related to* where a limit bites (`demoteUnsaid`).
 
 **Merging** (`concept_merge.dart`, pure and repeatable). Mentions are one concept by their name, without case, accents and punctuation; a
-plural joins its singular only where the singular is written too; an abbreviation written beside a name joins it; what a note calls by
+plural joins its singular only where the singular is written too; an abbreviation written beside a name joins it, unless it stands for the last words only (*Production of adenosine triphosphate (ATP)*); what a note calls by
 another name joins it, unless the person said no. One name with
 definitions far apart (cosine below 0.35) is two concepts (a *kernel* twice). Names that differ but whose definitions are close (0.82, or
 0.65 when one name is inside the other), both with a definition and never mentioned in one same note, are put to the model as "are these the same?": at most 3 questions per concept, 20 per request, 10
