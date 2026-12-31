@@ -172,7 +172,7 @@ Each backend declares what it can do (`static const capabilities`, a `CloudCapab
 | OneDrive (also a shared folder of another account) | no | no | no | community |
 | Google Drive | no | no | no | community |
 
-The tier says how a backend is looked after, nothing in the app depends on it: *supported* ones are run against a real service and their problems are fixed first; *community* ones are held to the same conformance test against a fake transport, but nobody promises to try them against the real service.
+The tier says how a backend is looked after; nothing in the app depends on it. *Supported* backends come first when something breaks. *Community* backends are held to the conformance test against a fake transport, with no promise beyond that.
 
 `test/cloudsync/backend_conformance_test.dart` runs one set of cases against every backend and every sharing provider: put, get, list, delete, missing files, paged listings, special characters in names, moves, the declared capabilities, an account that is turned away or missing, and a cut-off upload.
 
