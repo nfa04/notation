@@ -89,9 +89,6 @@ import '../llm/llm_service.dart';
 import '../llm/model_memory.dart';
 import '../llm/model_registry.dart';
 import '../llm/onnx_chat_provider.dart';
-import '../mcp/mcp_notes.dart';
-import '../mcp/mcp_service.dart';
-import '../mcp/mcp_support.dart';
 import '../models/authorship.dart';
 import '../nativeshare/dropbox_shares.dart';
 import '../nativeshare/native_share_service.dart';
@@ -131,7 +128,6 @@ import '../style/style_service.dart';
 import '../style/stylus_settings.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
 import '../sync/caldav_service.dart';
-import '../sync/calendar_access.dart';
 import '../sync/device_calendar_service.dart';
 import '../sync/ics_service.dart';
 import '../sync/local_events.dart';
@@ -146,6 +142,7 @@ import 'database_cleanup_schedule.dart';
 import 'deferred_start.dart';
 import 'platform_init.dart';
 import 'storage_init.dart';
+import 'modules/agent_module.dart';
 
 /// Result of wiring all application services before the first frame.
 typedef WiredApp = ({AppServices services, Future<void> Function() startLate, VoidCallback dispose});
@@ -587,32 +584,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     bus: events,
   );
   final bookmarks = BookmarkRepository(db);
-  // an AI agent beside the app can work with the notes, on a computer; the phones' builds leave all of it out
-  final mcpNotes = !mcpSupported
-      ? null
-      : McpNotes(
-          repository: repository,
-          tasks: tasks,
-          tags: tags,
-          history: history,
-          editorOf: navigation.editorOf, // (the window says which editor has a note open)
-          exporter: exporter,
-          exportFolder: () => settings.get(mcpExportFolderSetting),
-          cards: cards,
-          bookmarks: bookmarks,
-          calendar: CalendarAccess.of(caldav: caldav, device: device, ics: ics),
-          reminders: reminders,
-          authorship: authorship,
-        );
-  if (mcpNotes != null) listMcpTools(mcpNotes.tools);
-  final mcp = mcpNotes == null
-      ? null
-      : McpService(
-          notes: mcpNotes,
-          read: settings.get,
-          write: settings.set,
-          secret: const KeystoreSecretStore(appSecureStorage, 'mcp_token'),
-        );
+  final AgentModule(:mcp) = AgentModule(repository: repository, tasks: tasks, tags: tags, history: history, navigation: navigation, exporter: exporter, settings: settings, cards: cards, bookmarks: bookmarks, caldav: caldav, device: device, ics: ics, reminders: reminders, authorship: authorship);
   // (the opt-in check for a newer version of a sideloaded build: nothing is asked unless the person turned it on, and not in a store build)
   final UpdateCheck? updates = updateCheckExists() ? (UpdateCheck.instance = UpdateCheck(settings.get, settings.set)) : null;
 
