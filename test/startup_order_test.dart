@@ -8,6 +8,7 @@ import 'package:notes/bootstrap/deferred_start.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/task_repository.dart';
+import 'package:notes/events/event_bus.dart';
 import 'package:notes/util/startup_loads.dart';
 import 'package:notes/widgets/when_loaded.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -79,6 +80,33 @@ void main() {
     await service.load();
     expect(service.all.map((a) => a.id), ['1', '2']);
     before.dispose();
+    service.dispose();
+  });
+
+  test('closing a note does not wait for rules that are not listening yet, unless one reads from the editor', () async {
+    final db = await AppDatabase.open(path: inMemoryDatabasePath);
+    await db.delete('settings', where: "key LIKE 'automation%'");
+    final bus = EventBus()..hold();
+    final service = AutomationService(NoteRepository(db), TaskRepository(db), bus: bus);
+    final got = <AppEvent>[];
+    bus.listen(got.add);
+    final editor = Object();
+    unawaited(bus.emit(AppEvent('noteOpened', noteId: 'n', editor: editor)));
+    await service.noteClosing(AppEvent('noteClosed', noteId: 'n', title: 'Cells', folderId: 'f', editor: editor)).timeout(const Duration(seconds: 2));
+    bus.release();
+    await pumpEventQueue();
+    expect(got.map((e) => (e.type, e.editor)), [('noteOpened', null), ('noteClosed', null)]);
+    expect((got.last.title, got.last.folderId), ('Cells', 'f'));
+
+    await service.add(const Automation(id: '1', event: AutomationEvent.noteClosed, action: AutomationAction.sortIntoFolder));
+    bus.hold();
+    var closed = false;
+    final closing = service.noteClosing(AppEvent('noteClosed', noteId: 'n', editor: editor)).then((_) => closed = true);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(closed, isFalse);
+    bus.release();
+    await closing;
+    expect(got.last.editor, same(editor));
     service.dispose();
   });
 

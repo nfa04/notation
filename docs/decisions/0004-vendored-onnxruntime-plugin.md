@@ -19,6 +19,7 @@ Recorded reasons:
 - Others: none recorded.
 
 ## Consequences
+- Every change against upstream is listed in [`packages/flutter_onnxruntime/PATCHES.md`](../../packages/flutter_onnxruntime/PATCHES.md), with whether it could be sent upstream.
 - Updating ONNX Runtime means merging upstream changes and updating checksums and pins by hand.
 - The vendored headers on Apple platforms have to match the pinned package.
 - The Swift fork is to be dropped once upstream fixes its artifact format.

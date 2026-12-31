@@ -835,8 +835,8 @@ class _CloudSyncCardState extends State<_CloudSyncCard> {
               ),
               if (!c.encrypted) ...[
                 Text('In the folder your notes are ordinary Notation files under their titles, in folders like yours, so you can open them from the cloud.', key: const ValueKey('cloud-plain-hint'), style: muted),
-                AdvancedSection(label: 'Changes made in the folder', changed: _outside && (c.provider?.seesFolderChanges ?? false), children: [
-                  if (!(c.provider?.seesFolderChanges ?? false))
+                AdvancedSection(label: 'Changes made in the folder', changed: _outside && (c.provider?.capabilities.changeStamps ?? false), children: [
+                  if (!(c.provider?.capabilities.changeStamps ?? false))
                     Text('Taking in changes made in the folder works with Nextcloud for now.', key: const ValueKey('cloud-outside-unavailable'), style: muted)
                   else
                     SwitchListTile.adaptive(

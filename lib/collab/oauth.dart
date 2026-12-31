@@ -159,14 +159,15 @@ class PkceOAuth {
     await _save();
   }
 
-  /// A token that is good now, renewed with the refresh token when it has run out.
+  /// A token that is good now, renewed with the refresh token when it has run out. Without a sign-in it is a [CloudAccountMissing], so a
+  /// sync stops at the first request and says so once, instead of once for every file.
   Future<String> accessToken() async {
     final access = _state['access'];
-    if (access is! String) throw StateError(tr('Not signed in.'));
+    if (access is! String) throw CloudAccountMissing(tr('Not signed in.'));
     final expires = (_state['expires'] as num?)?.toInt() ?? 0;
     if (_now().millisecondsSinceEpoch < expires - 60000) return access;
     final refresh = _state['refresh'];
-    if (refresh is! String) throw StateError(tr('The sign-in has run out. Sign in again.'));
+    if (refresh is! String) throw CloudAccountMissing(tr('The sign-in has run out. Sign in again.'));
     final body = await _token({'grant_type': 'refresh_token', 'refresh_token': refresh, 'client_id': clientId});
     _take(body);
     await _save();

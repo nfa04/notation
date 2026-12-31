@@ -80,6 +80,7 @@ class OggStream {
       var pos = 0;
       for (final t in table) {
         partial.add(Uint8List.sublistView(body, pos, pos + t));
+        if (partial.length > maxPieceBytes) throw const AudioFormatException('A part of this file is too big to be read.');
         hasPartial = true;
         pos += t;
         if (t < 255) {

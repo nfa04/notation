@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/collab/notation_server_storage.dart';
 import 'package:notes/cloudsync/cloud_sync_service.dart';
 import 'package:notes/cloudsync/server_devices.dart';
 import 'package:notes/collab/secure_box.dart';
@@ -58,7 +59,7 @@ void main() {
             available: () => account.value,
             folderFor: folder,
             changes: account,
-            seesFolderChanges: true,
+            capabilities: NotationServerStorage.capabilities,
             beforeRun: () async {
               await directory().exchangeFor(s, s.cloud!);
             },

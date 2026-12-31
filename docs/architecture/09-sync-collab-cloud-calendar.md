@@ -161,6 +161,21 @@ stateDiagram-v2
 
 Six `CloudFolder` backends exist (no local-folder backend): **Nextcloud/WebDAV** (`ConditionalFolder` ETag `If-Match`), **S3-compatible**, **Dropbox**, **OneDrive**, **Google Drive**, and **Notation Server** (`ConditionalFolder` `/api/store`). All wrap through `RetryingFolder` (retries `{408,429,500,502,503,504}` with `[1s, 4s, 10s]` jitter, blocks `.`/`..`) and optional `CachingFolder`.
 
+Each backend declares what it can do (`static const capabilities`, a `CloudCapabilities`), and the sync asks that, never which service it is. `CloudProvider.capabilities` and `NativeShareProvider.capabilities` carry it.
+
+| Backend | `conditionalWrites` | `changeStamps` | `liveRooms` | Tier |
+| --- | --- | --- | --- | --- |
+| Notation Server | yes | yes | yes | supported |
+| Nextcloud/WebDAV | yes | yes | no | supported |
+| S3-compatible | no | no | no | community |
+| Dropbox | no | no | no | community |
+| OneDrive (also a shared folder of another account) | no | no | no | community |
+| Google Drive | no | no | no | community |
+
+The tier says how a backend is looked after; nothing in the app depends on it. *Supported* backends come first when something breaks. *Community* backends are held to the conformance test against a fake transport, with no promise beyond that.
+
+`test/cloudsync/backend_conformance_test.dart` runs one set of cases against every backend and every sharing provider: put, get, list, delete, missing files, paged listings, special characters in names, moves, the declared capabilities, an account that is turned away or missing, and a cut-off upload.
+
 ```mermaid
 flowchart TD
     ROOT["Cloud Sync Root (.notation-sync/)"]
@@ -176,6 +191,7 @@ flowchart TD
 - **Audio orphan GC:** Interrupted uploads tracked in `cloud_audio_orphans`; piece groups lacking a `.i` marker deleted after `orphanGrace = 24 hours`.
 - **Rollback guard (`ManifestWatermarks`):** Rejects any sealed manifest whose newest HLC is `> 1 hour` behind the highest seen watermark (`sync_manifest_marks`).
 - **Locked notes (`SealedLock`):** Placed exclusively in manifest key `locked` (v1 PBKDF2, v2 Argon2id, v3 strict note-bound AAD: read, not written yet, see `LockRow.writtenAad`). Never split into blobs or shared.
+- **No sign-in:** a folder whose account is not usable on this device (no password in the keystore, no OAuth token) throws `CloudAccountMissing`, which ends a run at the first request.
 - **Discovery:** `ServerDeviceDirectory` writes sealed device records under `.notation-devices/d-<hmac24>`.
 
 ---
@@ -282,6 +298,7 @@ stateDiagram-v2
 - `NativeShareService` tracks shares in `native_shares` & `native_share_items` and syncs the list via `native_shares` setting (secrets stripped in cloud folders by `stripNativeShareSecrets`).
 - `ScopedSyncLibrary` subclasses `SyncLibrary.sharing(base)` to confine manifests strictly to share members (`carriesLocks = false`, `sendsIncremental = false`).
 - `SharedFolderSync` writes `share.json` (`ShareDescriptor`) and per-writer `p/<device>` records using `FolderLayout.perDevice`; supports ETag quick runs (`PROPFIND Depth:1`). `ShareLive` authenticates writers solely from `p/<device>`.
+- **Capabilities:** `serverShareForNote` and `hasWritableServerShare` go by `capabilities.liveRooms`, not by the provider's id.
 - **4 Providers:** **Nextcloud OCS** (`/ocs/v2.php/apps/files_sharing/api/v1`), **OneDrive Graph** (`Files.ReadWrite.All` opt-in, `acceptsLinks = true`, `notation://share?p=onedrive&s=<id>`), **Dropbox** (Full Dropbox access), and **Notation Server** (blind mode uses ephemeral **X25519** + HKDF `'notation-server wrap-share-key v1'` + XChaCha20-Poly1305 in `lib/collab/share_crypto.dart`). Google Drive (`drive.file`) and S3 are intentionally not offered.
 
 ---
