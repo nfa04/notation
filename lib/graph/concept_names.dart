@@ -53,8 +53,81 @@ bool oneWordTwice(String a, String b) {
 final _runningTime = RegExp(r'^\s*(?:[OoΘΩθω]|𝒪)\s*\(.*\)\s*$', unicode: true);
 final _oneLetter = RegExp(r'^\s*\p{L}\s*$', unicode: true);
 
-/// Whether a name is notation and no concept to relate: a single letter (but for the languages C and R) or a running time, "O(n log n)".
-bool isNotation(String name) => (_oneLetter.hasMatch(name) && !const {'C', 'R'}.contains(name.trim())) || _runningTime.hasMatch(name);
+/// "Θ(|V|^2)", "log(n)", and what is left of one where the line was split at its "|" ("𝒪(").
+final _bound = RegExp(r'^\s*(?:(?:[ΘΩθω]|𝒪)\s*\(|log\()', unicode: true);
+
+/// "BF(t)", "f(n)": one or two letters with the bracket right after them. "pop()" is the name of an operation.
+final _function = RegExp(r'^\s*\p{L}{1,2}\((?!\s*\))', unicode: true);
+
+/// Whether a name is a function of something. It may well be related ("the balance condition requires BF(t)"), but is an example of
+/// nothing.
+bool isFunction(String name) => _function.hasMatch(name);
+
+/// Whether a name is notation and no concept to relate: a single letter (but for the languages C and R) or a running time ("O(n log n)",
+/// "Θ(n^2)").
+bool isNotation(String name) => (_oneLetter.hasMatch(name) && !const {'C', 'R'}.contains(name.trim())) || _runningTime.hasMatch(name) || _bound.hasMatch(name);
+
+/// Words that say nothing of what a thing is, and whole fields: "a heap is a concept" or "is a computer science" is no relation.
+/// Kept short on purpose.
+const _emptyNames = {
+  'concept', 'concepts', 'term', 'terms', 'notion', 'konzept', 'begriff', 'concepto', 'termino', 'nocion', 'concetto', 'termine', 'nozione', //
+  'computer science', 'informatik', 'informatique', 'informatica', 'mathematics', 'mathematik', 'mathematiques', 'matematicas', 'matematica',
+};
+
+/// Whether [name] is too empty or too wide to be what something "is".
+bool isEmptyName(String name) => _emptyNames.contains(conceptNorm(name));
+
+/// Words that say the one before them is a kind of the one after.
+final _kindCues = _phrases([
+  'special case of', 'particular kind of', 'particular kinds of', 'kind of', 'kinds of', 'type of', 'types of', 'variant of', 'variants of', 'form of', 'forms of', 'instance of', //
+  for (final w in ['spezialfall', 'sonderfall', 'art', 'variante', 'varianten', 'form']) for (final of in ['von', 'der', 'des']) '$w $of', //
+  'cas particulier de', 'type de', 'sorte de', 'variante de', 'forme de', //
+  'caso especial de', 'caso particular de', 'tipo de', 'forma de', //
+  'caso particolare di', 'tipo di', 'variante di', 'forma di',
+]);
+
+/// What may stand between such words and the name: "instance of the more general idea of best-first search".
+const _beforeGeneral = {'a', 'an', 'the', 'more', 'general', 'generic', 'broader', 'basic', 'abstract', 'idea', 'concept', 'notion', 'of', 'einem', 'einer', 'eines', 'allgemeinen', 'allgemeineren', 'un', 'une', 'una', 'uno'};
+
+/// Whether [quote] says that [a] is a kind of [b]: "a is a special case of b", with [b] right after the words. Where [quote] does not
+/// name [a] at all, only when [alone] is set ("self-balancing variants of BSTs").
+bool saidKindOf(String a, String b, String quote, {bool alone = false}) {
+  final t = _tokens(quote);
+  final of = _places(t, a), generals = _places(t, b);
+  if (generals.isEmpty || (of.isEmpty && !alone)) return false;
+  for (final cue in _kindCues) {
+    for (var at = 0; at + cue.length <= t.length; at++) {
+      // ("in the form of" says how, not what)
+      if (!_standsAt(t, cue, at) || (cue.first.startsWith('form') && t.sublist(at < 2 ? 0 : at - 2, at).contains('in'))) continue;
+      var next = at + cue.length;
+      while (next < t.length && _beforeGeneral.contains(t[next]) && !generals.any((p) => p.start == next)) {
+        next++;
+      }
+      if (!generals.any((p) => p.start == next)) continue;
+      if (of.isEmpty || of.any((p) => p.end <= at && !t.sublist(p.end, at).any(_negations.contains))) return true;
+    }
+  }
+  return false;
+}
+
+/// Words that give an example of what was said before them.
+final _forExample = RegExp(r'(?<![\p{L}])(?:such as|for example|for instance|including|e\.\s?g\.|(?:wie )?z\.\s?B\.|wie etwa|wie beispielsweise|zum Beispiel|par exemple|por ejemplo|per esempio|ad esempio)', caseSensitive: false, unicode: true);
+
+/// Whether [name] is among what [quote] gives as examples (named in the sentence after "such as", "for example" ...); [first] is then
+/// whether [other] stands right before those words.
+({bool listed, bool first}) listedAsExample(String name, String other, String quote) {
+  var listed = false;
+  for (final m in _forExample.allMatches(quote)) {
+    var rest = quote.substring(m.end);
+    final end = _listEnd.firstMatch(rest);
+    if (end != null) rest = rest.substring(0, end.start);
+    if (_places(_tokens(rest), name).isEmpty) continue;
+    listed = true;
+    final head = _tokens(quote.substring(0, m.start));
+    if (_places(head, other).any((p) => p.end == head.length)) return (listed: true, first: true);
+  }
+  return (listed: listed, first: false);
+}
 
 /// "(englisch depth-first search, DFS)": the words before a bracket, the language that opens it and its entries.
 final _translated = RegExp(r'[(\[]([^()\[\]]*)[)\]]');

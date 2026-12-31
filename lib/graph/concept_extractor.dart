@@ -239,6 +239,10 @@ const _relatedPerConcept = 3, _relatedPerNote = 3;
 /// What the quote itself speaks against is left out and told to [onDrop]: "unclear" when it gives one end as another name of
 /// something it does not name, "negated" when it says that the one is not the other. A line that has "x such as a" the wrong way round
 /// becomes "a is a x".
+///
+/// Further by the words: "a is a special case (kind, variant...) of b" makes any specific relation "is a"; what is given as an example
+/// is never what the other is an example of; "is a" or "example of" a word like "concept" or a whole field is "unclear", as is a
+/// function as an example. [onDrop] is also told "isA" for a change to "is a".
 /// "Related to" is what a model writes for anything, so both names must stand in its quote, the two must have no other relation, and
 /// there are only so many of them.
 ({List<ConceptMention> mentions, List<ConceptRelationRow> relations}) gateConcepts(String noteId, List<({List<ConceptPiece> pieces, ParsedConcepts answer})> windows, {void Function(String why)? onDrop}) {
@@ -331,6 +335,32 @@ const _relatedPerConcept = 3, _relatedPerNote = 3;
           (f, t, from, to) = (t, f, to, from);
         }
       }
+      // ("a greedy algorithm is a special case of ...": whatever was written, it is a kind of it)
+      if (_isSpecific(kind) && kind != ConceptRelation.contrastsWith) {
+        final made = kind == ConceptRelation.exampleOf ? kind : ConceptRelation.isA;
+        var turn = false;
+        if (saidKindOf(f, t, r.quote, alone: !_quoted(f, from, r.quote)) || (turn = saidKindOf(t, f, r.quote))) {
+          if (made != kind) onDrop?.call('isA');
+          kind = made;
+          if (turn) (f, t, from, to) = (t, f, to, from);
+        }
+      }
+      if (kind == ConceptRelation.exampleOf && (isFunction(f) || isFunction(t))) {
+        onDrop?.call('unclear');
+        continue;
+      }
+      // ("... a symbolic label, for example": what is given as the example is not what the other is one of)
+      if (kind == ConceptRelation.exampleOf) {
+        final example = listedAsExample(t, f, r.quote);
+        if (example.first) {
+          onDrop?.call('isA');
+          kind = ConceptRelation.isA;
+          (f, t, from, to) = (t, f, to, from);
+        } else if (example.listed) {
+          onDrop?.call('unclear');
+          continue;
+        }
+      }
       if (kind == ConceptRelation.alsoCalled) {
         if (!saidAsNames(f, t, r.quote)) continue;
       } else if (saidAsNames(f, t, r.quote, relation: true, anyKind: kind != ConceptRelation.isA)) {
@@ -343,6 +373,10 @@ const _relatedPerConcept = 3, _relatedPerNote = 3;
         continue;
       }
       if (kind == ConceptRelation.relatedTo && !(_quoted(f, from, r.quote) && _quoted(t, to, r.quote))) continue;
+      if ((kind == ConceptRelation.isA || kind == ConceptRelation.exampleOf) && isEmptyName(t)) {
+        onDrop?.call('unclear');
+        continue;
+      }
       bool named(String end) => namedInQuote(end, r.quote) && (finders[w].find(end) != null || conceptNorm(end).length < 4);
       if ((from == null && !named(f)) || (to == null && !named(t))) continue;
       final a = from ?? whole(f), b = to ?? whole(t);
@@ -610,7 +644,16 @@ class ConceptExtractor {
       found = gateConcepts(id, [
         for (var k = 0; k < windows.length; k++)
           if (answers[k] != null) (pieces: windows[k], answer: answers[k]!),
-      ], onDrop: (why) => why == 'negated' ? negatedRelations++ : unclearRelations++);
+      ], onDrop: (why) {
+        switch (why) {
+          case 'negated':
+            negatedRelations++;
+          case 'isA':
+            madeIsARelations++;
+          default:
+            unclearRelations++;
+        }
+      });
 
       // the relations that claim something are looked at again, with the same retries: a failure keeps nothing of the note
       Future<Map<int, ConceptVerdict>> check(List<ConceptRelationRow> batch) async {

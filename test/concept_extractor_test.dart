@@ -6,6 +6,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/graph/concept_extractor.dart';
 import 'package:notes/graph/concept_model.dart';
+import 'package:notes/graph/concept_names.dart';
 import 'package:notes/graph/fact_extractor.dart';
 import 'package:notes/models/canvas_models.dart';
 
@@ -236,6 +237,60 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     final rows = [row(ConceptRelation.requires, 'push', 'Stack'), row(ConceptRelation.usedFor, 'push', 'Stack'), row(ConceptRelation.requires, 'Stack', 'push')];
     final checked = applyConceptChecks(rows, {for (final r in rows) r: ConceptVerdict.same});
     expect(checked.relations, [rows[1], rows[2]]);
+  });
+
+  test('nothing is a mere concept or a whole field, but it may be part of one', () {
+    const text = 'A heap is a concept of computer science. Der binäre Suchbaum ist Teil der Informatik.';
+    String line(String a, String kind, String b) => 'C | $a | concept | | $text\nC | $b | concept | | $text\nR | $a | $kind | $b | $text';
+    expect(said(text, line('Heap', 'is a', 'Concept')), isEmpty);
+    expect(said(text, line('Heap', 'example of', 'Computer science')), isEmpty);
+    expect(said(text, line('Suchbaum', 'part of', 'Informatik')), hasLength(1));
+  });
+
+  test('running times are notation, a function is no example, a name with a bracket or an operation is neither', () {
+    for (final name in ['Θ(|V|^2)', '𝒪(|E|⋅(log', '𝒪(', 'log(n)']) {
+      expect(isNotation(name), isTrue, reason: name);
+    }
+    for (final name in ['BF(t)', 'f(n)']) {
+      expect((isNotation(name), isFunction(name)), (false, true), reason: name);
+    }
+    for (final name in ['Binary search tree (BST)', 'Distanz (Attribute)', 'merge()', 'extract_max()', 'pop()', 'Set (mathematics)']) {
+      expect((isNotation(name), isFunction(name)), (false, false), reason: name);
+    }
+    const text = 'Ein Knoten t mit BF(t)=0 wird als höhengleich bezeichnet. Die AVL-Bedingung verlangt BF(t).';
+    String line(String a, String kind, String b) => 'C | $a | concept | | $text\nC | $b | concept | | $text\nR | $a | $kind | $b | $text';
+    expect(said(text, line('BF(t)', 'example of', 'höhengleich')), isEmpty);
+    expect(said(text, line('AVL-Bedingung', 'requires', 'BF(t)')), hasLength(1));
+  });
+
+  test('"a special case of" and the like make "is a" of whatever was written', () {
+    for (final (text, a, kind, b, want) in [
+      ('A greedy algorithm is a special case of a dynamic programming algorithm.', 'Greedy algorithm', 'part of', 'dynamic programming algorithm', ConceptRelation.isA),
+      ('Stacks and queues can be implemented as particular kinds of priority queues.', 'Stack', 'used for', 'Priority queue', ConceptRelation.isA),
+      ('It is an instance of the more general idea of best-first search.', "Dijkstra's algorithm", 'used for', 'best-first search', ConceptRelation.isA),
+      ('Ein AVL-Baum ist eine Art von Suchbaum.', 'AVL-Baum', 'part of', 'Suchbaum', ConceptRelation.isA),
+      ('Queues are a kind of list.', 'Queue', 'example of', 'List', ConceptRelation.exampleOf),
+      ('The data comes in the form of a list to the queue.', 'Queue', 'used for', 'List', ConceptRelation.usedFor),
+      ('Every type of list is stored by the queue.', 'Queue', 'used for', 'List', ConceptRelation.usedFor),
+    ]) {
+      expect(said(text, 'C | $a | concept | | $text\nC | $b | concept | | $text\nR | $a | $kind | $b | $text'), [(a, want, b)], reason: text);
+    }
+    const back = 'A greedy algorithm is a special case of a dynamic programming algorithm.';
+    expect(said(back, 'R | dynamic programming algorithm | used for | Greedy algorithm | $back'), [('Greedy algorithm', ConceptRelation.isA, 'dynamic programming algorithm')]);
+    const variants = 'self-balancing variants of BSTs are introduced';
+    expect(said(variants, 'C | Binary search tree (BST) | concept | | $variants\nC | Self-balancing binary search tree | concept | | $variants\nR | Self-balancing binary search tree | part of | Binary search tree (BST) | $variants'),
+        [('Self-balancing binary search tree', ConceptRelation.isA, 'Binary search tree (BST)')]);
+  });
+
+  test('what is given as an example is not what the other is an example of', () {
+    const edge = 'A graph may associate to each edge some edge value, such as a symbolic label or a numeric attribute (cost, capacity, length, etc.).';
+    expect(said(edge, 'R | Edge | example of | Length | $edge'), isEmpty);
+    const stack = 'A stack may be implemented as, for example, a singly linked list with a pointer to the top element.';
+    expect(said(stack, 'R | Stack | example of | Singly linked list | $stack'), isEmpty);
+    const turned = 'They sort with a method, for example Quicksort.';
+    expect(said(turned, 'R | method | example of | Quicksort | $turned'), [('Quicksort', ConceptRelation.isA, 'method')]);
+    const right = 'Lists and queues are abstract data types, for example the queue.';
+    expect(said(right, 'R | Queue | example of | Abstract data type | $right'), [('Queue', ConceptRelation.exampleOf, 'Abstract data type')]);
   });
 
   test('a relation word is never a name, and a doubled one is read as the second', () {
