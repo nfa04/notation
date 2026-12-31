@@ -15,6 +15,9 @@ class UserProfile extends ChangeNotifier {
   static const idKey = 'profile_id';
   static const introKey = 'intro_done';
 
+  /// The ids this device had before [adopt] replaced them, comma-separated: what was written under them is still the person's own.
+  static const formerIdsKey = 'profile_ids_before';
+
   final Future<String?> Function(String key) _read;
   final Future<void> Function(String key, String value) _write;
   final Random _random;
@@ -90,6 +93,10 @@ class UserProfile extends ChangeNotifier {
   /// This device joins the profile of another device (see `DeviceSyncService`): it takes its id and name.
   Future<void> adopt(String id, String name) async {
     if (!Author.isId(id)) return;
+    if (_id.isNotEmpty && _id != id) {
+      final before = {...?(await _read(formerIdsKey))?.split(','), _id};
+      await _write(formerIdsKey, before.join(','));
+    }
     _id = id;
     _name = name.trim();
     _apply();
