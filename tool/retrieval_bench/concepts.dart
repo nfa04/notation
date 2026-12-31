@@ -15,10 +15,30 @@ import 'package:notes/graph/graph_service.dart';
 import 'package:notes/llm/embedding_service.dart';
 
 /// A model behind an OpenAI-compatible address (BENCH_LLM, as http://localhost:11434/v1, with BENCH_LLM_MODEL and BENCH_LLM_KEY), asked
-/// BENCH_PARALLEL things at a time (1 when not set).
+/// BENCH_PARALLEL things at a time (1 when not set). With BENCH_ANSWERS, a file, every answer is kept there as it comes, and a run that was
+/// broken off asks only what is not in it.
 class _Served extends ChangeNotifier implements TextModelProvider, ContextSized, ParallelRequests {
   final env = Platform.environment;
   final _client = HttpClient();
+  late final File? _file = env['BENCH_ANSWERS'] == null ? null : File(env['BENCH_ANSWERS']!);
+  late final Map<String, String> _answers = _kept();
+
+  Map<String, String> _kept() {
+    final file = _file, out = <String, String>{};
+    if (file == null || !file.existsSync()) return out;
+    // (the last line may be cut off, where the run was broken off; what comes next starts on a line of its own)
+    for (final line in const LineSplitter().convert(utf8.decode(file.readAsBytesSync(), allowMalformed: true))) {
+      try {
+        final [String asked, String answer] = jsonDecode(line) as List;
+        out[asked] = answer;
+      } on Object {
+        continue;
+      }
+    }
+    file.writeAsStringSync('\n', mode: FileMode.append);
+    stdout.writeln('CONCEPTS ${out.length} answers kept from before');
+    return out;
+  }
 
   @override
   int get contextChars => 16000;
@@ -39,6 +59,8 @@ class _Served extends ChangeNotifier implements TextModelProvider, ContextSized,
 
   @override
   Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    final asked = jsonEncode([env['BENCH_LLM_MODEL'], maxTokens, prompt.noThinking, prompt.system, prompt.user]);
+    if (_answers[asked] case final String answer) return answer;
     final request = await _client.postUrl(Uri.parse('${env['BENCH_LLM']}/chat/completions'));
     request.headers.contentType = ContentType.json;
     if (env['BENCH_LLM_KEY'] case final String key) request.headers.set('authorization', 'Bearer $key');
@@ -56,7 +78,10 @@ class _Served extends ChangeNotifier implements TextModelProvider, ContextSized,
     final response = await request.close();
     final body = await response.transform(utf8.decoder).join();
     if (response.statusCode != 200) throw StateError('${response.statusCode}: $body');
-    return ((jsonDecode(body) as Map)['choices'] as List).first['message']['content'] as String;
+    final answer = ((jsonDecode(body) as Map)['choices'] as List).first['message']['content'] as String;
+    _answers[asked] = answer;
+    _file?.writeAsStringSync('${jsonEncode([asked, answer])}\n', mode: FileMode.append, flush: true);
+    return answer;
   }
 }
 
