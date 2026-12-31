@@ -31,6 +31,8 @@ import 'share_storage.dart';
 /// The return of the sign-in depends on the device: a computer gets it on a loopback address ([LoopbackRedirect]), a phone on the
 /// scheme Google reserves for an app's client (`com.googleusercontent.apps.<id>:/oauth2redirect`).
 class GoogleDriveStorage extends OAuthShareStorage {
+  static const capabilities = CloudCapabilities.basic;
+
   static const keepDays = 30;
   static const scope = 'https://www.googleapis.com/auth/drive.file';
 

@@ -368,7 +368,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     settings,
     sync,
     [
-      CloudProvider(id: 'nextcloud', label: 'Nextcloud', available: () => nextcloud.available, folderFor: nextcloud.folderFor, changes: nextcloud, seesFolderChanges: true,
+      CloudProvider(id: 'nextcloud', label: 'Nextcloud', available: () => nextcloud.available, folderFor: nextcloud.folderFor, changes: nextcloud, capabilities: NextcloudStorage.capabilities,
       setup: (_) => storageAccountSection(nextcloud),),
       CloudProvider(id: 's3', label: tr('S3 storage'), available: () => s3.available, folderFor: s3.folderFor, changes: s3,
       setup: (_) => storageAccountSection(s3),),
@@ -378,7 +378,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
         available: () => notationServer.available,
         folderFor: notationServer.folderFor,
         changes: notationServer,
-        seesFolderChanges: true,
+        capabilities: NotationServerStorage.capabilities,
         beforeRun: exchangeServerDevices,
         setup: (_) => NotationServerSection(
           storage: notationServer,

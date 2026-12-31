@@ -14,6 +14,8 @@ import 'notation_server_admin.dart';
 /// The account on a Notation Server and the cloud folder it gives (the `/api/store` endpoints): address, user name and mode are settings,
 /// the token of this device is in the keystore. See [NotationServerAccount] for signing in and up.
 class NotationServerStorage extends ChangeNotifier {
+  static const capabilities = CloudCapabilities(conditionalWrites: true, changeStamps: true, liveRooms: true);
+
   static const _kAddress = 'nserver_address';
   static const _kUsername = 'nserver_username';
   static const _kMode = 'nserver_mode';

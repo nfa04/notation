@@ -14,6 +14,8 @@ import '../util/user_agent.dart';
 /// Shares through the Nextcloud (or ownCloud) of the calendar connection: the sealed file is put in a folder
 /// by WebDAV and a public link is made with the sharing API. The server stores a file it cannot read.
 class NextcloudStorage extends ShareStorage {
+  static const capabilities = CloudCapabilities(conditionalWrites: true, changeStamps: true);
+
   final CalDavService _caldav;
   final Dio? _dio;
 

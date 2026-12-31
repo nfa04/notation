@@ -16,6 +16,8 @@ import '../data/app_secure_storage.dart';
 /// is put there, a public link is made, and the link is turned into a direct download (`dl=1`). Dropbox does not
 /// let free accounts give links an end date, so the app deletes its copies itself after 30 days.
 class DropboxStorage extends OAuthShareStorage {
+  static const capabilities = CloudCapabilities.basic;
+
   static const keepDays = 30;
 
   @override

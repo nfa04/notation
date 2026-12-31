@@ -21,6 +21,9 @@ class NextcloudShares extends NativeShareProvider {
   String get label => 'Nextcloud';
 
   @override
+  CloudCapabilities get capabilities => NextcloudStorage.capabilities;
+
+  @override
   bool get available => _storage.available;
 
   /// `permissions` of the Share API: 1 read, 2 update, 4 create, 8 delete.

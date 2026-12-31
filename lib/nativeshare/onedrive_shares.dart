@@ -28,6 +28,9 @@ class OneDriveShares extends NativeShareProvider {
   String get label => 'OneDrive';
 
   @override
+  CloudCapabilities get capabilities => OneDriveStorage.capabilities;
+
+  @override
   bool get available => _storage.available;
 
   @override

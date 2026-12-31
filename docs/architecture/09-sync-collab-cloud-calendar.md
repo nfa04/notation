@@ -161,6 +161,19 @@ stateDiagram-v2
 
 Six `CloudFolder` backends exist (no local-folder backend): **Nextcloud/WebDAV** (`ConditionalFolder` ETag `If-Match`), **S3-compatible**, **Dropbox**, **OneDrive**, **Google Drive**, and **Notation Server** (`ConditionalFolder` `/api/store`). All wrap through `RetryingFolder` (retries `{408,429,500,502,503,504}` with `[1s, 4s, 10s]` jitter, blocks `.`/`..`) and optional `CachingFolder`.
 
+Each backend declares what it can do (`static const capabilities`, a `CloudCapabilities`), and the sync asks that, never which service it is. `CloudProvider.capabilities` and `NativeShareProvider.capabilities` carry it.
+
+| Backend | `conditionalWrites` | `changeStamps` | `liveRooms` | Tier |
+| --- | --- | --- | --- | --- |
+| Notation Server | yes | yes | yes | supported |
+| Nextcloud/WebDAV | yes | yes | no | supported |
+| S3-compatible | no | no | no | community |
+| Dropbox | no | no | no | community |
+| OneDrive (also a shared folder of another account) | no | no | no | community |
+| Google Drive | no | no | no | community |
+
+The tier says how a backend is looked after, nothing in the app depends on it: *supported* ones are run against a real service and their problems are fixed first; *community* ones are held to the same conformance test against a fake transport, but nobody promises to try them against the real service.
+
 ```mermaid
 flowchart TD
     ROOT["Cloud Sync Root (.notation-sync/)"]
@@ -282,6 +295,7 @@ stateDiagram-v2
 - `NativeShareService` tracks shares in `native_shares` & `native_share_items` and syncs the list via `native_shares` setting (secrets stripped in cloud folders by `stripNativeShareSecrets`).
 - `ScopedSyncLibrary` subclasses `SyncLibrary.sharing(base)` to confine manifests strictly to share members (`carriesLocks = false`, `sendsIncremental = false`).
 - `SharedFolderSync` writes `share.json` (`ShareDescriptor`) and per-writer `p/<device>` records using `FolderLayout.perDevice`; supports ETag quick runs (`PROPFIND Depth:1`). `ShareLive` authenticates writers solely from `p/<device>`.
+- **Capabilities:** `serverShareForNote` and `hasWritableServerShare` go by `capabilities.liveRooms`, not by the provider's id.
 - **4 Providers:** **Nextcloud OCS** (`/ocs/v2.php/apps/files_sharing/api/v1`), **OneDrive Graph** (`Files.ReadWrite.All` opt-in, `acceptsLinks = true`, `notation://share?p=onedrive&s=<id>`), **Dropbox** (Full Dropbox access), and **Notation Server** (blind mode uses ephemeral **X25519** + HKDF `'notation-server wrap-share-key v1'` + XChaCha20-Poly1305 in `lib/collab/share_crypto.dart`). Google Drive (`drive.file`) and S3 are intentionally not offered.
 
 ---
