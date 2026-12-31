@@ -123,7 +123,10 @@ class DocumentKind {
   /// Whether a document names pictures of the card picture store, which are then not cleaned away.
   final bool namesPictures;
 
-  const DocumentKind(this.prefix, this.about, {required this.holds, this.synced = true, this.removal = DocumentRemoval.none, this.merge = DocumentMerge.latest, this.versionMember, this.namesPictures = false});
+  /// Whether its documents can be large: they are not read ahead at the start.
+  final bool large;
+
+  const DocumentKind(this.prefix, this.about, {required this.holds, this.synced = true, this.removal = DocumentRemoval.none, this.merge = DocumentMerge.latest, this.versionMember, this.namesPictures = false, this.large = false});
 }
 
 const _nothing = HoldsNothing();
@@ -142,13 +145,13 @@ const documentKinds = <DocumentKind>[
   DocumentKind('quote_source:', 'The source a quote is of.', holds: _nothing),
   DocumentKind(quoteHeadingsPrefix, 'The headings the quotes of a note were put under.', holds: KeyedByNote(_quotesOf)),
   DocumentKind(quoteTextPrefix, 'Words typed where a scan could not be read.', holds: KeyedByNote(_quotesOf)),
-  DocumentKind('mock_exam:', 'Practice exams.', holds: Embeds(Embedded.exam), removal: DocumentRemoval.removedMember, namesPictures: true),
+  DocumentKind('mock_exam:', 'Practice exams.', holds: Embeds(Embedded.exam), removal: DocumentRemoval.removedMember, namesPictures: true, large: true),
   DocumentKind('focus:', 'Stretches of the focus timer (FocusRepository).', holds: _nothing),
   DocumentKind('timetable:', 'Class timetables (TimetableRepository).', holds: _nothing, removal: DocumentRemoval.removedMember),
   DocumentKind('timetable_alarm:', 'Reminders of a timetable.', holds: _nothing),
   DocumentKind('deckpub:', 'Decks given to others (DeckShare).', holds: _nothing, removal: DocumentRemoval.emptyValue),
   // (a bundle carries its pictures inside itself)
-  DocumentKind('deckshare:', 'Shared decks.', holds: KeyedByNote(_deckOf), versionMember: 'v'),
+  DocumentKind('deckshare:', 'Shared decks.', holds: KeyedByNote(_deckOf), versionMember: 'v', large: true),
   DocumentKind('deckin:', 'Decks followed.', holds: _nothing),
   DocumentKind('courseshare:', 'Shared course notebooks (SharedExtras).', holds: _nothing),
   DocumentKind('automation:', 'One automation rule each (AutomationRules).', holds: _nothing, removal: DocumentRemoval.emptyValue),
@@ -156,9 +159,9 @@ const documentKinds = <DocumentKind>[
   DocumentKind('view:', 'Saved views (ViewRepository).', holds: _nothing, removal: DocumentRemoval.emptyValue),
   DocumentKind('cite:', 'The sources of the citation library (CitationRepository).', holds: _nothing, removal: DocumentRemoval.emptyValue),
   DocumentKind('citation_style', 'The citation style, of the library, a note or a folder.', holds: _nothing, removal: DocumentRemoval.emptyValue),
-  DocumentKind('assistant_chat:', 'Conversations with the assistant.', holds: SealedOnDevice(), synced: false),
-  DocumentKind('hidden_chat:', 'Messages that drew on a locked note (encrypted).', holds: SealedOnDevice(), synced: false),
-  DocumentKind('hidden_study:', 'Study content made from a locked note (encrypted).', holds: SealedOnDevice(), synced: false),
+  DocumentKind('assistant_chat:', 'Conversations with the assistant.', holds: SealedOnDevice(), synced: false, large: true),
+  DocumentKind('hidden_chat:', 'Messages that drew on a locked note (encrypted).', holds: SealedOnDevice(), synced: false, large: true),
+  DocumentKind('hidden_study:', 'Study content made from a locked note (encrypted).', holds: SealedOnDevice(), synced: false, large: true),
 ];
 
 final List<DocumentKind> _kindsLongestFirst = [...documentKinds]..sort((a, b) => b.prefix.length - a.prefix.length);

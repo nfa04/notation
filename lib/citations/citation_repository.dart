@@ -24,7 +24,7 @@ class CitationRepository {
 
   /// The sources, in the order they were added.
   Future<List<CitationSource>> all() async {
-    final rows = await _settings.allWhere((k) => k.startsWith(sourcePrefix));
+    final rows = await _settings.under(sourcePrefix);
     final out = <(int, CitationSource)>[];
     for (final e in rows.entries) {
       if (e.value.value.isEmpty) continue; // deleted
@@ -71,7 +71,7 @@ class CitationRepository {
 
   /// The style ids of the notes (`noteStylePrefix`) or folders (`folderStylePrefix`) that have one, by their id.
   Future<Map<String, String>> stylesOf(String prefix) async {
-    final rows = await _settings.allWhere((k) => k.startsWith(prefix));
+    final rows = await _settings.under(prefix);
     return {for (final e in rows.entries) if (e.value.value.isNotEmpty) e.key.substring(prefix.length): e.value.value};
   }
 

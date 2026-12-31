@@ -99,7 +99,7 @@ class LockedOutgoing {
     for (final r in await _db.query('learning_items', columns: ['id', 'data'], where: "kind = 'attempt' AND removed = 0")) {
       if (!out.contains(r['id'])) used.addAll(answerPictures(r['data']));
     }
-    final exams = await SettingsRepository(_db).allWhere((k) => k.startsWith(_examPrefix));
+    final exams = await SettingsRepository(_db).under(_examPrefix);
     for (final MapEntry(:key, :value) in exams.entries) {
       used.addAll(examPictures(await setting(key, value.value)));
     }

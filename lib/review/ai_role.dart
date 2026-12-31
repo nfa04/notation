@@ -59,7 +59,7 @@ class AiRoleRepository extends ChangeNotifier {
   AiRole roleIn(String? folderId, Map<String, String?> parents, Set<String> courses) => roleOf(courseFolderOf(folderId, parents, courses));
 
   Future<void> load() async {
-    final all = await settings.allWhere((k) => k.startsWith(keyPrefix));
+    final all = await settings.under(keyPrefix);
     _roles = {for (final e in all.entries) e.key.substring(keyPrefix.length): AiRole.byName(_decode(e.value.value)['role'])};
     notifyListeners();
   }

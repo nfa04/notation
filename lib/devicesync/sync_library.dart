@@ -1160,7 +1160,7 @@ class SyncLibrary {
 
   Future<SyncSettingValue?> settingValue(String key) async {
     if (!syncedSetting(key)) return null;
-    final v = (await settings.allWhere((k) => k == key))[key];
+    final v = await settings.versioned(key);
     if (v == null) return null;
     final value = await (await outgoing()).setting(key, v.value);
     return value == null ? null : SyncSettingValue(key, value, v.changedAt, hlc: v.hlc);

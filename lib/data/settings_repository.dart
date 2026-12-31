@@ -6,7 +6,22 @@ import '../palette/swatch_formats.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/hlc.dart';
+import '../core/setting_registry.dart';
 import '../util/whole_number.dart';
+
+/// The first text after every text that starts with [prefix], in the order SQLite compares keys (by code point); null: there is none.
+String? afterPrefix(String prefix) {
+  final runes = prefix.runes.toList();
+  while (runes.isNotEmpty) {
+    final last = runes.removeLast();
+    // (no surrogate is a code point of its own)
+    if (last < 0x10FFFF) return String.fromCharCodes([...runes, last == 0xD7FF ? 0xE000 : last + 1]);
+  }
+  return null;
+}
+
+/// A setting with the time it was set and the version the sync compares.
+typedef SettingVersion = ({String value, int changedAt, int hlc});
 
 /// Non-secret app settings, as strings. Secrets (passwords) do not belong
 /// here: they go into the platform keystore.
@@ -18,11 +33,17 @@ class SettingsRepository {
   /// The table as [readAhead] read it, for every repository of the same database, until [dropReadAhead].
   static final _ahead = Expando<Map<String, String>>();
 
-  /// Reads the whole table once, so that the many reads of a start are not a query each: until [dropReadAhead], [get] and [withPrefix]
-  /// answer from memory. What is written through a [SettingsRepository] is seen there at once. What is written to the table past it (a
+  /// The documents that are read when they are asked for (see [DocumentKind.large]).
+  static final _left = [for (final k in documentKinds) if (k.large) k.prefix];
+
+  static bool _isLeft(String key) => _left.any(key.startsWith);
+
+  /// Reads the table once, but for the large documents, so that the many reads of a start are not a query each: until [dropReadAhead],
+  /// [get] and [withPrefix] answer from memory. What is written through a [SettingsRepository] is seen there at once. What is written to the table past it (a
   /// restore, a transaction of another repository) is not: only for a stretch in which nothing of that kind runs.
   Future<void> readAhead() async {
-    final rows = await _db.query('settings');
+    final where = [for (final _ in _left) 'NOT (key >= ? AND key < ?)'].join(' AND ');
+    final rows = await _db.query('settings', where: where, whereArgs: [for (final p in _left) ...[p, afterPrefix(p)]]);
     _ahead[_db] = {for (final r in rows) r['key'] as String: r['value'] as String};
   }
 
@@ -44,7 +65,7 @@ class SettingsRepository {
 
   Future<String?> get(String key) async {
     final ahead = _ahead[_db];
-    if (ahead != null) return ahead[key];
+    if (ahead != null && !_isLeft(key)) return ahead[key];
     final rows = await _db.query('settings', where: 'key = ?', whereArgs: [key]);
     return rows.isEmpty ? null : rows.single['value'] as String;
   }
@@ -52,9 +73,15 @@ class SettingsRepository {
   /// Every setting whose key starts with [prefix].
   Future<Map<String, String>> withPrefix(String prefix) async {
     final ahead = _ahead[_db];
-    if (ahead != null) return {for (final e in ahead.entries) if (e.key.startsWith(prefix)) e.key: e.value};
-    final rows = await _db.query('settings', where: 'substr(key, 1, ?) = ?', whereArgs: [prefix.length, prefix]);
-    return {for (final r in rows) r['key'] as String: r['value'] as String};
+    if (ahead != null && !_left.any((p) => p.startsWith(prefix) || prefix.startsWith(p))) return {for (final e in ahead.entries) if (e.key.startsWith(prefix)) e.key: e.value};
+    return {for (final r in await _under(prefix)) r['key'] as String: r['value'] as String};
+  }
+
+  /// The rows whose key starts with [prefix], found by the range of the keys (the others are not read), in the order of the table.
+  Future<List<Map<String, Object?>>> _under(String prefix) {
+    final end = afterPrefix(prefix);
+    return _db.query('settings',
+        where: end == null ? 'key >= ?' : 'key >= ? AND key < ?', whereArgs: [prefix, ?end], orderBy: '+rowid'); // (+: the order does not pick the index)
   }
 
   Future<void> set(String key, String value) {
@@ -79,17 +106,28 @@ class SettingsRepository {
     _fromSync.add(key);
   }
 
-  /// The value of every key with the time it was set and its version, for those that [include] (the settings that sync between devices).
-  Future<Map<String, ({String value, int changedAt, int hlc})>> allWhere(bool Function(String key) include) async {
+  static SettingVersion _version(Map<String, Object?> r) => (
+        value: r['value'] as String,
+        changedAt: r['changed_at'] == null ? 0 : wholeNumber(r['changed_at']),
+        hlc: r['hlc'] != null ? wholeNumber(r['hlc']) : Hlc.fromMs(r['changed_at'] == null ? 0 : wholeNumber(r['changed_at'])),
+      );
+
+  /// [key] with its version, or null.
+  Future<SettingVersion?> versioned(String key) async {
+    final rows = await _db.query('settings', where: 'key = ?', whereArgs: [key]);
+    return rows.isEmpty ? null : _version(rows.single);
+  }
+
+  /// The keys that start with [prefix], with their versions. Only those rows are read.
+  Future<Map<String, SettingVersion>> under(String prefix) async => {for (final r in await _under(prefix)) r['key'] as String: _version(r)};
+
+  /// Every key that [include]s, with its version. It reads the whole table: for what goes through all of it (the sync); what is under
+  /// one prefix is asked for with [under].
+  Future<Map<String, SettingVersion>> allWhere(bool Function(String key) include) async {
     final rows = await _db.query('settings');
     return {
       for (final r in rows)
-        if (include(r['key'] as String))
-          r['key'] as String: (
-            value: r['value'] as String,
-            changedAt: r['changed_at'] == null ? 0 : wholeNumber(r['changed_at']),
-            hlc: r['hlc'] != null ? wholeNumber(r['hlc']) : Hlc.fromMs(r['changed_at'] == null ? 0 : wholeNumber(r['changed_at'])),
-          ),
+        if (include(r['key'] as String)) r['key'] as String: _version(r),
     };
   }
 

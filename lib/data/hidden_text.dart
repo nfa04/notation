@@ -96,10 +96,8 @@ class HiddenText {
     return result;
   }
 
-  /// The settings whose key starts with [prefix], by key. (Only those are read: the values of others may be large.)
-  Future<Map<String, String>> _under(String prefix) async => {
-        for (final r in await _db.query('settings', columns: ['key', 'value'], where: 'key >= ? AND key < ?', whereArgs: [prefix, '$prefix\uffff'])) r['key'] as String: r['value'] as String,
-      };
+  /// The settings whose key starts with [prefix], by key.
+  Future<Map<String, String>> _under(String prefix) => _settings.withPrefix(prefix);
 
   SettingsRepository get _settings => SettingsRepository(_db);
 

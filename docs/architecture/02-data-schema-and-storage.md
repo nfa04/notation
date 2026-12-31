@@ -730,6 +730,8 @@ What a person made and is kept as JSON under a prefix of `settings` is a *docume
 | `Embeds(exam or plan)` | parts of the value are of notes | `LockedOutgoing` strips and keeps them, `open_notes_copy`, `referencedPictures` |
 | `SealedOnDevice` | stays here, encrypted by `HiddenText` when it drew on a locked note | `HiddenText` |
 
+**Reading them.** `SettingsRepository.under(prefix)` and `withPrefix` ask for a range of keys (`afterPrefix`), so that only those rows are read; `versioned(key)` reads one. `allWhere(include)` reads the whole table and is for what goes through all of it. `readAhead` leaves out the kinds marked `large`: they are read when asked for.
+
 The reasons against a table of their own are in [decision 0010](../decisions/0010-documents-stay-in-settings.md).
 
 ## 4. `.notation` Archive Format, `ContentStore`, `FileGc` & Library Backup

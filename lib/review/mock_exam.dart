@@ -404,7 +404,7 @@ class MockExamRepository {
 
   /// All of them, the latest first; those of [courseId] when given.
   Future<List<MockExam>> all({String? courseId}) async {
-    final rows = await settings.allWhere((k) => k.startsWith(keyPrefix));
+    final rows = await settings.under(keyPrefix);
     final out = <MockExam>[];
     for (final v in rows.values) {
       try {

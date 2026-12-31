@@ -72,7 +72,11 @@ class SharedExtras {
   /// What this device puts in the manifest of the share: settings only of the course of the folder.
   Future<List<SyncSettingValue>> outgoing() async {
     final out = <SyncSettingValue>[];
-    final all = await settings.allWhere((k) => k == _courseSetting || k == _timetableSetting || k.startsWith(DeckBundle.keyPrefix));
+    final all = {
+      _courseSetting: ?await settings.versioned(_courseSetting),
+      _timetableSetting: ?await settings.versioned(_timetableSetting),
+      ...await settings.under(DeckBundle.keyPrefix),
+    };
     SyncSettingValue of(String key, String from, String value) {
       final v = all[from]!;
       return SyncSettingValue(key, value, v.changedAt, hlc: v.hlc);
@@ -88,7 +92,7 @@ class SharedExtras {
     }
     final share = DeckShare(db, settings);
     for (final b in await share.refreshPublished(root, owner: ownerName)) {
-      final v = (await settings.allWhere((k) => k == b.key))[b.key];
+      final v = await settings.versioned(b.key);
       if (v != null) out.add(SyncSettingValue(b.key, v.value, v.changedAt, hlc: v.hlc));
     }
     return out;
