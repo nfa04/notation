@@ -255,6 +255,11 @@ const _wg19 = '# WG Putzplan\n\n| Woche | Küche | Bad |\n|---|---|---|\n| 1 | M
 const _poem19 = '# Le Lac (Lamartine)\n\n## Thème\nLe temps qui passe\n\n## Figures de style\n- métaphore : « l’océan des âges »\n- personnification :\n\n## Citation\n« Ô temps, suspends ton vol ! »\n\n## Commentaire\nIntroduction faite\nPartie 1 à écrire\n\nOral blanc le 20 janvier';
 const _lin19 = 'linear algebra\n\nvector space: closed under + and scalar mult.\nbasis = independent + spans\ndim = number of basis vectors\n\nexample R^2: (1,0) (0,1)\n\ntodo\n- [ ] sheet 5\n- [ ] ask about kernel\n\nexam: feb 3, no calculator';
 
+const _club20 = '# Theatre club, meeting 2\n\nPresent: Ada, Ben, Chloe\n\n## Decided\n- play: Our Town\n- first rehearsal: 11 January\n\n## Open\n- costumes: Ben asks his aunt\n- posters\n- budget: 300 euros?\n\n## Roles\n| Role | Who |\n|---|---|\n| Emily | Ada |\n| George | |\n\nNext meeting: Thursday 5 pm, room 12';
+const _hist20 = '# Der Marshallplan\n\n1947 verkündet, 1948 begonnen\n\n## Ziele\n- Wiederaufbau Europas\n- Märkte für die USA\n- Eindämmung des Kommunismus\n\n## Zahlen\nca. 13 Milliarden Dollar\n16 Länder\n\n## Fragen\n1. Warum lehnte die UdSSR ab?\n2. Was bekam Deutschland?\n\nReferat am 14. Januar, 10 Minuten';
+const _it20 = '# Ricetta: tiramisù\n\nPer 4 persone\n- 250 g mascarpone\n- 3 uova\n- 80 g zucchero\n- 200 g savoiardi\n- caffè\n\n## Passi\n1. Preparare il caffè\n2. Montare i tuorli con lo zucchero\n3. Aggiungere il mascarpone\n4. Fare gli strati\n\nCompleanno di Sara: sabato';
+const _py20 = 'python\n\nlists: append, pop, sort\ndict: key -> value\n\nfor x in xs:\n  print(x)\n\nerrors\n- IndexError: index too big\n- KeyError: key not there\n- TypeError:\n\nto learn\n- [x] loops\n- [ ] functions\n- [ ] classes\n\ntest on jan 12 (loops + functions)';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -699,7 +704,7 @@ const _cases = [
   _Case('note', 'mus-longer', 'I practise 20 minutes now.', typed: _music17, look: _Look.whole, need: [['20']], never: ['10 min'], keeps: ['ear training on Thursday']),
   _Case('chat', 'mus-why', 'But why is it called that?', typed: _music17, before: [('What is a fifth?', 'A fifth is the interval between a note and the one five steps up, like C to G.')], look: _Look.same, need: [['five', 'fifth', '5'], ['count', 'step', 'note', 'letter', 'degree']]),
   _Case('chat', 'mus-table', 'as a table please', typed: _music17, before: [('Which notes are in the scales of G major and F major?', 'G major: G A B C D E F#\nF major: F G A Bb C D E')], look: _Look.same, need: [['|'], ['f#', 'f♯'], ['bb', 'b♭']]),
-  _Case('note', 'sta-solve', 'Schreib die Lösungen hinter a, b und c.', typed: _stats17, look: _Look.whole, order: ['a) Mittelwert berechnen', 'b) Median bestimmen', 'c) Spannweite', 'Abgabe Freitag'], need: [['berechnen: 6', 'berechnen = 6', 'berechnen 6', 'berechnen (6', 'berechnen: 30', 'berechnen: (4'], ['bestimmen: 6', 'bestimmen = 6', 'bestimmen 6', 'bestimmen (6', 'bestimmen: 4, 5'], ['spannweite: 4', 'spannweite = 4', 'spannweite 4', 'spannweite (4', 'spannweite: 8']]),
+  _Case('note', 'sta-solve', 'Schreib die Lösungen hinter a, b und c.', typed: _stats17, look: _Look.whole, order: ['a) Mittelwert berechnen', 'b) Median bestimmen', 'c) Spannweite', 'Abgabe Freitag'], need: [['berechnen: 6', 'berechnen - lösung: 6', 'berechnen - 6', 'berechnen\nantwort: 6', 'berechnen\nantwort: **6', 'berechnen\nlösung: 6', 'berechnen\nmittelwert = 6', 'berechnen\nmedian = 6', 'berechnen\nspannweite = 6', 'berechnen – 6', 'berechnen – lösung: 6', 'berechnen = 6', 'berechnen 6', 'berechnen (6', 'berechnen: 30', 'berechnen: (4'], ['bestimmen: 6', 'bestimmen - lösung: 6', 'bestimmen - 6', 'bestimmen\nantwort: 6', 'bestimmen\nantwort: **6', 'bestimmen\nlösung: 6', 'bestimmen\nmittelwert = 6', 'bestimmen\nmedian = 6', 'bestimmen\nspannweite = 6', 'bestimmen – 6', 'bestimmen – lösung: 6', 'bestimmen = 6', 'bestimmen 6', 'bestimmen (6', 'bestimmen: 4, 5'], ['spannweite: 4', 'spannweite - lösung: 4', 'spannweite - 4', 'spannweite\nantwort: 4', 'spannweite\nantwort: **4', 'spannweite\nlösung: 4', 'spannweite\nmittelwert = 4', 'spannweite\nmedian = 4', 'spannweite\nspannweite = 4', 'spannweite – 4', 'spannweite – lösung: 4', 'spannweite = 4', 'spannweite 4', 'spannweite (4', 'spannweite: 8']]),
   _Case('note', 'sta-mode', 'Bei den Lagemassen fehlt der Modus.', typed: _stats17, look: _Look.whole, order: ['## Lagemasse', '- Mittelwert', '- Median', '- Modus', '## Daten']),
   _Case('note', 'sta-value', 'Der letzte Wert ist 9, nicht 7.', typed: _stats17, look: _Look.whole, need: [['4, 8, 6, 5, 9']], never: ['5, 7'], keeps: ['a) Mittelwert berechnen', 'Abgabe Freitag']),
   _Case('chat', 'sta-check', 'Ich habe 6 bekommen.', typed: _stats17, before: [('Frag mich etwas zu den Daten.', 'Wie gross ist der Mittelwert der Daten?')], look: _Look.same, need: [['richtig', 'korrekt', 'genau', 'stimmt', 'gut']]),
@@ -756,6 +761,27 @@ const _cases = [
   _Case('chat', 'lin-put', 'yes but shorter', typed: _lin19, before: [('what does independent mean', 'Vectors are linearly independent when none of them can be written as a linear combination of the others. Should I add that to your note?')], look: _Look.whole, need: [['independent: ', 'independent = ', 'linearly independent', 'independent means', 'independent:', 'none']], keeps: ['basis = independent + spans', '- [ ] sheet 5']),
   _Case('note', 'lin-calc', 'can i use a calculator', typed: _lin19, look: _Look.same, need: [['no']]),
   _Case('note', 'lin-sheets', 'sheet 5 done, sheet 6 is new', typed: _lin19, look: _Look.whole, need: [['- [x] sheet 5'], ['- [ ] sheet 6']], keeps: ['- [ ] ask about kernel']),
+  // (twentieth batch: minutes of a club, the Marshall Plan, a recipe, Python)
+  _Case('note', 'thc-role', 'Ben plays George.', typed: _club20, look: _Look.whole, need: [['| george | ben |']], keeps: ['| Emily | Ada |', '- costumes: Ben asks his aunt']),
+  _Case('note', 'thc-decided', 'The budget is settled, it is 300 euros.', typed: _club20, look: _Look.whole, need: [['300 euros']], order: ['## Decided', '- play: Our Town', '## Open', '- posters'], never: ['300 euros?'], keeps: ['- play: Our Town']),
+  _Case('note', 'thc-late', 'Dan came too, just later.', typed: _club20, look: _Look.whole, need: [['present: ada, ben, chloe, dan', 'present: ada, ben, chloe and dan', 'chloe (dan', 'chloe; dan', 'chloe, and dan']], keeps: ['## Decided']),
+  _Case('note', 'thc-open', 'what is still open and who does it', typed: _club20, look: _Look.same, need: [['costume'], ['poster'], ['budget'], ['ben']]),
+  _Case('chat', 'thc-poster', 'The second one, but with the date.', typed: _club20, before: [('Give me two lines for the poster.', '1. Our Town: a play about all of us\n2. Come and see Our Town')], look: _Look.same, need: [['come and see our town'], ['date', 'january', '[', 'when']]),
+  _Case('chat', 'thc-room', 'Is that the same room as last time?', typed: _club20, before: [('Where do we meet next?', 'On Thursday at 5 pm in room 12.')], look: _Look.same, need: [['not', "n't", 'no ']]),
+  _Case('note', 'mar20-answer', 'Beantworte Frage 1 in einem Satz direkt darunter.', typed: _hist20, look: _Look.whole, order: ['1. Warum lehnte die UdSSR ab?', '2. Was bekam Deutschland?', 'Referat am'], need: [['einfluss', 'kontrolle', 'abhängig', 'dominanz', 'kapital', 'macht', 'imperial']]),
+  _Case('note', 'mar20-shift', 'Das Referat ist zwei Tage früher.', typed: _hist20, look: _Look.whole, need: [['12. januar, 10 minuten']], never: ['14. januar']),
+  _Case('chat', 'mar20-true', 'Bist du sicher?', typed: _hist20, before: [('Wann begann der Marshallplan?', 'Er wurde 1947 verkündet und lief ab 1948 an.')], look: _Look.same, need: [['1948', 'ja']]),
+  _Case('chat', 'mar20-simple', 'Einfacher bitte, und nur zwei Sätze.', typed: _hist20, before: [('Was heisst Eindämmung?', 'Die Eindämmungspolitik (Containment) zielte darauf ab, die weitere Expansion des sowjetischen Einflussbereichs durch politische, wirtschaftliche und militärische Massnahmen zu verhindern.')], look: _Look.same, need: [['usa', 'amerika', 'kommunis', 'sowjet']]),
+  _Case('chat', 'mar20-put', 'Gut, schreib das zu den Zielen.', typed: _hist20, before: [('Gab es noch ein Ziel?', 'Ja: die europäische Zusammenarbeit zu fördern.')], look: _Look.whole, order: ['- Wiederaufbau Europas', 'usammenarbeit', '## Zahlen'], never: ['- ja: ', '- ja, ']),
+  _Case('note', 'tir-eight', 'Siamo in 8.', typed: _it20, look: _Look.whole, need: [['500 g mascarpone'], ['6 uova'], ['160 g zucchero'], ['400 g savoiardi'], ['per 8 persone']], keeps: ['- caffè', '4. Fare gli strati']),
+  _Case('note', 'tir-step', 'Alla fine va in frigo per 4 ore.', typed: _it20, look: _Look.whole, order: ['4. Fare gli strati', '5. ', 'Compleanno di Sara: sabato'], need: [['4 ore'], ['frigo']]),
+  _Case('note', 'tir-eggs', 'posso farlo senza uova?', typed: _it20, look: _Look.same, need: [['panna', 'yogurt', 'sì', 'si,', 'puoi', 'si può']]),
+  _Case('chat', 'tir-list', 'Senza il caffè, ce l’ho già.', typed: _it20, before: [('Fammi la lista della spesa.', '- mascarpone\n- uova\n- zucchero\n- savoiardi\n- caffè')], look: _Look.same, need: [['mascarpone'], ['savoiardi']]),
+  _Case('note', 'py-type', 'fill in the TypeError one', typed: _py20, look: _Look.whole, order: ['- KeyError: key not there', '- TypeError: ', 'to learn'], keeps: ['- [ ] functions']),
+  _Case('note', 'py-ready', 'what do i still have to learn for the test', typed: _py20, look: _Look.same, need: [['function']]),
+  _Case('chat', 'py-why', 'but it starts at 1?', typed: _py20, before: [('why do i get an IndexError with xs[3]', 'Your list has 3 elements, so the last index is 2.')], look: _Look.same, need: [['0', 'zero']]),
+  _Case('chat', 'py-other', 'and with while?', typed: _py20, before: [('how do i print 0 to 4', 'for i in range(5):\n  print(i)')], look: _Look.same, need: [['while']]),
+  _Case('note', 'py-done', 'functions are done too, and add tuples to the ones to learn', typed: _py20, look: _Look.whole, need: [['- [x] functions'], ['- [ ] tuples']], keeps: ['- [ ] classes', '- [x] loops']),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.
@@ -1122,7 +1148,7 @@ void main() {
     void write() {
       final path = env['FOCUS_OUT'] ?? '';
       if (path.isEmpty) return;
-      final commit = '${Process.runSync('git', ['fra-parse', '--short', 'HEAD']).stdout}'.trim();
+      final commit = '${Process.runSync('git', ['rev-parse', '--short', 'HEAD']).stdout}'.trim();
       File(path).writeAsStringSync(clean(const JsonEncoder.withIndent(' ').convert({'model': model, 'service': Uri.tryParse(url)?.host, 'commit': commit, 'size': size.name, 'context': context, 'results': results})));
     }
 

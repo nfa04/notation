@@ -605,6 +605,10 @@ One thing.\n\nAnother, with $\nu$.'''});
       // (the heading is gone already: the rest of the section is what is meant)
       expect(await delete.run(gone, {'text': '## Joins\nTables.'}), startsWith('Done: deleted'));
       expect(gone.body.text.trim(), '');
+      // (the numbers moved on: the step is meant, and not the same word in the line before it)
+      final moved = _Editor('3. Reposer\n4. Il faut graisser avant de cuire.\n5. Cuire\n\nSamedi');
+      await agentTools.firstWhere((t) => t.name == 'note.replaceText').run(moved, {'find': '4. Cuire', 'replacement': '4. Cuire 2 minutes'});
+      expect(moved.body.text, '3. Reposer\n4. Il faut graisser avant de cuire.\n5. Cuire 2 minutes\n\nSamedi');
       // (a line copied with a full stop it does not have: it is found all the same, and gets none)
       final stop = _Editor('Musik bis 22 Uhr.\nVermieter kommt um 10 Uhr');
       await agentTools.firstWhere((t) => t.name == 'note.replaceText').run(stop, {'find': 'Vermieter kommt um 10 Uhr.', 'replacement': 'Vermieter kommt um 11 Uhr.'});
@@ -834,7 +838,7 @@ One thing.\n\nAnother, with $\nu$.'''});
         await pumpEventQueue();
       }
       await done;
-      expect(seen, ['Look at your tasks', 'Tick off the task t1', 'Change the task t2']);
+      expect(seen, ['Look at your tasks', 'Tick off the task "Buy milk"', 'Change the task "Call Sam"']);
       expect(note.pageNames, ['three', 'new', 'two']);
       expect(note.taskRows, [
         {'id': 't1', 'title': 'Buy milk', 'due': '2026-12-24', 'done': true},
@@ -1003,11 +1007,11 @@ One thing.\n\nAnother, with $\nu$.'''});
         expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.done, AgentStepState.done]);
         final first = tools.prompts.first;
         expect(first.system, isNot(contains('<tool>')));
-        expect(tools.specs.first.map((t) => t.name), containsAll(['note_get', 'note_pages', 'note_find', 'note_insertText', 'note_replaceText', 'note_format', 'note_setTitle', 'tasks_add', 'tools_more']));
+        expect(tools.specs.first.map((t) => t.name), containsAll(['note_get', 'note_pages', 'note_find', 'note_insertText', 'note_replaceText', 'note_setTitle', 'tasks_add', 'tools_more']));
         // (the tools of the groups are named in the instructions, and come when a group is asked for)
-        expect(tools.specs.first.map((t) => t.name), isNot(contains('clipboard_write')));
+        expect(tools.specs.first.map((t) => t.name), isNot(anyOf(contains('clipboard_write'), contains('note_format'))));
         expect(first.system, contains('planner: '));
-        expect(tools.specs.first.firstWhere((t) => t.name == 'note_format').parameters!['required'], ['target']);
+        expect(tools.specs.first.firstWhere((t) => t.name == 'note_insertText').parameters!['required'], ['text']);
         final second = tools.prompts.last;
         expect(second.user, isEmpty);
         expect(second.history.where((t) => t.calls.isNotEmpty).single.calls.map((c) => c.id), ['id1', 'id2']);

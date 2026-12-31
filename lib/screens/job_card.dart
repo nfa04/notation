@@ -359,7 +359,7 @@ class MadeRows extends StatelessWidget {
               ? const []
               : [
                   jobAction(openWord(makerOf(m.made)), () => onOpen(m), key: ValueKey('made-open-$i')),
-                  if (m.made.madeIds.isNotEmpty) jobAction(tr('Undo'), () => onUndo(m), key: ValueKey('made-undo-$i')),
+                  if (m.made.madeIds.isNotEmpty && m.made.kind != MadeKind.sessions) jobAction(tr('Undo'), () => onUndo(m), key: ValueKey('made-undo-$i')),
                 ],
         ),
     ]);

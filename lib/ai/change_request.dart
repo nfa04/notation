@@ -4,10 +4,64 @@
 /// every change needs leave.
 library;
 
+const _dayWords = r'\d+|tomorrow|tonight|today|later|next|every|(?:mon|tues|wednes|thurs|fri|satur|sun)day|morgen|heute|ubermorgen|uebermorgen|abend|nachher|jeden|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|demain|ce soir|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|manana|hoy|lunes|martes|miercoles|jueves|viernes|sabado|domingo|domani|stasera|oggi|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica';
+// ("an hour before": a time that hangs on something said before)
+const _hoursBefore = r'(?:hours?|minutes?|days?|weeks?|stunden?|minuten?|tage?|wochen?|heures?|jours?|semaines?|horas?|minutos?|dias?|semanas?|ore|ora|minuti?|giorn[oi]|settiman[ae]) (?:before|earlier|ahead|vorher|zuvor|davor|avant|antes|prima)';
+const _studyThings = r'(?:flash ?cards?|cards|quiz\w*|practice exam|mock exam|summary|study plan|karteikarten|lernkarten|karten|probeprufung|zusammenfassung|lernplan|fiches|cartes|resume|examen blanc|tarjetas|fichas|resumen|simulacro|schede|riassunto|simulazione)';
+
+/// Whether [request] wants something of the app beside the text of the note: a reminder, an appointment, pages, folders, study material
+/// ("Remind me tomorrow at 8 ...", "Bereite mich auf die Pr\u00fcfung vor"). "Remind me what osmosis is" is a question.
+bool asksOfTheApp(String request) {
+  // ("I missed the last sessions. Plan them again.": what is asked for may come after what happened)
+  final parts = request.split(RegExp(r'(?<=[.!;])\s+(?=\S)|\n+')).where((p) => p.trim().isNotEmpty).toList();
+  return parts.length < 2 || request.contains('?') ? _asksOfTheApp(request) : _asksOfTheApp(request) || parts.any(_asksOfTheApp);
+}
+
+bool _asksOfTheApp(String request) {
+  final said = _words(_plain(request)).join(' ');
+  final remind = RegExp(r'\b(?:remind me|erinner\w* mich|rappell?e moi|recuerdame|ricordami|avvisami|avisame|previens moi)\b(.*)|\bmich\b(.*)\berinnern\b').firstMatch(said);
+  if (remind != null) {
+    final rest = (remind[1] ?? remind[2] ?? '').trim();
+    if (RegExp(r'^(?:(?:again|nochmals?|noch|mal|once more|encore|please|bitte|kurz) )*(?:what|how|who|why|when|which|where|whether|if|of|was|wie|wer|warum|wann|wo|welche\w*|ob|ce qu\w*|comment|qui|pourquoi|quand|quel\w*|que es|como|quien|por que|cuando|cosa|come|chi|perche|quando|qual\w*)\b').hasMatch(rest)) return false;
+    return RegExp('\\b(?:$_dayWords|$_hoursBefore)\\b|^to \\w').hasMatch(rest);
+  }
+  if (request.contains('?')) return false;
+  // ("I do not need the milk task any more, delete it.", "Look in my note for what to hand in and make a task of it.")
+  if (RegExp(r'[,;:]\s*(?:(?:so|please|just|also|bitte|dann|alors|entonces|quindi) )?(?:delete|remove|cancel|l\u00f6sch\w*|entfern\w*|streich\w*|supprime|enl\u00e8ve|borra|elimina|cancella|annulla|togli)(?:-?(?:lo|la|le|les))?(?: (?:it|them|that|those|this|sie|ihn|es|das|die))?(?: (?:please|bitte))?\W*$', caseSensitive: false).hasMatch(request)) return true;
+  if (!RegExp(r'^(?:how|when|why|wie|wann|warum|comment|pourquoi|como|come|perche)\b').hasMatch(said) && RegExp(r'\b(?:and|und|et|y|e) (?:then |dann )?(?:make|create|add|set|mach\w*|erstell\w*|cree|fais|ajoute|crea|anade|haz|aggiungi) (?:me |mir |daraus )?(?:an?|one|eine|einen|une|una|un|\d+) (?:\w+ )?(?:tasks?|reminders?|flash ?cards?|appointment|event|aufgaben?|erinnerung|karteikarten?|termin|tache|rappel|tarea|recordatorio|promemoria|attivita)\b').hasMatch(said)) return true;
+  const start = r'^(?:(?:please|bitte|now|jetzt|ok|and|und|et|y|e) )*';
+  return RegExp('$start(?:cancel|delete|remove|losch\\w*|streich\\w*|annule\\w*|supprime\\w*|cancela|borra|elimina|annulla|cancella) (?:\\w+ ){0,3}(?:reminders?|alarm|event|appointment|erinnerung|termin|rappel|evenement|recordatorio|cita|evento|promemoria|appuntamento)\\b').hasMatch(said) ||
+      RegExp('$start(?:get me ready|prepare me|help me prepare|bereite mich|prepare moi|preparame|preparami) (?:\\w+ ){0,4}(?:exams?|tests?|finals?|midterms?|quiz|prufung\\w*|klausur\\w*|examens?|controle|examen\\w*|esami?|verifica)\\b').hasMatch(said) ||
+      RegExp('$start(?:make me|give me|mach\\w* mir|erstell\\w* mir|gib mir|fais moi|fais nous|hazme|creame|fammi|creami) (?:(?!\\b(?:fur|for|about)\\b)\\w+ ){0,4}?$_studyThings\\b').hasMatch(said) && !RegExp(r'\bgive me|gib mir\b').hasMatch(said) ||
+      RegExp('$start(?:plan|schedule|plane|planifie|planifica|pianifica) (?:my|the|mein\\w*|die|das|mon|ma|mes|mi|mis|il mio|la mia) (?:\\w+ ){0,2}?(?:learning|studying|study|studies|revision|week|lernen|woche|lernzeit|revisions?|semaine|estudio|semana|studio|settimana)\\b').hasMatch(said) ||
+      RegExp('$start(?:plan|schedule|plane|planifie|planifica|pianifica) (?:\\w+ ){0,3}?(?:sessions?|lernzeiten|lerneinheiten|seances|sesiones|sessioni)\\b').hasMatch(said) ||
+      RegExp('$start(?:accept|reject|discard|settle|keep|verwirf|verwerfe|nimm|akzeptier\\w*|ubernimm|uebernimm|behalte|lehne?|accepte\\w*|refuse|rejette|garde|acepta|rechaza|descarta|accetta|rifiuta|scarta) (?:(?:all|the|my|every|both|these|those|tracked|suggested|proposed|of|alle|die|diese|meine|samtliche|vorgeschlagenen|verfolgten|toutes|tous|les|ces|todos|los|estos|las|tutte|le|queste|i) )*(?:changes?|edits|suggestions?|insertions|anderungen|aenderungen|vorschlage|modifications?|changements|suggestions|cambios|sugerencias|modifiche|cambiamenti)\\b(?! in mind)').hasMatch(said) ||
+      RegExp('$start(?:replan|reschedule|postpone|replanifie|reprogramma|reprograma|pospon|aplaza|reporte|rimanda|ripianifica) (?:the|my|this|that|it|them|le|la|les|mon|ma|mes|el|los|las|mi|mis|il|lo|i|gli|l) ?\\w*').hasMatch(said) ||
+      RegExp('$start(?:plan|schedule|plane|planifie|planifica|pianifica) (?:\\w+ ){1,8}?(?:again|anew|neu|nochmals?|de nouveau|a nouveau|de nuevo|otra vez|di nuovo|da capo)\$').hasMatch(said) ||
+      RegExp('$start(?:push|move|put) (?:\\w+ ){1,6}?(?:back|forward|out) (?:by|to|until|a|one|two|three|\\d+)\\b').hasMatch(said) ||
+      RegExp('$start(?:(?:pin|unpin) (?:this|the|my|it)(?: (?:note|page))?\$|(?:give|gib) (?:the|this|my|der|dieser) (?:note|page|notiz|seite) (?:\\w+ ){0,3}?(?:paper|papier)\\b)').hasMatch(said) ||
+      RegExp('$start(?:(?:a|an|one|eine|une|una) )?(?:empty|blank|leere|vide|vacia|vuota) (?:page|seite|pagina)\\b').hasMatch(said) ||
+      RegExp('${start}block (?:\\w+ ){1,5}(?:$_dayWords)\\b').hasMatch(said) ||
+      RegExp('$start(?:favorisiere?|bookmark|duplicate|duplizier\\w*|star|unstar) (?:this|the|my|diese?\\w*|die|meine) (?:note|page|notiz|seite)\\b').hasMatch(said) ||
+      RegExp('$start(?:empty the trash|leere? den papierkorb|vide la corbeille|vacia la papelera|svuota il cestino)\\b').hasMatch(said) ||
+      RegExp('$start(?:copy|kopier\\w*|copie|copia) (?:\\w+ ){1,8}(?:clipboard|zwischenablage|presse papiers|portapapeles|appunti)\\b').hasMatch(said) ||
+      RegExp('${start}gib (?:der|dieser|meiner) notiz (?:den|die|das|einen|eine) \\w').hasMatch(said) ||
+      RegExp('${start}hol\\w* (?:\\w+ ){1,5}(?:zuruck|zurueck|wieder her)\\b').hasMatch(said) ||
+      RegExp('${start}mach\\w* seite \\d+ \\w').hasMatch(said) ||
+      RegExp('$start(?:(?:a|an|one|eine|une|una) )?(?:new|neue|nouvelle|nueva|nuova) (?:page|seite|pagina)(?: (?:please|bitte|s il te plait|por favor|per favore))?\$').hasMatch(said) ||
+      RegExp('${start}note to self\\b').hasMatch(said) ||
+      RegExp(r'\b(?:put|add|set) (?:it|that|this|them) (?:on|to) (?:my|the) (?:to ?do|to do|shopping|task) ?list\b|\bsetz\w* (?:\w+ ){1,6}auf (?:meine|die) (?:\w+ ){0,2}liste\b').hasMatch(said) ||
+      RegExp('$start(?:summari[sz]e|fasse?) (?:\\w+ ){1,5}(?:in|into) (?:a|einer) (?:new|neuen) (?:note|notiz)\\b').hasMatch(said);
+}
+
+/// The words of [request] in small letters without accents or marks, one space between them.
+String plainWords(String request) => _words(_plain(request)).join(' ');
+
 /// Whether [request] is the person asking to change or make something.
 bool asksForChange(String request) {
   // ("do it", "mach das": that goes on with something, and says nothing of its own)
   if (goesOn(request) || onlyHere(request)) return false;
+  if (asksOfTheApp(request)) return true;
   // ("Noch ein Fehler: der Faden dehnt sich.": it goes on with a list of the note. A question, or something said about the chat, does not)
   if (!request.contains('?') &&
       RegExp(r'^\W*(?:(?:and|und|et|y|e|oh|ah|ok) )?(?:one more|another|noch eine?n?|encore une?|une? autre|otr[oa]|un.?altr[oa])\s+(?!(?:question|thing|idea|problem|request|frage|sache|idee|problem|bitte|chose|id\u00e9e|probl\u00e8me|pregunta|cosa|idea|problema|domanda|time|try|mal|versuch)\b)[\p{L}-]+(?: [\p{L}-]+)?\s*:\s*\S', caseSensitive: false, unicode: true).hasMatch(request)) {
@@ -51,6 +105,8 @@ bool correctsChange(String request) {
   // ("Sorry, B21.", "B21, not B22")
   if (const {'sorry', 'oops', 'ups', 'entschuldigung', 'pardon', 'perdon', 'scusa'}.contains(words.first) && words.length <= 6 && words.any((w) => !_pleasant.contains(w))) return true;
   if (words.length <= 6 && RegExp(r'^(?!(?:i|ich|je|yo|io|we|wir|it|that|this|das)\b)(?:\w+ ){1,3}(?:not|nicht|pas|no|non) \w+').hasMatch(words.join(' '))) return true;
+  // ("Wait, Thursday.")
+  if (RegExp('^(?:wait|warte|attends|espera|aspetta) (?:(?:at|on|um|am|a|le|el|il|de|lieber|rather|better) )*(?:$_dayWords)\\b').hasMatch(words.join(' '))) return true;
   final at = words.indexWhere((w) => !_pleasant.contains(w));
   return at >= 0 && _corrects.contains(words[at]);
 }
@@ -139,6 +195,9 @@ bool namesException(String request) => RegExp(r'\b(?:except|apart from|but not|b
 
 /// Whether [request] wants amounts for another number of people, or doubled or halved: all that depends on it changes too.
 bool rescales(String request) => RegExp(
+      // ("Siamo in 8.", "We are eight people now": that and nothing else)
+      r'^(?:(?:ok|now|so|also|jetzt|nun|alors|entonces|allora|adesso) )*(?:we are|we re|there are|there will be|we will be|wir sind|wir werden|es kommen|on est|on sera|nous sommes|nous serons|somos|seremos|siamo|saremo) (?:(?:now|jetzt|nun|zu|in|en|maintenant|ahora|adesso) )*(?:\d{1,3}|two|three|four|five|six|eight|ten|twelve|zwei|drei|vier|funf|sechs|acht|zehn|zwolf|deux|trois|quatre|cinq|huit|dix|dos|tres|cuatro|cinco|seis|ocho|diez|due|tre|quattro|cinque|sei|otto|dieci)(?: (?:people|persons?|guests|of us|personen|leute|gaste|personnes|personas|persone))?(?: (?:now|jetzt|maintenant|ahora|adesso))?$').hasMatch(_words(_plain(request)).join(' ')) ||
+    RegExp(
       r'\b(?:for (?:\d+|two|three|four|five|six|eight|ten|twelve) (?:people|persons?|servings|portions|guests)|double (?:the|my|this|it|all|everything)|halve|(?:twice|half) the (?:amounts?|recipe|quantit\w+)|triple (?:the|this|it)|'
       r'fur (?:\d+|zwei|drei|vier|funf|sechs|acht|zehn|zwolf) (?:personen|leute|portionen|gaste)|verdopp\w*|halbier\w*|verdreifach\w*|(?:doppelte|halbe) menge|'
       r'pour (?:\d+|deux|trois|quatre|cinq|six|huit|dix) (?:personnes|portions|gens)|doubl(?:e|er|ez) (?:les|la|le|tout)|divise\w* par deux|'
@@ -398,6 +457,11 @@ bool aboutLastAnswer(String request, String last) {
   // ("As a table please": of what was just said)
   if (RegExp(r'^(?:(?:and|und|et|y|e|please|bitte|now|jetzt|ok|the same|dasselbe|das|that) )*(?:as|in|als|en|sous forme de|come|como|in form) (?:(?:a|an|one|eine[rnm]?|un|une|una|der|the) )?(?:short |small |kurze |kleine )?(?:table|list|bullets?|bullet points?|keywords|sentence|tabelle|liste|stichpunkte\w*|stichworte\w*|satz|tableau|liste|points|phrase|tabla|lista|puntos|frase|tabella|punti)(?: (?:please|bitte|s il te plait|s il vous plait|por favor|per favore))?$').hasMatch(said)) return true;
   if (RegExp(r'^(?:(?:and|und|et|y|e|please|bitte|now|jetzt) )*(?:with|without|mit|ohne|avec|sans|con|sin|senza) (?:\w+ ){0,2}?\w+(?: (?:please|bitte|s il te plait|por favor|per favore))?$').hasMatch(said) && said.split(' ').length <= 5) return true;
+  final list = RegExp(r'^\s*(?:[-*+\u2022]|\d+[.)]) ', multiLine: true).allMatches(last).length, ofNote = RegExp(r'\b(?:note|notes|notiz\w*|nota|section|heading|page|abschnitt|seite|titre|seccion|sezione|pagina|recipe|rezept|recette|receta|ricetta)\b').hasMatch(said);
+  // ("Senza il caff\u00e8, ce l'ho gi\u00e0": without one of the points of the list that was just given)
+  if (RegExp(r'^(?:(?:ok|but|aber|mais|pero|ma|please|bitte) )*(?:without|ohne|sans|sin|senza) (?:(?:the|den|die|das|le|la|les|l|el|los|las|il|lo|gli|i) )?(\w{3,})').firstMatch(said)?[1] case final left? when list > 1 && !ofNote && _words(_plain(last)).contains(left)) return true;
+  // ("The second one, but with the date")
+  if (RegExp(r'^(?:(?:ok|the|der|die|das|den|le|la|el|il|lo) )*(first|second|third|fourth|last|erste[nrs]?|zweite[nrs]?|dritte[nrs]?|letzte[nrs]?|premiere?|deuxieme|seconde?|troisieme|derniere?|primer[oa]?|segund[oa]|tercer[oa]?|ultim[oa]|prim[oa]|second[oa]|terz[oa]) (?:one |version |option |line |variante |zeile |ligne |frase )?(?:but|with|without|only|aber|mit|ohne|nur|mais|avec|sans|pero|con|sin|ma|senza) \w').hasMatch(said) && list > 1 && !ofNote) return true;
   final form = asksForOtherForm(request) || RegExp(r'\b(?:too (?:long|short|complicated|difficult|formal|vague)|zu (?:lang|kurz|kompliziert|schwierig|formell|vage)|trop (?:long|court|complique|difficile|vague)\w*|demasiado (?:larg|cort|complicad|dificil)\w*|troppo (?:lung|cort|brev|complicat|difficil)\w*|raccourcis\w*|acorta\w*|accorcia\w*|kurz\w*)\b').hasMatch(said);
   if (!form || RegExp(r'\b(?:note|notes|notiz\w*|nota|section|heading|paragraph|page|abschnitt|uberschrift|ueberschrift|absatz|seite|paragraphe|titre|seccion|parrafo|sezione|paragrafo|pagina)\b').hasMatch(said)) return false;
   if (RegExp(r'\b(?:(?:the|your|that) (?:answer|reply|explanation|flashcard|question)|(?:die|deine) (?:antwort|erklarung|erklaerung|karte|frage)|(?:la|ta) (?:reponse|question|carte)|l explication|(?:la|tu) (?:respuesta|pregunta|explicacion|tarjeta)|(?:la|tua) (?:risposta|domanda|spiegazione|scheda))\b').hasMatch(said)) return true;
@@ -416,6 +480,23 @@ bool asksIfStillTrue(String request) {
       RegExp(r'\b(?:true|valid|correct|right|believe\w*|think|accepted|used|current|holds?|outdated|out of date|up to date|gultig|gueltig|richtig|glaubt|denkt|stand|verwendet|veraltet|aktuell|stimmt|vrai\w*|valable|valide|croit|pense|depasse|actuel\w*|verdad\w*|valid\w*|cree|piensa|usa|vero|valid[oa]|crede|pensa)\b').hasMatch(said);
 }
 
+/// The step of [note] that is meant by [text], which has the number it had before the numbers moved on ("4. Cuire" when it is "5. Cuire"
+/// now): without this the words alone were looked for, and found in the middle of another line. [text] itself otherwise.
+String withItsNumber(String note, String text) {
+  final item = RegExp(r'^(\d{1,3})([.)]) +(\S.*)$'), own = item.firstMatch(text.trim());
+  if (own == null || note.split('\n').any((l) => l.trim() == text.trim())) return text;
+  final same = [for (final l in note.split('\n')) if (item.firstMatch(l.trim()) case final m? when m[3]!.toLowerCase() == own[3]!.toLowerCase()) l.trim()];
+  return same.length == 1 ? same.single : text;
+}
+
+/// [text] without the "Yes:" it has from the answer [last] it was taken from: that was said to the user, and is no text for the note.
+/// Null when there is none.
+String? withoutYes(String last, Object? text) {
+  final yes = RegExp(r'^(\s*(?:[-*+] |\d+[.)] )?)(?:yes|yeah|ja|oui|s\u00ed|s\u00ec|si)[:,.!] +(?=\S)', caseSensitive: false), put = '${text ?? ''}';
+  final m = yes.firstMatch(put);
+  return m == null || !yes.hasMatch(last.trimLeft()) ? null : '${m[1]}${put.substring(m.end)}';
+}
+
 /// [text] without the full stop (or other sign) at its end, when the only line of [note] it can be has none there: models put one
 /// where they copy a line, and it was not found then. [text] itself otherwise.
 String withoutAddedStop(String note, String text) {
@@ -423,6 +504,63 @@ String withoutAddedStop(String note, String text) {
   if (own.length < 6 || own.contains('\n') || !RegExp(r'[^.;,:!\s][.;,:!]$').hasMatch(own) || note.contains(own)) return text;
   final bare = own.substring(0, own.length - 1), mark = RegExp(r'^(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] )');
   return note.split('\n').where((l) => l.trim() == bare || l.trim().replaceFirst(mark, '') == bare).length == 1 ? bare : text;
+}
+
+/// What to say when [text], just written, quotes something [note] quotes too, in other words ("Le temps qui s'enfuit, suspend son vol"
+/// for "\u00d4 temps, suspends ton vol !"): a quotation is copied letter for letter.
+String misquoted(String note, Object? text) {
+  final quote = RegExp('\u00ab\\s*([^\u00ab\u00bb\\n]{8,200}?)\\s*\u00bb|\u201c([^\u201c\u201d\\n]{8,200})\u201d|\u201e([^\u201e\u201c\\n]{8,200})\u201c|"([^"\\n]{8,200})"');
+  List<String> all(String t) => [for (final m in quote.allMatches(t)) (m[1] ?? m[2] ?? m[3] ?? m[4])!.trim()];
+  // (a word counts by its beginning: "suspend" and "suspends")
+  Set<String> parts(String t) => {for (final w in _words(_plain(t))) if (w.length > 2) w.length > 4 ? w.substring(0, 4) : w};
+  final own = all('${text ?? ''}'), has = all(note).where((q) => !own.contains(q)).toList();
+  for (final q in own) {
+    final said = parts(q);
+    if (said.length < 3) continue;
+    for (final h in has) {
+      final real = parts(h), both = real.intersection(said).length;
+      if (real.length < 3 || both < 3 || both * 3 < real.length * 2 || _words(_plain(h)).join(' ').contains(_words(_plain(q)).join(' ')) || _words(_plain(q)).join(' ').contains(_words(_plain(h)).join(' '))) continue;
+      return '\nThe note quotes this differently: "$h". A quotation is copied letter for letter: put it right now with note.replaceText, before you answer.';
+    }
+  }
+  return '';
+}
+
+/// Whether writing [to] in the place of the step [from] swallows it: "Graisser la po\u00eale avant de cuire" for "4. Cuire". What comes
+/// before a step is one of its own.
+bool swallowsStep(String request, String from, String to) {
+  final step = _words(_plain(from.trim().replaceFirst(RegExp(r'^(?:[-*+]|\d+[.)])\s+'), ''))).join(' '), put = _words(_plain(to)).join(' ');
+  if (step.isEmpty || from.trim().contains('\n') || to.trim().contains('\n')) return false;
+  final before = RegExp('\\b(?:before|avant (?:de |d |la |le |les )?|bevor|vor (?:dem |der |den )?|antes de(?:l)?|prima di|prima del(?:la)?) ?(?:you |du |man |the |on )?${RegExp.escape(step)}\\b');
+  return before.hasMatch(put) && before.hasMatch(_words(_plain(request)).join(' '));
+}
+
+/// Whether [to] loses the number of the rule [from] though [request] changes it for one case only ("Yes, but only at the weekend until 11").
+bool losesRule(String request, String from, String to) {
+  if (!yesBut(request) || !RegExp(r'\b(?:only|just|nur|seulement|uniquement|que|solo|solamente|soltanto)\b').hasMatch(_words(_plain(request)).join(' '))) return false;
+  final number = RegExp(r'\d+'), was = {for (final m in number.allMatches(from)) m[0]!}, now = {for (final m in number.allMatches(to)) m[0]!};
+  return was.isNotEmpty && now.isNotEmpty && was.intersection(now).isEmpty;
+}
+
+/// The one of the texts [added] in this request that says already what [to] adds to the line [from] ("Mitochondrien haben eine
+/// Doppelmembran." and then ", Doppelmembran"). Null when there is none.
+String? saidAlready(List<String> added, String from, String to) {
+  Set<String> of(String s) => {for (final w in _words(_plain(s))) if (w.length > 3) w};
+  final more = of(to).difference(of(from));
+  if (more.isEmpty || !of(to).containsAll(of(from)) || to.trim().contains('\n')) return null;
+  return added.where((t) => !from.contains(t.trim()) && !t.trim().contains('\n') && of(t).containsAll(more) && of(t).intersection(of(from)).isNotEmpty).firstOrNull;
+}
+
+/// What to say when [put] was added below a point of [note] that was only to be filled in: "- personnification :" is still empty, while
+/// the points beside it have what they say behind the colon.
+String stillEmpty(String request, String note, Object? put) {
+  if (!RegExp(r'\b(?:fill\w*|complet\w*|finish|erganz\w*|ergaenz\w*|vervollstandig\w*|full\w* (?:\w+ ){0,6}aus|ausfull\w*|rempli\w*|rellen\w*|riempi\w*)\b').hasMatch(_words(_plain(request)).join(' '))) return '';
+  final first = '${put ?? ''}'.trim().split('\n').first.trim(), lines = [for (final l in note.split('\n')) l.trim()];
+  if (first.isEmpty) return '';
+  final at = lines.indexWhere((l) => l == first || l.endsWith(' $first'));
+  if (at < 1 || !RegExp(r'^[-*+] [^:]{2,60}:$').hasMatch(lines[at - 1])) return '';
+  if (!lines.any((l) => RegExp(r'^[-*+] [^:]{2,60}: ?\S').hasMatch(l) && l != lines[at])) return '';
+  return '\nThat stands on a line of its own now, and "${lines[at - 1]}" is still empty. Take your line out with note.deleteText, and write the text behind the colon with note.replaceText: "${lines[at - 1]} ...", like the points beside it.';
 }
 
 /// Whether [text], which is to be put into the note, is only the question [request] begins with ("what is a kernel" out of "what is a
@@ -657,9 +795,9 @@ const _corrects = {
   'no', 'nope', 'not', 'shorter', 'longer', 'simpler', 'smaller', 'bigger', 'larger', 'clearer', 'instead', 'rather', 'actually', 'but', 'and', 'also', 'same', 'too', 'only', 'without', 'with', //
   'under', 'below', 'above', 'after', 'before', 'at', 'in', 'further', 'higher', 'lower', //
   'nein', 'nicht', 'doch', 'kurzer', 'kuerzer', 'langer', 'laenger', 'einfacher', 'kleiner', 'grosser', 'groesser', 'lieber', 'stattdessen', 'aber', 'und', 'auch', 'ohne', 'mit', 'unter', 'uber', 'ueber', 'nach', 'vor', 'am', 'im', 'weiter', //
-  'non', 'pas', 'plus', 'moins', 'plutot', 'mais', 'et', 'aussi', 'sans', 'avec', 'sous', 'apres', 'avant', 'dans', 'au', //
+  'non', 'pas', 'plus', 'moins', 'plutot', 'finalement', 'mais', 'et', 'aussi', 'sans', 'avec', 'sous', 'apres', 'avant', 'dans', 'au', //
   'mas', 'menos', 'mejor', 'pero', 'y', 'tambien', 'sin', 'con', 'bajo', 'debajo', 'despues', 'antes', 'en', 'al', //
-  'piu', 'meno', 'meglio', 'invece', 'ma', 'anche', 'senza', 'sotto', 'sopra', 'dopo', 'prima', 'nel', 'nella', 'alla',
+  'piu', 'meno', 'meglio', 'invece', 'anzi', 'ma', 'anche', 'senza', 'sotto', 'sopra', 'dopo', 'prima', 'nel', 'nella', 'alla',
 };
 
 const _goStarts = {

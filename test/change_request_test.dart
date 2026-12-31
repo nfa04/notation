@@ -433,6 +433,47 @@ void main() {
     expect(newNotIn('Is chapter 6 new?', ''), '');
     expect(saysItChanged('Die Zeile „Vermieter kommt um 10 Uhr“ wurde durch\n„Vermieter kommt später“ ersetzt.'), isTrue);
     expect(saysItChanged('Die Regel steht im Abschnitt Regeln.'), isFalse);
+    const poem = '- métaphore : « l’océan des âges »\n« Ô temps, suspends ton vol ! »';
+    expect(misquoted(poem, '- personnification : « Le temps qui s’enfuit, suspend son vol »'), contains('Ô temps, suspends ton vol !'));
+    expect(misquoted(poem, '- personnification : « Ô temps, suspends ton vol ! »'), '');
+    expect(misquoted(poem, '« Ô temps, suspends ton vol »'), '');
+    expect(misquoted(poem, '« Un seul être vous manque, et tout est dépeuplé »'), '');
+    expect(swallowsStep('Il faut graisser la poêle avant de cuire.', '4. Cuire', '4. Graisser la poêle avant de cuire'), isTrue);
+    expect(swallowsStep('You have to grease the pan before frying.', '- Frying', '- Grease the pan before frying'), isTrue);
+    expect(swallowsStep('Il faut graisser la poêle avant de cuire.', '4. Cuire', '4. Cuire 2 minutes'), isFalse);
+    expect(swallowsStep('Write step 4 out.', '4. Cuire', '4. Graisser la poêle avant de cuire'), isFalse);
+    const weekend = 'Ja, aber nur am Wochenende bis 23 Uhr.';
+    expect(losesRule(weekend, 'Musik bis 22 Uhr.', 'Musik bis 23 Uhr, nur am Wochenende.'), isTrue);
+    expect(losesRule(weekend, 'Musik bis 22 Uhr.', 'Musik bis 22 Uhr, am Wochenende bis 23 Uhr.'), isFalse);
+    expect(losesRule('Ja, aber bis 23 Uhr.', 'Musik bis 22 Uhr.', 'Musik bis 23 Uhr.'), isFalse);
+    const cell = 'Mitochondrien: ATP, Kraftwerk';
+    expect(saidAlready(['Mitochondrien haben eine Doppelmembran.'], cell, '$cell, Doppelmembran'), isNotNull);
+    expect(saidAlready(['Mitochondrien haben eine Doppelmembran.'], cell, '$cell, eigene DNA'), isNull);
+    expect(saidAlready(['Ribosomen: Doppelmembran'], cell, '$cell, Doppelmembran'), isNull);
+    const figures = '- métaphore : « l’océan des âges »\n- personnification :\n- « Ô temps »\n\n## Citation';
+    expect(stillEmpty('Complète la personnification avec un exemple.', figures, '- « Ô temps »'), contains('"- personnification :"'));
+    expect(stillEmpty('Ajoute un exemple.', figures, '- « Ô temps »'), '');
+    expect(stillEmpty('Complète la personnification.', figures.replaceFirst(':\n- « Ô', ': « Ô'), '« Ô temps »'), '');
+    const shopping = '- mascarpone\n- uova\n- caffè', posters = '1. Our Town: a play about all of us\n2. Come and see Our Town';
+    expect(aboutLastAnswer('Senza il caffè, ce l’ho già.', shopping), isTrue);
+    expect(aboutLastAnswer('Senza il cacao, non mi piace per niente.', shopping), isFalse);
+    expect(aboutLastAnswer('Senza il caffè nella ricetta, per favore.', shopping), isFalse);
+    expect(aboutLastAnswer('The second one, but with the date.', posters), isTrue);
+    expect(aboutLastAnswer('The second one, but with the date.', 'It is on Monday.'), isFalse);
+    expect(aboutLastAnswer('Take the second and add it to the examples.', posters), isFalse);
+    for (final r in ['Siamo in 8.', 'We are eight people now.', 'Wir sind jetzt zu 6.', 'On est 10.']) {
+      expect(rescales(r), isTrue, reason: r);
+    }
+    for (final r in ['We are 8 minutes late.', 'We are in room 8.', 'Siamo in ritardo.']) {
+      expect(rescales(r), isFalse, reason: r);
+    }
+    const steps = '3. Reposer\n4. Il faut graisser avant de cuire.\n5. Cuire';
+    expect(withItsNumber(steps, '4. Cuire'), '5. Cuire');
+    expect(withItsNumber(steps, '5. Cuire'), '5. Cuire');
+    expect(withItsNumber(steps, '4. Servir'), '4. Servir');
+    expect(withoutYes('Ja: die Zusammenarbeit zu fördern.', '- Ja: die Zusammenarbeit zu fördern.'), '- die Zusammenarbeit zu fördern.');
+    expect(withoutYes('Ja: die Zusammenarbeit.', '- die Zusammenarbeit'), isNull);
+    expect(withoutYes('Die Zusammenarbeit.', '- Ja: 5 Stimmen'), isNull);
     expect(namesOtherPlace('That belongs at the very top.'), isTrue);
     expect(namesOtherPlace('That goes well with the text.'), isFalse);
     expect(saysItChanged('Yes, a line under Causes is right. I will add “- wages rise” under Causes.'), isTrue);
@@ -974,5 +1015,36 @@ void main() {
     ];
     expect([for (final r in requests) if (!asksForChange(r)) r], isEmpty, reason: 'these ask for a change');
     expect([for (final q in questions) if (asksForChange(q)) q], isEmpty, reason: 'these do not');
+  });
+
+  test('another time or day corrects what was just done', () {
+    for (final r in const ['Actually make that the day after tomorrow.', 'Nein, lieber übermorgen.', 'No, on Friday instead.', 'Finalement, à 10 h.', 'Mejor el viernes.', 'Anzi, venerdì.', 'Wait, Thursday.', 'Warte, lieber am Montag.']) {
+      expect(correctsChange(r), isTrue, reason: r);
+    }
+    expect(correctsChange('Wait, explain that again.'), isFalse);
+  });
+
+  test('what is wanted of the app beside the text of the note', () {
+    for (final r in const [
+      'Remind me tomorrow at 8 in the morning to bring my lab coat.', 'remind me about the exam on friday', 'Can you remind me to call Sam?', 'Erinnere mich morgen um 8 an den Laborkittel.',
+      'Kannst du mich morgen an die Prüfung erinnern?', 'Rappelle-moi demain à 8 h de prendre ma blouse.', 'Recuérdame mañana a las 8 llevar la bata.', 'Ricordami domani alle 8 di portare il camice.',
+      'Cancel the reminder about the plants.', 'Favorisiere diese Notiz', 'Gib der Notiz den Tag Prüfung', 'Plan my learning for the exam', 'Plan learning sessions for this note until next Friday, 30 minutes a day.', 'Plane drei Lerneinheiten für Biologie', 'Block two hours for biology on Monday', 'Mach mir Karteikarten',
+      'Hazme tarjetas de esta nota', 'Fammi delle flashcard', 'Get me ready for the exam', 'Bereite mich auf die Prüfung vor', 'Prépare-moi à l’examen', 'Summarise this note in a new note', 'Neue Seite bitte',
+      'Copy the formula to the clipboard', 'Hol die gelöschte Notiz zurück', 'I need to buy pens, put it on my to-do list', 'Setz Stifte kaufen auf meine To-do-Liste', 'Mach Seite 2 kariert', 'Empty the trash',
+      'Duplicate this page', 'Bookmark this page', 'Note to self: call grandma',
+      'Accept all the changes in this note.', 'Reject the tracked changes.', 'Verwirf die Änderungen in dieser Notiz.', 'Nimm alle Änderungen an.', 'Accepte toutes les modifications.', 'Accetta tutte le modifiche.',
+      'I missed the last sessions. Plan the sessions of my biology study plan again.', 'Replan my study sessions.', 'Plane meine Lernsitzungen neu.', 'Postpone the lab report until Monday.', 'Push the lab report back by a week.',
+      'Remind me 30 minutes before that.', 'Erinnere mich eine Stunde vorher daran.', 'Rappelle-moi une heure avant.', 'Pin this note.', 'Give the note lined paper.', 'Empty page at the end please.',
+      'I do not need the milk task any more, delete it.', 'Die Aufgabe mit der Milch brauche ich nicht mehr, lösch sie bitte.', 'Look in my note Biology exercises for what I have to hand in and make a task of it.',
+    ]) {
+      expect(asksForChange(r), isTrue, reason: r);
+    }
+    for (final r in const [
+      'Remind me what osmosis is', 'Remind me how mitosis works', 'Erinnere mich nochmal: was ist Osmose?', 'Rappelle-moi ce qu’est l’osmose', 'Remind me of the difference.', 'What reminders do I have?',
+      'What is in my calendar tomorrow?', 'When is my exam?', 'Give me a summary.', 'Gib mir eine Zusammenfassung', 'How do I make flashcards?', 'What does the plan for the week say?',
+      'Pin down the difference between mitosis and meiosis.', 'Keep the changes in mind and explain osmosis.', 'Accept that I am slow. Explain it again.', 'The changes in the climate are fast.', 'Explain the plan again', 'Empty set: what is it?', 'He wanted to look at it and make the task easier.', 'How do I open a note and make a task of it',
+    ]) {
+      expect(asksForChange(r), isFalse, reason: r);
+    }
   });
 }

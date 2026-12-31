@@ -137,7 +137,8 @@ extension _Reading on AssistantChat {
   String _today() {
     final now = DateTime.now();
     const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    return 'Today is ${days[now.weekday - 1]}, ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.';
+    final ahead = daysAhead(messages.where((m) => m.fromUser).lastOrNull?.text ?? '', now);
+    return 'Today is ${days[now.weekday - 1]}, ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.${ahead.isEmpty ? '' : ' $ahead'}';
   }
 
   /// The text of the notes a question refers to, each whole as far as it fits (together at most a quarter of what the model can take

@@ -755,15 +755,22 @@ String pointAtEnd(String request, String note, Object? text) {
   return '\nIt stands alone at the very end now, below "${_shortened(lines[lines.length - 2])}", and that is no list. ${fit.length == 1 ? 'Move it to the list it belongs to' : 'If it belongs to one of these lists, move it there'}, before you answer: note.moveText with "text": "${text.trim()}" and "after": ${fit.take(5).map((l) => '"${l.last}"${l.heading.isEmpty ? '' : ' (under "${l.heading}")'}').join(' or ')}.';
 }
 
+/// [text] as [note] has it: with the number the step has now, and without a full stop it does not have.
+String _asInNote(String note, String text) => withItsNumber(note, withoutAddedStop(note, text));
+
 /// [to] without the sign at its end that [asked] had and [find], which is what the note has, does not.
 String _sameEnd(String asked, String find, String to) {
-  final own = asked.trim(), end = to.trimRight();
+  final own = asked.trim(), end = to.trimRight(), number = RegExp(r'^\d{1,3}[.)] ');
+  // (the step has another number by now: so does what is put there)
+  if ((number.firstMatch(own)?[0], number.firstMatch(find.trim())?[0]) case (final was?, final now?) when was != now) {
+    return to.trimLeft().startsWith(was) ? '$now${to.trimLeft().substring(was.length)}' : to;
+  }
   return find.trim() != own && own.isNotEmpty && end.endsWith(own[own.length - 1]) ? end.substring(0, end.length - 1) : to;
 }
 
 /// The whole row of a table of [note] that [given] is without the sign at one of its ends: deleted without it, a "| " would be left over.
 String _rowIn(String note, String given) {
-  final text = withoutAddedStop(note, given), row = asRow(note, text);
+  final text = _asInNote(note, given), row = asRow(note, text);
   return row != text && note.split('\n').any((l) => l.trim() == row) ? row : text;
 }
 
@@ -1621,7 +1628,7 @@ final agentTools = <AgentTool>[
       'twice': _flag('Only when the new line is in the note already and is to stand there twice.'),
     }, required: ['find', 'replacement']),
     preview: (copies, args) => _changed(copies, () {
-      final asked = _typedOf(_text(args, 'find')).text, find = withoutAddedStop(copies.map((c) => c.text).join('\n\n'), asked);
+      final asked = _typedOf(_text(args, 'find')).text, find = _asInNote(copies.map((c) => c.text).join('\n\n'), asked);
       replaceNoteText(copies, find, _sameEnd(asked, find, _replacementOf(args)), all: args['all'] == true, keepNumbers: true);
     }),
     permission: ExtensionPermission.noteWrite,
@@ -1634,7 +1641,7 @@ final agentTools = <AgentTool>[
       );
     },
     run: (api, args) async {
-      final asked = _typedOf(_text(args, 'find')), find = (text: withoutAddedStop(await _noteText(api), asked.text), ink: asked.ink), to = withoutDoubled(await _noteText(api), find.text, withLanguage(await _noteText(api), find.text, _sameEnd(asked.text, find.text, _replacementOf(args))));
+      final asked = _typedOf(_text(args, 'find')), find = (text: _asInNote(await _noteText(api), asked.text), ink: asked.ink), to = withoutDoubled(await _noteText(api), find.text, withLanguage(await _noteText(api), find.text, _sameEnd(asked.text, find.text, _replacementOf(args))));
       _noPicture(to, await _noteText(api));
       if (args['twice'] != true) {
         if (withinLine(await _noteText(api), find.text, to) case final line?) {
@@ -2628,6 +2635,38 @@ class ChatMade {
   }
 }
 
+/// [action] with the name of the thing it is about in place of its id: nobody can say yes to "Delete the task 8f3c...". As it is when the
+/// name cannot be found.
+Future<AgentAction> namedAction(ExtensionApi api, String tool, Map<String, Object?> args, AgentAction action) async {
+  final id = args['id'];
+  if (id is! String || id.trim().isEmpty) return action;
+  String? of(List<Map<String, Object?>> all, String key) => switch (all.where((e) => e['id'] == id).firstOrNull?[key]) { final v? => '$v', _ => null };
+  String? name;
+  try {
+    switch (tool.split('.').first) {
+      case 'notes' || 'pdf':
+        name = await api.noteName(id);
+      case 'tasks':
+        name = of(await api.listTasks(), 'title');
+      case 'reminders':
+        name = of(await api.listReminders(), 'text');
+      case 'study':
+        name = of(await api.listStudyPlans(), 'name');
+      case 'textBoxes':
+        name = of(await api.textBoxes(), 'text');
+      case 'images':
+        final page = of(await api.images(), 'page');
+        return page == null ? action : AgentAction(action.summary.replaceFirst(' $id', tr(' (page {n})', {'n': page})), action.detail);
+    }
+  } catch (_) {
+    // (what it would do is still said)
+  }
+  final said = name?.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+  if (said.isEmpty) return action;
+  final title = '"${_shortened(said)}"';
+  return AgentAction(action.summary.contains(id) ? action.summary.replaceFirst(id, title) : '${action.summary}: $title', action.detail);
+}
+
 enum AgentStepState { asking, running, done, refused, failed }
 
 /// One thing the assistant does or wants to do, as the conversation shows it.
@@ -2806,12 +2845,17 @@ const documentSyntax = 'What the written document understands (Markdown): # head
 /// The tools the assistant has at hand from the start; the others come in [agentToolGroups], told about only by name until the model
 /// asks for a group (a small model reads a long list of tools slowly and picks worse from it; a service is paid by the token).
 const agentCoreTools = {
-  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.arrange', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.setTitle', //
-  'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'notes.concept', 'tasks.add',
+  'work.check', 'note.get', 'note.pages', 'note.find', 'note.insertText', 'note.arrange', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.setTitle', //
+  'notes.search', 'notes.read', 'notes.concept', 'tasks.add',
 };
 
 /// The other tools, by group: what the group is for, and the names in it.
 const agentToolGroups = <String, (String, List<String>)>{
+  'format': ('how text of the note looks: bold, colour, highlight, font, size, headings, alignment, spacing, copying a formatting', ['note.format', 'note.inspect']),
+  'study': ('study material and learning: flashcards, quizzes, practice exams, summaries and study guides as notes of their own, weak places, study sessions, whole jobs of several steps', [
+    'cards.make', 'quiz.make', 'exam.make', 'note.make', 'study.weak', 'study.propose', 'job.plan', //
+  ]),
+  'pdf': ('the PDF or slides of a note, page by page', ['pdf.read', 'pdf.search']),
   'library': ('the user\'s notes and folders: list, create, move, tag, favorite, trash, restore', [
     'notes.list', 'notes.create', 'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'note.addTags', 'note.moveToFolder', //
     'folders.list', 'folders.create', 'folders.rename',
@@ -2825,6 +2869,9 @@ const agentToolGroups = <String, (String, List<String>)>{
     'calendar.events', 'calendar.addEvent', 'cards.add', 'clipboard.write',
   ]),
 };
+
+/// Groups whose tools are few or short in a turn that only answers: there they are at hand.
+const agentGroupsWhenReading = {'format', 'study', 'pdf'};
 
 /// The group tool [name] is in; null for one of [agentCoreTools] (or one that is in no group: it is always at hand).
 String? agentGroupOf(String name) => agentToolGroups.entries.where((e) => e.value.$2.contains(name)).firstOrNull?.key;

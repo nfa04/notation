@@ -3591,6 +3591,8 @@ const germanTexts = <String, String>{
   'When the user knows a suggestion already': 'Wenn ein Vorschlag schon bekannt ist',
   'When a short question goes on with the last one': 'Wenn eine kurze Frage die letzte weiterführt',
   'When the user says yes with a condition': 'Wenn der Nutzer unter einer Bedingung zustimmt',
+  'The AI service is busy. Trying again...': 'Der KI-Dienst ist überlastet. Neuer Versuch ...',
+  'What is listed above was done. Then the AI service stopped: {problem}': 'Was oben steht, ist erledigt. Dann hat der KI-Dienst aufgehört: {problem}',
   'When what was there before is wanted back': 'Wenn zurück soll, was vorher da stand',
   'When something goes between two others': 'Wenn etwas zwischen zwei andere kommt',
   'When something is to be calculated or checked': 'Wenn etwas berechnet oder geprüft werden soll',

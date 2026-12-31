@@ -3421,6 +3421,8 @@ const spanishTexts = <String, String>{
   'When the user knows a suggestion already': 'Cuando una sugerencia ya se conoce',
   'When a short question goes on with the last one': 'Cuando una pregunta corta continúa la anterior',
   'When the user says yes with a condition': 'Cuando el usuario acepta con una condición',
+  'The AI service is busy. Trying again...': 'El servicio de IA está ocupado. Probando de nuevo...',
+  'What is listed above was done. Then the AI service stopped: {problem}': 'Lo que aparece arriba se ha hecho. Después, el servicio de IA se detuvo: {problem}',
   'When what was there before is wanted back': 'Cuando se quiere recuperar lo que había antes',
   'When something goes between two others': 'Cuando algo va entre otros dos',
   'When something is to be calculated or checked': 'Cuando hay que calcular o comprobar algo',

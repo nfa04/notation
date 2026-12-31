@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'ai_prompt.dart';
 import '../editor/rich_text_controller.dart';
 import 'ai_service.dart';
+import 'app_request.dart';
 import 'change_request.dart';
 import 'chat_scope.dart';
 import 'document_index.dart';
@@ -441,6 +442,9 @@ class AssistantChat extends ChangeNotifier {
 
   /// What checks the writing of a page of the open note (see [AssistantWork.checkWork]); null: not here.
   WorkChecker? checker;
+
+  /// How long a service that says it is overloaded is given before it is asked again. Tests make it short.
+  static List<Duration> busyPauses = const [Duration(seconds: 2), Duration(seconds: 8)];
 
   bool _tutor = false, _tutorChosen = false;
 
@@ -939,6 +943,9 @@ class AssistantChat extends ChangeNotifier {
           edit = TurnEdit.asked;
         } else if (last != null && !last.fromUser && last.hidden == null && (last.unfinished || last.acted) && (goesOn(raw) || last.acted && correctsChange(raw))) {
           edit = last.edit;
+        } else if (!plain && !_tutoring && webTurn == null && !_ofChatOnly && (asksOwnPlans(raw) || knowledge == null && asksOtherNotes(raw))) {
+          // ("What is in my calendar tomorrow?", "What does my note about Kant say?": the tools that read it are not among those of a question about the note. What changes something is asked about)
+          edit = TurnEdit.started;
         } else if (!plain && !_tutoring && knowledge == null && (mayReportTask(raw) || mayFillResult(raw)) && await _hasTask(agent, raw)) {
           // ("Kim called the landlord", which the note has as an open task: ticking it off is offered)
           edit = TurnEdit.started;
@@ -1001,8 +1008,15 @@ class AssistantChat extends ChangeNotifier {
         }
       }
     } catch (e) {
-      answer.text = userMessage(e);
-      answer.failed = true;
+      // (the work was done, and only what came after it was not: the person is told so, and can go on from there)
+      final worked = answer.steps.any((s) => s.state == AgentStepState.done && s.tool != null && (!s.tool!.onlyReads || s.made != null));
+      if (worked) {
+        answer.text = tr('What is listed above was done. Then the AI service stopped: {problem}', {'problem': userMessage(e)});
+        answer.unfinished = true;
+      } else {
+        answer.text = userMessage(e);
+        answer.failed = true;
+      }
       answer.pages = const [];
     } finally {
       // (also a number the model took from an earlier answer, in a conversation that once read the web)
@@ -1166,7 +1180,7 @@ class AssistantChat extends ChangeNotifier {
       // (for what follows, the assistant has to know what it changed)
       // (of the last answer also the words that went and came: "undo that" and "shorter" are about them)
       final latest = i + 3 >= end;
-      final did = a.steps.where((s) => s.state == AgentStepState.done && !s.isNote).map((s) => latest && (s.tool?.changesNote ?? false) ? _didExactly(s) : s.action.summary).join('; ');
+      final did = a.steps.where((s) => s.state == AgentStepState.done && !s.isNote).map((s) => latest && (s.tool?.changesNote ?? false) ? _didExactly(s) : latest && s.args['id'] is String && !s.action.summary.contains('${s.args['id']}') ? '${s.action.summary} (id ${s.args['id']})' : s.action.summary).join('; ');
       // (a job started from the app has no words of a model: a turn is never empty, some services refuse that)
       final said = [?a.work?.asText(), ?a.tutor?.forHistory(), if (a.text.isNotEmpty) a.text else if (a.job != null) AiTexts.jobStarted.fill()].join('\n');
       final told = _webRead ? _webUnmarked(said) : said;

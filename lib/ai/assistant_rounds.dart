@@ -293,7 +293,14 @@ extension _Rounds on AssistantChat {
       all.removeWhere((t) => t.name == 'notes.concept');
       names.remove('notes.concept');
     }
-    String? groupOf(String name) => allNotes && notesAgentCore.contains(name) ? null : agentGroupOf(name);
+    // (what the request is about by its words is at hand at once: a model that has to look for a tool takes the nearest one instead)
+    final before = messages.where((m) => !m.fromUser && m != answer).lastOrNull;
+    final atHand = toolsNamedIn(request, before: [if (before != null && before.hidden == null) for (final s in before.steps) if (s.tool != null && s.state == AgentStepState.done) s.tool!.name]);
+    String? groupOf(String name) {
+      if (atHand.contains(name) || allNotes && notesAgentCore.contains(name)) return null;
+      final group = agentGroupOf(name);
+      return readOnly && agentGroupsWhenReading.contains(group) ? null : group;
+    }
     final open = <String>{};
     bool closed(String group) => !open.contains(group) && agentToolGroups[group]!.$2.any(names.contains);
     final more = _moreTool(all, open);
@@ -373,6 +380,7 @@ extension _Rounds on AssistantChat {
     // (how often nothing at all came back)
     var silent = 0;
     var shrunk = false, lessRoom = false, reminded = false, wroteCall = false;
+    var busyTimes = 0;
     // how many rounds in a row asked only for what was done already
     var circles = 0;
     // (an answer that was held back because it may say that something was done)
@@ -466,6 +474,22 @@ extension _Rounds on AssistantChat {
           round--;
           continue;
         }
+        // (a service that is overloaded for a moment is asked again: what was done so far is not thrown away for it)
+        if (busyTimes < AssistantChat.busyPauses.length && e is AiServiceError && const {500, 502, 503, 504, 529}.contains(e.status) && !cancel.cancelled) {
+          status = tr('The AI service is busy. Trying again...');
+          answer.text = '';
+          _notify();
+          final until = DateTime.now().add(AssistantChat.busyPauses[busyTimes++]);
+          while (DateTime.now().isBefore(until) && !cancel.cancelled) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+          if (cancel.cancelled) {
+            stopped();
+            return false;
+          }
+          round--;
+          continue;
+        }
         // (the request was too large for the service: once more with less)
         if (shrunk || !AssistantChat._wasTooLarge(e, cancel)) {
           // (only asking again failed, at a limit for example: the answer there was is not lost for it)
@@ -522,7 +546,9 @@ extension _Rounds on AssistantChat {
         continue;
       }
       // (a change was asked for and none was even tried: a model may say "Done" all the same. Once, it is told that nothing was done)
-      if (calls.isEmpty && directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && !split.text.trim().endsWith('?') && _nothingTried(answer)) {
+      // (it looked at the tasks, and the one that is meant is not among them: there is nothing to do)
+      final notThere = aboutTaskThere(request) && answer.steps.any((s) => s.tool?.name == 'tasks.list' && s.state == AgentStepState.done);
+      if (calls.isEmpty && directly && !notThere && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && !split.text.trim().endsWith('?') && _nothingTried(answer)) {
         reminded = true;
         unseen = split.text.trim();
         if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
@@ -579,6 +605,35 @@ extension _Rounds on AssistantChat {
           if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
           turns.add(AiTurn(false, reply));
           user = AiTexts.saidNotDone.fill({'lines': other.map((l) => '"$l"').join(', ')});
+          userImages = [];
+          answer.text = '';
+          continue;
+        }
+      }
+      // (more than one thing was asked for, and one of them was forgotten)
+      if (calls.isEmpty && directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && !split.text.trim().endsWith('?')) {
+        final names = {for (final t in all) t.name};
+        final open = [for (final s in stillAsked(request, {for (final s in answer.steps) if (s.tool != null) s.tool!.name})) if (names.any(s.contains)) s];
+        if (open.isNotEmpty) {
+          reminded = true;
+          if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+          if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+          user = AiTexts.stillOpen.fill({'what': open.join(', ')});
+          userImages = [];
+          answer.text = '';
+          continue;
+        }
+      }
+      // (it is asked about other notes, or about what is planned, and answers that it cannot see that, without having looked)
+      if (calls.isEmpty && !directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && saysNotThere(split.text)) {
+        final about = toLookUp(request, {for (final s in answer.steps) if (s.tool != null) s.tool!.name});
+        final there = about == null ? const <String>[] : about.tools.where({for (final t in usable()) t.name}.contains).toList();
+        if (about != null && there.isNotEmpty) {
+          reminded = true;
+          unseen = split.text.trim();
+          if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+          if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+          user = AiTexts.lookUp.fill({'what': about.what, 'tools': there.join(', ')});
           userImages = [];
           answer.text = '';
           continue;
@@ -811,7 +866,7 @@ extension _Rounds on AssistantChat {
     return did.isNotEmpty && did.every((n) => n == 'note.undo');
   }
 
-  static bool _nothingTried(ChatMessage answer) => !answer.steps.any((s) => s.tool != null && !s.tool!.onlyReads);
+  static bool _nothingTried(ChatMessage answer) => !answer.steps.any((s) => s.tool != null && (!s.tool!.onlyReads || s.tool!.name == 'study.propose'));
 
   /// What [call] would do and what it needs, or why it is not done. Nothing is asked or shown yet.
   ({_Ready? ready, String? failed, String reply}) _prepare(_Turn turn, AgentCall call, Set<String> done) {
@@ -873,11 +928,26 @@ extension _Rounds on AssistantChat {
       return not(null, '${call.name}: nothing was deleted. The user did not ask for a section to be deleted, and its lines would be lost. Change only what they want: note.insertText adds a line at its place, note.replaceText changes one.');
     }
     // (what the user says to the assistant is written into the note as it stands: "L'examen a lieu en salle 5, finalement.")
-    if ((tool.name == 'note.insertText' || tool.name == 'note.replaceText') && tellsFact(turn.request)) {
+    if ((tool.name == 'note.insertText' || tool.name == 'note.replaceText') && (tellsFact(turn.request) || turn.request.trim().split(RegExp(r'\s+')).length > 7)) {
       String words(Object? t) => RegExp(r'[\p{L}\d]+', unicode: true).allMatches('${t ?? ''}'.toLowerCase()).map((m) => m[0]!).join(' ');
       if (words(turn.request) == words(call.args[tool.name == 'note.insertText' ? 'text' : 'replacement']) && done.add('own words')) {
         return not(null, '${call.name}: not done. That is word for word what the user said to you. Work out what it means for the note, and change that: put the new value into the line that has the old one, or write what is missing the way the lines beside it are written. If their very words are to stand in the note, call this again.');
       }
+    }
+    if (tool.name == 'note.insertText' || tool.name == 'note.replaceText') {
+      final said = [for (final m in messages) if (!m.fromUser && m != turn.answer) m.text].lastOrNull;
+      final bare = said == null ? null : withoutYes(said, call.args[tool.name == 'note.insertText' ? 'text' : 'replacement']);
+      if (bare != null && done.add('yes')) return not(null, '${call.name}: not done. The "yes" at the beginning was your answer to the user, and is no text for the note. Call this again with: "$bare".');
+    }
+    // (more people, and a line without any amount would go for it: "Compleanno di Sara: sabato")
+    if (tool.name == 'note.replaceText' && rescales(turn.request) && !RegExp(r'\d').hasMatch('${call.args['find'] ?? ''}') && (done.add('amounts') || done.add('amounts 2'))) {
+      return not(null, '${call.name}: not done. "${call.args['find']}" has no amount in it and stays as it is. The number of people is another one now: change the line that says for how many it is, and work out every amount that depends on it, line by line.');
+    }
+    // (a point that was filled in is there: once more below it would be twice)
+    if (tool.name == 'note.insertText') {
+      final text = '${call.args['text'] ?? ''}'.trim(), since = made.skip(made.lastIndexWhere((m) => m.$1 == 'note.undo') + 1);
+      final label = since.where((m) => m.$1 == 'note.replaceText').map((m) => '${m.$2['find'] ?? ''}'.trim()).where((f) => f.length > 3 && f.endsWith(':') && text.startsWith(f)).firstOrNull;
+      if (label != null && done.add('filled in')) return not(null, '${call.name}: not done. You have filled in "$label" in this request already, and it would be there twice. Is it right as it is? Then you are done. Otherwise change that line with note.replaceText.');
     }
     if (tool.name == 'note.insertText' && isTheQuestion(turn.request, call.args['text']) && (done.add('question') || done.add('question 2'))) {
       return not(null, '${call.name}: not done. That is the question of the user, not its answer. Write the answer itself at that place, as short as the user wants it.');
@@ -939,7 +1009,48 @@ extension _Rounds on AssistantChat {
         return not(null, '${call.name}: not done. What you added before is in the note and is only to stand elsewhere. Call note.moveText with "text": "$text", and the line the user names as "after" or "before".');
       }
     }
+    // ("Bring it back": the note that was put away last, and no other)
+    if (tool.name == 'notes.restore' && messages.length > 1) {
+      final away = [for (final m in messages.reversed.where((m) => !m.fromUser && m != turn.answer).take(1)) for (final s in m.steps) if (s.state == AgentStepState.done && s.tool?.name == 'notes.trash') '${s.args['id']}'];
+      if (away.isNotEmpty && !away.contains(call.args['id']) && done.add('restore')) {
+        return not(null, '${call.name}: not done. In your last answer you put ${away.length == 1 ? 'the note with the id "${away.single}"' : 'the notes with the ids ${away.map((a) => '"$a"').join(', ')}'} in the trash, and that is what the user wants back. Call this again with ${away.length == 1 ? 'that id' : 'each of them'}.');
+      }
+    }
+    // (what the request wants of the app is done there, not with the tool that looks most like it)
+    if (tool.name == 'tasks.add' && wantsReminder(turn.request) && tools.any((t) => t.name == 'reminders.add') && !made.any((m) => m.$1 == 'reminders.add') && done.add('reminder')) {
+      return not(null, '${call.name}: not done. The user wants to be reminded, and a task has no time and does not ring. Call reminders.add with "text" and "at" (day and time).');
+    }
+    if (tool.name == 'note.view' && asksToCheckWork(turn.request) && tools.any((t) => t.name == 'work.check') && !turn.answer.steps.any((s) => s.tool?.name == 'work.check') && done.add('check work')) {
+      return not(null, '${call.name}: not done. To check the work of the user call work.check${call.args['page'] == null ? '' : ' with "page": ${call.args['page']}'}: it goes through it line by line.');
+    }
+    if ((tool.name == 'note.insertText' || tool.name == 'note.replaceText') && turn.openNote) {
+      final text = '${call.args[tool.name == 'note.insertText' ? 'text' : 'replacement'] ?? ''}'.trim();
+      if (tool.name == 'note.insertText' && RegExp(r'^[-*] \[ \] [^\n]+$').hasMatch(text)) {
+        if (made.any((m) => m.$1 == 'tasks.add' && plainWords(text).contains(plainWords('${m.$2['title'] ?? ''}')))) {
+          return not(null, '${call.name}: not done. This is among the tasks of the user already, you added it with tasks.add: it is not to stand in the note as well.');
+        }
+        // (a note that keeps no tasks itself)
+        if (RegExp(r'\b(?:add|create|make|new|neue|erstell\w*|ajoute|nouvelle|anade|nueva|aggiungi|nuova) (?:\w+ )?(?:task|to ?do|aufgabe|tache|tarea|attivita)\b').hasMatch(plainWords(turn.request)) && !namesNote(turn.request) && !RegExp(r'[-*] \[[ xX]\]').hasMatch(turn.answer.given) && tools.any((t) => t.name == 'tasks.add') && done.add('task in app')) {
+          return not(null, '${call.name}: not done. The user keeps their tasks in the app, and this note has none: call tasks.add. Only when it is to stand in the note itself, call this again.');
+        }
+      }
+      if (replans(turn.request) && tools.any((t) => t.name == 'study.replan') && !turn.answer.steps.any((s) => '${s.tool?.name}'.startsWith('study.')) && done.add('replan')) {
+        return not(null, '${call.name}: not done. The study plan of the user is in the app, not in this note. Call study.list, then study.replan with the id of the plan.');
+      }
+    }
+    if (const {'tasks.add', 'tasks.update', 'reminders.add', 'calendar.addEvent'}.contains(tool.name)) {
+      final wrong = wrongWeekday(turn.request, call.args['at'] ?? call.args['due'] ?? call.args['start'], DateTime.now());
+      if (wrong.isNotEmpty && done.add('weekday ${call.args['title'] ?? call.args['text']}')) return not(null, '${call.name}: not done. $wrong');
+    }
     if (tool.name == 'tasks.add') {
+      // (the task that is to be ticked off is not there: adding one to tick that off is not what was meant)
+      if (aboutTaskThere(turn.request) && done.add('no such task')) {
+        return not(null, '${call.name}: not done. The user did not ask for a new task: "${call.args['title']}" was to be there already. Look at tasks.list. When none of them is meant, change nothing, say that there is no such task, and name the ones that come nearest.');
+      }
+      // (a day the user did not give: a task that is overdue tomorrow for no reason)
+      if ('${call.args['due'] ?? ''}'.startsWith(DateTime.now().toIso8601String().substring(0, 10)) && !mayMeanToday(turn.request) && done.add('due today ${call.args['title']}')) {
+        return not(null, '${call.name}: not done. The user did not say that "${call.args['title']}" is due today. Call this again without "due", or with the day they named for it.');
+      }
       if (longPast(call.args['due']) case final why when why.isNotEmpty && done.add('past ${call.args['due']}')) return not(null, '${call.name}: not done. $why');
     }
     // (one of two is to stay: neither both at once, nor one after the other)
@@ -996,6 +1107,26 @@ extension _Rounds on AssistantChat {
       final find = '${call.args['find'] ?? call.args['text'] ?? ''}'.trim();
       if (find.length > 14 && !'${call.args['replacement'] ?? ''}'.contains(find) && _lastAdded.any((t) => t.contains(find)) && done.add('same for')) {
         return not(null, '${call.name}: not done yet. That is what your last answer put into the note, and it stays there. The user wants the same for something else now, besides it: leave it as it is, and add the new text at the place that is named now: "${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}".');
+      }
+    }
+    if (tool.name == 'note.replaceText') {
+      final from = '${call.args['find'] ?? ''}', to = '${call.args['replacement'] ?? ''}';
+      if (swallowsStep(turn.request, from, to) && (done.add('step') || done.add('step 2'))) {
+        return not(null, '${call.name}: not done. "${from.trim()}" is a step of its own and has to stay. What is done before it is a new step: put it in with note.insertText and "before": "${from.trim()}".');
+      }
+      if (losesRule(turn.request, from, to) && (done.add('rule') || done.add('rule 2'))) {
+        return not(null, '${call.name}: not done. The user wants this for one case only, and for all the others "${from.trim()}" still holds: it would be lost. Leave that line as it is, and add the exception to it or below it.');
+      }
+      final rest = restOfRange(turn.request, from, to);
+      if (rest.isNotEmpty && (done.add('range') || done.add('range 2'))) return not(null, '${call.name}: not done. ${rest.trim()}');
+      if (!wantsBoth(turn.request)) {
+        final since = made.skip(made.lastIndexWhere((m) => m.$1 == 'note.undo') + 1);
+        String bare(Object? t) => '${t ?? ''}'.trim();
+        final gone = {for (final m in since) if (m.$1 == 'note.deleteText') bare(m.$2['text'])};
+        final twice = saidAlready([for (final m in since) if (m.$1 == 'note.insertText' && !gone.contains(bare(m.$2['text']))) bare(m.$2['text'])], from, to);
+        if (twice != null && done.add('said twice')) {
+          return not(null, '${call.name}: not done. You have added that to the note in this request already: "$twice". Once is enough. If it is better placed in this line, delete "$twice" first and then call this again. Otherwise you are done.');
+        }
       }
     }
     // (text was to be added, and a line of the person would go for it. Said once, in case that is meant)
@@ -1066,7 +1197,9 @@ extension _Rounds on AssistantChat {
   /// the room of the turn then (see [_fit]).
   Future<String Function()> _call(NoteAgent agent, _Turn turn, AgentCall call) async {
     final answer = turn.answer;
-    final (:ready, :failed, :reply) = _prepare(turn, call, turn.done);
+    final (ready: asPrepared, :failed, :reply) = _prepare(turn, call, turn.done);
+    // (no waiting where there is nothing to look up: the same read next to it has to find it marked as done)
+    final ready = asPrepared == null || !_hasThing(asPrepared) ? asPrepared : await _named(agent, asPrepared);
     if (ready == null) {
       final said = _refuse(answer, failed, reply);
       return () => said;
@@ -1096,6 +1229,13 @@ extension _Rounds on AssistantChat {
     }
     return _run(agent, turn, ready, step);
   }
+
+  static bool _hasThing(_Ready ready) => ready.call.args['id'] is String && (ready.ask || !ready.tool.onlyReads);
+
+  /// [ready] with what it is about called by its name (see [namedAction]).
+  static Future<_Ready> _named(NoteAgent agent, _Ready ready) async => !_hasThing(ready)
+      ? ready
+      : _Ready(ready.call, ready.tool, await namedAction(agent.api, ready.tool.name, ready.call.args, ready.action), ready.permission, ready.key, ask: ready.ask);
 
   /// The calls from [at] on that need the same leave, to ask about on one card (as they would be after one another); null when there
   /// are not two of them.
@@ -1130,7 +1270,8 @@ extension _Rounds on AssistantChat {
   /// Asks once about [calls], then does them in their order; each has its own result.
   Future<List<String>> _askTogether(NoteAgent agent, _Turn turn, List<({_Ready ready, AgentPreview? preview})> calls) async {
     final together = Object();
-    final steps = [for (final c in calls) _step(turn.answer, c.ready, c.preview)..together = together];
+    final named = [for (final c in calls) (ready: await _named(agent, c.ready), preview: c.preview)];
+    final steps = [for (final c in named) _step(turn.answer, c.ready, c.preview)..together = together];
     final choice = await _ask(steps);
     if (choice != AgentChoice.deny) _allowFor(calls.first.ready, choice);
     for (final step in steps) {
@@ -1191,7 +1332,8 @@ extension _Rounds on AssistantChat {
           result = made.text;
           // (what it drew on is put away with the answer when one of the notes is locked)
           _gave.addAll(made.noteIds);
-          if (!tool.onlyReads) {
+          // (proposed sessions write nothing, but there is something to look at and approve)
+          if (!tool.onlyReads || made.kind == MadeKind.sessions && made.count > 0) {
             step.made = ChatMade(made);
             turn.answer.made = [...turn.answer.made, step.made!];
             onChanged?.call();
@@ -1248,9 +1390,10 @@ extension _Rounds on AssistantChat {
       final was = _lastAdded.where((t) => t.trim().isNotEmpty && t.length < 1500).lastOrNull;
       return was != null && meansOther(turn.request) && !before.any((b) => b.$1 != 'note.undo') ? '\nWhat you took back had put this into the note: "${was.trim()}". If only the place was wrong, put just that at the place that is meant.' : '';
     }
-    if (const {'note.replaceText', 'note.format'}.contains(name)) {
+    if (const {'note.replaceText', 'note.insertText', 'note.format'}.contains(name)) {
       try {
-        final hint = newNotIn(turn.request, '${(await agent.api.note())['text']}');
+        final note = '${(await agent.api.note())['text']}';
+        final hint = '${name == 'note.insertText' ? '' : newNotIn(turn.request, note)}${misquoted(note, args[name == 'note.insertText' ? 'text' : 'replacement'])}';
         if (hint.isNotEmpty) return hint;
       } catch (_) {}
     }
@@ -1264,7 +1407,7 @@ extension _Rounds on AssistantChat {
     if (name == 'note.insertText' || name == 'note.moveText') {
       try {
         final note = '${(await agent.api.note())['text']}';
-        final hint = '${headingLost(turn.request, note, before)}${args['at'] == 'start' ? aboveTitle(note) : ''}${name == 'note.insertText' ? answerApart(turn.request, [for (final m in messages.reversed) if (m.fromUser) m.text].skip(1).take(3), note, args['text']) : ''}';
+        final hint = '${headingLost(turn.request, note, before)}${args['at'] == 'start' ? aboveTitle(note) : ''}${name == 'note.insertText' ? stillEmpty(turn.request, note, args['text']) : ''}${name == 'note.insertText' ? answerApart(turn.request, [for (final m in messages.reversed) if (m.fromUser) m.text].skip(1).take(3), note, args['text']) : ''}';
         if (hint.isNotEmpty) return hint;
       } catch (_) {}
     }
