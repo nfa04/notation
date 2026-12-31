@@ -1,6 +1,6 @@
 # What the note editor's state shares with its parts and adapters, checked by test/editor_reach_test.dart. The list may only get
 # shorter. Written by `dart run tool/editor_reach.dart`.
-# field: 283, part: 401, host: 207
+# field: 266, part: 401, host: 207
 field _activeToolbarProfile
 field _agentBoxText
 field _agentChanges
@@ -18,7 +18,6 @@ field _assistantMade
 field _assistantQuote
 field _audio
 field _authorship
-field _background
 field _boardCards
 field _bookmarks
 field _boxes
@@ -48,15 +47,14 @@ field _customColors
 field _cutPieces
 field _destinationSub
 field _devicePixelRatio
+field _doc
 field _docAnchors
 field _docAnchorsOf
 field _docLayout
 field _docPlaces
 field _docPlacesSeen
 field _docWordReader
-field _documentController
 field _documentEditor
-field _documentPageKept
 field _documentUndo
 field _downAt
 field _downTime
@@ -92,21 +90,16 @@ field _hiRes
 field _hiResPending
 field _hiResWidth
 field _highlightColor
-field _highlightsPerPage
 field _hooks
 field _hover
-field _imagesPerPage
-field _importedPdfName
 field _importingPdf
 field _inkCheckTimer
 field _inkFeatures
-field _inkLooks
 field _inkRevisions
 field _inkTick
 field _inkView
 field _isLoadingPdf
 field _jobs
-field _landscape
 field _lassoPage
 field _lassoPath
 field _lastPointerDown
@@ -135,7 +128,6 @@ field _modeSettingsRead
 field _modeWritten
 field _moreTools
 field _mouseMenu
-field _nativePages
 field _onWrittenPages
 field _originAsked
 field _originChecked
@@ -152,7 +144,6 @@ field _originShown
 field _originStaleIds
 field _originTimer
 field _ownCitationStyle
-field _pageFormat
 field _pageFutures
 field _pageHeights
 field _pageSaveTimer
@@ -171,13 +162,10 @@ field _pdfContentTimer
 field _pdfDocument
 field _pdfEdit
 field _pdfEditUndo
-field _pdfFilePath
 field _pdfLinks
 field _pdfPageTexts
-field _pdfSha256
 field _pdfShaped
 field _pdfSwapTurn
-field _pdfTable
 field _penDownNote
 field _penEditing
 field _penGrab
@@ -235,22 +223,18 @@ field _startModeDone
 field _straighten
 field _straightenLooseness
 field _strokeDragStart
-field _strokesPerPage
 field _studyTools
 field _stylusDown
 field _stylusSeen
 field _surfaceKey
 field _tableDocs
-field _textBoxesPerPage
 field _textChains
 field _textScroll
-field _themeImage
 field _thumbFutures
 field _thumbWanted
 field _thumbs
 field _tileExtras
 field _tileKeys
-field _titleController
 field _toldAboutExtensions
 field _toolbarBottom
 field _toolbarHidden
@@ -259,7 +243,6 @@ field _toolbarPerDevice
 field _toolbarProfiles
 field _tools
 field _toolsSeen
-field _totalPages
 field _touchGesture
 field _touches
 field _travel

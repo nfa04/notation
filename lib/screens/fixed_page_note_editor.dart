@@ -185,10 +185,10 @@ import '../models/free_transform.dart';
 import '../models/ink_link.dart';
 import 'audio_controller.dart';
 import 'collab_editor_controller.dart';
-import 'document_layout_controller.dart';
+import '../editor/document_layout_controller.dart';
 import 'editor_save_controller.dart';
 import 'ink_reader_controller.dart';
-import 'layer_controller.dart';
+import '../editor/layer_controller.dart';
 import 'pdf_edit_controller.dart';
 import 'zoom_box_controller.dart';
 import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox;
@@ -312,6 +312,7 @@ export 'editor/editor_chrome_widgets.dart' show ClipboardContent, readSystemClip
 import 'editor/editor_export_coordinator.dart';
 import 'editor/editor_ink_features.dart';
 import '../editor/editor_document_session.dart';
+import '../editor/note_doc.dart';
 import 'editor/editor_math_coordinator.dart';
 import 'editor/editor_media_coordinator.dart';
 import 'editor/editor_panel_actions.dart';
@@ -831,7 +832,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
 
   /// Banner at the top of the note (a copy of a picture in the app's storage).
-  String? _themeImage;
+  String? get _themeImage => _doc.themeImage;
+  set _themeImage(String? v) => _doc.themeImage = v;
 
   /// The folder's banner, shown while the note has none of its own.
   String? _folderThemeImage;
@@ -843,8 +845,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   double get _bannerExtent =>
       (_bannerImage == null ? 0 : _bannerHeight) + 16; // + the gap above page 1
 
-  PageFormat _pageFormat = PageFormat.a4;
-  bool _landscape = false;
+  PageFormat get _pageFormat => _doc.pageFormat;
+  set _pageFormat(PageFormat v) => _doc.pageFormat = v;
+  bool get _landscape => _doc.landscape;
+  set _landscape(bool v) => _doc.landscape = v;
 
   /// The width of a page in the page space: the size of the paper of the blank notebook (an A4 sheet is 800 across, an A5 one
   /// narrower, an A3 one wider), and always 800 for the pages of an imported PDF, which are fitted to it.
@@ -1019,6 +1023,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
 
+  /// The content of the note (see [NoteDoc]); the names below read and write it.
+  late final NoteDoc _doc = NoteDoc(lay: _lay, layout: _docLayout, formValues: () => _forms.values, formSignature: () => _forms.signature);
+
   /// Written-document layout, margins, measurement cache, and sheet pagination (see [DocumentLayoutController]).
   final _docLayout = DocumentLayoutController(
     marginLeft: documentMargin,
@@ -1111,7 +1118,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     });
   }
 
-  late TextEditingController _titleController;
+  TextEditingController get _titleController => _doc.title;
 
   CanvasInteractionMode _mode = CanvasInteractionMode.selectText;
 
@@ -1128,15 +1135,18 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool _penSeenWritten = false;
   bool _startModeDone = false;
 
-  String? _importedPdfName;
+  String? get _importedPdfName => _doc.pdfName;
+  set _importedPdfName(String? v) => _doc.pdfName = v;
 
   /// The style this note is cited in when it is not the one for every note: its own, else its folder's (null: the one for every note).
   CitationStyle? _citationStyle;
 
   /// The style this note has chosen for itself (null: none).
   CitationStyle? _ownCitationStyle;
-  String? _pdfFilePath;
-  int _totalPages = 0;
+  String? get _pdfFilePath => _doc.pdfPath;
+  set _pdfFilePath(String? v) => _doc.pdfPath = v;
+  int get _totalPages => _doc.totalPages;
+  set _totalPages(int v) => _doc.totalPages = v;
 
   // editing the imported PDF itself in document mode (editor_pdf_edit.dart, see [PdfEditController])
   final _pdfEdit = PdfEditController();
@@ -1177,11 +1187,12 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// again later, which has the table as it was, still finds the file as it is).
   Map<String, NotePdf> get _fileHeads => _pdfEdit.fileHeads;
 
-  /// The pages of the PDF that are notebook pages (added ones): the paper of the note shows on them, not the file.
-  Set<int> _nativePages = {};
+  /// The pages of the PDF that are notebook pages (see [NoteDoc.nativePages]).
+  Set<int> get _nativePages => _doc.nativePages;
+  set _nativePages(Set<int> v) => _doc.nativePages = v;
 
-  /// The page a note from a PDF keeps for its written document (see `NoteData.documentPage`); it moves with the pages.
-  int? _documentPageKept;
+  int? get _documentPageKept => _doc.documentPageKept;
+  set _documentPageKept(int? v) => _doc.documentPageKept = v;
 
   /// The files the PDF was in before and after its pages were changed, kept for taking that back and doing it again.
   final Set<String> _pdfShaped = {};
@@ -1193,7 +1204,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   Timer? _pdfContentTimer;
 
   /// Pages of the blank notebook shown while no PDF is imported.
-  final LiveMarkdownController _documentController = LiveMarkdownController();
+  LiveMarkdownController get _documentController => _doc.document;
   final UndoHistoryController _documentUndo = UndoHistoryController();
 
   /// Whether there is a written document at all, which is what the pages around it go by while it is being written.
@@ -1221,7 +1232,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// What the list of pages follows: every change of the text while the text on them is only shown; while it is written, what is typed
   /// is the business of the editor (a key would otherwise build all of the page again around it).
   Listenable get _textChanges => _mode == CanvasInteractionMode.document && _documentAt != null ? _documentThere : _documentController;
-  PageBackground _background = PageBackground.blank;
+  PageBackground get _background => _doc.background;
+  set _background(PageBackground v) => _doc.background = v;
   bool get _hasDocument => _documentAt != null && _documentController.text.trim().isNotEmpty;
 
   /// The page the written document is on: the first page of a notebook; in a note made from a PDF, the first of the pages added after
@@ -1300,7 +1312,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// A note with several PDFs: the files and which page of which each page is (null: one file, see [_pdfFilePath]). Then [_pdfFilePath], [_importedPdfName]
   /// and [_pdfSha256] are the first file's.
-  NotePdfs? _pdfTable;
+  NotePdfs? get _pdfTable => _doc.pdfTable;
+  set _pdfTable(NotePdfs? v) => _doc.pdfTable = v;
 
   /// The files of [_pdfTable] that were opened, by path, kept open until the editor closes (a file taken out of the note can be taken back).
   final Map<String, PdfDocument> _tableDocs = {};
@@ -1671,11 +1684,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
 
 
-  final Map<int, List<DrawingStroke>> _strokesPerPage = {};
+  Map<int, List<DrawingStroke>> get _strokesPerPage => _doc.strokes;
   DrawingStroke? _currentActiveStroke;
 
   /// The handwriting shown as text (see [InkLook] and `editor/editor_ink_features.dart`).
-  final Map<String, InkLook> _inkLooks = {};
+  Map<String, InkLook> get _inkLooks => _doc.inkLooks;
 
   /// The strokes the eraser leaves until it is lifted (their ink had not been seen when it came to them).
   final Set<DrawingStroke> _eraseKept = Set.identity();
@@ -1687,13 +1700,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The zoom writing box (see `editor_zoom_box.dart`): where its target is on the pages,.
   final _zoomBox = ZoomBoxController();
 
-  final Map<int, List<TextBoxWidgetModel>> _textBoxesPerPage = {};
+  Map<int, List<TextBoxWidgetModel>> get _textBoxesPerPage => _doc.textBoxes;
   late final _boxes = TextBoxController(boxesOf: () => _textBoxesPerPage, contextOf: () => mounted ? context : null, onCaretMoved: _caretToFrame);
   TextBoxWidgetModel? get _activeSelectedBox => _boxes.active;
   set _activeSelectedBox(TextBoxWidgetModel? v) => _boxes.active = v;
 
-  final Map<int, List<PdfHighlight>> _highlightsPerPage = {};
-  final Map<int, List<ImageItem>> _imagesPerPage = {};
+  Map<int, List<PdfHighlight>> get _highlightsPerPage => _doc.highlights;
+  Map<int, List<ImageItem>> get _imagesPerPage => _doc.images;
   ImageItem? _selectedImage;
   final _ZoomScrollController _pageScroll = _ZoomScrollController();
   final ScrollController _textScroll = ScrollController();
@@ -1886,7 +1899,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   bool _loaded = false;
   Object? _loadError;
-  String? _pdfSha256;
+  String? get _pdfSha256 => _doc.pdfSha256;
+  set _pdfSha256(String? v) => _doc.pdfSha256 = v;
   final _saveCtrl = EditorSaveController();
 
   /// Whether what is on screen is written (the word beside the title); [_changes] counts the changes, so that a save that
@@ -2005,7 +2019,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     widget.spell?.addListener(_inkDictionaryChanged);
     _math.syncMathCheck();
     _documentController.useSpelling(widget.spell);
-    _titleController = TextEditingController();
     _documentController.addListener(_scheduleSave);
     _documentController.addListener(() => _documentThere.value = _documentController.text.isNotEmpty);
     _documentController.addListener(_documentHeldChanged);
@@ -2502,119 +2515,12 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     ink.changed();
   }
 
-  NoteData _snapshot() => NoteData(
-    id: widget.noteId,
-    title: _titleController.text,
-    background: _background,
-    layers: _layers,
-    pageFormat: _pageFormat,
-    landscape: _landscape,
-    marginLeft: _marginLeft,
-    marginRight: _marginRight,
-    marginTop: _marginTop,
-    marginBottom: _marginBottom,
-    documentText: _documentController.text,
-    documentSpans: List.of(_documentController.attributes),
-    pdfName: _pdfFilePath == null ? null : _importedPdfName,
-    pdfPath: _pdfFilePath,
-    pdfSha256: _pdfFilePath == null ? null : _pdfSha256,
-    pdfPageCount: _pdfFilePath == null ? null : _totalPages,
-    pdfs: _pdfFilePath == null ? null : _pdfTable,
-    nativePages: _pdfFilePath == null ? null : Set.of(_nativePages),
-    documentPage: _pdfFilePath == null ? null : _documentPageKept,
-    formValues: {for (final e in _forms.values.entries) e.key: List.of(e.value)},
-    inkLooks: Map.of(_inkLooks),
-    strokes: {for (final e in _strokesPerPage.entries) e.key: List.of(e.value)},
-    textBoxes: {
-      for (final e in _textBoxesPerPage.entries) e.key: [for (final b in e.value) b.frozenCopy()],
-    },
-    highlights: {for (final e in _highlightsPerPage.entries) e.key: List.of(e.value)},
-    images: {for (final e in _imagesPerPage.entries) e.key: List.of(e.value)},
-  );
+  NoteData _snapshot() => _doc.snapshot(widget.noteId);
 
   /// Live mutable view of the editor's current collections (for collab sync and history restore).
-  NoteData _liveNote() => NoteData(
-    id: widget.noteId,
-    title: _titleController.text,
-    background: _background,
-    layers: _layers,
-    pageFormat: _pageFormat,
-    landscape: _landscape,
-    marginLeft: _marginLeft,
-    marginRight: _marginRight,
-    marginTop: _marginTop,
-    marginBottom: _marginBottom,
-    documentText: _documentController.text,
-    documentSpans: _documentController.attributes,
-    pdfName: _pdfFilePath == null ? null : _importedPdfName,
-    pdfPath: _pdfFilePath,
-    pdfSha256: _pdfFilePath == null ? null : _pdfSha256,
-    pdfPageCount: _pdfFilePath == null ? null : _totalPages,
-    pdfs: _pdfFilePath == null ? null : _pdfTable,
-    nativePages: _pdfFilePath == null ? null : _nativePages,
-    documentPage: _pdfFilePath == null ? null : _documentPageKept,
-    formValues: _forms.values,
-    inkLooks: _inkLooks,
-    strokes: _strokesPerPage,
-    textBoxes: _textBoxesPerPage,
-    highlights: _highlightsPerPage,
-    images: _imagesPerPage,
-  );
+  NoteData _liveNote() => _doc.live(widget.noteId);
 
-  /// Cheap fingerprint of everything that is saved, so that UI-only setStates
-  /// (mode switches, selections) do not rewrite the note.
-  int _signature() => Object.hashAll([
-    _titleController.text,
-    _background,
-    _layers.fingerprint,
-    _pageFormat,
-    _landscape,
-    _marginLeft,
-    _marginRight,
-    _marginTop,
-    _marginBottom,
-    _documentController.text,
-    ..._documentController.attributes.map(
-      (a) => a.fingerprint
-    ),
-    _pdfFilePath == null ? null : _importedPdfName,
-    _pdfFilePath,
-    _pdfFilePath == null ? null : _pdfSha256,
-    _pdfTable?.toJsonText(),
-    _totalPages,
-    _forms.signature,
-    for (final l in _inkLooks.values) Object.hash(l.id, l.at, l.shown, l.text, l.print, l.x, l.y, l.beside.length),
-    ..._nativePages,
-    _documentPageKept,
-    for (final e in _strokesPerPage.entries)
-      for (final s in e.value)
-        Object.hash(e.key, s.stamp),
-    for (final e in _textBoxesPerPage.entries)
-      for (final b in e.value)
-        Object.hash(
-          e.key,
-          b.id,
-          b.layer,
-          b.group,
-          b.author,
-          b.chainId,
-          b.chainOrder,
-          b.position,
-          b.size,
-          b.fontSize,
-          b.style,
-          b.text,
-          Object.hashAll(
-            b.attributes.map(
-              (a) => a.fingerprint
-            )
-          ),
-        ),
-    for (final e in _highlightsPerPage.entries)
-      for (final h in e.value) Object.hash(e.key, h.id, h.rect, h.color, h.commentBox, h.author),
-    for (final e in _imagesPerPage.entries)
-      for (final m in e.value) Object.hash(e.key, m.id, m.path, m.layer, m.group, m.author, m.position, m.size),
-  ]);
+  int _signature() => _doc.signature();
 
   @visibleForTesting
   int debugSignature() => _signature();

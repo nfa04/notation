@@ -173,6 +173,7 @@ classDiagram
         +editor_*.dart extension parts
         +Coordinator objects via *Host adapters
         +ChangeNotifier Controllers
+        +NoteDoc (lib/editor)
     }
     class Coordinators {
         +EditorExportCoordinator
@@ -214,6 +215,8 @@ classDiagram
     FixedPageNoteEditorState *-- Controllers
     FixedPageNoteEditorState *-- Parts
 ```
+
+`NoteDoc` (`lib/editor/note_doc.dart`) holds the content of the open note and makes what is written of it (`snapshot`, `live`, `signature`). The state reads and writes it through getters of the same names as before; layers stay in `LayerController` and margins in `DocumentLayoutController`, both now in `lib/editor/`.
 
 ### Interaction Modes & Drawing Tool State Machine
 
