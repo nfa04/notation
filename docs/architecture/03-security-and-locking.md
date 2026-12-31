@@ -100,6 +100,8 @@ Tables purged for `note_id`: `strokes`, `text_boxes`, `highlights`, `images`, `p
 
 **The search index (`NoteTextRepository.purgeNoteFts`):** Deleting rows of an FTS5 table leaves their words in its shadow tables, so the purge is followed by a full `rebuild` when words may remain: the note goes from unlocked to locked, or it still had rows. A note that is already locked is never indexed, so putting it away again rebuilds nothing. FTS5's `secure-delete` option is not used: it leaves words in `note_fts_idx`.
 
+`test/security/lock_purge_guard_test.dart` reads the tables from the schema and fails unless each is in its list of purged tables (seeded and checked to be empty after sealing) or of exempt ones with a reason: a new table has to be put in one of them.
+
 ---
 
 ## 4. `OpenNotesCopy` — Backup & Sync Isolation (`lib/data/open_notes_copy.dart`)
