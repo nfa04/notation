@@ -51,7 +51,7 @@ import '../data/card_repository.dart';
 import '../data/event_repository.dart';
 import '../data/file_gc.dart';
 import '../data/link_repository.dart';
-import '../data/locked_study.dart';
+import '../data/locked_outgoing.dart';
 import '../data/reminder_repository.dart';
 import '../data/style_repository.dart';
 import '../data/tag_repository.dart';
@@ -287,7 +287,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   final focus = FocusService(settings);
   final timetable = TimetableRepository(settings, folderNames: () async => {for (final f in await repository.listFolders()) f.id: f.name});
   final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id, texts: repository.text))
-    ..lockedNotes = (() => LockedStudy.closedNotes(db))
+    ..lockedNotes = (() => LockedOutgoing.lockedNotes(db))
     ..noteRepository = repository;
   locks.addListener(() => unawaited(planner.hideLocked()));
   // (before the mirror's first run, which is after the planner is loaded: the to-dos of study sessions are kept off its calendar)

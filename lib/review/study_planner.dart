@@ -911,10 +911,11 @@ class StudyPlanner extends ChangeNotifier {
     return _work;
   }
 
-  /// The locked notes that are put away (null: nothing is locked). Plans say nothing of them (see [hideLocked]).
+  /// The locked notes, open or not (null: nothing is locked). Plans say nothing of them (see [hideLocked]): their to-dos and events leave
+  /// the device.
   Future<Set<String>> Function()? lockedNotes;
 
-  /// To be run when a note was locked, put away or opened: the parts of a locked note that is put away are renamed to ones that say
+  /// To be run when a note was locked, put away or opened: the parts of a locked note are renamed to ones that say
   /// nothing of it, for good, also in the to-dos and calendar events of their sessions; and the summaries of the plans are read again,
   /// as the note takes them away and brings them back (see `LockedStudy`).
   Future<void> hideLocked() {

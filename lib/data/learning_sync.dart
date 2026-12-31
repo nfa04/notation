@@ -26,11 +26,12 @@ class LearningSync {
   /// The largest number that is whole in a browser too.
   static const _maxNumber = 9007199254740991;
 
-  /// A digest of the rows of each group: what two devices compare (group -> digest).
-  Future<Map<String, String>> digests() async {
+  /// A digest of the rows of each group: what two devices compare (group -> digest). The rows of [withheld] are left out, unless removed.
+  Future<Map<String, String>> digests({Set<String> withheld = const {}}) async {
     final lines = <String, StringBuffer>{};
     // (the content is kept as one text for the same content, see [LearningRepository.encodeData], so it is not decoded here)
     for (final r in await _db.query('learning_items', orderBy: 'grp, id')) {
+      if (wholeNumber(r['removed']) == 0 && withheld.contains(r['id'])) continue;
       (lines[r['grp'] as String] ??= StringBuffer()).writeln(jsonEncode([r['id'], r['kind'], wholeNumber(r['hlc']), wholeNumber(r['updated_at']), wholeNumber(r['removed']), r['data']]));
     }
     for (final r in await _db.query('card_meta', orderBy: 'card_id')) {

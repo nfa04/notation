@@ -535,7 +535,7 @@ class SyncSession {
       Future<Map<String, Object?>> picturesFor(Iterable<String> ids) async {
         final pictures = <String, Object?>{};
         if (mine.cards == null) return pictures;
-        for (final id in {...ids}.difference(theyHave)) {
+        for (final id in await library.picturesToSend({...ids}.difference(theyHave))) {
           final p = await library.cards.picture(id);
           if (p != null) pictures[id] = {'png': base64.encode(p.png), 'w': p.width, 'h': p.height};
           theyHave.add(id);
@@ -551,7 +551,7 @@ class SyncSession {
       }
       if (want['cards'] is List && mine.cards != null) {
         for (final source in [for (final s in want['cards'] as List) if (s is String) s]) {
-          final deck = await library.cards.deck(source);
+          final deck = await library.deckFor(source);
           final pictures = await picturesFor(CardSync.picturesOf(deck));
           await _send({'t': 'cards', 'src': source, 'deck': deck, 'pics': pictures});
         }
@@ -563,12 +563,12 @@ class SyncSession {
       }
       if (want['mastery'] is List && mine.mastery != null) {
         for (final noteId in [for (final n in want['mastery'] as List) if (n is String) n]) {
-          await _send({'t': 'mastery', 'note': noteId, 'rows': await library.mastery.rows(noteId)});
+          await _send({'t': 'mastery', 'note': noteId, 'rows': await library.evidenceFor(noteId)});
         }
       }
       if (want['learn'] is List && mine.learn != null && theirs.learn != null) {
         for (final grp in [for (final g in want['learn'] as List) if (g is String) g]) {
-          final rows = await library.learning.rows(grp);
+          final rows = await library.learnRowsFor(grp);
           final pictures = await picturesFor([for (final r in rows) ...answerPictures(r['data'])]);
           await _send({'t': 'learn', 'grp': grp, 'rows': rows, if (pictures.isNotEmpty) 'pics': pictures});
         }

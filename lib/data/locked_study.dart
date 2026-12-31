@@ -116,42 +116,55 @@ class LockedStudy {
       (await _db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [name])).isNotEmpty;
 
   /// The `learning_items` rows that go with [noteId].
-  Future<List<Map<String, Object?>>> _items(String noteId) async {
+  Future<List<Map<String, Object?>>> _items(String noteId) async => itemsOf(await _db.query('learning_items', where: 'removed = 0', orderBy: 'grp, id'), {noteId});
+
+  /// Of the rows [live] (those of `learning_items` that are not removed, by group and id), the ones that belong to [notes].
+  static List<Map<String, Object?>> itemsOf(List<Map<String, Object?>> live, Set<String> notes) {
+    Iterable<Map<String, Object?>> under(String prefix) => live.where((r) => (r['grp'] as String).startsWith(prefix));
     final quizzes = <String, List<Map<String, Object?>>>{};
-    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 2) = 'q:'", orderBy: 'grp, id')) {
+    for (final r in under('q:')) {
       (quizzes[r['grp'] as String] ??= []).add(r);
     }
     final out = <Map<String, Object?>>[];
     for (final rows in quizzes.values) {
       final questions = [for (final r in rows) if (r['kind'] == 'question') r];
-      final mine = {for (final r in questions) if (LearningRepository.decodeData(r['data'])['noteId'] == noteId) r['id'] as String};
+      final mine = {for (final r in questions) if (notes.contains(LearningRepository.decodeData(r['data'])['noteId'])) r['id'] as String};
       if (mine.isEmpty) continue;
       if (mine.length == questions.length) {
         out.addAll(rows);
         continue;
       }
       for (final r in rows) {
-        if (mine.contains(r['id']) || (r['kind'] == 'attempt' && _answers(LearningRepository.decodeData(r['data']), mine))) out.add(r);
+        if (mine.contains(r['id']) || (r['kind'] == 'attempt' && answers(LearningRepository.decodeData(r['data']), mine))) out.add(r);
       }
     }
-    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 2) = 'g:'", orderBy: 'grp, id')) {
-      if (namesNote(LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
+    for (final r in under('g:')) {
+      if (namesNote(LearningRepository.decodeData(r['data']), notes)) out.add(r);
     }
-    // (the lines of an exam sheet taken from this note)
-    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 3) = 'xs:'", orderBy: 'grp, id')) {
-      if (LearningRepository.decodeData(r['data'])['noteId'] == noteId) out.add(r);
+    // (the lines of an exam sheet taken from such a note)
+    for (final r in under('xs:')) {
+      if (notes.contains(LearningRepository.decodeData(r['data'])['noteId'])) out.add(r);
     }
-    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 3) IN ('mc:', 'mn:')", orderBy: 'grp, id')) {
-      if (madeFrom(r['grp'] as String, LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
+    for (final r in [...under('mc:'), ...under('mn:')]) {
+      if (madeFrom(r['grp'] as String, LearningRepository.decodeData(r['data']), notes)) out.add(r);
     }
-    out.addAll(await _db.query('learning_items', where: 'removed = 0 AND grp = ?', whereArgs: [LearningRepository.sheetGroup(noteId)], orderBy: 'id'));
+    final sheets = {for (final id in notes) LearningRepository.sheetGroup(id)};
+    out.addAll(live.where((r) => sheets.contains(r['grp'])));
     return out;
   }
 
   /// Whether the attempt [data] holds an answer to one of [questions].
-  static bool _answers(Object? data, Set<String> questions) {
+  static bool answers(Object? data, Set<String> questions) {
     final answers = data is Map ? data['answers'] : null;
     return answers is List && answers.any((a) => a is Map && questions.contains(a['q']));
+  }
+
+  /// Whether the database holds study content of [noteId] that its block does not have, or has in another form. (What was taken away
+  /// since does not count: deletions are told on their own, and the block loses it when it is next written.)
+  Future<bool> stale(String noteId) async {
+    final rows = _rowsOf(noteId, await collect(noteId));
+    final old = {for (final r in await _db.query('locked_study', where: 'note_id = ?', whereArgs: [noteId])) (r['kind'] as String, r['id'] as String): r['hash'] as String};
+    return rows.entries.any((e) => old[e.key] != e.value);
   }
 
   /// The exams that keep something of [noteId]: id -> card id -> the question it keeps (`q`), the answer typed to it (`a`) and the
