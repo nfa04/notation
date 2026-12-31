@@ -4,6 +4,9 @@
 /// keys the app reads and writes and fails for one that is missing.
 library;
 
+import 'deck_keys.dart';
+import 'quote_keys.dart';
+
 /// Whether a library backup carries a key.
 enum SettingBackup {
   /// Written into a backup and restored from one.
@@ -48,6 +51,126 @@ SettingKey _localPrefix(String name, String about, {String suffix = ''}) => Sett
 SettingKey _never(String name, String about) => SettingKey(name, about, backup: SettingBackup.never);
 SettingKey _neverPrefix(String name, String about) => SettingKey(name, about, prefix: true, backup: SettingBackup.never);
 
+// ---- what a person made: kinds of documents, kept as JSON under a prefix of the settings
+
+/// What a document holds of notes. A lock goes by it: what a kind says here is what is left out of everything that is sent, taken into
+/// the encrypted block of a locked note, and removed from a copy of the library.
+sealed class Holds {
+  const Holds();
+}
+
+/// No words and no picture of a note (it may name one by its id).
+final class HoldsNothing extends Holds {
+  const HoldsNothing();
+}
+
+/// A document of such a kind can be words of one note: then it goes with the note as a whole. [ofNotes] says whether [key] is one of
+/// [notes].
+final class KeyedByNote extends Holds {
+  final bool Function(String key, Set<String> notes) ofNotes;
+  const KeyedByNote(this.ofNotes);
+}
+
+/// Parts of a document are of notes. `LockedOutgoing`, `LockedStudy` and `referencedPictures` each say, for every [Embedded], which.
+final class Embeds extends Holds {
+  final Embedded what;
+  const Embeds(this.what);
+}
+
+enum Embedded { exam, plan }
+
+/// Stays on its device, where `HiddenText` encrypts what drew on a locked note.
+final class SealedOnDevice extends Holds {
+  const SealedOnDevice();
+}
+
+/// How a document says that it was removed. (A setting that is simply deleted would come back from the next device.)
+enum DocumentRemoval {
+  /// The value is empty.
+  emptyValue,
+
+  /// The value is an object with `"removed": true`.
+  removedMember,
+
+  /// The value is an object with `"deleted": true`.
+  deletedMember,
+
+  /// Never removed, only changed; or the setting itself is deleted and the document does not travel.
+  none,
+}
+
+/// How two versions of one document are put together.
+enum DocumentMerge {
+  /// The one written later is taken as a whole.
+  latest,
+
+  /// The app merges them itself (study plans: `StudyPlanner.takeSynced`).
+  own,
+}
+
+/// One kind of document: every key that starts with [prefix].
+class DocumentKind {
+  final String prefix;
+  final String about;
+  final Holds holds;
+  final bool synced;
+  final DocumentRemoval removal;
+  final DocumentMerge merge;
+
+  /// The member of the value that says which form it has; null: it says none.
+  final String? versionMember;
+
+  /// Whether a document names pictures of the card picture store, which are then not cleaned away.
+  final bool namesPictures;
+
+  const DocumentKind(this.prefix, this.about, {required this.holds, this.synced = true, this.removal = DocumentRemoval.none, this.merge = DocumentMerge.latest, this.versionMember, this.namesPictures = false});
+}
+
+const _nothing = HoldsNothing();
+
+bool _quotesOf(String key, Set<String> notes) => notes.contains(quoteContentNote(key));
+bool _deckOf(String key, Set<String> notes) => notes.any((n) => key == 'deckshare:${deckBundleId(n)}');
+
+/// A new thing a person makes is declared here (not as a plain [SettingKey]).
+const documentKinds = <DocumentKind>[
+  DocumentKind('study_plan:', 'Study plans (StudyPlanner).', holds: Embeds(Embedded.plan), removal: DocumentRemoval.deletedMember, merge: DocumentMerge.own, versionMember: 'v'),
+  DocumentKind('course:', 'Courses (CourseRepository).', holds: _nothing, removal: DocumentRemoval.removedMember),
+  DocumentKind('planpart:', 'The course a study plan is of.', holds: _nothing),
+  DocumentKind('handin:', 'Hand-ins of a course.', holds: _nothing),
+  DocumentKind('course_ai:', 'The role of the AI in a course (AiRoleRepository).', holds: _nothing),
+  DocumentKind('course_colors:', 'What the highlight colours mean in a course (QuoteStore).', holds: _nothing),
+  DocumentKind('quote_source:', 'The source a quote is of.', holds: _nothing),
+  DocumentKind(quoteHeadingsPrefix, 'The headings the quotes of a note were put under.', holds: KeyedByNote(_quotesOf)),
+  DocumentKind(quoteTextPrefix, 'Words typed where a scan could not be read.', holds: KeyedByNote(_quotesOf)),
+  DocumentKind('mock_exam:', 'Practice exams.', holds: Embeds(Embedded.exam), removal: DocumentRemoval.removedMember, namesPictures: true),
+  DocumentKind('focus:', 'Stretches of the focus timer (FocusRepository).', holds: _nothing),
+  DocumentKind('timetable:', 'Class timetables (TimetableRepository).', holds: _nothing, removal: DocumentRemoval.removedMember),
+  DocumentKind('timetable_alarm:', 'Reminders of a timetable.', holds: _nothing),
+  DocumentKind('deckpub:', 'Decks given to others (DeckShare).', holds: _nothing, removal: DocumentRemoval.emptyValue),
+  // (a bundle carries its pictures inside itself)
+  DocumentKind('deckshare:', 'Shared decks.', holds: KeyedByNote(_deckOf), versionMember: 'v'),
+  DocumentKind('deckin:', 'Decks followed.', holds: _nothing),
+  DocumentKind('courseshare:', 'Shared course notebooks (SharedExtras).', holds: _nothing),
+  DocumentKind('automation:', 'One automation rule each (AutomationRules).', holds: _nothing, removal: DocumentRemoval.emptyValue),
+  DocumentKind('brush:', 'Designed brushes (BrushLibrary).', holds: _nothing, removal: DocumentRemoval.removedMember),
+  DocumentKind('view:', 'Saved views (ViewRepository).', holds: _nothing, removal: DocumentRemoval.emptyValue),
+  DocumentKind('cite:', 'The sources of the citation library (CitationRepository).', holds: _nothing, removal: DocumentRemoval.emptyValue),
+  DocumentKind('citation_style', 'The citation style, of the library, a note or a folder.', holds: _nothing, removal: DocumentRemoval.emptyValue),
+  DocumentKind('assistant_chat:', 'Conversations with the assistant.', holds: SealedOnDevice(), synced: false),
+  DocumentKind('hidden_chat:', 'Messages that drew on a locked note (encrypted).', holds: SealedOnDevice(), synced: false),
+  DocumentKind('hidden_study:', 'Study content made from a locked note (encrypted).', holds: SealedOnDevice(), synced: false),
+];
+
+final List<DocumentKind> _kindsLongestFirst = [...documentKinds]..sort((a, b) => b.prefix.length - a.prefix.length);
+
+/// The kind of document [key] is, or null when it is none.
+DocumentKind? documentKindFor(String key) {
+  for (final k in _kindsLongestFirst) {
+    if (key.startsWith(k.prefix)) return k;
+  }
+  return null;
+}
+
 /// The declarations. Where two match a key, an exact one wins over a prefix, and a longer prefix over a shorter one.
 final List<SettingKey> settingKeys = List.unmodifiable(<SettingKey>[
   // ---- synced: how the app looks and behaves for the person
@@ -80,31 +203,12 @@ final List<SettingKey> settingKeys = List.unmodifiable(<SettingKey>[
   _synced('sync_cloud_folder', 'The folder of the cloud sync.', backup: SettingBackup.never),
   _synced('sync_signin_verifier', 'What a recovery key is checked against.', backup: SettingBackup.never),
 
-  // ---- synced: what the person made (the rest of the key is a name or an id)
+  // ---- synced: preferences whose key ends in a name
   _synced.prefix('a11y_', 'Accessibility settings.'),
-  _synced.prefix('study_plan:', 'Study plans (StudyPlanner).'),
-  _synced.prefix('course:', 'Courses (CourseRepository).'),
-  _synced.prefix('planpart:', 'The course a study plan is of.'),
-  _synced.prefix('handin:', 'Hand-ins of a course.'),
-  _synced.prefix('course_ai:', 'The role of the AI in a course (AiRoleRepository).'),
-  _synced.prefix('course_colors:', 'What the highlight colours mean in a course (QuoteStore).'),
-  _synced.prefix('quote_source:', 'The source a quote is of.'),
-  _synced.prefix('quote_headings:', 'The headings the quotes of a note were put under.'),
-  _synced.prefix('quote_text:', 'Words typed where a scan could not be read.'),
-  _synced.prefix('mock_exam:', 'Practice exams.'),
-  _synced.prefix('focus:', 'Stretches of the focus timer (FocusRepository).'),
-  _synced.prefix('timetable:', 'Class timetables (TimetableRepository).'),
-  _synced.prefix('timetable_alarm:', 'Reminders of a timetable.'),
-  _synced.prefix('deckpub:', 'Decks given to others (DeckShare).'),
-  _synced.prefix('deckshare:', 'Shared decks.'),
-  _synced.prefix('deckin:', 'Decks followed.'),
-  _synced.prefix('courseshare:', 'Shared course notebooks (SharedExtras).'),
-  _synced.prefix('automation:', 'One automation rule each (AutomationRules).'),
-  _synced.prefix('brush:', 'Designed brushes (BrushLibrary).'),
-  _synced.prefix('view:', 'Saved views (ViewRepository).'),
   _synced.prefix('stylus_', 'Stylus settings.'),
-  _synced.prefix('cite:', 'The sources of the citation library (CitationRepository).'),
-  _synced.prefix('citation_style', 'The citation style, of the library, a note or a folder.'),
+
+  // ---- what the person made (see [documentKinds])
+  for (final k in documentKinds) SettingKey(k.prefix, k.about, prefix: true, synced: k.synced),
 
   // ---- this device: look and layout
   _local('app_platform_look', 'The platform look.'),
@@ -201,9 +305,6 @@ final List<SettingKey> settingKeys = List.unmodifiable(<SettingKey>[
   _local('tutor_uses_recall', 'Whether the tutor knows what was remembered.'),
   _local('assistant_may_edit', 'Whether the assistant may change notes.'),
   _local('assistant_agent_mode', 'The Ask or Agent switch of older versions.'),
-  _localPrefix('assistant_chat:', 'Conversations with the assistant.'),
-  _localPrefix('hidden_chat:', 'Messages that drew on a locked note (encrypted).'),
-  _localPrefix('hidden_study:', 'Study content made from a locked note (encrypted).'),
   _localPrefix('tutor_on:', 'What the tutor works on in a note.'),
   _local('handwriting_reader', 'The handwriting model.'),
   _local('handwriting_quality', 'Its quality.'),

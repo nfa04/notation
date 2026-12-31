@@ -3,8 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../core/deck_keys.dart';
-import '../core/quote_keys.dart';
+import '../core/setting_registry.dart';
 import '../l10n/language.dart';
 import 'card_sync.dart';
 import 'learning_repository.dart';
@@ -35,7 +34,7 @@ class LockedOutgoing {
 
   static Future<LockedOutgoing> of(Database db) async => LockedOutgoing._(db, await lockedNotes(db));
 
-  static const _examPrefix = 'mock_exam:', _planPrefix = 'study_plan:', _bundlePrefix = 'deckshare:';
+  static const _examPrefix = 'mock_exam:';
 
   // ---- learning rows
 
@@ -133,8 +132,6 @@ class LockedOutgoing {
     return {for (final r in rows) if (notes.contains(r['source'])) r['id'] as String};
   }();
 
-  late final Set<String> _bundles = {for (final n in notes) '$_bundlePrefix${deckBundleId(n)}'};
-
   static Map<String, Object?>? _json(String text) {
     try {
       final j = jsonDecode(text);
@@ -167,10 +164,13 @@ class LockedOutgoing {
   /// The value of the setting [key] as it is sent; null: the setting is not sent at all.
   Future<String?> setting(String key, String value) async {
     if (notes.isEmpty) return value;
-    if (notes.contains(quoteContentNote(key)) || _bundles.contains(key)) return null;
-    if (key.startsWith(_examPrefix)) return _exam(value);
-    if (key.startsWith(_planPrefix)) return _plan(value);
-    return value;
+    return switch (documentKindFor(key)?.holds) {
+      KeyedByNote(:final ofNotes) => ofNotes(key, notes) ? null : value,
+      Embeds(what: Embedded.exam) => _exam(value),
+      Embeds(what: Embedded.plan) => _plan(value),
+      // (what stays on its device is never asked for here)
+      HoldsNothing() || SealedOnDevice() || null => value,
+    };
   }
 
   Future<String> _exam(String value) async {
@@ -247,8 +247,9 @@ class LockedOutgoing {
   /// other device was not sent it, so its value saying nothing of it does not take it away.
   Future<String> keepLocal(String key, String incoming, String? local) async {
     if (notes.isEmpty || local == null || local == incoming) return incoming;
-    final exam = key.startsWith(_examPrefix);
-    if (!exam && !key.startsWith(_planPrefix)) return incoming;
+    final holds = documentKindFor(key)?.holds;
+    if (holds is! Embeds) return incoming;
+    final exam = switch (holds.what) { Embedded.exam => true, Embedded.plan => false };
     final mine = _json(local), theirs = _json(incoming);
     if (mine == null || theirs == null || theirs['removed'] == true || theirs['deleted'] == true) return incoming;
     final ids = exam ? await _examEntries(mine) : _planParts(mine);

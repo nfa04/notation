@@ -15,3 +15,4 @@ A record is not edited to say something else: a choice that is replaced gets a n
 | [0007](0007-no-state-management-framework.md) | No state-management framework |
 | [0008](0008-block-editor.md) | The written document has its own block editor |
 | [0009](0009-incremental-pdf-overlay.md) | PDF export appends to the original file |
+| [0010](0010-documents-stay-in-settings.md) | What a person made stays in the settings table, declared by kind |

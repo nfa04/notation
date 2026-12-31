@@ -328,7 +328,7 @@ A jump is the note (put on screen by the shell) and, when there is a place in it
 | `new_id.dart` | `newTimedId()` — base36 timestamp + 64 random bits hex. |
 | `data_plot_blocks.dart` | `withoutDataPlots(String)` blanks `dataplot` fenced blocks preserving byte offsets/newlines. |
 | `quote_keys.dart` | `quoteHeadingsPrefix` (`'quote_headings:'`), `quoteTextPrefix` (`'quote_text:'`), `quoteContentNote(key)`. |
-| `setting_registry.dart` | `settingKeys`: every `settings` key or prefix declared once as a `SettingKey` (`synced`, `SettingBackup` `kept` / `never` / `keptUnlessSecretName`, one line of what it is); `settingKeyFor(key)`. A new key must be added here (`test/core/setting_registry_test.dart` searches `lib/`). |
+| `setting_registry.dart` | `settingKeys`: every `settings` key or prefix declared once as a `SettingKey` (`synced`, `SettingBackup` `kept` / `never` / `keptUnlessSecretName`, one line of what it is); `settingKeyFor(key)`. What a person made is a `DocumentKind` in `documentKinds` (see [volume 02](02-data-schema-and-storage.md)). A new key must be added here (`test/core/setting_registry_test.dart` searches `lib/`). |
 | `setting_policy.dart` | `SettingPolicy` & `SettingScope` (`synced`, `local`, `secret`) — answers `syncedSetting()` and `isSecretSetting()` from the registry. An undeclared key never syncs and is not written into a backup. |
 | `content_text.dart` | 1-line re-export of `packages/notation_content/lib/core/content_text.dart` (`contentTr`, `contentTranslator`, `contentLog`). |
 

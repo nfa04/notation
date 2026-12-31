@@ -719,6 +719,19 @@ sequenceDiagram
 
 ---
 
+### Documents in `settings` (`documentKinds`)
+
+What a person made and is kept as JSON under a prefix of `settings` is a *document*. Each kind is declared once in `documentKinds` (`lib/core/setting_registry.dart`): prefix, `synced`, `DocumentRemoval`, `DocumentMerge`, the member naming its form, `namesPictures`, and what it `holds` of notes, which is required:
+
+| `Holds` | Meaning | Who goes by it |
+| --- | --- | --- |
+| `HoldsNothing` | no words and no picture of a note | |
+| `KeyedByNote(ofNotes)` | the whole value is words of one note | `LockedOutgoing.setting` leaves it out |
+| `Embeds(exam or plan)` | parts of the value are of notes | `LockedOutgoing` strips and keeps them, `open_notes_copy`, `referencedPictures` |
+| `SealedOnDevice` | stays here, encrypted by `HiddenText` when it drew on a locked note | `HiddenText` |
+
+The reasons against a table of their own are in [decision 0010](../decisions/0010-documents-stay-in-settings.md).
+
 ## 4. `.notation` Archive Format, `ContentStore`, `FileGc` & Library Backup
 
 ### `.notation` Archive Format (`packages/notation_content/lib/data/note_file.dart`, `lib/data/note_file_service.dart`)
