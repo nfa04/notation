@@ -654,7 +654,7 @@ sequenceDiagram
     E->>DB: saveNote(note, expectedUpdatedAt: _dbStamp)
     DB->>DB: UPDATE notes ... WHERE id=? AND updated_at=?
     alt 1 row updated
-        DB->>DB: Persist strokes/boxes/images/highlights/FTS
+        DB->>DB: Write the stroke, box, image and highlight rows that differ from the stored ones, then FTS
         DB-->>E: Success (updates _lastSavedUpdatedAt)
         E->>E: Refresh _dbStamp
     else 0 rows updated & note exists (conflict)

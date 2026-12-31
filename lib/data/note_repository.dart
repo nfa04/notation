@@ -1040,10 +1040,10 @@ class NoteRepository {
   /// only the strokes that are new or changed instead of all of them.
   final Expando<_StoredStroke> _stored = Expando('stored strokes');
 
-  /// Writes the note. The note row, its text boxes, pictures and highlights (a few small
-  /// rows) are written afresh each time; the strokes, which are by far the most, only where
-  /// they differ from what is stored: new ones are added, changed ones updated, removed
-  /// ones deleted.
+  /// Writes the note. The note row is written each time; its strokes, text boxes, pictures
+  /// and highlights only where they differ from what is stored: new ones are added, changed
+  /// ones updated, removed ones deleted. What is stored is read from the database, as another
+  /// writer may have changed it since the note was loaded.
   ///
   /// When [expectedUpdatedAt] is provided, the update is guarded by `updated_at = expectedUpdatedAt`;
   /// if another writer updated the note in the meantime, [onConflict] is invoked and the write
@@ -1185,8 +1185,9 @@ class NoteRepository {
       final pdfCleared = before?['pdf_files'] != newPdfFiles || before?['pdf_sha256'] != n.pdfSha256;
       if (pdfCleared) await txn.delete('pdf_text', where: 'note_id = ?', whereArgs: [n.id]);
 
+      final storedBoxes = await txn.query('text_boxes', where: 'note_id = ?', whereArgs: [n.id], orderBy: 'page_index, seq');
       final beforeBoxes = [
-        for (final r in await txn.query('text_boxes', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [n.id], orderBy: 'page_index, seq'))
+        for (final r in storedBoxes)
           if ((r['text'] as String).isNotEmpty) (r['page_index'] as int, r['text'] as String),
       ];
       final afterBoxes = <(int, String)>[];
@@ -1210,10 +1211,6 @@ class NoteRepository {
         }
       });
       final inkLinksChanged = beforeInkLinks.length != afterInkLinks.length || !beforeInkLinks.containsAll(afterInkLinks);
-
-      for (final table in const ['text_boxes', 'highlights', 'images']) {
-        await txn.delete(table, where: 'note_id = ?', whereArgs: [n.id]);
-      }
 
       // ---- strokes: what is there, then what differs. Everything about a stroke that gets
       // written (its bytes and its stamp) is taken in one go, after the reading and before the
@@ -1286,11 +1283,11 @@ class NoteRepository {
         }
       }
 
-      final batch = txn.batch();
+      final boxRows = <Map<String, Object?>>[];
       n.textBoxes.forEach((page, list) {
         for (var i = 0; i < list.length; i++) {
           final b = list[i];
-          batch.insert('text_boxes', {
+          boxRows.add({
             'id': b.id,
             'note_id': n.id,
             'page_index': page,
@@ -1311,10 +1308,11 @@ class NoteRepository {
           });
         }
       });
+      final imageRows = <Map<String, Object?>>[];
       n.images.forEach((page, list) {
         for (var i = 0; i < list.length; i++) {
           final m = list[i];
-          batch.insert('images', {
+          imageRows.add({
             'id': m.id,
             'note_id': n.id,
             'page_index': page,
@@ -1330,22 +1328,12 @@ class NoteRepository {
           });
         }
       });
-      n.highlights.forEach((page, list) {
-        for (final h in list) {
-          batch.insert('highlights', {
-            'uid': h.id,
-            'note_id': n.id,
-            'page_index': page,
-            'left': h.rect.left,
-            'top': h.rect.top,
-            'right': h.rect.right,
-            'bottom': h.rect.bottom,
-            'color': h.color.toARGB32(),
-            'comment_box': h.commentBox,
-            'author': h.author,
-          });
-        }
-      });
+      final storedImages = await txn.query('images', where: 'note_id = ?', whereArgs: [n.id]);
+      final storedHighlights = await txn.query('highlights', where: 'note_id = ?', whereArgs: [n.id], orderBy: 'id');
+      final batch = txn.batch();
+      _writeRows(batch, 'text_boxes', n.id, storedBoxes, boxRows);
+      _writeRows(batch, 'images', n.id, storedImages, imageRows);
+      _writeHighlights(batch, n, storedHighlights);
       await batch.commit(noResult: true);
       final titleChanged = before?['title'] != n.title;
       final pdfNameChanged = before?['pdf_name'] != n.pdfName;
@@ -1366,6 +1354,87 @@ class NoteRepository {
         await LinkRepository.reindexNoteLinks(txn, n.id);
       }
       return (status: _WriteResult.written, updatedAt: updatedAt);
+    }
+  }
+
+  /// Whether the row [stored] holds what [wanted] would write.
+  static bool _sameRow(Map<String, Object?> stored, Map<String, Object?> wanted) => wanted.entries.every((e) => stored[e.key] == e.value);
+
+  /// Makes the rows of [table] (keyed by note and `id`) of note [noteId], which are [stored], into [wanted], writing only what differs.
+  /// Two wanted rows with one id fail the save, as the key asks.
+  static void _writeRows(Batch batch, String table, String noteId, List<Map<String, Object?>> stored, List<Map<String, Object?>> wanted) {
+    final left = {for (final r in stored) r['id']: r};
+    for (final row in wanted) {
+      final was = left.remove(row['id']);
+      if (was == null) {
+        batch.insert(table, row);
+      } else if (!_sameRow(was, row)) {
+        batch.update(table, row, where: 'note_id = ? AND id = ?', whereArgs: [noteId, row['id']]);
+      }
+    }
+    for (final id in left.keys) {
+      batch.delete(table, where: 'note_id = ? AND id = ?', whereArgs: [noteId, id]);
+    }
+  }
+
+  /// The highlights of [n] against the rows [stored] (in the order of their row ids, which is the order they are read back in): a
+  /// highlight keeps its row, found by its `uid`. When the order of a page no longer follows the row ids, all are written again.
+  static void _writeHighlights(Batch batch, NoteData n, List<Map<String, Object?>> stored) {
+    final left = <Object?, List<Map<String, Object?>>>{};
+    for (final r in stored) {
+      (left[r['uid']] ??= []).add(r);
+    }
+    final all = <Map<String, Object?>>[];
+    final added = <Map<String, Object?>>[];
+    final changed = <(int, Map<String, Object?>)>[];
+    final kept = <int>{};
+    var inOrder = true;
+    n.highlights.forEach((page, list) {
+      var lastRow = -1;
+      var sawNew = false;
+      for (final h in list) {
+        final row = <String, Object?>{
+          'uid': h.id,
+          'note_id': n.id,
+          'page_index': page,
+          'left': h.rect.left,
+          'top': h.rect.top,
+          'right': h.rect.right,
+          'bottom': h.rect.bottom,
+          'color': h.color.toARGB32(),
+          'comment_box': h.commentBox,
+          'author': h.author,
+        };
+        all.add(row);
+        final same = left[h.id];
+        if (same == null || same.isEmpty) {
+          sawNew = true;
+          added.add(row);
+          continue;
+        }
+        final was = same.removeAt(0);
+        final rowId = was['id'] as int;
+        if (sawNew || rowId < lastRow) inOrder = false;
+        lastRow = rowId;
+        kept.add(rowId);
+        if (!_sameRow(was, row)) changed.add((rowId, row));
+      }
+    });
+    if (!inOrder) {
+      batch.delete('highlights', where: 'note_id = ?', whereArgs: [n.id]);
+      for (final row in all) {
+        batch.insert('highlights', row);
+      }
+      return;
+    }
+    for (final r in stored) {
+      if (!kept.contains(r['id'])) batch.delete('highlights', where: 'id = ?', whereArgs: [r['id']]);
+    }
+    for (final (rowId, row) in changed) {
+      batch.update('highlights', row, where: 'id = ?', whereArgs: [rowId]);
+    }
+    for (final row in added) {
+      batch.insert('highlights', row);
     }
   }
 
