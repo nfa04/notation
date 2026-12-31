@@ -154,7 +154,7 @@ const documentKinds = <DocumentKind>[
   DocumentKind(quoteTextPrefix, 'Words typed where a scan could not be read.', holds: KeyedByNote(_quotesOf)),
   DocumentKind('mock_exam:', 'Practice exams.', holds: Embeds(Embedded.exam), removal: DocumentRemoval.removedMember, namesPictures: true, large: true),
   DocumentKind('focus:', 'Stretches of the focus timer (FocusRepository).', holds: _nothing),
-  DocumentKind('timetable:', 'Class timetables (TimetableRepository).', holds: _nothing, removal: DocumentRemoval.removedMember),
+  DocumentKind('timetable:', 'Class timetables (TimetableRepository).', holds: _nothing, removal: DocumentRemoval.removedMember, merge: DocumentMerge.fields, shape: DocumentShape(lists: {'slots'}, order: {'slots': ['day', 'from']})),
   DocumentKind('timetable_alarm:', 'Reminders of a timetable.', holds: _nothing),
   DocumentKind('deckpub:', 'Decks given to others (DeckShare).', holds: _nothing, removal: DocumentRemoval.emptyValue),
   // (a bundle carries its pictures inside itself)

@@ -741,7 +741,7 @@ What a person made and is kept as JSON under a prefix of `settings` is a *docume
 - At most `maxRemovals` (200) removed fields are noted in a value; an older removal can be undone by a copy that still has the thing.
 - A new list item goes by when it was added, so lists are in that order after a merge.
 
-Merged kinds: courses.
+Merged kinds: courses (parts, plans), timetables (slots, kept in the order of the week). A shared place does not merge: what a shared course carries is taken as a whole, without clocks (`ScopedSyncLibrary.mergesDocuments`).
 
 The reasons against a table of their own are in [decision 0010](../decisions/0010-documents-stay-in-settings.md).
 

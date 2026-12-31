@@ -863,6 +863,9 @@ class SyncLibrary {
   /// With [lazy] (a browser that is here for a while only, see `DeviceSyncService.temporary`) a note that is not here yet is only listed
   /// (title, place and times, no content - see [applyNote]), and its content is asked for when the person opens it ([request]).
   /// The note [asked] is planned for although an editor has it open (the editor asked for it itself, see [applyNote]).
+  /// Whether documents are merged field by field with what another sends (a shared place is not: see `ScopedSyncLibrary`).
+  bool get mergesDocuments => true;
+
   Future<SyncPlan> plan(String peer, String me, SyncManifest theirs, {bool lazy = false, String? asked}) async {
     final mine = await manifest();
     final stubs = lazy ? await stubIds() : const <String>{};
@@ -1031,7 +1034,7 @@ class SyncLibrary {
       }
       final c = Hlc.compare(r.hlc, l.hlc);
       // (a document that is merged field by field may hold something new also when it is the older one)
-      final shape = documentKindFor(r.key)?.shape;
+      final shape = mergesDocuments ? documentKindFor(r.key)?.shape : null;
       if (shape != null && value != l.value && mergeDocuments(shape, l.value, l.hlc, value, r.hlc) != null) {
         plan.settings.add(r.key);
         continue;

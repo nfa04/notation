@@ -31,6 +31,9 @@ class SettingsRepository {
 
   SettingsRepository(this._db);
 
+  /// The member of a merged document that holds its clocks (see `field_merge.dart`): left out of what is given to other people.
+  static const clocks = clocksMember;
+
   /// The table as [readAhead] read it, for every repository of the same database, until [dropReadAhead].
   static final _ahead = Expando<Map<String, String>>();
 

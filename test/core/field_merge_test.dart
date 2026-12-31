@@ -129,6 +129,18 @@ void main() {
     expect(stampDocument(shape, edited.value, 200, removed.value, 300), removed.value);
   });
 
+  test('slots are in the order of the week, whichever device added them', () {
+    const week = DocumentShape(lists: {'slots'}, order: {'slots': ['day', 'from']});
+    Map<String, Object?> slot(String id, int day, int from) => {'id': id, 'day': day, 'from': from};
+    final was = jsonEncode({'slots': [slot('b', 3, 600)]});
+    final one = stampDocument(week, was, 100, jsonEncode({'slots': [slot('b', 3, 600), slot('c', 5, 480)]}), 200);
+    final two = stampDocument(week, was, 100, jsonEncode({'slots': [slot('a', 1, 900), slot('b', 3, 660)]}), 210);
+    final out = mergeDocuments(week, one, 200, two, 210)!;
+    expect([for (final s in content(out.value)['slots'] as List) (s as Map)['id']], ['a', 'b', 'c']);
+    expect(((content(out.value)['slots'] as List)[1] as Map)['from'], 660);
+    expect(mergeDocuments(week, two, 210, one, 200), out);
+  });
+
   test('a list whose items have no id is one field', () {
     final V a = (value: jsonEncode({'parts': [{'name': 'x'}]}), hlc: 100);
     final V b = (value: jsonEncode({'parts': [{'name': 'y'}]}), hlc: 200);

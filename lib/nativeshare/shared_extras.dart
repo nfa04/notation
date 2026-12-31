@@ -102,8 +102,11 @@ class SharedExtras {
   /// still hold one.
   static String _withoutReminder(String value) {
     final j = _json(value);
-    if (j is! Map || !j.containsKey('remind')) return value;
-    return jsonEncode(Map<String, Object?>.of(j.cast<String, Object?>())..remove('remind'));
+    if (j is! Map || !(j.containsKey('remind') || j.containsKey(SettingsRepository.clocks))) return value;
+    // (nor when each part of it was edited: that is for the person's own devices)
+    return jsonEncode(Map<String, Object?>.of(j.cast<String, Object?>())
+      ..remove('remind')
+      ..remove(SettingsRepository.clocks));
   }
 
   static Object? _json(String text) {
