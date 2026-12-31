@@ -116,6 +116,16 @@ measure it. None of the numbers in this section (shares, similarity bars) is tun
 (name, kind - concept, method, theorem, person, event, term -, a one-sentence definition, a quote) or a relation (from, one of *is a*,
 *part of*, *requires*, *causes*, *used for*, *contrasts with*, *example of*, *related to*, to, a quote). A window with nothing usable is
 asked again twice.
+An answer that reaches its limit is asked for once more with twice the room, and what is half written at its end is then left out.
+
+**Runaway answers** (`RunawayWatch`). A small model often goes on listing what it has listed until it reaches the limit. The answer is
+watched as it is written (`onPartial`): after 20 lines in a row that say nothing new (a concept with a name written before, the same
+relation between the same two, the same way round, or a line the parser makes nothing of that was written before) that one request is
+ended, by a cancel of its own and not the person's. The whole lines written until then are used, and the window is not asked again for
+more room. A provider that gives no text before the end answers as without this. The 20 comes from kept answers of five runs (a 4B and
+a larger model): whole answers have at most 3 such lines in a row, apart from three that were going round in circles themselves and lose
+nothing the quote check would keep by being ended. In the 4B run it ends all 16 answers that reached the limit, saves more than half of
+all the text written and loses no relation.
 
 A third kind of line gives **another name** of a concept, when the text itself says so.
 

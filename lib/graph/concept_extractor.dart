@@ -140,6 +140,57 @@ ParsedConcepts parseConcepts(String text) {
   return (concepts: concepts, relations: relations);
 }
 
+/// Watches the answer of one reading request as it is written and says when it has run away: a small model goes on listing what it
+/// has listed, until it reaches the limit. That is [most] lines in a row that say nothing new: a concept with a name written before,
+/// or a relation written before (the same two names, the same way round, and the same relation; the words quoted aside). A line of
+/// the form that the parser makes nothing of repeats when the very line was written before. Lines of another form count neither way.
+///
+/// Measured on the kept answers of one run of a 4B model and four of a larger one: the answers that came to their own end have
+/// three such lines in a row at most, apart from three that were going round in circles too (38 to 75 lines), and ending those
+/// loses nothing the gate would keep. In the 4B model's run all 16 answers that reached the limit are ended, less than half as much
+/// is written and no relation is lost.
+class RunawayWatch {
+  static const most = 20;
+
+  final _said = <String>{};
+  String _read = '';
+  int _stale = 0;
+
+  /// The whole lines written until it ran away; null while it has not.
+  String? answer;
+
+  /// Takes the text so far, as a provider's `onPartial` gives it; true once the answer has run away.
+  bool see(String partial) {
+    if (answer != null) return true;
+    // (another try of the same request starts from the beginning)
+    if (!partial.startsWith(_read)) {
+      _said.clear();
+      _read = '';
+      _stale = 0;
+    }
+    var at = _read.length;
+    for (var end = partial.indexOf('\n', at); end >= 0; end = partial.indexOf('\n', at)) {
+      final written = partial.substring(at, end);
+      final line = parseConcepts(written);
+      at = end + 1;
+      final said = [
+        for (final c in line.concepts) conceptNorm(c.name),
+        for (final r in line.relations) '${conceptNorm(r.from)}\u0000${r.relation.name}\u0000${conceptNorm(r.to)}',
+      ];
+      // (a line of the form that gives nothing, as "A | a | related to | b | words", counts by its very words)
+      if (said.isEmpty && '|'.allMatches(written).length < 3) continue;
+      if (_said.add(said.isEmpty ? written.trim() : said.join('\u0001'))) {
+        _stale = 0;
+      } else if (++_stale >= most) {
+        answer = partial.substring(0, at);
+        return true;
+      }
+    }
+    _read = partial.substring(0, at);
+    return false;
+  }
+}
+
 /// How many letters of a word may be wrong (misread handwriting) for it to count as the same. Not measured.
 int _allowedErrors(int length) => length <= 3
     ? 0
@@ -630,12 +681,28 @@ class ConceptExtractor {
       if (provider == null || provider.state != ProviderState.ready) throw StateError(noConceptWriterMessage);
       final big = provider is ContextSized && (provider as ContextSized).contextChars > 20000;
 
-      /// Null: nothing usable came.
+      /// Null: nothing usable came. An answer that runs away (see [RunawayWatch]) is ended and used as far as it got, and the window is
+      /// not asked again for more room.
       Future<ParsedConcepts?> read(List<ConceptPiece> window) async {
         for (var attempt = 0; attempt <= retries; attempt++) {
           if (cancel?.cancelled ?? false) return null;
           try {
-            Future<String> ask() => AiService.completeWhole(provider, promptFor(window.map((p) => p.text).join('\n')), maxTokens: big ? 2400 : 1200, cancel: cancel);
+            Future<String> ask() async {
+              // (a cancel of this request only: ending it must not end the run, which the person's [cancel] still does)
+              final watch = RunawayWatch(), own = AiCancel(cancel);
+              try {
+                final written = await AiService.completeWhole(provider, promptFor(window.map((p) => p.text).join('\n')), maxTokens: big ? 2400 : 1200, cancel: own, onPartial: (partial) {
+                  if (watch.see(partial)) own.cancel();
+                });
+                return watch.answer ?? written;
+              } catch (_) {
+                // (a connection that fails as it is closed)
+                final kept = watch.answer;
+                if (kept == null || (cancel?.cancelled ?? false)) rethrow;
+                return kept;
+              }
+            }
+
             final answer = await (pool == null ? ask() : pool.run(ask));
             final parsed = parseConcepts(answer);
             // (an empty answer: the window has nothing to take out, which is not an error)

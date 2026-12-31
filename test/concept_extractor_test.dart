@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/ai_prompt.dart';
+import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/text_provider.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
@@ -451,6 +453,86 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     return (repo, id);
   }
 
+  // the same relation again and again, as a small model does
+  final circles = '$_answer\n${List.filled(100, 'R | Heap | is a | Binary tree | A heap is a binary tree').join('\n')}';
+
+  test('an answer has run away after so many lines that say nothing new', () {
+    final watch = RunawayWatch();
+    final again = List.filled(RunawayWatch.most - 1, 'C | heap | term | Said again. | q').join('\n');
+    // (lines that are not of the form count neither way, and neither does a line that is not finished)
+    expect(watch.see('$_answer\nSome words.\n\n$again\nC | Heap | concept | Once more. | q'), isFalse);
+    expect(watch.see('$_answer\nSome words.\n\n$again\nC | Heap | concept | Once more. | q\nC | Hea'), isTrue);
+    expect(watch.answer, '$_answer\nSome words.\n\n$again\nC | Heap | concept | Once more. | q\n');
+    // (another try begins from the beginning)
+    final second = RunawayWatch();
+    expect(second.see('$_answer\n$again\n'), isFalse);
+    expect(second.see('C | Heap | concept | A tree. | q\n'), isFalse);
+    expect(second.see('C | Heap | concept | A tree. | q\n$again\n'), isFalse);
+    // (lines the parser makes nothing of repeat by their words)
+    String junk(int n) => 'A | Heap | related to | $n | q\n';
+    expect(RunawayWatch().see([for (var i = 0; i < 60; i++) junk(i)].join()), isFalse);
+    expect(RunawayWatch().see(junk(0) * (RunawayWatch.most + 1)), isTrue);
+    // (the other way round and another relation are new)
+    final names = [for (var i = 0; i < 30; i++) 'N$i'];
+    expect(RunawayWatch().see([for (final a in names) 'R | $a | is a | Tree | q', for (final a in names) 'R | Tree | is a | $a | q', for (final a in names) 'R | $a | part of | Tree | q', ''].join('\n')), isFalse);
+  });
+
+  test('a runaway answer is ended, used and not asked again', () async {
+    final writer = _Streams((_) => circles);
+    final (repo, id) = await noteWith(_heap);
+    final extractor = ConceptExtractor(repo, const LexicalEmbedder(), ai: AiService(providers: [writer]));
+    final cancel = AiCancel();
+    expect(await extractor.extract(id, cancel: cancel), 2);
+    expect(writer.reads, 1);
+    // (the two concepts, the relation, and the lines that repeat it)
+    expect(writer.written.first, 3 + RunawayWatch.most);
+    expect(cancel.cancelled, isFalse);
+    expect(await extractor.concepts.allRelations(), hasLength(1));
+    expect(extractor.unreadWindows, 0);
+  });
+
+  test('a long answer that says new things is not ended, and one cut off is still asked again', () async {
+    final long = '$_answer\n${[for (var i = 0; i < 100; i++) 'C | Thing $i | concept | | not in the text'].join('\n')}';
+    for (final (cut, reads) in [(false, 1), (true, 2)]) {
+      final writer = _Streams((_) => long, cut: cut);
+      final (repo, id) = await noteWith(_heap);
+      final extractor = ConceptExtractor(repo, const LexicalEmbedder(), ai: AiService(providers: [writer]));
+      expect(await extractor.extract(id), 2);
+      expect(writer.reads, reads);
+      expect(writer.written.first, 103);
+    }
+  });
+
+  test('a second try that runs away is ended too', () async {
+    var tries = 0;
+    final writer = _Streams((_) => tries++ == 0 ? _answer : circles, cut: true);
+    final (repo, id) = await noteWith(_heap);
+    final extractor = ConceptExtractor(repo, const LexicalEmbedder(), ai: AiService(providers: [writer]));
+    expect(await extractor.extract(id), 2);
+    expect(writer.written.take(2), [3, 3 + RunawayWatch.most]);
+  });
+
+  test('the person\'s cancel ends the reading at once', () async {
+    final cancel = AiCancel();
+    final writer = _Streams((_) => circles, afterLine: (n) {
+      if (n == 2) cancel.cancel();
+    });
+    final (repo, id) = await noteWith(_heap);
+    final extractor = ConceptExtractor(repo, const LexicalEmbedder(), ai: AiService(providers: [writer]));
+    expect(await extractor.extract(id, cancel: cancel), 0);
+    expect(writer.written, [2]);
+    expect(await extractor.concepts.state(id), isNull);
+  });
+
+  test('a provider that gives no text before the end is read as before', () async {
+    final writer = FactWriter()..answer = (document) => document.startsWith('Words and statements:') ? '1 | A' : circles;
+    final (repo, id) = await noteWith(_heap);
+    final extractor = ConceptExtractor(repo, const LexicalEmbedder(), ai: factWriterService(writer));
+    expect(await extractor.extract(id), 2);
+    expect(writer.calls, 2, reason: 'the note, and the check of its relation');
+    expect(await extractor.concepts.allRelations(), hasLength(1));
+  });
+
   test('an unchanged note asks nothing; a cancelled or failed run keeps what was there', () async {
     final (repo, id) = await noteWith(_heap);
     final writer = FactWriter()..answer = (document) => document.startsWith('Words and statements:') ? '1 | A' : _answer;
@@ -483,6 +565,36 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     await expectLater(extractor.extract(id), throwsStateError);
     expect(await extractor.concepts.state(id), read);
   });
+}
+
+/// A model that writes its answer line by line, tells of each as the providers do and stops when asked to. [cut]: every answer to the
+/// reading of a window that is not stopped has reached its limit.
+class _Streams extends FactWriter {
+  _Streams(this.text, {this.cut = false, this.afterLine});
+  final String Function(String document) text;
+  final bool cut;
+  final void Function(int lines)? afterLine;
+
+  /// How often a window was read, and how many lines were written each time.
+  int get reads => written.length;
+  final written = <int>[];
+
+  @override
+  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    if (prompt.user.startsWith('Words and statements:')) return '1 | A';
+    var said = '';
+    var lines = 0;
+    for (final line in text(prompt.user).split('\n')) {
+      if (cancel?.cancelled ?? false) break;
+      said += '$line\n';
+      lines++;
+      onPartial?.call(said);
+      afterLine?.call(lines);
+    }
+    written.add(lines);
+    if (cut && !(cancel?.cancelled ?? false)) cancel?.cutOff = true;
+    return said.trim();
+  }
 }
 
 Future<void> _write(NoteRepository repo, String id, String line) async {
