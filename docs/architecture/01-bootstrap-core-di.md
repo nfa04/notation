@@ -105,7 +105,7 @@ Executed in parallel via `Future.wait` so localized strings and runtime flags ar
 Constructs all services without awaiting, after `settings.readAhead()` (only two fire-and-forget reads):
 - Calendars/speech/UI: `CalDavService`, `DeviceCalendarService.forPlatform`, `IcsCalendarService`, `SpeechToText`, `AppTheme`, `AccessibilitySettings`, `StylusSettings`, `ShortcutService`, `StyleService`, `MathService`.
 - Identity/features/docs: `Authorship`, `UserProfile`, `FeatureSettings` (listener sets `chemistryChecking = features.chemistry`), `SpellService`, `CitationService`.
-- OCR/ink: `OcrService`, `HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), ...)`, `AdapterAutoTraining..start()`, first `HardwareKeyboard` handler calling `AppActivity.touch()`, `followDictionaries()` + `handwriting.glm.waitForPrompt()` + `spell.addListener(followDictionaries)` + `personalWords`/`wordCheck` callbacks.
+- OCR/ink: `OcrService`, `HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(personalWords:, wordCheck:), autoTraining:)` (which makes and starts `AdapterAutoTraining`), first `HardwareKeyboard` handler calling `AppActivity.touch()`, `followDictionaries()` + `handwriting.glm.waitForPrompt()` + `spell.addListener(followDictionaries)`.
 - Fire-and-forget reads: `settings.get(HandProfile.settingsKey)` -> `currentHandProfile.value`; `AiRoleRepository(settings)..load()`.
 - Automation/extensions: `SubjectService`, `EventBus`, `ExtensionService`.
 - Cloud/collab storage: `S3Storage`, `NotationServerStorage` (`ReconnectingSocket.tokenFor = notationServer.tokenFor`), `DropboxStorage`, `OneDriveStorage`, `GoogleDriveStorage`, `IceSettings`.

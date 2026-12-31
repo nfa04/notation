@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// The names are compared without a module in front (`calendarModule.caldav.load` is `caldav.load`): moving code changes none of them.
 
 /// The most lines service_wiring.dart may have. Lower it when it shrinks.
-const _maxLines = 863;
+const _maxLines = 870;
 
 /// Waited for before the first frame.
 const _firstFrame = [
@@ -96,10 +96,6 @@ const _late = <String, String>{
   // to be handed to the constructor instead
   'noteFiles.audio': 'order',
   'noteFiles.history': 'order',
-  'autoTraining': 'order',
-  'handwriting.auto': 'order',
-  'handwriting.glm.personalWords': 'order',
-  'handwriting.glm.wordCheck': 'order',
   '..lockedNotes': 'order', // planner.lockedNotes
   '..noteRepository': 'order', // planner.noteRepository
   'planner.focusMinutes': 'order',
@@ -246,7 +242,7 @@ void main() {
       }
       // a local that is only filled later
       for (final m in RegExp(r'^\s*(?:late final \w+ |\w+\? )(\w+);', multiLine: true).allMatches(text)) {
-        if (const {'cloudSync', 'nativeSharesRef', 'autoTraining'}.contains(m.group(1))) found.add(m.group(1)!);
+        if (const {'cloudSync', 'nativeSharesRef'}.contains(m.group(1))) found.add(m.group(1)!);
       }
     }
     expect(found.difference(_late.keys.toSet()), isEmpty, reason: 'hand it to the constructor; a real cycle is named in this list');
