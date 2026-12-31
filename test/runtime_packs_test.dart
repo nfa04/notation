@@ -71,6 +71,32 @@ void main() {
     expect(saved, isNull, reason: 'back to the runtime in the app');
   });
 
+  testWidgets('a cuda13-prefixed pack hides the Download button for cuda13', (tester) async {
+    late NoteRepository repo;
+    await tester.runAsync(() async => repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath)));
+    const pack = OnnxRuntimePack('cuda13-ort-1.28.3', '/x/cuda13-ort-1.28.3/libonnxruntime.so.1.28.3');
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: AccelerationSettings(
+            repository: repo,
+            runtimeInfo: () async => (version: '1.28.0', path: '', error: '', chosen: ''),
+            findPacks: () async => [pack],
+            packFolder: () async => '/x',
+            suggested: () async => ['cuda13'],
+            choosePack: (_) async {},
+          ),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.byKey(const ValueKey('runtime-cuda13-ort-1.28.3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('runtime-download-cuda13')), findsNothing);
+  });
+
   test('a pack is downloaded to a temporary folder, checked, and only then put in place; a bad manifest leaves nothing', () async {
     final root = await Directory.systemTemp.createTemp('packdl');
     addTearDown(() => deleteTree(root));

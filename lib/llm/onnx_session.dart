@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 import '../l10n/language.dart' show tr;
 import '../web/blob_url_io.dart' if (dart.library.js_interop) '../web/blob_url_web.dart';
 import '../web/web_files.dart';
+import 'onnx_cuda_quant.dart' show onnxPrepareForCuda;
 
 /// The option of MIGraphX (for [OrtSessionOptions.providerOptions]) that names the folder its plans are kept in; the plugin makes it and falls
 /// back to its default folder without it.
@@ -53,11 +54,13 @@ Future<OrtSession> openOnnxSession(String path, {OrtSessionOptions? options, boo
           try {
             // (QNN: the compiled model is kept in a file of its own: the first session writes it, later ones read it instead of compiling.
             // A backend that cannot keep it, or a file that does not load, costs nothing but the compile: it is made again without)
+            // Only rewrite dynamic-int8 graphs when the active runtime actually reported CUDA (never on CPU or other providers).
+            final effectivePath = list.first == OrtProvider.CUDA && await onnxReportedAccelerator() == OrtProvider.CUDA && !onnxCheckedForFp16(path) ? await onnxPrepareForCuda(path) : path;
             final cache = list.first == OrtProvider.QNN ? _qnnCache(path, attempt.label!, options?.freeDimensions) : null;
             Future<OrtSession> open(bool useCache) {
               final cached = useCache && File(cache!).existsSync();
               if (cached) debugPrint('onnx: $model: the compiled model of ${attempt.label} is read from $cache');
-              return OnnxRuntime().createSession(cached ? cache : path,
+              return OnnxRuntime().createSession(cached ? cache : effectivePath,
                   options: _withProviders(options, list, extra, profile, useCache && !cached ? {'ep.context_enable': '1', 'ep.context_embed_mode': '1', 'ep.context_file_path': cache!} : null));
             }
 
@@ -404,9 +407,11 @@ Future<OrtProvider?> onnxReportedAccelerator() async {
 /// Whether the 16-bit files ([onnxFp16Files]) are the better default on this device: where the accelerator in use was measured to run
 /// them well or can only run them. CoreML (Mac, iPad, iPhone): the handwriting picture network about 10 times the processor's speed, the
 /// formula encoder 0.8 % from the processor, while the quantised files give wrong answers there. MIGraphX (AMD runtime pack): the
-/// quantised files do not run at all. CUDA (NVIDIA pack): a card computes 16 bits natively and its runtime has no kernels for the
-/// quantised convolutions (not measured on a card). Not Android: QNN on a Snapdragon 865 read 4 times slower than the processor, and the
-/// parts of the 16-bit picture network are not published; not OpenVINO, which also runs on Intel processors without a graphics chip.
+/// quantised files do not run at all. CUDA (NVIDIA pack, measured on a Tesla T4 with CUDA 13.0 and ORT 1.28.3): `encoder-gpu.onnx`
+/// runs at 21-53 ms (18-125x vs CPU) and `vision-gpu.onnx` 17-23x across dynamic shapes; 8-bit `MatMulNBits` models also run natively
+/// on CUDA (`vision.onnx` 8-11x, and the published dynamic-int8 TexTeller `encoder.onnx` rewritten CUDA-only via [onnxPrepareForCuda]
+/// at ~57 ms / 53x with 0 `Memcpy`). Not Android: QNN on a Snapdragon 865 read 4 times slower than the processor, and the parts of the
+/// 16-bit picture network are not published; not OpenVINO, which also runs on Intel processors without a graphics chip.
 Future<bool> onnxPrefersFp16Files() async {
   final p = await onnxReportedAccelerator();
   return p == OrtProvider.CORE_ML || p == OrtProvider.MIGRAPHX || p == OrtProvider.CUDA;

@@ -67,7 +67,7 @@ class OrtSession {
     return outputs;
   }
 
-  /// Ends the profiling of a session made with [OrtSessionOptions.profile] (Android) and says what it saw until now: for each provider
+  /// Ends the profiling of a session made with [OrtSessionOptions.profile] (Android, Linux) and says what it saw until now: for each provider
   /// ('CPUExecutionProvider', 'NnapiExecutionProvider') the milliseconds its kernels ran and how many kernels there were. Null where
   /// the platform cannot say. Profiling is over after this.
   Future<Map<String, ({double ms, int kernels})>?> endProfiling() async {
@@ -137,7 +137,7 @@ class OrtSessionOptions {
   final Map<OrtProvider, Map<String, String>>? providerOptions;
   // the session's own log level (0 verbose ... 4 fatal; iOS and macOS): 1 shows how much of the model an accelerator took
   final int? logSeverityLevel;
-  // collect what each provider ran, for [OrtSession.endProfiling] (Android)
+  // collect what each provider ran, for [OrtSession.endProfiling] (Android, Linux)
   final bool? profile;
   // sizes for the model's named free dimensions ({'batch_size': 1, 'height': 448}), fixed when the session is made: accelerators such as
   // NNAPI only take nodes whose shapes are known (Android); CoreML cannot build some models whose input size is free (iOS, macOS)

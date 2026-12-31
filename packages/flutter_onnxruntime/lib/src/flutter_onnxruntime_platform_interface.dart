@@ -75,7 +75,7 @@ abstract class FlutterOnnxruntimePlatform extends PlatformInterface {
     throw UnimplementedError('closeSession() has not been implemented.');
   }
 
-  /// What each provider ran in a session made with the `profile` option: provider name -> {ms, kernels} (Android only)
+  /// What each provider ran in a session made with the `profile` option: provider name -> {ms, kernels} (Android, Linux)
   Future<Map<String, Map<String, dynamic>>> endProfiling(String sessionId) {
     throw UnimplementedError('endProfiling() has not been implemented.');
   }

@@ -55,6 +55,9 @@ public:
   // Close and remove a session
   bool closeSession(const std::string &session_id);
 
+  // End profiling for a session and return the path to the generated profile JSON file ("" if unavailable)
+  std::string endProfiling(const std::string &session_id);
+
   // Get session info
   bool hasSession(const std::string &session_id);
 

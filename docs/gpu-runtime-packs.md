@@ -38,4 +38,16 @@ The app's own licence has an additional permission for these libraries (LICENSE-
   (MIGraphX compiles for fixed shapes; the compiled model is kept in `~/.cache/flutter_onnxruntime/migraphx` and opens in a second
   after that). Every new number of patches compiles again, so the reader would have to pad to a few fixed sizes first.
 * Two HIP runtimes in one process break the provider ("std::get: wrong index for variant"); the pack takes the system's hip.
-* CUDA and OpenVINO packs are built by the script but were not run: there is no such hardware on the development machine.
+* CUDA packs work end-to-end (see below); OpenVINO packs are built by the script but were not run yet.
+
+## What was measured (NVIDIA Tesla T4, CUDA 13.0, ORT 1.28.3, 2026-12-31)
+
+Tested via `ort_runtime.cc`, `session_manager.cc`, and `AppendExecutionProvider_CUDA_V2` against bundled CPU ORT 1.28.0:
+
+* **GLM-OCR `vision-gpu.onnx` (fp16):** switched cleanly across dynamic shapes on a single CUDA session (`10x16`: 678 ms -> 40.5 ms, 16.7x; `10x32`: 1229 ms -> 54.3 ms, 22.7x; `10x48`: 1895 ms -> 86.9 ms, 21.8x), 98.0% CUDA time, rel L2 0.023-0.043 vs CPU.
+* **GLM-OCR `vision.onnx` (int8, `MatMulNBits`):** 98.9% CUDA time, 8.4-11.0x faster than CPU (119 / 202 / 297 ms across `10x16` / `10x32` / `10x48`, rel L2 ~2e-5 vs CPU), about 3x slower than `vision-gpu.onnx`.
+* **TexTeller `encoder-gpu.onnx` (fp16):** 99.9-100.0% CUDA time, 2668 ms -> **21.4 ms** (full T4, **124.6x**) / 890-933 ms -> 46-53 ms (contention), rel L2 0.015-0.021 vs fp32/CPU.
+* **TexTeller `encoder.onnx` (8-bit on CUDA):** Legacy dynamic int8 (`MatMulInteger`/`DynamicQuantizeLinear`/`ConvInteger`) has no CUDA kernels (11.6% CUDA, 1,026 `Memcpy` nodes, 1412 ms, rel L2 0.369 vs fp32). No new Hugging Face model upload is required: strictly when `onnxReportedAccelerator() == OrtProvider.CUDA`, `onnxPrepareForCuda()` (`lib/llm/onnx_cuda_quant.dart`) rewrites the published `encoder.onnx` into `com.microsoft::MatMulNBits` + `DequantizeLinear` + `Conv` cached under `<appCache>/cuda_nb8/` (91.5 MB: **57.2 ms / 52.8x**, 99.7% CUDA, 0 `Memcpy`, CUDA vs CPU **0.00004**, rel L2 0.158 vs fp32). CPU fallback and all other runtimes keep the original 88.3 MB file untouched.
+* **Whisper tiny encoder:** 99.3% CUDA time, 207 ms -> 30.5 ms (**6.8x**), rel L2 2.2e-6.
+* **PaddleOCR `det.onnx` / `rec.onnx`:** 100.0% CUDA time, 70 ms -> 14.7 ms (**4.8x**, exact) / 17.2 ms -> 7.2 ms (**2.4x**, rel L2 4.4e-7).
+* `make_pack.sh` writes `cuda13-ort-<ver>` / `cuda12-ort-<ver>` matching `acceleration_settings.dart`, and the Linux plugin implements `profile`/`endProfiling`.

@@ -12,7 +12,7 @@ are called out explicitly.
 |---|---|---|---|
 | Built-in assistant, summaries, quiz, titles | Qwen 0.5B ... 14B (see 2.) | processor, always | no: text models decode one token at a time, and the Qwen3.5 operators are not in MIGraphX or OpenVINO |
 | Handwriting reader | GLM-OCR: vision (8-bit 430 MB, or 4-bit `vision-web.onnx` 261 MB), text 4-bit 310 MB, words 91 MB (`nfa04/glm-ocr-onnx`) | vision network may use the accelerator, the text model never | see 4. |
-| Formula reader | TexTeller encoder 88 MB + decoder 229 MB (`nfa04/texteller-onnx-8bit`); pix2text as the older choice | encoder may use the accelerator | works on MIGraphX with the installed 8-bit file: 148 ms (an fp32 file 111 ms, the processor 320 ms with fp32); first compile 3 min, then cached. The AMD runtime's own processor build lacks `ConvInteger`, so this file cannot fall back to the processor there |
+| Formula reader | TexTeller encoder 88 MB + decoder 229 MB (`nfa04/texteller-onnx-8bit`); pix2text as the older choice | encoder may use the accelerator | works on MIGraphX with the installed 8-bit file: 148 ms (an fp32 file 111 ms, the processor 320 ms with fp32); first compile 3 min, then cached. The AMD runtime's own processor build lacks `ConvInteger`, so this file cannot fall back to the processor there. On CUDA (Tesla T4, ORT 1.28.3): `encoder-gpu.onnx` runs 99.9% on CUDA at **21.4 ms** (full T4, 125x vs CPU); no new Hugging Face upload needed — strictly when `onnxReportedAccelerator() == OrtProvider.CUDA`, `onnxPrepareForCuda()` rewrites the published `encoder.onnx` to `MatMulNBits` + `DequantizeLinear` + `Conv` (**57.2 ms / 52.8x**, 0 `Memcpy`, CUDA vs CPU 0.00004), leaving CPU and all other runtimes untouched |
 | Scan OCR | PaddleOCR detector + recogniser per language (`monkt/paddleocr-onnx`) | both may use the accelerator | not tried |
 | Background removal | u2netp 5 MB | may use the accelerator | not tried |
 | Dictation | Whisper tiny/base (`onnx-community`) | encoder may use the accelerator, decoder not | encoder (fp32, no quantised ops) 70 ms on MIGraphX against 200 ms on the processor for 30 s of audio; first compile 1 min, cached |
@@ -52,7 +52,8 @@ Each feature has its own `ModelFilesService` subclass (download, progress, folde
   texts (needed for MIT and Apache-2.0), and AMD's MIGraphX package licence was not read.
 * **Verified** (780M, MIGraphX): a 12-layer MLP 3x faster; TexTeller encoder compiles in about 3 min, then is cached;
   GLM vision fp32 1.4 s against 1.8-2.1 s on the CPU; **GLM vision fp16 0.24-0.35 s** (about 6x); compile 4-5 min per input size.
-* **Not verified:** CUDA and OpenVINO packs (never run), a GTX 1050 Mobile (Pascal; may lack kernels in current builds), CoreML, NNAPI.
+* **Verified** (Colab Tesla T4, CUDA 13.0, ORT 1.28.3): `vision-gpu.onnx` 17-23x across dynamic shapes (`10x16`/`10x32`/`10x48`), `vision.onnx` (`MatMulNBits`) 8.4-11x, `encoder-gpu.onnx` 21.4 ms (**125x**), published `encoder.onnx` rewritten CUDA-only via `onnxPrepareForCuda()` **57.2 ms (52.8x)** with 0 `Memcpy`, Whisper tiny encoder 6.8x, PaddleOCR det/rec 4.8x/2.4x. Linux `profile`/`endProfiling` implemented in `flutter_onnxruntime`.
+* **Not verified:** OpenVINO packs (never run), a GTX 1050 Mobile (Pascal; may lack kernels in current builds), CoreML, NNAPI.
 
 ## 4. Why the AMD path is not usable yet
 
