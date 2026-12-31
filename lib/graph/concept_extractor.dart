@@ -531,6 +531,20 @@ Map<int, ConceptVerdict> parseConceptChecks(String text, List<ConceptRelationRow
   return (relations: out, turned: turned, madeIsA: madeIsA, dropped: dropped, unanswered: unanswered);
 }
 
+/// [relations] after the second look, with "part of" and "example of" whose quote has no word that says so (see [saidPartOf]) made
+/// "related to": the look was asked which way round such a statement goes, and takes one of them more often than the words allow. It
+/// runs after the look, which turns many of them into a right "is a". The two need not both be in the quote, as the look found them
+/// connected, but the limits of "related to" hold, and where one bites these go before the others. [made] counts them all.
+({List<ConceptRelationRow> relations, int made}) demoteUnsaid(List<ConceptRelationRow> relations) {
+  bool unsaid(ConceptRelationRow r) =>
+      (r.kind == ConceptRelation.partOf && !saidPartOf(r.from, r.to, r.quote)) || (r.kind == ConceptRelation.exampleOf && !saidExampleOf(r.from, r.to, r.quote));
+  final all = [for (final r in relations) unsaid(r) ? ConceptRelationRow(noteId: r.noteId, page: r.page, from: r.from, kind: ConceptRelation.relatedTo, to: r.to, quote: r.quote) : r];
+  final demoted = [for (var i = 0; i < all.length; i++) if (!identical(all[i], relations[i])) all[i]];
+  if (demoted.isEmpty) return (relations: relations, made: 0);
+  final kept = Set<ConceptRelationRow>.identity()..addAll(_fewRelated([...demoted, for (var i = 0; i < all.length; i++) if (identical(all[i], relations[i])) all[i]]));
+  return (relations: [for (final r in all) if (kept.contains(r)) r], made: demoted.length);
+}
+
 /// What the person is told when there is no model to find the concepts.
 String get noConceptWriterMessage => tr('Finding the concepts needs an AI model: set one up in the Settings (on this device, or a service).');
 
@@ -590,7 +604,7 @@ class ConceptExtractor {
   int unreadWindows = 0;
 
   /// What became of the relations that were looked at again, in the runs of this extractor.
-  int checkedRelations = 0, turnedRelations = 0, madeIsARelations = 0, droppedRelations = 0, unansweredRelations = 0;
+  int checkedRelations = 0, turnedRelations = 0, madeIsARelations = 0, madeRelatedRelations = 0, droppedRelations = 0, unansweredRelations = 0;
 
   /// The lines the quote itself spoke against (see [gateConcepts]).
   int unclearRelations = 0, negatedRelations = 0;
@@ -683,7 +697,9 @@ class ConceptExtractor {
       madeIsARelations += checked.madeIsA;
       droppedRelations += checked.dropped;
       unansweredRelations += checked.unanswered;
-      found = (mentions: found.mentions, relations: checked.relations);
+      final said = demoteUnsaid(checked.relations);
+      madeRelatedRelations += said.made;
+      found = (mentions: found.mentions, relations: said.relations);
     }
     return _keep(id, hash, found.mentions, found.relations, cancel);
   }

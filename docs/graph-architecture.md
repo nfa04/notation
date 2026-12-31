@@ -134,6 +134,10 @@ its quote, then a choice of the statement as it was read (always first), the sam
 note has windows, so reading a note takes at most two requests for each of its windows (which is what the dialogs say and the background
 reading counts). If the request fails or is stopped, nothing of the note is kept.
 
+**After the look**, *part of* and *example of* keep their kind only if the quote has a word that says so beside the two names (*part*,
+*consists*, *step*, *Teil-*, *besteht*, *hat* ...; *example*, *such as*, *Beispiel* ...; in the five languages, `concept_names.dart`).
+Otherwise they become *related to*: under its limits, and before the other *related to* where a limit bites (`demoteUnsaid`).
+
 **Merging** (`concept_merge.dart`, pure and repeatable). Mentions are one concept by their name, without case, accents and punctuation; a
 plural joins its singular only where the singular is written too; an abbreviation written beside a name joins it; what a note calls by
 another name joins it, unless the person said no. One name with

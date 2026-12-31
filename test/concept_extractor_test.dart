@@ -293,6 +293,46 @@ R | Heap | is a | Heaps | Heaps are used for priority queues
     expect(said(right, 'R | Queue | example of | Abstract data type | $right'), [('Queue', ConceptRelation.exampleOf, 'Abstract data type')]);
   });
 
+  ConceptRelationRow quoted(String from, ConceptRelation kind, String to, String quote) => ConceptRelationRow(noteId: 'n', from: from, kind: kind, to: to, quote: quote);
+  List<ConceptRelation> after(List<ConceptRelationRow> rows) => [for (final r in demoteUnsaid(rows).relations) r.kind];
+
+  test('"part of" and "example of" stay only where a word says so', () {
+    for (final (from, kind, to, quote) in [
+      ('Stack pointer', ConceptRelation.partOf, 'Stack', 'The stack pointer is part of every stack'),
+      ('Merge', ConceptRelation.partOf, 'Merge sort', 'Merge sort consists of splitting and merging'),
+      ('Liste', ConceptRelation.partOf, 'Quicksort', 'Quicksort arbeitet mit zwei Teillisten der Liste'),
+      ('Nœud', ConceptRelation.partOf, 'Arbre', 'Un arbre comprend au moins un nœud'),
+      ('Hashing', ConceptRelation.exampleOf, 'Trade-off', 'Hashing is an example of a trade-off'),
+      ('Heap', ConceptRelation.exampleOf, 'Baum', 'Bäume, zum Beispiel ein Heap'),
+      ('Pila', ConceptRelation.exampleOf, 'Estructura', 'Un ejemplo de estructura es la pila'),
+      ('Stack', ConceptRelation.exampleOf, 'Priority queue', 'Stacks can be implemented as particular kinds of priority queues'),
+    ]) {
+      expect(after([quoted(from, kind, to, quote)]), [kind], reason: quote);
+    }
+    for (final (from, kind, to, quote) in [
+      ('Buffer', ConceptRelation.partOf, 'Merge sort', 'Merge sort copies the buffer'),
+      ('Schlange', ConceptRelation.partOf, 'enqueue', 'enqueue zum Hinzufügen eines Objekts'),
+      ('Edge', ConceptRelation.exampleOf, 'Length', 'each edge has a length'),
+      // (the word is in a name)
+      ('Mitotic phase', ConceptRelation.partOf, 'Cell cycle', 'The cell cycle and the mitotic phase'),
+      ('Teile und herrsche', ConceptRelation.partOf, 'Mergesort', 'Mergesort folgt Teile und herrsche'),
+    ]) {
+      expect(after([quoted(from, kind, to, quote)]), [ConceptRelation.relatedTo], reason: quote);
+    }
+    // (what the look made "is a" is left alone)
+    final kind = quoted('Heap', ConceptRelation.partOf, 'Tree', 'a heap, a tree');
+    expect(after(applyConceptChecks([kind], {kind: ConceptVerdict.kind}).relations), [ConceptRelation.isA]);
+  });
+
+  test('a demoted relation keeps to the limits of "related to" and goes before the others', () {
+    final ordinary = [for (final to in ['B', 'C', 'D']) quoted('Heap', ConceptRelation.relatedTo, to, 'q')];
+    final demoted = quoted('Heap', ConceptRelation.partOf, 'E', 'q');
+    final out = demoteUnsaid([...ordinary, demoted]);
+    expect((out.made, out.relations.map((r) => r.to).toList()), (1, ['B', 'C', 'E']));
+    // (none where the two have another relation)
+    expect(after([quoted('Heap', ConceptRelation.isA, 'Tree', 'q'), quoted('Heap', ConceptRelation.partOf, 'Tree', 'q')]), [ConceptRelation.isA]);
+  });
+
   test('a relation word is never a name, and a doubled one is read as the second', () {
     final parsed = parseConcepts('R | Queue | is a | example of | Linear data structure | A queue is an example\n'
         'C | example of | concept | x | y\n'

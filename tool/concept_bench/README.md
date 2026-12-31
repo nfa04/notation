@@ -84,3 +84,6 @@ Then:
 
 It also prints how many lines of the model the gate dropped, and how many of them because the quote was not on the page. The bench looks
 for the quote in the whole note, the app in the part of the note the model was given, so the app can drop a few more than are counted.
+
+`stats.json` counts what became of the relations; `relationsMadeRelated` are the *part of* and *example of* made *related to* after the second
+look, because their quote had no word that says so (counted before the limits of *related to*).

@@ -151,6 +151,33 @@ bool _namedByBracket(String a, String b, String quote) {
   return false;
 }
 
+/// Words that say one thing is a piece of another, in the five languages of the app, as [conceptWords] has them.
+final _partWords = RegExp(r'(?<!\S)(?:' //
+    r'part|parts|contain\w*|consist\w*|compos\w*|compris\w*|includ\w*|component\w*|inside|within|made (?:up )?of|each(?: \S+){1,3} has|has (?:a|an|the)|have|phase\w*|step|steps|stage|stages|'
+    r'teil\w*|bestandteil\w*|besteh\w*|enthalt\w*|umfass\w*|innerhalb|\w*gliedert|schritt\w*|hat|haben|gehor\w*|'
+    r'partie|parties|comprend\w*|contien\w*|contenir|constitue\w*|etape|etapes|linterieur|'
+    r'parte|partes|consta|constan|compuest\w*|compone\w*|contiene\w*|contener|incluy\w*|incluir|dentro|paso|pasos|etapa|etapas|fase|fases|tiene|tienen|'
+    r'parti|contengono|allinterno|passo|passi|fasi|tappa|tappe|hanno|ha (?:un|una|uno|il|la)'
+    r')(?!\S)');
+
+/// Words that say one thing is an example of another.
+final _exampleWords = RegExp(r'(?<!\S)(?:example\w*|instance\w*|such as|e g|including|beispiel\w*|z b|etwa|exemple\w*|telle?s? que|notamment|ejemplo\w*|tal(?:es)? como|esempio|esempi)(?!\S)');
+
+/// The words of [quote] outside the names [a] and [b]: "mitotic phase" at an end says nothing of a phase.
+String _outsideNames(String a, String b, String quote) {
+  final t = _tokens(quote);
+  for (final p in [..._places(t, a), ..._places(t, b)]) {
+    t.fillRange(p.start, p.end, '_');
+  }
+  return t.join(' ');
+}
+
+/// Whether [quote] has a word that says [a] is part of [b] (or the other way round), beside their names.
+bool saidPartOf(String a, String b, String quote) => _partWords.hasMatch(_outsideNames(a, b, quote));
+
+/// Whether [quote] has a word that says [a] is an example of [b], beside their names, or says that it is a kind of it.
+bool saidExampleOf(String a, String b, String quote) => _exampleWords.hasMatch(_outsideNames(a, b, quote)) || saidKindOf(a, b, quote);
+
 /// Whether the words of [name] stand together in [quote].
 bool namedInQuote(String name, String quote) => _places(_tokens(quote), name).isNotEmpty;
 
