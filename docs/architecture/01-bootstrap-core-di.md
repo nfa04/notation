@@ -322,14 +322,15 @@ A jump is the note (put on screen by the shell) and, when there is a place in it
 | `spaced_repetition.dart` | `Recall { again(1), hard(2), good(3), easy(4) }`, `CardSchedule` (startingEase 2.5, minEase 1.3, learning step 10m / hardStep 15m, JSON `i/e/r/l/due/s/d/last`, auto-upgrades legacy SM-2 schedules to FSRS on next review). |
 | `cloze.dart` | `clozePattern` (`{{c1::answer::hint}}`), `hasCloze`, `clozeNumbers`, `clozeSides`, `clozeFaces`, `hideAsCloze`, `clozeAround`. |
 | `card_stats.dart` | `CardStats { unseen, seen, due, weak, total }`. |
-| `lock_crypto.dart` | `LockKdf` (`pbkdf2` or `argon2id`, `standardArgon2id`: 19456 KiB / 2 passes / 1 lane), `randomBytes`, `deriveKey`, `deriveKeyWithKdf`, `passcodeVerifier` (`'verify:$passcode'`), AES-256-GCM `encrypt`/`decrypt` with `aad`, constant-time `sameBytes`. Runs via `runApart` unless `platformPbkdf2On` or `platformCryptoOn && len <= 4 MiB`. |
+| `lock_crypto.dart` | `LockKdf` (`pbkdf2` or `argon2id`, `strongArgon2id`: 47104 KiB / 2 passes / 1 lane, `standardArgon2id`: 19456 KiB in a browser; computed by libsodium, `argon2_native_io.dart`, else in Dart), `randomBytes`, `deriveKey`, `deriveKeyWithKdf`, `passcodeVerifier` (`'verify:$passcode'`), AES-256-GCM `encrypt`/`decrypt` with `aad`, constant-time `sameBytes`. Runs via `runApart` unless `platformPbkdf2On` or `platformCryptoOn && len <= 4 MiB`. |
 | `native_crypto.dart` | `platformCryptoOn`, `platformPbkdf2On` (Android only, `platformCryptoMostBytes = 4 MiB`). |
 | `pbkdf2_native_{io,web}.dart` | Linux OpenSSL FFI (`libcrypto.so.3/1.1/.so`: `PKCS5_PBKDF2_HMAC` + `EVP_sha256`); web stub returns `false`/`null`. |
+| `argon2_native_{io,web}.dart` | Argon2id by libsodium (`crypto_pwhash`); null where the Dart code has to do it, always in a browser. |
 | `page_moves.dart` | `PageMove`, `PageMoves` (`sameLiveMove = 10 min`), `pageMapBetween`, `pageMapOf` — maps historical page references across insertions/deletions/reorders. |
 | `new_id.dart` | `newTimedId()` — base36 timestamp + 64 random bits hex. |
 | `data_plot_blocks.dart` | `withoutDataPlots(String)` blanks `dataplot` fenced blocks preserving byte offsets/newlines. |
 | `quote_keys.dart` | `quoteHeadingsPrefix` (`'quote_headings:'`), `quoteTextPrefix` (`'quote_text:'`), `quoteContentNote(key)`. |
-| `setting_registry.dart` | `settingKeys`: every `settings` key or prefix declared once as a `SettingKey` (`synced`, `SettingBackup` `kept` / `never` / `keptUnlessSecretName`, one line of what it is); `settingKeyFor(key)`. A new key must be added here (`test/core/setting_registry_test.dart` searches `lib/`). |
+| `setting_registry.dart` | `settingKeys`: every `settings` key or prefix declared once as a `SettingKey` (`synced`, `SettingBackup` `kept` / `never` / `keptUnlessSecretName`, one line of what it is); `settingKeyFor(key)`. What a person made is a `DocumentKind` in `documentKinds` (see [volume 02](02-data-schema-and-storage.md)). A new key must be added here (`test/core/setting_registry_test.dart` searches `lib/`). |
 | `setting_policy.dart` | `SettingPolicy` & `SettingScope` (`synced`, `local`, `secret`) — answers `syncedSetting()` and `isSecretSetting()` from the registry. An undeclared key never syncs and is not written into a backup. |
 | `content_text.dart` | 1-line re-export of `packages/notation_content/lib/core/content_text.dart` (`contentTr`, `contentTranslator`, `contentLog`). |
 

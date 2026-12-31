@@ -211,7 +211,7 @@ class CourseRepository extends ChangeNotifier {
   }
 
   Future<void> load() async {
-    final all = await settings.allWhere((k) => k.startsWith(keyPrefix) || k.startsWith(linkPrefix) || k.startsWith(handInPrefix));
+    final all = {...await settings.under(keyPrefix), ...await settings.under(linkPrefix), ...await settings.under(handInPrefix)};
     final handed = <String, Set<String>>{};
     final out = <String, Course>{};
     final links = <String, PlanLink>{};

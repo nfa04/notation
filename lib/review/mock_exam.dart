@@ -387,7 +387,8 @@ class MockExamRepository {
 
   MockExamRepository(this.settings);
 
-  Future<void> save(MockExam e) => settings.set('$keyPrefix${e.id}', jsonEncode(e.toJson()));
+  /// Keeps [e]. [since], when given, is the exam as whoever saves it last had it: what changed elsewhere meanwhile then stays.
+  Future<void> save(MockExam e, {MockExam? since}) => settings.set('$keyPrefix${e.id}', jsonEncode(e.toJson()), since: since == null ? null : jsonEncode(since.toJson()));
 
   /// Leaves a line that says the exam is gone, so that the other devices learn of it (older versions read it as no exam).
   Future<void> markRemoved(String id) => settings.set('$keyPrefix$id', jsonEncode({'id': id, 'removed': true}));
@@ -404,7 +405,7 @@ class MockExamRepository {
 
   /// All of them, the latest first; those of [courseId] when given.
   Future<List<MockExam>> all({String? courseId}) async {
-    final rows = await settings.allWhere((k) => k.startsWith(keyPrefix));
+    final rows = await settings.under(keyPrefix);
     final out = <MockExam>[];
     for (final v in rows.values) {
       try {

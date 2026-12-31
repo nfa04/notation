@@ -301,7 +301,7 @@ class NoteLockService extends ChangeNotifier {
   final Map<String, Future<void>> _queuedRefresh = {};
 
   NoteLockService(this.repository, this.files, {DeviceAuth? deviceAuth, PassphraseVault? vault, this.onSealed, int? iterations, LockKdf? kdf, int writtenAad = LockRow.writtenAad, DateTime Function()? clock, this.refreshEvery = const Duration(seconds: 20)})
-      : _kdf = kdf ?? (iterations != null ? LockKdf.pbkdf2(iterations) : LockKdf.standardArgon2id),
+      : _kdf = kdf ?? (iterations != null ? LockKdf.pbkdf2(iterations) : LockKdf.forNewLocks(web: kIsWeb)),
         _writtenAad = writtenAad,
         _clock = clock ?? DateTime.now,
         deviceAuth = deviceAuth ?? LocalDeviceAuth(),
@@ -336,7 +336,7 @@ class NoteLockService extends ChangeNotifier {
       debugPrint('NoteLockService.startup failed cutting off the log: $e');
     }
     try {
-      final rows = await repository.settings.allWhere((k) => k.startsWith(_guessKey));
+      final rows = await repository.settings.under(_guessKey);
       for (final e in rows.entries) {
         final id = e.key.substring(_guessKey.length);
         final g = _decodeGuess(e.value.value);

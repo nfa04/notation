@@ -7,7 +7,9 @@ import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint, mapEqua
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/field_merge.dart';
 import '../core/setting_policy.dart';
+import '../core/setting_registry.dart';
 import '../data/knowledge_repository.dart' show SavedGraph;
 import '../data/automation_rules.dart';
 import '../data/brush_library.dart';
@@ -861,6 +863,9 @@ class SyncLibrary {
   /// With [lazy] (a browser that is here for a while only, see `DeviceSyncService.temporary`) a note that is not here yet is only listed
   /// (title, place and times, no content - see [applyNote]), and its content is asked for when the person opens it ([request]).
   /// The note [asked] is planned for although an editor has it open (the editor asked for it itself, see [applyNote]).
+  /// Whether documents are merged field by field with what another sends (a shared place is not: see `ScopedSyncLibrary`).
+  bool get mergesDocuments => true;
+
   Future<SyncPlan> plan(String peer, String me, SyncManifest theirs, {bool lazy = false, String? asked}) async {
     final mine = await manifest();
     final stubs = lazy ? await stubIds() : const <String>{};
@@ -1028,6 +1033,12 @@ class SyncLibrary {
         continue;
       }
       final c = Hlc.compare(r.hlc, l.hlc);
+      // (a document that is merged field by field may hold something new also when it is the older one)
+      final shape = mergesDocuments ? documentKindFor(r.key)?.shape : null;
+      if (shape != null && value != l.value && mergeDocuments(shape, l.value, l.hlc, value, r.hlc) != null) {
+        plan.settings.add(r.key);
+        continue;
+      }
       // (the list of automation rules is read into the rules, never put in their place: also an older one may hold a rule that is not
       // here, from a device that knows only the list)
       if (r.key == AutomationRules.listKey) {
@@ -1160,7 +1171,7 @@ class SyncLibrary {
 
   Future<SyncSettingValue?> settingValue(String key) async {
     if (!syncedSetting(key)) return null;
-    final v = (await settings.allWhere((k) => k == key))[key];
+    final v = await settings.versioned(key);
     if (v == null) return null;
     final value = await (await outgoing()).setting(key, v.value);
     return value == null ? null : SyncSettingValue(key, value, v.changedAt, hlc: v.hlc);
@@ -1243,8 +1254,12 @@ class SyncLibrary {
     if (!syncedSetting(s.key)) return;
     if (quoteContentNote(s.key) case final note? when (await LockedStudy.closedNotes(_db)).contains(note)) return;
     if (s.key == AutomationRules.listKey) return AutomationRules(settings).take(s.value, s.at, hlc: s.hlc);
-    final value = await (await outgoing()).keepLocal(s.key, s.value, await settings.get(s.key));
-    await settings.setFromSync(s.key, value, s.at, hlc: s.hlc);
+    final mine = await settings.versioned(s.key);
+    final shape = documentKindFor(s.key)?.shape;
+    final merged = shape == null || mine == null ? null : mergeDocuments(shape, mine.value, mine.hlc, s.value, s.hlc);
+    final value = await (await outgoing()).keepLocal(s.key, merged?.value ?? s.value, mine?.value);
+    if (merged != null && value == mine!.value && merged.hlc == mine.hlc) return;
+    await settings.setFromSync(s.key, value, merged == null ? s.at : Hlc.ms(merged.hlc), hlc: merged?.hlc ?? s.hlc);
     if (s.key.startsWith(AutomationRules.prefix)) await AutomationRules(settings).publish();
     // (a brush that came from another device is drawn with from now on)
     if (s.key.startsWith(BrushLibrary.keyPrefix)) await BrushLibrary(settings).load();

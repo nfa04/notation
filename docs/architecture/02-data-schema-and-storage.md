@@ -720,6 +720,35 @@ sequenceDiagram
 
 ---
 
+### Documents in `settings` (`documentKinds`)
+
+What a person made and is kept as JSON under a prefix of `settings` is a *document*. Each kind is declared once in `documentKinds` (`lib/core/setting_registry.dart`): prefix, `synced`, `DocumentRemoval`, `DocumentMerge`, the member naming its form, `namesPictures`, and what it `holds` of notes, which is required:
+
+| `Holds` | Meaning | Who goes by it |
+| --- | --- | --- |
+| `HoldsNothing` | no words and no picture of a note | |
+| `KeyedByNote(ofNotes)` | the whole value is words of one note | `LockedOutgoing.setting` leaves it out |
+| `Embeds(exam or plan)` | parts of the value are of notes | `LockedOutgoing` strips and keeps them, `open_notes_copy`, `referencedPictures` |
+| `SealedOnDevice` | stays here, encrypted by `HiddenText` when it drew on a locked note | `HiddenText` |
+
+**Reading them.** `SettingsRepository.under(prefix)` and `withPrefix` ask for a range of keys (`afterPrefix`), so that only those rows are read; `versioned(key)` reads one. `allWhere(include)` reads the whole table and is for what goes through all of it. `readAhead` leaves out the kinds marked `large`: they are read when asked for.
+
+**Merging field by field (`lib/core/field_merge.dart`).** For a kind with `DocumentMerge.fields` two versions of one document are put together, not replaced. Its `DocumentShape` names the collections whose items are fields of their own (`lists` of objects with an `id`, `sets`, `maps`) and the `writeOnce` numbers; a list whose items have no id is one field.
+
+- The clocks travel inside the value as `_c`: `b` the version of every field not listed, `f` the fields that differ from it (a listed field that is not there was removed), `o` when each list item was added, `h` a hash of the content. `SettingsRepository.set` writes them by comparing with what was there.
+- A version of the app without `_c` relays the string as it is. One that edits writes the value without it, or with a hash that no longer fits: then every field and every absence is as of the version of the value.
+- `mergeDocuments` is a join: the later field wins, a field that is there beats an absence of the same time, and the order of arrival does not matter. Both devices come to the same text and version.
+- A value that says the document was removed is not merged: the later one is taken as a whole. So a document brought back after a removal can lack a field edit that was made at the same time on a third device.
+- At most `maxRemovals` (200) removed fields are noted in a value; an older removal can be undone by a copy that still has the thing.
+- A new list item goes by when it was added, so lists are in that order after a merge.
+
+Merged kinds: courses (parts, plans), timetables (slots, kept in the order of the week) and practice exams (`q`, `answers`, `pics`, `marks` by question; `flags`, `made`; `start` and `end` are set once and the earlier stays, so a hand-in is never undone; an answer given on a device that had not yet heard of the hand-in is kept).
+
+- A writer that stays open while its document can be merged passes what it had (`save(..., since:)`, the exam screen): only its own edits are written.
+- A lock takes parts out and brings them back with `setWithoutStamp` / `rewriteDocument`, so this is noted neither as a removal nor as an edit. `LockedOutgoing` drops the clocks of what it strips, and `keepLocal` does not bring back what the incoming value says was removed. A shared place does not merge: what a shared course carries is taken as a whole, without clocks (`ScopedSyncLibrary.mergesDocuments`).
+
+The reasons against a table of their own are in [decision 0010](../decisions/0010-documents-stay-in-settings.md).
+
 ## 4. `.notation` Archive Format, `ContentStore`, `FileGc` & Library Backup
 
 ### `.notation` Archive Format (`packages/notation_content/lib/data/note_file.dart`, `lib/data/note_file_service.dart`)

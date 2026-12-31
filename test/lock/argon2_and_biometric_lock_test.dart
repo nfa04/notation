@@ -236,6 +236,33 @@ void main() {
       expect((await repo.loadNote(id))!.documentText, 'Argon2id protected body');
     });
 
+    test('a lock with the baseline parameters opens and is raised, keeping its data key; a wrong secret raises nothing', () async {
+      final vault = _PresenceVault();
+      final before = NoteLockService(repo, files, deviceAuth: _Device(), vault: vault, kdf: LockKdf.standardArgon2id);
+      final id = await createSampleNote();
+      await before.lockEncrypted(id, 'correct horse', allowDevice: true);
+      final kept = vault.kept[id];
+
+      final now = NoteLockService(repo, files, deviceAuth: _Device(), vault: vault);
+      expect(await now.unlock(id, 'wrong horse'), isFalse);
+      expect((await repo.locks.lockRow(id))!.kdf, 'argon2id:19456:2:1');
+      expect(await now.unlock(id, 'correct horse'), isTrue);
+      expect((await repo.locks.lockRow(id))!.kdf, 'argon2id:47104:2:1');
+      expect('${NoteLockService.keyPrefix}${base64.encode(now.debugKeyFor(id)!)}', kept);
+      await now.seal(id);
+      final sealed = SealedLock.decode(SealedLock.encode((await repo.locks.lockRow(id))!))!;
+      expect(sealed.kdf, 'argon2id:47104:2:1');
+      expect(await now.unlock(id, 'correct horse'), isTrue);
+    });
+
+    test('a browser stays at the baseline and lowers no stronger lock', () {
+      expect(LockKdf.forNewLocks(web: true), LockKdf.standardArgon2id);
+      expect(LockKdf.forNewLocks(web: false), LockKdf.strongArgon2id);
+      expect(LockKdf.strongArgon2id.isWeakerThan(LockKdf.forNewLocks(web: true)), isFalse);
+      // (and within what 0.3.x reads)
+      expect(LockKdf.tryParse(LockKdf.strongArgon2id.encode(), 2), LockKdf.strongArgon2id);
+    });
+
     test('transparently upgrades legacy PBKDF2 lock to Argon2id on unlock', () async {
       final vault = _PresenceVault();
       final legacyService = NoteLockService(repo, files, deviceAuth: _Device(), vault: vault, iterations: 1000);
