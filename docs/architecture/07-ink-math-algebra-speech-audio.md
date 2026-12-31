@@ -172,7 +172,7 @@ sequenceDiagram
 - **TTS & playback (`read_aloud.dart`, `speakable_text.dart`, `sound_player.dart`):** `flutter_tts` on Android/iOS/macOS/Windows; `spd-say`/`espeak-ng`/`espeak` on Linux; `just_audio` (Android/iOS/macOS/web) or `ffplay`/`paplay`/`aplay`/PowerShell (Linux/Windows).
 - **Audio marks (`sound_marks.dart` in `packages/notation_content/`):** `SoundMark(elementId, page, offsetMs)` and `SoundTimeline` (`span = 3s`, `hold = 30s`, `lead = 2s`). Stored in `note_audio` + `audio_marks`, synced independently via `AudioSync`.
 - **Transcripts (`lib/models/recording_transcript.dart`, `lib/transcript/`):** `RecordingTranscript` (`<sound>.transcript.json`, caps 8 MB / 200k lines) separates machine `HeardSegment`s from user `Correction`s. `parseCaptions` handles WebVTT, SRT, YouTube `json3`, XML.
-- **`pure_audio/` package:** Zero native code, zero ffmpeg, hardened via `GuardedByteSource` (768 kHz / 64 ch caps).
+- **`pure_audio/` package:** Zero native code, zero ffmpeg, hardened via `GuardedByteSource` (768 kHz / 64 ch caps, 128 MB `maxPieceBytes` for one piece of a file, 24 h `maxAudioSeconds` in `mono16k`; the transcript import reads at most 512 MB into memory). No platform decoder is used, see [decision 0005](../decisions/0005-own-audio-decoders.md).
   - Demuxers: MP4/M4A/MOV (incl. fragmented), Matroska/WebM/MKA, Ogg, WAV (PCM/float/A-law/mu-law), FLAC.
   - Codecs: AAC-LC, MP3 (MPEG-1/2/2.5 Layer III), Opus (full CELT/SILK/hybrid port of libopus 1.5.2), Vorbis I floor 1.
   - Used by `transcribe_media.dart`, `recording_transcriber.dart`, `media_decode_{io,web}.dart`, `media_source_{io,web}.dart`, `screens/transcript_import.dart`.

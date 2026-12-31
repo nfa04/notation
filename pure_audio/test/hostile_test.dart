@@ -329,4 +329,47 @@ void main() {
       expect(await s.read(95, 1 << 62), hasLength(5));
     });
   });
+
+  group('limits', () {
+    test('a single piece of a huge file that is bigger than any real one is refused, not read', () async {
+      final s = GuardedByteSource(_Huge());
+      expect(s.read(0, maxPieceBytes + 1), throwsA(isA<AudioFormatException>()));
+      expect(await s.read(0, 10), hasLength(10));
+    });
+
+    test('more sound than the longest that is read ends with an AudioFormatException', () async {
+      // two hours of silence at 8000 Hz, a minute at a time
+      expect(mono16k(_Silence(120), maxSeconds: 3600).drain<void>(), throwsA(isA<AudioFormatException>()));
+      await mono16k(_Silence(2), maxSeconds: 3600).drain<void>();
+    });
+  });
+}
+
+/// A file of 4 GB that only says so.
+class _Huge implements ByteSource {
+  @override
+  int get length => 1 << 32;
+  @override
+  Future<Uint8List> read(int offset, int count) async => Uint8List(count);
+  @override
+  Future<void> close() async {}
+}
+
+class _Silence implements PcmSource {
+  final int minutes;
+  _Silence(this.minutes);
+  @override
+  String get codec => 'pcm';
+  @override
+  int get sampleRate => 8000;
+  @override
+  int get channels => 1;
+  @override
+  double? get seconds => null;
+  @override
+  Stream<List<Float64List>> blocks() async* {
+    for (var i = 0; i < minutes; i++) {
+      yield [Float64List(60 * sampleRate)];
+    }
+  }
 }

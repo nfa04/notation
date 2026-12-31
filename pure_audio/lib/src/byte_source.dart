@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'bits.dart';
+
 /// Where the bytes of a media file come from: read at any place, so that a big video is never held in memory as a whole.
 abstract class ByteSource {
   int get length;
@@ -44,7 +46,9 @@ class GuardedByteSource implements ByteSource {
   Future<Uint8List> read(int offset, int count) {
     if (offset < 0 || count <= 0 || offset >= _inner.length) return Future.value(Uint8List(0));
     final left = _inner.length - offset;
-    return _inner.read(offset, count > left ? left : count);
+    final want = count > left ? left : count;
+    if (want > maxPieceBytes) return Future.error(const AudioFormatException('A part of this file is too big to be read.'));
+    return _inner.read(offset, want);
   }
 
   @override
