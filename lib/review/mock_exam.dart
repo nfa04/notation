@@ -380,6 +380,27 @@ Future<MockExam> saveMockExam(CardRepository cards, MockExamRepository exams,
   return exam;
 }
 
+/// The saves of one open exam, one after the other. Each says what was edited since the last one that was written (a sync may have
+/// brought answers of another device meanwhile, which stay), so what a failed save did not keep is written by the next.
+class MockExamSaves {
+  final MockExamRepository exams;
+  MockExam _written;
+  Future<void>? _last;
+
+  MockExamSaves(this.exams, this._written);
+
+  Future<void> save(MockExam e) {
+    Future<void> write() async {
+      await exams.save(e, since: _written);
+      _written = e;
+    }
+
+    final done = _last?.then((_) => write()) ?? write();
+    _last = done.then((_) {}, onError: (_) {}); // (who asked is told; the next save runs all the same)
+    return done;
+  }
+}
+
 /// The mock exams, kept in the settings.
 class MockExamRepository {
   static const keyPrefix = 'mock_exam:';
