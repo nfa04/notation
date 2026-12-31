@@ -49,4 +49,17 @@ void main() {
       expect(SettingPolicy.excludedFromBackup(key), isFalse, reason: 'unexpected backup exclusion on synced key: $key');
     }
   });
+
+  test('what the person made is in the backup, whatever its name has in it', () {
+    for (final key in ['cite:passweg2019', 'cite:tokenization2021', 'cite:private2018', 'cite:pairwise2020', 'cite:identity2017', 'cite:secretan2015', 'cite:web_links', 'view:key']) {
+      expect(SettingPolicy.excludedFromBackup(key), isFalse, reason: key);
+      expect(SettingPolicy.scopeOf(key), SettingScope.synced, reason: key);
+    }
+    // (no prefix of these may cover what is a secret)
+    for (final prefix in SettingPolicy.syncedPrefixes) {
+      for (final secret in ['sync_', 'lock_guess', 'graph_background_', 'graph_from:', 'ice_relay', 'profile_id', 'ai_openai_key', 'caldav_password', 'mcp_token']) {
+        expect(secret.startsWith(prefix) || prefix.startsWith(secret), isFalse, reason: '$prefix and $secret');
+      }
+    }
+  });
 }

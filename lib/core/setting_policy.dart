@@ -112,10 +112,14 @@ class SettingPolicy {
 
   /// Whether [key] must be omitted from library backups (credentials, tokens, device identity, and `sync_*` state).
   ///
+  /// What the person made ([syncedPrefixes]) is never left out: the rest of such a key is a name or an id, not a word of the app, and
+  /// a citation of Passweg (`cite:passweg2019`) is no password.
+  ///
   /// Note: a handful of non-credential `sync_cloud_*` / `sync_signin_verifier` keys intentionally have both
   /// `isSynced(key) == true` and `excludedFromBackup(key) == true` so restoring a backup onto another profile never
   /// hijacks its cloud sync target or sign-in verifier.
   static bool excludedFromBackup(String key) {
+    if (syncedPrefixes.any(key.startsWith)) return false;
     final k = key.toLowerCase();
     return _secretPattern.hasMatch(k) ||
         _backupExcludedExact.contains(k) ||

@@ -189,6 +189,20 @@ void main() {
     expect(Directory('${root.path}/out').listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last), ['all.notationbackup']);
   });
 
+  test('a source whose key has the word of a secret in it is in the backup and comes back', () async {
+    final a = await _Lib.make('a', root);
+    final b = await _Lib.make('b', root);
+    const sources = {'cite:passweg2019': '{"title":"One"}', 'cite:tokenization2021': '{"title":"Two"}', 'cite:private2018': '{"title":"Three"}', 'cite:smith2020': '{"title":"Four"}'};
+    for (final e in sources.entries) {
+      await a.repo.settings.set(e.key, e.value);
+    }
+    await a.repo.settings.set('caldav_password', 'hunter2');
+    final summary = await a.backup.write('${root.path}/out/sources.notationbackup');
+    await b.backup.restore(summary.path);
+    expect(await b.repo.settings.withPrefix('cite:'), sources);
+    expect(await b.repo.settings.get('caldav_password'), isNull);
+  });
+
   test('a backup keeps the marks of a recording: the follow-along works after a restore', () async {
     final a = await _Lib.make('a', root);
     final b = await _Lib.make('b', root);
