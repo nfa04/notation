@@ -6,6 +6,7 @@
   "msg_page_n_9532a6e4": " (page {n})",
   "msg_pages_a_to_b_75a0d7f4": " (pages {a} à {b})",
   "msg_the_first_ones_are_shown_62d3fdc9": " (les premières sont affichées)",
+  "msg_tidying_the_notes_databa_a75ac10b": "Nettoyage de la base de notes, cette fois seulement. L’ouverture et l’enregistrement des notes peuvent attendre qu’il soit terminé.",
   "msg_title_improved_by_the_la_0254f463": "(titre amélioré par le modèle de langue)",
   "msg_too_many_requests_or_no_fc1d02cd": " (trop de requêtes, ou plus de crédit)",
   "msg_tag_is_taken_off_n_notes_e6e42607": "« #{tag} » est retirée de {n} notes. Les notes sont conservées.",

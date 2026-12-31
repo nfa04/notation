@@ -9,6 +9,7 @@ const Map<String, String> generatedFrenchTexts = <String, String>{
   ' (page {n})': ' (page {n})',
   ' (pages {a} to {b})': ' (pages {a} à {b})',
   ' (the first ones are shown)': ' (les premières sont affichées)',
+  'Tidying the notes database, this once. Opening and saving notes may wait until it is done.': 'Nettoyage de la base de notes, cette fois seulement. L’ouverture et l’enregistrement des notes peuvent attendre qu’il soit terminé.',
   ' (title improved by the language model)': '(titre amélioré par le modèle de langue)',
   ' (too many requests, or no credit left)': ' (trop de requêtes, ou plus de crédit)',
   '"#{tag}" is taken off {n} notes. The notes are kept.': '« #{tag} » est retirée de {n} notes. Les notes sont conservées.',

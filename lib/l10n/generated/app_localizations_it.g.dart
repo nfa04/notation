@@ -9,6 +9,7 @@ const Map<String, String> generatedItalianTexts = <String, String>{
   ' (page {n})': ' (pagina {n})',
   ' (pages {a} to {b})': ' (pagine da {a} a {b})',
   ' (the first ones are shown)': ' (sono mostrate le prime)',
+  'Tidying the notes database, this once. Opening and saving notes may wait until it is done.': 'Riordino del database delle note, solo questa volta. L’apertura e il salvataggio delle note potrebbero attendere la fine.',
   ' (title improved by the language model)': '(titolo migliorato dal modello linguistico)',
   ' (too many requests, or no credit left)': ' (troppe richieste, o credito esaurito)',
   '"#{tag}" is taken off {n} notes. The notes are kept.': '«#{tag}» viene tolta da {n} note. Le note restano.',

@@ -1,3 +1,4 @@
+import 'database_cleanup.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -215,6 +216,7 @@ class LockRepository {
       await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
       if (lock.mode != 0) {
         await NoteTextRepository.purgeNoteFts(txn, id, wasLocked: wasLocked);
+        await DatabaseCleanup.markDue(txn);
         await LinkRepository.deleteNoteLinks(txn, id);
       } else {
         await NoteTextRepository.reindexNoteFts(txn, id);

@@ -6,6 +6,7 @@
   "msg_page_n_9532a6e4": " (página {n})",
   "msg_pages_a_to_b_75a0d7f4": " (páginas de {a} a {b})",
   "msg_the_first_ones_are_shown_62d3fdc9": " (se muestran las primeras)",
+  "msg_tidying_the_notes_databa_a75ac10b": "Ordenando la base de datos de notas, solo esta vez. Puede que abrir y guardar notas tenga que esperar a que termine.",
   "msg_title_improved_by_the_la_0254f463": "(título mejorado con el modelo de lenguaje)",
   "msg_too_many_requests_or_no_fc1d02cd": " (demasiadas solicitudes, o sin saldo)",
   "msg_tag_is_taken_off_n_notes_e6e42607": "«#{tag}» se quita de {n} notas. Las notas se conservan.",

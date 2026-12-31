@@ -352,6 +352,11 @@ changed it, and otherwise once a week after the start. A phone that stopped the 
 such a run. A damaged database found by the weekly check is said in a note at the bottom of
 the window, with the advice to export a backup: the next start does not open a damaged file.
 
+**Tidying the database, once.** Deleted content is overwritten in the database file. In a library with a locked note the file is also
+written anew one time, at a moment when nothing is open or syncing; a note at the bottom of the window says so. It takes seconds, in a
+very large library minutes, during which opening and saving notes wait, and needs free space of about twice the database; without it,
+or when the app is closed meanwhile, it is done at a later start.
+
 **The crash log** (`lib/util/error_log.dart`) is on by default. When something goes wrong, a short note (time, version, platform, the error
 and where it happened, never what a note says) is kept in two small files on the device (256 KB at most, 20 lines to an entry). *Settings >
 General > About > Keep a crash log on this device* turns it off: nothing is written then and the existing log is cleared. While it is on, the

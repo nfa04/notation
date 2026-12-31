@@ -10,6 +10,7 @@ import 'package:notes/audio/wav.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/audio_repository.dart';
 import 'package:notes/data/bookmark_repository.dart';
+import 'package:notes/data/database_cleanup.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/note_text_repository.dart';
@@ -246,6 +247,7 @@ void main() {
       await repo.saveNote(n);
     }
     await locks.lockEncrypted(id, 'correct horse');
+    expect(await DatabaseCleanup.due(db), isTrue);
     final bytes = StringBuffer();
     for (final f in [File(p.join(dir.path, 'notes.db')), File(p.join(dir.path, 'notes.db-wal'))]) {
       if (await f.exists()) bytes.write(latin1.decode(await f.readAsBytes(), allowInvalid: true));

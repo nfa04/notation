@@ -9,6 +9,7 @@ const Map<String, String> generatedGermanTexts = <String, String>{
   ' (page {n})': ' (Seite {n})',
   ' (pages {a} to {b})': ' (Seiten {a} bis {b})',
   ' (the first ones are shown)': ' (die ersten werden angezeigt)',
+  'Tidying the notes database, this once. Opening and saving notes may wait until it is done.': 'Die Notizdatenbank wird einmalig aufgeräumt. Das Öffnen und Speichern von Notizen kann so lange warten.',
   ' (title improved by the language model)': ' (Titel vom Sprachmodell verbessert)',
   ' (too many requests, or no credit left)': ' (zu viele Anfragen oder kein Guthaben mehr)',
   '"#{tag}" is taken off {n} notes. The notes are kept.': '"#{tag}" wird von {n} Notizen entfernt. Die Notizen bleiben erhalten.',
