@@ -199,6 +199,8 @@ sequenceDiagram
 
 *(Note: RAG does **not** use SQLite FTS5 — it runs pure in-memory BM25 + vector cosine + RRF in `runApart()` when large. `conceptBoostOn` is currently `false` pending benchmark.)*
 
+While the app is idle `NoteKnowledge.indexInBackground` makes the passages of the notes that changed, a few at a time. A note it has seen as it is (its time, the version of its read text and the model) is not looked at again in that run of the app, and notes are not held in memory to find that out; once all are done, the newest ones are taken into memory.
+
 ---
 
 ## 5. Assistant, Agent Mode, `ReadingAgent`, `NoteAi` & Web Search

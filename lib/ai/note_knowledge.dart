@@ -269,12 +269,15 @@ class NoteKnowledge {
   }
 
   /// The passages of note [id], made now if there are none or the note has changed since. Returns how many there are.
-  Future<int> analyse(String id) async {
+  Future<int> analyse(String id) async => (await _analyse(id)).passages;
+
+  /// [analyse], and whether anything had to be made.
+  Future<({int passages, bool made})> _analyse(String id) async {
     final pieces = [for (final c in await passagesForSearch(_notes, id)) StoredChunk(c.page, c.where, c.text, null)];
     final model = _readBy;
     final hash = NoteSorter.hashOf(pieces.map((p) => '${p.label}|${p.text}').join('\n'));
     final state = await _notes.knowledge.chunkState(id);
-    if (state != null && state.textHash == hash && (state.model == model || model.isEmpty)) return pieces.length;
+    if (state != null && state.textHash == hash && (state.model == model || model.isEmpty)) return (passages: pieces.length, made: false);
 
     // (what the model has read before is not read again: a change of one line costs one passage, not the whole note)
     final kept = {if (model.isNotEmpty && state?.model == model) ..._vectorsOf(await _notes.knowledge.chunksOf(id))};
@@ -284,7 +287,7 @@ class NoteKnowledge {
       chunks.add(StoredChunk(p.page, p.label, p.text, model.isEmpty ? null : kept[vectorKey(texts[i])] ??= await _embedder.embed(texts[i])));
     }
     await _notes.knowledge.saveChunks(id, model, hash, chunks);
-    return chunks.length;
+    return (passages: chunks.length, made: true);
   }
 
   /// [text] read by the sentence model; null when there is none (the words alone decide then).
@@ -523,6 +526,8 @@ class NoteKnowledge {
   /// Forgets what is held in memory for the passages (a test, or after the notes were changed behind its back).
   void forgetIndex() {
     _index.clear();
+    _checked.clear();
+    _warmed = false;
     _epoch++;
   }
 
@@ -612,8 +617,18 @@ class NoteKnowledge {
   bool _indexing = false;
   int _left = 0;
 
-  /// Holds the passages of all notes in memory, and has the sentence model read up to [batch] notes it has not read as they are; with [pdf] it
-  /// first reads the text of the PDFs not read yet, so that it is part of what the notes say. Returns how many notes are left to do.
+  /// The notes the background has found read as they are (or has read), each as it was then: it looks at one again when it changed.
+  final Map<String, (DateTime, int, String)> _checked = {};
+
+  /// Whether the newest notes were taken into memory since the start (or since [forgetIndex]).
+  bool _warmed = false;
+
+  /// How many notes a round of the background looks at, at most, when there is nothing to make of them.
+  static const _checksPerRound = 50;
+
+  /// Has the sentence model read up to [batch] notes it has not read as they are; with [pdf] it first reads the text of the PDFs not
+  /// read yet, so that it is part of what the notes say. Notes that did not change are only looked at, and none is held in memory for
+  /// that; once, when all are done, the newest ones are taken into memory. Returns how many notes are left to look at.
   /// Meant to be called again and again while the app is idle (see [startIndexing]); it does nothing while another call is running.
   Future<int> indexInBackground({int batch = 5, bool pdf = true, bool Function()? stop}) async {
     if (_indexing) return _left;
@@ -627,20 +642,30 @@ class NoteKnowledge {
       }
       final model = _readBy;
       final open = [for (final n in await _notes.listNotes()) if (!n.locked) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-      final held = await _hold(open, model);
-      final unread = [for (final n in open) if (!(held[n.id]?.read ?? false)) n];
-      final todo = [for (final n in unread) if (_wanted.contains(n.id)) n, for (final n in unread) if (!_wanted.contains(n.id)) n];
+      (DateTime, int, String) asItIs(NoteSummary n) => (n.updatedAt, _textVersionOf(n.id), model);
+      final unchecked = [for (final n in open) if (_checked[n.id] != asItIs(n)) n];
+      final todo = [for (final n in unchecked) if (_wanted.contains(n.id)) n, for (final n in unchecked) if (!_wanted.contains(n.id)) n];
       _left = todo.length;
-      for (final n in todo.take(batch)) {
-        if (stop?.call() ?? false) break;
+      var made = 0, seen = 0;
+      for (final n in todo) {
+        if (made >= batch || seen >= math.max(batch, _checksPerRound) || (stop?.call() ?? false)) break;
+        final now = asItIs(n);
         try {
-          await analyse(n.id);
+          if ((await _analyse(n.id)).made) {
+            made++;
+            _index.remove(n.id);
+          }
         } catch (_) {
           break; // (the model went away: the next round tries again)
         }
-        await _hold([n], model, again: true);
+        _checked[n.id] = now;
         _wanted.remove(n.id);
         _left--;
+        seen++;
+      }
+      if (_left == 0 && !_warmed && !(stop?.call() ?? false)) {
+        _warmed = true;
+        await _hold(open.take(maxCachedNotes).toList(), model);
       }
       return _left;
     } finally {

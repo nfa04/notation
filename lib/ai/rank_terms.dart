@@ -34,7 +34,8 @@ List<String> rankTerms(String text) {
     final raw = m[0]!;
     var w = raw.toLowerCase();
     if (_accented.hasMatch(w)) w = w.replaceAllMapped(_accented, (a) => _accents[a[0]]!);
-    final number = RegExp(r'^\d').hasMatch(w);
+    final first = w.codeUnitAt(0);
+    final number = first >= 0x30 && first <= 0x39;
     // (IT, OS, US: written in capitals it is a name, whatever the word means otherwise)
     final name = raw.length >= 2 && raw.length <= 4 && raw == raw.toUpperCase() && raw != raw.toLowerCase();
     if (!number && !name && (w.length < 2 || _stop.contains(w))) continue;

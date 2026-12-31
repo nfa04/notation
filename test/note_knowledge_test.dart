@@ -332,6 +332,20 @@ void main() {
     expect((await knowledge.retrieve('Ribosomes make proteins', relevant: true)).passages.first.text, contains('Ribosomes'));
   });
 
+  test('the background holds no note to find out what changed, and takes the newest in once', () async {
+    final (repo, _, _, _) = await notes();
+    await repo.database.delete('notes', where: "title NOT IN ('Biology', 'Contract law', 'Holiday')");
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true, maxCachedNotes: 1);
+    expect(await knowledge.indexInBackground(batch: 100, pdf: false), 0);
+    expect(knowledge.cachedNoteCount, 1);
+    final held = knowledge.cachedNoteIds;
+    final read = embedder.calls;
+    expect(await knowledge.indexInBackground(batch: 100, pdf: false), 0);
+    expect(knowledge.cachedNoteIds, held);
+    expect(embedder.calls, read);
+  });
+
   test('a question reaches every note, also those the sentence model has not read, and reads nothing but itself', () async {
     final (repo, bio, _, _) = await notes();
     final old = await repo.createNote(title: 'Old');
