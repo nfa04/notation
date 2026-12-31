@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import 'dart:ui' show Color;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
@@ -9,12 +12,16 @@ import 'package:notes/ai/text_provider.dart';
 import 'package:notes/capture/capture_service.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_data.dart';
+import 'package:notes/data/note_file.dart';
+import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/text_sources.dart';
+import 'package:notes/devicesync/note_merge.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/extension_manifest.dart';
 import 'package:notes/extensions/notes_read_api.dart';
 import 'package:notes/models/canvas_models.dart';
+import 'package:notes/profile/user_profile.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_model.dart';
@@ -275,17 +282,76 @@ void main() {
       await db.insert('native_share_items', {'share_id': 's', 'kind': 'note', 'id': shared});
       expect(await textSourcesOf(repo, shared), {TextSource.shared});
 
-      final two = await repo.createNote(title: 'Two people');
-      final note = (await repo.loadNote(two))!;
-      note.textBoxes[0] = [
-        TextBoxWidgetModel(id: 'a', position: const Offset(10, 10), initialText: 'a', author: '0123456789abcdef:Ann'),
-        TextBoxWidgetModel(id: 'b', position: const Offset(10, 90), initialText: 'b', author: 'fedcba9876543210:Ben'),
-      ];
-      await repo.saveNote(note);
-      expect(await textSourcesOf(repo, two), {TextSource.shared});
-
       final clip = await CaptureService(repository: repo).clipSelection(url: Uri.parse('https://blog.example/x'), text: 'Some words');
       expect(await textSourcesOf(repo, clip.noteId), {TextSource.web});
+    });
+
+    const me = '1111111111111111', before = '2222222222222222', other = '3333333333333333';
+
+    Future<Set<TextSource>> noteBy(List<String> boxes, {List<String> strokes = const []}) async {
+      await repo.settings.set(UserProfile.idKey, me);
+      await repo.settings.set(UserProfile.nameKey, 'Ann');
+      await repo.settings.set(UserProfile.formerIdsKey, before);
+      final id = await repo.createNote(title: 'Written in');
+      final note = (await repo.loadNote(id))!;
+      note.textBoxes[0] = [for (final (i, a) in boxes.indexed) TextBoxWidgetModel(id: 'b$i', position: Offset(10, 10.0 + 80 * i), initialText: 'a', author: a)];
+      note.strokes[0] = [for (final a in strokes) DrawingStroke(color: const Color(0xff000000), width: 2, author: a, points: [const Offset(1, 1), const Offset(2, 2)])];
+      await repo.saveNote(note);
+      return textSourcesOf(repo, id);
+    }
+
+    test('own strokes by id beside an old entry with the name only are not shared', () async {
+      expect(await noteBy(['Ann'], strokes: ['$me:Ann']), isEmpty);
+    });
+
+    test('what was written under an id this profile had before is not shared', () async {
+      expect(await noteBy([], strokes: ['$before:Ann', '$me:Ann']), isEmpty);
+    });
+
+    test('a note only somebody else wrote in is shared', () async {
+      expect(await noteBy(['$other:Ben']), {TextSource.shared});
+      expect(await noteBy([], strokes: ['Ben']), {TextSource.shared});
+    });
+
+    test('the own name under another id is somebody else', () async {
+      expect(await noteBy([], strokes: ['$other:Ann', '$me:Ann']), {TextSource.shared});
+    });
+
+    test('a replaced id is kept by the profile', () async {
+      final profile = UserProfile(repo.settings.get, repo.settings.set);
+      await profile.load();
+      final first = profile.id;
+      await profile.adopt(me, 'Ann');
+      await profile.adopt(other, 'Ann');
+      await profile.adopt(other, 'Ann');
+      expect((await repo.settings.get(UserProfile.formerIdsKey))!.split(','), [first, me]);
+    });
+
+    Future<Uint8List> fileOf(String id) async => (await NoteFileService(repo).exportBytes(id))!;
+
+    test('the same mark made on two devices gives files with the same content', () async {
+      final id = await repo.createNote(title: 'Marked');
+      final unmarked = await fileOf(id);
+      await markTextSource(repo, id, TextSource.imported);
+      final one = await fileOf(id);
+      await repo.ai.delete(id, NoteAiRow.originKind, 'foreign:imported');
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await markTextSource(repo, id, TextSource.imported);
+      final two = await fileOf(id);
+      expect(noteContentDigest(two), noteContentDigest(one));
+      expect(sameNoteContent(one, two), isTrue);
+      expect(sameNoteContent(one, unmarked), isFalse);
+    });
+
+    test('a mark that only one side has survives a merge', () async {
+      final id = await repo.createNote(title: 'Marked');
+      final base = await fileOf(id);
+      await markTextSource(repo, id, TextSource.shared);
+      final marked = await fileOf(id);
+      for (final (local, theirs) in [(marked, base), (base, marked)]) {
+        final merged = NoteMerge.merge(base: base, local: local, theirs: theirs)!;
+        expect([for (final r in decodeNoteFile(merged.bytes).ai) r.key], ['foreign:shared']);
+      }
     });
 
     test('a mark is kept once and is no item of the note', () async {
