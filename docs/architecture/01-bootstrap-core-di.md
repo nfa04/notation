@@ -341,6 +341,7 @@ Note: `lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `ex
 
 ### Event Bus (`lib/events/`)
 - `EventBus` (`event_bus.dart`): `register`, `unregister`, `type`, `types`, `listen` (returns unsubscribe closure), `hold`/`release` for what happens before the listeners are there, sequential `emit` isolating handler exceptions. Types carry `EventType(id, label, {hasNote, hasEditor, internal})`; payloads are `AppEvent(type, {noteId, folderId, title, data, editor})`.
+- The bus is for automations and extensions; screens listen to `RepoChanges`. What happens to stored things reaches it from the repositories' own streams, which fire after the commit (`RepoChanges` itself is not a source: it also speaks of what a sync or a restore wrote, which rules do not run for).
 - 5 `event_sources.dart` producers:
   - `NoteEventSource` -> `'noteCreated'` (`notes.created`)
   - `IdleSource` (default `pause: 30s`) -> `'notePaused'` (`notes.saved`)
