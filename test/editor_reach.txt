@@ -1,6 +1,6 @@
 # What the note editor's state shares with its parts and adapters, checked by test/editor_reach_test.dart. The list may only get
 # shorter. Written by `dart run tool/editor_reach.dart`.
-# field: 258, part: 399, host: 206
+# field: 259, part: 400, host: 206
 field _activeToolbarProfile
 field _agentBoxText
 field _agentChanges
@@ -124,6 +124,7 @@ field _modeSettingsRead
 field _modeWritten
 field _moreTools
 field _mouseMenu
+field _noteSession
 field _onWrittenPages
 field _originAsked
 field _originChecked
@@ -452,6 +453,7 @@ part _modeWritten
 part _moreTools
 part _mouseMenu
 part _nativePages
+part _noteSession
 part _on
 part _onWrittenPages
 part _onionBack

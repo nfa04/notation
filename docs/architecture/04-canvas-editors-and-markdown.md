@@ -176,6 +176,7 @@ classDiagram
         +NoteDoc (lib/editor)
         +NoteUndo (lib/editor)
         +NoteSaver (lib/editor)
+        +NoteSession (lib/editor)
     }
     class Coordinators {
         +EditorExportCoordinator
@@ -253,6 +254,7 @@ stateDiagram-v2
 - **Undo/Redo (`lib/editor/note_undo.dart`):** `NoteUndo` owns the single `UndoStack` (`limit = 200`). Non-stroke content is noticed by comparing the note with `base` and kept as `NoteMeta` snapshots with structurally shared immutable `PageBoxesSnapshot`, `PageImagesSnapshot` and `PageHighlightsSnapshot` (unchanged pages reuse previous instances). `editor_undo.dart` holds the eraser and what the screen does after a step (selection, box layout, origin marks).
 - **Zoom & `PageList` (`editor_zoom.dart`, `page_list.dart`):** `PageList extends SliverVariedExtentList` with exact precomputed page `extents` and exact `estimateMaxScrollOffset()`. `_ZoomScrollPosition.moveWithZoom(to)` applies `correctPixels(to)` silently before layout, then notifies `BlockEditorState.pageResized()` post-frame. Hi-res PDF patches are scheduled 300 ms after zoom settles.
 - **Save & conflict copy (`lib/editor/note_saver.dart`):** `NoteSaver` owns the saves (one at a time, skipped when nothing is new) and tells the editor what to say. Debounced save with `[3, 10, 30]s` retry backoff and serialized `chain` (`EditorSaveController`). Conflict resolution reads `noteTimes` before `loadNote`, creates `<title> (conflict copy)` if `NoteDelta.digests` differ, and retries once (see [02-data-schema-and-storage.md](02-data-schema-and-storage.md)).
+- **Changes (`lib/editor/note_session.dart`):** `NoteSession` joins `NoteDoc`, `NoteUndo` and `NoteSaver`: `touched` (the save half of every `setState`), `commitStroke`, `commitErase` and `commitRemoval` (the steps of drawing and erasing), `edit` and `write` (the assistant's changes as one step) and `applyRemote` (a live session's changes, not a step to take back).
 
 ---
 

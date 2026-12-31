@@ -35,48 +35,9 @@ void debugRecordEditorMeta(State state) {
 
 /// Taking back and redoing drawing, erasing and moving, and every other change to the note.
 extension _EditorUndo on _FixedPageNoteEditorState {
-  /// Puts [removed] (taken out of their pages) back where they were.
-  void _putBack(List<({int page, int index, DrawingStroke stroke})> removed) {
-    final ordered = [...removed]..sort((a, b) => a.index.compareTo(b.index));
-    for (final r in ordered) {
-      final list = _strokesPerPage.putIfAbsent(r.page, () => []);
-      list.insert(r.index.clamp(0, list.length), r.stroke);
-    }
-  }
-
-  /// A step that took [removed] (and [boxes] and [images]) away: undone by putting them back.
-  void _pushRemoval(
-    List<({int page, int index, DrawingStroke stroke})> removed, {
-    List<({int page, int index, TextBoxWidgetModel box})> boxes = const [],
-    List<({int page, int index, ImageItem image})> images = const [],
-  }) {
-    if (removed.isEmpty && boxes.isEmpty && images.isEmpty) return;
-    final copy = List.of(removed), boxCopy = List.of(boxes), imageCopy = List.of(images);
-    _undoStack.push(UndoStep(
-      () {
-        _putBack(copy);
-        for (final r in boxCopy..sort((a, b) => a.index.compareTo(b.index))) {
-          final list = _textBoxesPerPage.putIfAbsent(r.page, () => []);
-          list.insert(r.index.clamp(0, list.length), r.box);
-        }
-        for (final r in imageCopy..sort((a, b) => a.index.compareTo(b.index))) {
-          final list = _imagesPerPage.putIfAbsent(r.page, () => []);
-          list.insert(r.index.clamp(0, list.length), r.image);
-        }
-      },
-      () {
-        for (final r in copy) {
-          _strokesPerPage[r.page]?.remove(r.stroke);
-        }
-        for (final r in boxCopy) {
-          _textBoxesPerPage[r.page]?.remove(r.box);
-        }
-        for (final r in imageCopy) {
-          _imagesPerPage[r.page]?.remove(r.image);
-        }
-      },
-    ));
-  }
+  /// A step that took [removed] (and [boxes] and [images]) away (see [NoteSession.commitRemoval]).
+  void _pushRemoval(List<RemovedStroke> removed, {List<RemovedBox> boxes = const [], List<RemovedImage> images = const []}) =>
+      _noteSession.commitRemoval(removed, boxes: boxes, images: images);
 
   void _commitErase() {
     _eraseLast = null; // (the next stroke of the eraser starts where it touches)
@@ -89,28 +50,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
     final removed = List.of(_erased);
     _erased.clear();
     _cutPieces.clear();
-    if (removed.isEmpty) return;
-    if (pieces.values.every((l) => l.isEmpty)) return _pushRemoval(removed);
-    // one step for the whole gesture: the lines it cut (and took) come back and the pieces go, or the other way round
-    _undoStack.push(UndoStep(
-      () {
-        for (final e in pieces.entries) {
-          _strokesPerPage[e.key]?.removeWhere(e.value.contains);
-        }
-        _putBack(removed);
-      },
-      () {
-        final at = <int, int>{}; // (the pieces go where the first of the lines they came from was)
-        for (final r in removed) {
-          at[r.page] = math.min(at[r.page] ?? r.index, r.index);
-          _strokesPerPage[r.page]?.remove(r.stroke);
-        }
-        for (final e in pieces.entries) {
-          final list = _strokesPerPage.putIfAbsent(e.key, () => []);
-          list.insertAll((at[e.key] ?? list.length).clamp(0, list.length), e.value);
-        }
-      },
-    ));
+    _noteSession.commitErase(removed, pieces);
   }
 
   void _commitStrokeMove() {
@@ -212,9 +152,6 @@ extension _EditorUndo on _FixedPageNoteEditorState {
   // ---- everything that is not a stroke: noticed a moment after it happened, and taken back as a whole
 
   NoteMeta _captureMeta([NoteMeta? previous]) => _undo.capture(previous);
-
-  /// Notes that something may have changed; a moment after the last change it is looked at (see [NoteUndo.soon]).
-  void _metaSoon() => _undo.soon();
 
   /// Looks at the note now: if something other than strokes changed since the last step, that is a step.
   void _flushMeta() => _undo.flush();

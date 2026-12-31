@@ -314,6 +314,7 @@ import 'editor/editor_ink_features.dart';
 import '../editor/editor_document_session.dart';
 import '../editor/note_doc.dart';
 import '../editor/note_saver.dart';
+import '../editor/note_session.dart';
 import '../editor/note_undo.dart';
 import 'editor/editor_math_coordinator.dart';
 import 'editor/editor_media_coordinator.dart';
@@ -1926,6 +1927,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       }
     },
   );
+  /// The ways a change is made to the note (see [NoteSession]).
+  late final NoteSession _noteSession = NoteSession(_doc, _undo, _saver, save: _saveNow, scheduleSave: _scheduleSave);
   EditorSaveController get _saveCtrl => _saver.ctrl;
   ValueNotifier<NoteSaveState> get _saveState => _saver.state;
   bool _refreshingFromStore = false;
@@ -2489,9 +2492,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   void _scheduleSave() {
     if (!_loaded) return;
-    _saver.changes++; // (the word changes only when something is really written: opening a note asks for saves that find nothing new)
-    _saveCtrl.scheduleDebounce(const Duration(milliseconds: 800), _saveNow);
-    _metaSoon(); // so is what changed that is not a stroke, for the undo button
+    _noteSession.touched();
     _originHeld();
     if (_inkFeatures.ink != null) {
       _inkCheckTimer?.cancel();
