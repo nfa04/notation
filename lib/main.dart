@@ -132,8 +132,8 @@ class NotationApp extends StatelessWidget {
           title: 'Notation',
           locale: AppLanguage.instance.locale,
           supportedLocales: AppLanguage.supportedLocales,
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
+          localizationsDelegates: [
+            if (AppLocalizations.delegate.isSupported(AppLanguage.instance.locale)) AppLocalizations.delegate, // (it has no texts for the language that stands in for a right-to-left one)
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,

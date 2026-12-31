@@ -47,7 +47,7 @@ Future<({NoteRepository repo, String id})> _assistantDoes(WidgetTester tester, v
   }
 
   await until(find.text(replies.contains('Changed.') ? 'Changed.' : 'Done.'));
-  await tester.pumpAndSettle();
+  await _finished(tester);
   return (repo: repo, id: id);
 }
 
@@ -63,7 +63,8 @@ AgentChanges _changes(WidgetTester tester) => debugAgentChanges(tester.state(fin
 
 const _replace = '<tool>{"name":"note.replaceText","args":{"find":"old","replacement":"new"}}</tool>';
 
-/// Until the assistant is done: after taking something back it reads the note as it is saved, which takes real time.
+/// Until the assistant is done: after its last words it looks up where the text it read is from, and after taking something back it reads
+/// the note as it is saved, which take real time.
 Future<void> _finished(WidgetTester tester) async {
   for (var i = 0; i < 100 && tester.hasRunningAnimations; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));

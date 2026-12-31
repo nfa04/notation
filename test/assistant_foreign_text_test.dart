@@ -349,7 +349,7 @@ void main() {
       await markTextSource(repo, id, TextSource.shared);
       final marked = await fileOf(id);
       for (final (local, theirs) in [(marked, base), (base, marked)]) {
-        final merged = NoteMerge.merge(base: base, local: local, theirs: theirs)!;
+        final merged = NoteMerge.merge(base: NoteMerge.slim(base)!, local: local, theirs: theirs)!;
         expect([for (final r in decodeNoteFile(merged.bytes).ai) r.key], ['foreign:shared']);
       }
     });

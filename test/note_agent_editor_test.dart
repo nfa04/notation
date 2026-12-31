@@ -108,6 +108,11 @@ void main() {
     }
 
     await until(find.text('Done: bold word, closed system, new title.'));
+    // (it then looks up where the text it read is from, in real time)
+    for (var i = 0; i < 100 && tester.hasRunningAnimations; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     await tester.pumpAndSettle();
 
     expect(await box(), '**Entropy** never decreases in an closed system.');

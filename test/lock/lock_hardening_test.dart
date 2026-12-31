@@ -12,6 +12,10 @@ import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/lock_repository.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/l10n/french.dart';
+import 'package:notes/l10n/german.dart';
+import 'package:notes/l10n/italian.dart';
+import 'package:notes/l10n/spanish.dart';
 import 'package:notes/lock/lock_crypto.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
@@ -113,9 +117,9 @@ void main() {
 
     test('the lock dialog warns that a short passcode is weak, for a passcode and not for a passphrase', () async {
       // (the dialog itself is covered by lock_ui_test; here only that the key text exists in every language)
-      for (final l in ['german', 'french', 'italian', 'spanish']) {
-        final src = File('lib/l10n/$l.dart').readAsStringSync();
-        expect(src.contains('A short passcode is easy to guess. For more safety, use a long passcode or a passphrase.'), isTrue, reason: l);
+      const text = 'A short passcode is easy to guess. For more safety, use a long passcode or a passphrase.';
+      for (final (l, texts) in [('german', germanTexts), ('french', frenchTexts), ('italian', italianTexts), ('spanish', spanishTexts)]) {
+        expect(texts[text], isNotEmpty, reason: l);
       }
     });
   });
