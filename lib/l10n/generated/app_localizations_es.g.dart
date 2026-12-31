@@ -7562,6 +7562,7 @@ const Map<String, String> generatedSpanishTexts = <String, String>{
   '{w} wide': '{w} de ancho',
   '{y} against {x}.': '{y} frente a {x}.',
   '“{title}” is fading. Go over it?': '«{title}» se está olvidando. ¿Repasarlo?',
+  'Settings this version does not know were left out ({names})': 'Se omitieron ajustes que esta versión no conoce ({names})',
 };
 
 /// Generated Spanish ICU plural entries (`one\u0000many` -> ICU MessageFormat).

@@ -112,7 +112,7 @@ class _Table {
 ///  - `note_versions`, `note_branches` and `note_refs` are not dumped as raw table JSONL: unlocked notes' histories travel via
 ///    `HistoryFiles.writeHistory` under `history/` (and are restored via `HistoryFiles.readHistory`).
 ///  - `citation_sources` (only a database upgraded from an old version has it; the sources are in the settings).
-///  - settings that are secrets or identity ([isSecretSetting]). Secrets themselves (CalDAV password, API keys, the data keys of locked
+///  - settings that are secrets or identity, or that no declaration covers ([isSecretSetting]). Secrets themselves (CalDAV password, API keys, the data keys of locked
 ///    notes, the keys and pairing of the device sync) live in the platform keystore and are never in the database, so are not here.
 ///    After a restore on a new device the sync has to be paired again and a locked note is opened with its passphrase.
 ///  - `audio_marks` and the sounds themselves travel in each note's file (as far as a note's file carries them).
@@ -143,9 +143,8 @@ const _tables = <_Table>[
   _Table('page_bookmarks', ['note_id', 'page_index'], time: ['created_at'], afterNotes: true),
 ];
 
-/// Whether a setting is a secret or says who this device is (it is not carried in a backup): a name with token, password, secret,
-/// credential, private, pairing, identity, verifier or key in it, the state of the device sync (`sync_`), the guesses at a lock, the
-/// ids of this device and profile and the links that cloud shares gave out.
+/// Whether a setting is not carried in a backup: a credential or token, what says who this device is, the state of the device sync, the
+/// guesses at a lock, the links that cloud shares gave out - and any key that is not declared (see `settingKeys`).
 bool isSecretSetting(String key) => SettingPolicy.excludedFromBackup(key);
 
 /// The whole library in one file, and back: every note (one `.notation` file each, written one at a time straight into the zip, so the
@@ -500,6 +499,7 @@ class LibraryBackup {
     var part = 0;
     final buffer = StringBuffer();
     var size = 0;
+    final unknown = <String>[];
     Future<void> flush() async {
       if (size == 0) return;
       await put('tables/${t.name}/${(part++).toString().padLeft(5, '0')}.jsonl', Uint8List.fromList(utf8.encode(buffer.toString())));
@@ -512,7 +512,10 @@ class LibraryBackup {
       if (rows.isEmpty) break;
       for (final r in rows) {
         last = r['_rid'] as int;
-        if (t.name == 'settings' && isSecretSetting(r['key'] as String)) continue;
+        if (t.name == 'settings' && isSecretSetting(r['key'] as String)) {
+          if (SettingPolicy.isUnknown(r['key'] as String)) unknown.add(r['key'] as String);
+          continue;
+        }
         if (lockedIds.isNotEmpty) {
           if ((t.name == 'note_tags' || t.name == 'page_bookmarks') && lockedIds.contains(r['note_id'])) continue;
           if (t.name == 'reminders' && r['kind'] == 'note' && lockedIds.contains(r['ref_id'])) continue;
@@ -536,6 +539,7 @@ class LibraryBackup {
       }
     }
     await flush();
+    if (unknown.isNotEmpty) warnings.add(tr('Settings this version does not know were left out ({names})', {'names': unknown.join(', ')}));
   }
 
   // ---- reading
@@ -939,7 +943,7 @@ class LibraryBackup {
   Future<int> _applyTable(Transaction txn, _Table t, Set<String> columns, Iterable<Map<String, Object?>> rows) async {
     var n = 0;
     for (final raw in rows) {
-      if (t.name == 'settings' && isSecretSetting('${raw['key']}')) continue;
+      if (t.name == 'settings' && SettingPolicy.excludedFromRestore('${raw['key']}')) continue;
       final row = {for (final e in raw.entries) if (columns.contains(e.key) && !t.skip.contains(e.key) && e.key != BlobColumn.forTable(t.name)?.sha) e.key: e.value};
       if (t.key.any((k) => row[k] == null)) continue;
       // (a blob is put where the app keeps them now: in the content store, with its name in the row)

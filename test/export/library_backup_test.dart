@@ -377,6 +377,22 @@ void main() {
     expect((await b.db.query('tasks', where: 'id = ?', whereArgs: ['t1'])).single['title'], 'Edited here');
   });
 
+  test('a key nothing declares is left out and the backup says so; a restore keeps one that an older backup holds', () async {
+    final a = await _Lib.make('a', root);
+    final b = await _Lib.make('b', root);
+    await a.repo.settings.set('app_accent', '7');
+    await a.repo.settings.set('made_up_thing', '1');
+    await a.repo.settings.set('made_up_token', 'sk-SECRET');
+    final path = '${root.path}/out/unknown.notationbackup';
+    final summary = await a.backup.write(path);
+    expect(summary.warnings.single, contains('made_up_thing'));
+    expect(summary.warnings.single, isNot(contains('made_up_token')));
+    await b.backup.restore(path, mode: RestoreMode.merge);
+    expect(await b.repo.settings.get('app_accent'), '7');
+    expect(await b.repo.settings.get('made_up_thing'), isNull);
+    expect(await b.repo.settings.get('made_up_token'), isNull);
+  });
+
   test('a locked note that is there already is never replaced by a merge', () async {
     final a = await populated('a');
     final path = '${root.path}/x.notationbackup';

@@ -1,3 +1,5 @@
+import 'setting_registry.dart';
+
 /// Visibility classification for entries in the `settings` table.
 enum SettingScope {
   /// Synchronized between devices of the profile (may still be excluded from backups, e.g. `sync_cloud_*`).
@@ -10,122 +12,48 @@ enum SettingScope {
   secret,
 }
 
-/// Single source of truth for which `settings` keys sync between devices and which are excluded from library backups.
+/// What the rest of the app asks about a `settings` key; the keys themselves are declared in [settingKeys].
 ///
 /// Historically these rules lived in two separate places (`syncedSetting` in `lib/devicesync/sync_library.dart` and
-/// `isSecretSetting` in `lib/export/library_backup.dart`). Keeping them here makes overlap explicit and prevents
+/// `isSecretSetting` in `lib/export/library_backup.dart`). Keeping them together makes overlap explicit and prevents
 /// new secrets or domain keys from drifting between sync and backup policies.
 class SettingPolicy {
   SettingPolicy._();
 
-  static const Set<String> syncedExactKeys = {
-    'collab_name',
-    'app_accent',
-    'app_language',
-    'calendar_theme',
-    'features_areas',
-    'features_enabled',
-    'ai_enabled',
-    'ai_summary_config',
-    'automations',
-    'ocr_language',
-    'spell_languages',
-    'spell_personal',
-    'whisper_language',
-    'translate_to',
-    'straighten_lines',
-    'toolbar_layout',
-    'toolbar_profiles',
-    'sync_cloud_on',
-    'sync_cloud_provider',
-    'sync_cloud_mode',
-    'sync_cloud_outside',
-    'native_shares',
-    'sync_cloud_folder',
-    'sync_signin_verifier',
-    'card_retention',
-    'card_new_per_day',
-    'focus_config',
-  };
+  static final Set<String> syncedExactKeys = Set.unmodifiable([for (final k in settingKeys) if (k.synced && !k.prefix) k.name]);
 
-  static const List<String> syncedPrefixes = [
-    'a11y_',
-    // Study plans, one key each (see StudyPlanner).
-    'study_plan:',
-    // Courses, plan links, hand-ins, AI role and highlight colors (see CourseRepository, AiRoleRepository, QuoteStore).
-    'course:',
-    'planpart:',
-    'handin:',
-    'course_ai:',
-    'course_colors:',
-    'quote_source:',
-    'quote_headings:',
-    'quote_text:',
-    'mock_exam:',
-    // Focus timer stretches and class timetables (see FocusRepository, TimetableRepository).
-    'focus:',
-    'timetable:',
-    'timetable_alarm:',
-    // Shared decks and course notebooks (see DeckShare, SharedExtras).
-    'deckpub:',
-    'deckshare:',
-    'deckin:',
-    'courseshare:',
-    // Designed brushes, saved views and stylus settings (see BrushLibrary, ViewRepository).
-    'brush:',
-    'view:',
-    'stylus_',
-    // Citation library and styles (see CitationRepository).
-    'cite:',
-    'citation_style',
-  ];
+  static final List<String> syncedPrefixes = List.unmodifiable([for (final k in settingKeys) if (k.synced && k.prefix) k.name]);
 
   static final RegExp _secretPattern = RegExp(
     r'(token|passw|secret|credential|private|pair|identity|verifier|apikey|api_key|(^|_)key$|^key_|keystore|signin)',
   );
 
-  static const Set<String> _backupExcludedExact = {
-    'profile_id',
-    'shared_with_me',
-    'google_drive_client_id',
-    'googledrive_client_id',
-    'google_drive_client_secret',
-    'googledrive_client_secret',
-  };
-
-  static const List<String> _backupExcludedPrefixes = [
-    'sync_',
-    'lock_guess',
-    // Per-device background-reading consent and graph source hashes.
-    'graph_background_',
-    'graph_from:',
-    'ice_relay',
-  ];
-
-  static const List<String> _backupExcludedSuffixes = [
-    '_share_links',
-    '_links',
-  ];
+  /// Whether the words of [key] are those of a secret. Only for keys whose name the app did not choose: a part that something else named
+  /// ([SettingBackup.keptUnlessSecretName]), and a key without a declaration that a backup from another version brings.
+  static bool _secretName(String key) {
+    final k = key.toLowerCase();
+    return _secretPattern.hasMatch(k) || const ['sync_', 'lock_guess', 'graph_background_', 'graph_from:', 'ice_relay'].any(k.startsWith) || k.endsWith('_links');
+  }
 
   /// Whether [key] travels between devices of the profile.
-  static bool isSynced(String key) => syncedExactKeys.contains(key) || syncedPrefixes.any(key.startsWith);
+  static bool isSynced(String key) => settingKeyFor(key)?.synced ?? false;
 
-  /// Whether [key] must be omitted from library backups (credentials, tokens, device identity, and `sync_*` state).
+  /// Whether [key] must be omitted from library backups: declared as never kept, or not declared at all.
   ///
-  /// What the person made ([syncedPrefixes]) is never left out: the rest of such a key is a name or an id, not a word of the app, and
-  /// a citation of Passweg (`cite:passweg2019`) is no password.
-  ///
-  /// Note: a handful of non-credential `sync_cloud_*` / `sync_signin_verifier` keys intentionally have both
-  /// `isSynced(key) == true` and `excludedFromBackup(key) == true` so restoring a backup onto another profile never
+  /// A few synced `sync_cloud_*` keys and `sync_signin_verifier` are left out on purpose, so restoring a backup onto another profile never
   /// hijacks its cloud sync target or sign-in verifier.
-  static bool excludedFromBackup(String key) {
-    if (syncedPrefixes.any(key.startsWith)) return false;
-    final k = key.toLowerCase();
-    return _secretPattern.hasMatch(k) ||
-        _backupExcludedExact.contains(k) ||
-        _backupExcludedPrefixes.any(k.startsWith) ||
-        _backupExcludedSuffixes.any(k.endsWith);
-  }
+  static bool excludedFromBackup(String key) => switch (settingKeyFor(key)?.backup) {
+        null || SettingBackup.never => true,
+        SettingBackup.kept => false,
+        SettingBackup.keptUnlessSecretName => _secretName(key),
+      };
+
+  /// Whether a restore leaves [key] out. A backup made by another version may hold keys this one has no declaration for: they come back
+  /// (so that nothing is lost), unless their name says they are secrets.
+  static bool excludedFromRestore(String key) => settingKeyFor(key) == null ? _secretName(key) : excludedFromBackup(key);
+
+  /// Whether [key] was left out of a backup only because nothing declares it: the backup says so.
+  static bool isUnknown(String key) => settingKeyFor(key) == null && !_secretName(key);
 
   /// High-level scope for [key]. Synced keys take precedence over backup-only exclusions for `sync_cloud_*` /
   /// `sync_signin_verifier`; all other backup-excluded keys are classified as [SettingScope.secret].
