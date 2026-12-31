@@ -24,6 +24,7 @@ import 'note_pdfs.dart';
 import 'note_file.dart';
 import '../search/search_query.dart' show InkText;
 import 'note_repository.dart';
+import 'text_sources.dart';
 import 'note_text_repository.dart' show InkRead;
 import '../l10n/language.dart';
 
@@ -112,6 +113,9 @@ class NoteFileService {
 
   /// Whether the note is locked and not open now (what is in it cannot be written out).
   Future<bool> isLocked(String noteId) async => !await _notes.locks.isReadable(noteId);
+
+  /// Records that note [noteId], made from a file the person was given or opened, is not all their own writing.
+  Future<void> markSource(String noteId, TextSource source) => markTextSource(_notes, noteId, source);
 
   /// The note file of [noteId] as bytes; null if there is no such note. With [recordings] false the lecture recordings (not the sound of a
   /// note read aloud) are left out: that is the note file of a sync between devices that sync the recordings themselves (see `AudioSync`),

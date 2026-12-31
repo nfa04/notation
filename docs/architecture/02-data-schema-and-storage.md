@@ -711,7 +711,7 @@ sequenceDiagram
   - `brushes/<id>.strokedesc`, `brushes/ext-<hex>.strokedesc` (max `maxBrushesInNoteFile = 200`).
   - `study.json` (only inside encrypted lock blocks: `LockedStudy` data).
   - `history/<folder>/...` (only when `withHistory: true`; skipped by default `decodeNoteFile`).
-- **Sync digests & blob splitting:** `noteContentDigest` / `sameNoteContent` ignore `exportedAt`, `createdAt`, `updatedAt`, `audio`/`media/audio/`, machine-only `ink` (keeps corrected `ink`), and AI outputs (keeps `origin`). `splitNoteFile` / `joinNoteFile` detach attachment entries `>= 64 KiB` by SHA-256.
+- **Sync digests & blob splitting:** `noteContentDigest` / `sameNoteContent` ignore `exportedAt`, `createdAt`, `updatedAt`, `audio`/`media/audio/`, machine-only `ink` (keeps corrected `ink`), and AI outputs (keeps `origin`, among them the `foreign:<source>` marks of `lib/data/text_sources.dart`). `splitNoteFile` / `joinNoteFile` detach attachment entries `>= 64 KiB` by SHA-256.
 - **Hostile input protections:**
   - `safe_zip.dart`: `decodeZipLimited` caps `maxEntries = 10000`, `defaultMaxZipEntryBytes = 128 MiB`, `defaultMaxZipTotalBytes = 256 MiB` on **both** declared headers and actual decompressed byte stream (`_CountingOutputStream`). `strict: true` validates central directory vs local header filenames, case-insensitive uniqueness, and CRC-32.
   - `safe_names.dart`: `isSafeId` (`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`), `safeFileId`, `safeExtension` (`^[a-z0-9]{1,5}$`), `extensionOfEntry`, `isInside`.

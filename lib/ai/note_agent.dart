@@ -2703,6 +2703,9 @@ class AgentStep {
   /// Asked about because web text was in the conversation: the card offers to allow it once, or not.
   bool afterWeb = false;
 
+  /// Why it asks, when foreign text is the reason (see `foreignTextReason`); empty: it is not.
+  String foreign = '';
+
   /// Steps that are asked about on one card share this.
   Object? together;
 

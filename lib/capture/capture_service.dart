@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../data/note_repository.dart';
 import '../data/pdf_note.dart';
+import '../data/text_sources.dart';
 import '../l10n/language.dart';
 import '../models/image_item.dart';
 import '../util/public_host.dart';
@@ -89,6 +90,7 @@ class CaptureService {
     final note = (await repository.loadNote(id))!;
     note.documentText = markdown;
     await repository.saveNote(note);
+    if (url.isNotEmpty) await markTextSource(repository, id, TextSource.web);
     return _done(Captured(id, title, kind: kind, url: url, site: site));
   }
 
@@ -124,13 +126,19 @@ class CaptureService {
   }
 
   /// Text another app shared: a web address alone is a page to clip, anything else is a note.
-  Future<Captured> sharedText(String text, {String? subject}) {
+  Future<Captured> sharedText(String text, {String? subject}) async {
     final t = text.trim();
     final uri = Uri.tryParse(t);
     if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty && !t.contains(RegExp(r'\s'))) {
       return clipPage(uri, fallbackTitle: subject);
     }
-    return quickNote(t, title: subject);
+    return _fromOutside(await quickNote(t, title: subject));
+  }
+
+  /// Marks a note of something another app shared.
+  Future<Captured> _fromOutside(Captured captured) async {
+    await markTextSource(repository, captured.noteId, TextSource.imported);
+    return captured;
   }
 
   /// A file another app shared: a PDF becomes a note to write on, a picture a note with the picture on its first page, a text file a
@@ -144,10 +152,10 @@ class CaptureService {
       final id = await createNoteFromPdf(repository, path, folderId: folder, directory: Directory(p.join((await _support()).path, 'pdfs')));
       return _done(Captured(id, name, kind: 'pdf'));
     }
-    if (const {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'}.contains(ext)) return _picture(path, name, ext);
+    if (const {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'}.contains(ext)) return _fromOutside(await _picture(path, name, ext));
     if (const {'.txt', '.md', '.markdown', ''}.contains(ext)) {
       final text = utf8.decode(await File(path).readAsBytes(), allowMalformed: true);
-      return quickNote(text, title: name.isEmpty ? null : name);
+      return _fromOutside(await quickNote(text, title: name.isEmpty ? null : name));
     }
     throw StateError(tr('A file of this kind ({kind}) cannot be saved as a note.', {'kind': ext.isEmpty ? '?' : ext}));
   }

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../data/note_repository.dart';
+import '../data/text_sources.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../speech/speech_to_text.dart';
@@ -246,6 +247,7 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
         note.documentText = '${before.isEmpty ? '' : '$before\n\n'}## $title\n\n$text';
       }
       await widget.repository.saveNote(note);
+      await markTextSource(widget.repository, id, TextSource.imported);
       if (mounted) Navigator.pop(context, id);
     } catch (e) {
       if (mounted) {

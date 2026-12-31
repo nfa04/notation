@@ -10,6 +10,7 @@ import '../l10n/text.dart';
 
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
+import '../data/text_sources.dart';
 import '../l10n/language.dart';
 
 bool get _phone => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
@@ -80,6 +81,7 @@ Future<String?> openNoteFile(BuildContext context, NoteFileService files, {Strin
     final path = file.path;
     // a file on disk is read where it is (a large note is not loaded into memory), anything else through the picker
     final result = path != null ? await files.importFile(path, folderId: folderId) : await files.importBytes(await file.readAsBytes(), folderId: folderId);
+    await files.markSource(result.noteId, TextSource.imported);
     messenger.showSnackBar(SnackBar(
       content: Text(result.warnings.isEmpty
           ? tr('Opened "{title}" as a new note', {'title': result.title.isEmpty ? tr('Untitled') : result.title})

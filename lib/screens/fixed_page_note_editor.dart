@@ -119,6 +119,7 @@ import 'reminders_screen.dart';
 import '../ai/text_provider.dart';
 import '../data/note_data.dart';
 import '../data/note_file_service.dart';
+import '../data/text_sources.dart';
 import '../data/brush_library.dart';
 import 'brush_designer.dart';
 import '../data/note_repository.dart';

@@ -12,6 +12,8 @@ import 'ai_service.dart';
 import 'app_request.dart';
 import 'change_request.dart';
 import 'chat_scope.dart';
+import 'foreign_text.dart';
+import '../data/text_sources.dart';
 import 'document_index.dart';
 import 'note_agent.dart';
 import 'make_tools.dart';
@@ -45,6 +47,7 @@ import '../web_search/page_text.dart' show maxPageText;
 import '../web_search/web_search.dart';
 
 part 'assistant_adopt.dart';
+part 'assistant_foreign.dart';
 part 'job_tool.dart';
 part 'assistant_next.dart';
 part 'assistant_reading.dart';
@@ -396,6 +399,14 @@ class AssistantChat extends ChangeNotifier {
   /// Web text was in this conversation: every change is asked about until [clear].
   bool get webRead => _webRead;
 
+  /// Where the foreign text is from that was in this conversation (see `foreign_text.dart`): kept until [clear], as [webRead] is.
+  final _foreign = <TextSource>{};
+  Set<TextSource> _clearedForeign = const {};
+  Set<TextSource> get foreignRead => Set.unmodifiable(_foreign);
+
+  /// Says where the text of a note is from; null: of the notes of [scoping], if there is one.
+  TextSources? textSources;
+
   /// The search of the question being answered; null: Web is not on for it.
   _WebTurn? _webTurn;
   WebAsk? _webAsk;
@@ -670,6 +681,7 @@ class AssistantChat extends ChangeNotifier {
       if (kept is Map) {
         if (scoping != null && kept['s'] != null) _scope = ChatScope.fromJson(kept['s']);
         if (kept['web'] == true) _webRead = true;
+        if (kept['from'] case final List from) _foreign.addAll([for (final name in from) TextSource.values.asNameMap()[name] ?? TextSource.unknown]);
         kept = kept['m'];
       }
       messages.addAll((kept as List).whereType<Map>().map(ChatMessage.fromJson));
@@ -691,7 +703,7 @@ class AssistantChat extends ChangeNotifier {
     save(ScopeSource.encode(_scope, scoping?.initial, [
       if (kept.length > from)
         for (final m in kept.skip(from)) m.toJson(),
-    ], web: _webRead));
+    ], web: _webRead, from: [for (final s in _foreign) s.name]));
   }
 
   static String encodeFlashcards(List<Flashcard> cards) =>
@@ -769,6 +781,8 @@ class AssistantChat extends ChangeNotifier {
     // (a new conversation has read no web page; one that is put back has)
     _clearedWeb = _webRead;
     _webRead = false;
+    _clearedForeign = {..._foreign};
+    _foreign.clear();
     _webOnce = false;
     _webProgress = null;
     _thisTurn.clear();
@@ -787,6 +801,7 @@ class AssistantChat extends ChangeNotifier {
     if (messages.isNotEmpty) return;
     messages.addAll(before);
     if (_clearedWeb || before.any((m) => m.web.isNotEmpty)) _webRead = true;
+    _foreign.addAll(_clearedForeign);
     _keepChat();
     notifyListeners();
     if (seal != null) _sifting = _locksChanged();
@@ -1038,6 +1053,7 @@ class AssistantChat extends ChangeNotifier {
       final from = answer.tutor?.noteId ?? '';
       if (from.isNotEmpty && (scoping != null || answer.drew != null)) answer.drew = {...?answer.drew, from};
       _notePlaces(answer);
+      await _lookForeign(answer);
       _tutoring = false;
       _studentText = '';
       if (_reading != null && !answer.failed) {
