@@ -1,13 +1,22 @@
-# Graphics card runtimes on Linux
+# Graphics card runtimes on Linux and Windows
 
 The ONNX Runtime that comes with the app runs on the processor only. For a graphics card the app opens a **runtime pack** instead:
-a folder with a whole ONNX Runtime (`libonnxruntime.so` and the provider libraries of the same build next to it). Settings > AI >
+a folder with a whole ONNX Runtime (`libonnxruntime.so` and provider libraries on Linux, or `onnxruntime.dll` and `DirectML.dll` on Windows). Settings > AI >
 *Graphics card runtime* lists the packs and saves the pick; it takes effect when the app is started again.
 
-Packs go in `<app data folder>/onnx_runtimes/<name>/` (on Linux `~/.local/share/<app id>/onnx_runtimes/`; the settings screen shows the
-exact folder). Under the hood the choice is one line in `~/.config/flutter_onnxruntime/library` (or the environment variable
-`FLUTTER_ONNXRUNTIME_LIBRARY`): the path of the `libonnxruntime.so`. If it cannot be opened the bundled runtime is used and the
-settings say why.
+Packs go in `<app data folder>/onnx_runtimes/<name>/`:
+- **Linux:** `~/.local/share/<app id>/onnx_runtimes/`; choice saved in `~/.config/flutter_onnxruntime/library` (or `FLUTTER_ONNXRUNTIME_LIBRARY`).
+- **Windows:** `%LOCALAPPDATA%\<app id>\onnx_runtimes\`; choice saved in `%LOCALAPPDATA%\flutter_onnxruntime\library` (or `FLUTTER_ONNXRUNTIME_LIBRARY`), loaded via `LoadLibraryExW(..., LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)` with `OrtSessionOptionsAppendExecutionProvider_DML` (disabling mem pattern and forcing `ORT_SEQUENTIAL` as DirectML requires).
+
+If a chosen pack cannot be opened, the bundled CPU runtime is used and the settings screen explains why.
+
+## Windows DirectML pack
+
+```powershell
+.\tool\gpu_runtime\make_pack_windows.ps1 -OutDir .\dist
+```
+
+Downloads `Microsoft.ML.OnnxRuntime.DirectML` (default `1.28.0`) and `Microsoft.AI.DirectML` (`1.15.4`) from NuGet, extracts `onnxruntime.dll`, `DirectML.dll`, and licenses into `directml-ort-<version>`, and writes a SHA-256 `manifest.json` compatible with `downloadOnnxRuntimePack`.
 
 ## Download in the app
 

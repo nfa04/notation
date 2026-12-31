@@ -99,7 +99,7 @@ classDiagram
 Notation overrides `flutter_onnxruntime` (base v1.9.0) via `pubspec.yaml` to add:
 1. **ORT 1.28.0 downloads & mirrors:** Falls back to `masicai/onnxruntime-binaries` with SHA-256 pins in Linux/Windows CMake and SPM fork `1.28.1`.
 2. **Android arm64 QNN split:** Uses `com.microsoft.onnxruntime:onnxruntime-android-qnn:1.28.0` on `android-arm64`, standard `onnxruntime-android:1.28.0` elsewhere.
-3. **Linux dynamic runtime packs (`linux/src/ort_runtime.cc`):** `dlopen()`s a user-installed `libonnxruntime.so` (`FLUTTER_ONNXRUNTIME_LIBRARY` or `~/.config/flutter_onnxruntime/library`), negotiates OrtApi `>= 22`, sets `ORT_DISABLE_TELEMETRY=1`, and leaks `Ort::Env` on exit when a pack is active to prevent HIP/CUDA teardown segfaults.
+3. **Dynamic runtime packs (`linux/src/ort_runtime.cc`, `windows/src/ort_runtime.cc`):** Linux `dlopen()`s a user-installed `libonnxruntime.so` (`~/.config/flutter_onnxruntime/library` or `FLUTTER_ONNXRUNTIME_LIBRARY`) and Windows `LoadLibraryExW()`s a user-installed `onnxruntime.dll` + sibling `DirectML.dll` (`%LOCALAPPDATA%\flutter_onnxruntime\library` or `FLUTTER_ONNXRUNTIME_LIBRARY`). Both negotiate OrtApi `>= 22`, set `ORT_DISABLE_TELEMETRY=1`, and expose `getRuntimeInfo` / `chooseRuntime`. Windows appends DirectML via `OrtSessionOptionsAppendExecutionProvider_DML` (falling back to generic `"DML"`) with `DisableMemPattern()` and `ORT_SEQUENTIAL`. Linux leaks `Ort::Env` on exit when a pack is active to prevent HIP/CUDA teardown segfaults.
 4. **Linux `ScopedCLocale` (`session_manager.cc`):** Forces `LC_NUMERIC="C"` during `Ort::Env` / `Ort::Session` creation so comma-decimal locales (`de_DE`, `fr_FR`) never parse operator constants as `0`.
 5. **Linux multi-worker threading (`worker.h`):** Dedicated `normal_worker`, `low_worker` (nice 19), and per-session `own_workers` (`ownThread`) so multi-minute MIGraphX compiles never starve other models.
 6. **Extended `OrtSessionOptions`:** Adds `lowPriority`, `ownThread`, `providerOptions`, `logSeverityLevel`, `profile` + `endProfiling()`, `freeDimensions`, and global `OrtSession.onRun` callback.
@@ -113,7 +113,8 @@ Notation overrides `flutter_onnxruntime` (base v1.9.0) via `pubspec.yaml` to add
 | **iOS / macOS** | `CORE_ML`, `CPU` | MLProgram, `MLComputeUnits: ALL`, cached in `cache/coreml/...`. `coreMlDropConvertedWeights()` removes duplicate `model/Data` once `compiled_model.mlmodelc` exists (1.6 GB -> 0.8 GB). |
 | **Android** | `QNN`, `NNAPI`, `CPU` | QNN probes `htp` (NPU, fp16) then `gpu` using `assets/diagnostics/accelerator_check.onnx`. Caches contexts in `<modelDir>/qnn_cache/`. `onnxCompileLimit = 90s`, runtime profiling populates `onnxSplits`. |
 | **Linux** | `CUDA`, `MIGRAPHX`, `OPEN_VINO`, `CPU` | Only providers present in the downloaded runtime pack (`lib/llm/onnx_runtime_packs.dart`: `cuda13`, `cuda12`, `migraphx` ROCm 7.1, `openvino`). Bundled ORT is CPU-only. |
-| **Windows / other** | `[]` (CPU-only) | `DIRECT_ML`, `ROCM`, `XNNPACK` exist in enum but are not requested. |
+| **Windows** | `DIRECT_ML`, `CPU` | Enabled via a DirectML runtime pack (`onnxruntime.dll` + `DirectML.dll`, built by `tool/gpu_runtime/make_pack_windows.ps1`). Bundled ORT is CPU-only. |
+| **Other** | `[]` (CPU-only) | `ROCM`, `XNNPACK` exist in enum but are not requested. |
 
 - **Settings (`onnx_acceleration_setting.dart`):** `onnx_acceleration` (`'cpu'` disables globally), `onnx_pad_fixed_sizes` (forced on for MIGraphX).
 - **FP16 gating:** `onnxFp16Files = {'encoder-gpu.onnx', 'vision-gpu.onnx'}`. `onnxTakesOnlyFp16Files()` is true for `MIGRAPHX` and `CORE_ML`; `onnxPrefersFp16Files()` adds `CUDA`.

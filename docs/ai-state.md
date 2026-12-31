@@ -47,7 +47,7 @@ Each feature has its own `ModelFilesService` subclass (download, progress, folde
   (Microsoft's GPU build), `migraphx` (AMD's ORT 1.23.1 + MIGraphX, uses the system ROCm), `openvino` (Intel). Built by
   `tool/gpu_runtime/make_pack.sh`, which also writes `manifest.json`. The settings screen has a Download button for the pack that
   fits the machine; the host (`nfa04/onnxruntime-packs` on Hugging Face) **is empty**, so it fails today. Details: `docs/gpu-runtime-packs.md`.
-* **Windows:** processor only. DirectML would be the way; not started.
+* **Windows:** processor by default; DirectML GPU acceleration is implemented in the vendored plugin (`packages/flutter_onnxruntime/windows/src/ort_runtime.{h,cc}`) with dynamic runtime-pack loading (`onnxruntime.dll` + `DirectML.dll`, `tool/gpu_runtime/make_pack_windows.ps1`) and wired to `OrtProvider.DIRECT_ML`.
 * The AGPL section 7 exception for the vendor libraries is in `LICENSE-EXCEPTION`. The packs do not yet carry the upstream licence
   texts (needed for MIT and Apache-2.0), and AMD's MIGraphX package licence was not read.
 * **Verified** (780M, MIGraphX): a 12-layer MLP 3x faster; TexTeller encoder compiles in about 3 min, then is cached;
@@ -81,5 +81,5 @@ Each feature has its own `ModelFilesService` subclass (download, progress, folde
 * Three handwriting readers in the tree (GLM-OCR standard, PaddleOCR-VL, the older pix2text path for formulas); only GLM and
   TexTeller are the standard ones.
 * The web plugin now uses a monotonic counter for both `sessionId` and `_ortValues` IDs (`packages/flutter_onnxruntime/lib/web/flutter_onnxruntime_web_plugin.dart`).
-* Windows and macOS native ORT plugins have not been extended with dynamic runtime packs; DirectML on Windows is not wired.
+* macOS native ORT plugin has not been extended with dynamic runtime packs (CoreML is bundled natively on Apple platforms). Windows DirectML runtime packs have not yet been benchmarked on Windows GPU hardware or uploaded to the pack host.
 * `integration_test/migraphx_gpu_test.dart` covers Linux GPU execution when hardware and packs are present.

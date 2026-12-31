@@ -5,6 +5,7 @@
 // LICENSE file in the root directory of this source tree.
 
 #include "session_manager.h"
+#include "ort_runtime.h"
 #include "windows_utils.h"
 #include <iostream>
 
@@ -25,6 +26,8 @@ void turnTelemetryOff() {
 }
 
 Ort::Env createOrtEnv() {
+  // Initialize the selected (or bundled) ONNX Runtime API table before any Ort call.
+  ort_runtime::init();
   // Later versions of ONNX Runtime have a second kind of telemetry on every platform, which only this variable turns off. It has to
   // be set before the first environment is made.
   SetEnvironmentVariableW(L"ORT_DISABLE_TELEMETRY", L"1");

@@ -241,7 +241,7 @@ class _AccelerationSettingsState extends State<AccelerationSettings> {
         ]),
       ),
       const SizedBox(height: 8),
-      for (final d in onnxRuntimeDownloads.where((d) => !_packs.any((x) => x.name.startsWith(d.id)) && (_suggested.isEmpty || _suggested.contains(d.id) || _downloading == d.id)))
+      for (final d in platformRuntimeDownloads().where((d) => !_packs.any((x) => x.name.startsWith(d.id)) && (_suggested.isEmpty || _suggested.contains(d.id) || _downloading == d.id)))
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(children: [
@@ -271,7 +271,7 @@ class _AccelerationSettingsState extends State<AccelerationSettings> {
   /// Why there is nothing to run on. On Linux the runtime in the app is the one for the processor: a graphics card the computer has is
   /// only used once its runtime is downloaded (below) and the app is started again.
   String _noAccelerator() {
-    final wanted = [for (final d in onnxRuntimeDownloads) if (_suggested.contains(d.id)) tr(d.label)];
+    final wanted = [for (final d in allOnnxRuntimeDownloads) if (_suggested.contains(d.id)) tr(d.label)];
     if (_packsHere && wanted.isNotEmpty) {
       return tr('This computer has a graphics card ({names}), but the app is running on the runtime for the processor. Download the runtime for it below, then start the app again.', {'names': wanted.join(', ')});
     }

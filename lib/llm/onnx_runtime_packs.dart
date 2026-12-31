@@ -9,19 +9,20 @@ import 'package:path_provider/path_provider.dart';
 
 import 'download.dart';
 
-/// A runtime pack: a folder with a whole ONNX Runtime (libonnxruntime.so and the provider libraries of one build next to it) that
-/// has the providers of a graphics card (CUDA, OpenVINO, MIGraphX). The app's own runtime is built for the processor only; a pack
-/// replaces it at the next start. Only Linux has packs so far.
+/// A runtime pack: a folder with a whole ONNX Runtime (`libonnxruntime.so` on Linux, `onnxruntime.dll` on Windows, and the provider libraries of one build next to it) that
+/// has the providers of a graphics card (CUDA, OpenVINO, MIGraphX, DirectML). The app's own runtime is built for the processor only; a pack
+/// replaces it at the next start.
 class OnnxRuntimePack {
-  /// The folder's name, shown to the user (for example 'migraphx-rocm-7.1').
+  /// The folder's name, shown to the user (for example 'migraphx-rocm-7.1' or 'directml-ort-1.28.0').
   final String name;
 
-  /// The libonnxruntime.so that is opened.
+  /// The `libonnxruntime.so` or `onnxruntime.dll` that is opened.
   final String library;
   const OnnxRuntimePack(this.name, this.library);
 }
 
-bool get onnxRuntimePacksSupported => !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+bool get onnxRuntimePacksSupported =>
+    !kIsWeb && (defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.windows);
 
 /// Where the packs are kept: one folder each in `onnx_runtimes` of the app's data.
 Future<Directory> onnxRuntimePackFolder() async => Directory(p.join((await getApplicationSupportDirectory()).path, 'onnx_runtimes'));
@@ -40,7 +41,7 @@ Future<List<OnnxRuntimePack>> findOnnxRuntimePacks(Directory folder) async {
 }
 
 Future<String?> _libraryIn(Directory dir) async {
-  for (final name in const ['libonnxruntime.so']) {
+  for (final name in const ['libonnxruntime.so', 'onnxruntime.dll']) {
     if (await File(p.join(dir.path, name)).exists()) return p.join(dir.path, name);
   }
   final versioned = <String>[];
@@ -91,8 +92,23 @@ const onnxRuntimeDownloads = [
   OnnxRuntimeDownload('openvino', 'Intel graphics card / NPU (OpenVINO)', 'the Intel compute runtime'),
 ];
 
-/// Which of [onnxRuntimeDownloads] fit this machine (by id), from what Linux says about its hardware. [sys] is the root, for tests.
-Future<List<String>> suggestedRuntimeDownloads({String sys = '/'}) async {
+const windowsRuntimeDownloads = [
+  OnnxRuntimeDownload('directml', 'Windows graphics card (DirectML)', 'Windows 10 or 11 with a DirectX 12 graphics card'),
+];
+
+/// Every downloadable runtime pack across Linux and Windows.
+const allOnnxRuntimeDownloads = [...onnxRuntimeDownloads, ...windowsRuntimeDownloads];
+
+/// Downloadable runtime packs that apply to [platform] (defaults to [defaultTargetPlatform]).
+List<OnnxRuntimeDownload> platformRuntimeDownloads({TargetPlatform? platform}) => switch (platform ?? defaultTargetPlatform) {
+      TargetPlatform.windows => windowsRuntimeDownloads,
+      TargetPlatform.linux => onnxRuntimeDownloads,
+      _ => const [],
+    };
+
+/// Which runtime packs fit this machine (by id). On Windows returns `['directml']`; on Linux inspects `/proc` and `/sys`. [sys] is the root, for tests.
+Future<List<String>> suggestedRuntimeDownloads({String sys = '/', TargetPlatform? platform}) async {
+  if ((platform ?? defaultTargetPlatform) == TargetPlatform.windows) return const ['directml'];
   final found = <String>[];
   Future<String?> read(String path) async {
     try {
@@ -167,7 +183,7 @@ Future<OnnxRuntimePack> downloadOnnxRuntimePack(
     if (await dest.exists()) await dest.delete(recursive: true);
     await temp.rename(dest.path);
     final lib = await _libraryIn(dest);
-    if (lib == null) throw const FormatException('the download has no libonnxruntime.so');
+    if (lib == null) throw const FormatException('the download has no libonnxruntime.so or onnxruntime.dll');
     progress?.call(1);
     return OnnxRuntimePack(name, lib);
   } catch (_) {

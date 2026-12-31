@@ -7564,4 +7564,7 @@ const frenchTexts = <String, String>{
   'conflict copy': 'copie de conflit',
   'This note was deleted elsewhere.': 'Cette note a été supprimée ailleurs.',
   'This note was changed elsewhere; the other version was kept as a copy.': 'Cette note a été modifiée ailleurs ; l\'autre version a été conservée en copie.',
+  'the graphics card (DirectML)': 'la carte graphique (DirectML)',
+  'Windows graphics card (DirectML)': 'Carte graphique Windows (DirectML)',
+  'a DirectX 12 graphics card': 'une carte graphique DirectX 12',
 };

@@ -7590,4 +7590,7 @@ const germanTexts = <String, String>{
   'conflict copy': 'Konfliktkopie',
   'This note was deleted elsewhere.': 'Diese Notiz wurde anderswo gelöscht.',
   'This note was changed elsewhere; the other version was kept as a copy.': 'Diese Notiz wurde anderswo geändert; die andere Version wurde als Kopie behalten.',
+  'the graphics card (DirectML)': 'der Grafikkarte (DirectML)',
+  'Windows graphics card (DirectML)': 'Windows-Grafikkarte (DirectML)',
+  'a DirectX 12 graphics card': 'eine DirectX-12-Grafikkarte',
 };

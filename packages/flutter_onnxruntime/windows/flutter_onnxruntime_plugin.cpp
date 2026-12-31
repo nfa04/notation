@@ -22,6 +22,7 @@
 #include <sstream>
 
 // Include our implementation headers
+#include "src/ort_runtime.h"
 #include "src/session_manager.h"
 #include "src/tensor_manager.h"
 #include "src/value_conversion.h"
@@ -157,6 +158,12 @@ void FlutterOnnxruntimePlugin::HandleMethodCall(
     return;
   } else if (method_name == "getAvailableProviders") {
     HandleGetAvailableProviders(method_call, std::move(result));
+    return;
+  } else if (method_name == "getRuntimeInfo") {
+    HandleGetRuntimeInfo(method_call, std::move(result));
+    return;
+  } else if (method_name == "chooseRuntime") {
+    HandleChooseRuntime(method_call, std::move(result));
     return;
   } else if (method_name == "runInference") {
     HandleRunInference(method_call, std::move(result));
@@ -603,6 +610,35 @@ void FlutterOnnxruntimePlugin::HandleCreateSession(
 
             // Append CUDA execution provider to session options
             session_options.AppendExecutionProvider_CUDA_V2(*cuda_options_ptr);
+          } else if (provider == "DIRECT_ML") {
+            int dml_device_id = device_id;
+            if (session_options_it != args->end() &&
+                std::holds_alternative<flutter::EncodableMap>(session_options_it->second)) {
+              const auto &opts = std::get<flutter::EncodableMap>(session_options_it->second);
+              auto po_it = opts.find(flutter::EncodableValue("providerOptions"));
+              if (po_it != opts.end() && std::holds_alternative<flutter::EncodableMap>(po_it->second)) {
+                const auto &po_map = std::get<flutter::EncodableMap>(po_it->second);
+                auto dml_it = po_map.find(flutter::EncodableValue("DIRECT_ML"));
+                if (dml_it != po_map.end() && std::holds_alternative<flutter::EncodableMap>(dml_it->second)) {
+                  const auto &dml_opts = std::get<flutter::EncodableMap>(dml_it->second);
+                  auto dev_it = dml_opts.find(flutter::EncodableValue("device_id"));
+                  if (dev_it != dml_opts.end() && std::holds_alternative<std::string>(dev_it->second)) {
+                    try {
+                      dml_device_id = std::stoi(std::get<std::string>(dev_it->second));
+                    } catch (...) {
+                    }
+                  }
+                }
+              }
+            }
+            // Required by the DirectML execution provider.
+            session_options.DisableMemPattern();
+            session_options.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
+            std::string dml_error;
+            if (!ort_runtime::appendDirectML(session_options, dml_device_id, dml_error)) {
+              result->Error("PROVIDER_ERROR", dml_error.c_str(), nullptr);
+              return;
+            }
           } else if (provider == "TENSOR_RT") {
             // Use TensorRT if available
             // This is just a placeholder - actual implementation would depend on TensorRT availability
@@ -682,6 +718,7 @@ void FlutterOnnxruntimePlugin::HandleGetAvailableProviders(
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
 
   try {
+    ort_runtime::init();
     // Get available providers from ONNX Runtime
     std::vector<std::string> providers = Ort::GetAvailableProviders();
 
@@ -724,6 +761,39 @@ void FlutterOnnxruntimePlugin::HandleGetAvailableProviders(
   } catch (...) {
     result->Error("INTERNAL_ERROR", "Unknown error occurred", nullptr);
   }
+}
+
+void FlutterOnnxruntimePlugin::HandleGetRuntimeInfo(
+    const flutter::MethodCall<flutter::EncodableValue> &method_call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  (void)method_call;
+  flutter::EncodableMap response;
+  response[flutter::EncodableValue("version")] = flutter::EncodableValue(ort_runtime::version());
+  response[flutter::EncodableValue("path")] = flutter::EncodableValue(ort_runtime::activePath());
+  response[flutter::EncodableValue("error")] = flutter::EncodableValue(ort_runtime::loadError());
+  response[flutter::EncodableValue("chosen")] = flutter::EncodableValue(ort_runtime::chosenForNextStart());
+  result->Success(flutter::EncodableValue(response));
+}
+
+void FlutterOnnxruntimePlugin::HandleChooseRuntime(
+    const flutter::MethodCall<flutter::EncodableValue> &method_call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  const auto *args = std::get_if<flutter::EncodableMap>(method_call.arguments());
+  if (args == nullptr) {
+    result->Error("INVALID_ARG", "path must be a string", nullptr);
+    return;
+  }
+  auto path_it = args->find(flutter::EncodableValue("path"));
+  if (path_it == args->end() || !std::holds_alternative<std::string>(path_it->second)) {
+    result->Error("INVALID_ARG", "path must be a string", nullptr);
+    return;
+  }
+  std::string error = ort_runtime::chooseForNextStart(std::get<std::string>(path_it->second));
+  if (!error.empty()) {
+    result->Error("RUNTIME_ERROR", error.c_str(), nullptr);
+    return;
+  }
+  result->Success(flutter::EncodableValue(true));
 }
 
 void FlutterOnnxruntimePlugin::HandleRunInference(

@@ -88,7 +88,7 @@ DeviceStep adviseDevice(DeviceFacts f) {
 
 /// The pack to fetch for [DeviceStep.getRuntime]: the first that suits.
 OnnxRuntimeDownload? suggestedDownload(DeviceFacts f) =>
-    f.suggestedPacks.isEmpty ? null : onnxRuntimeDownloads.where((d) => d.id == f.suggestedPacks.first).firstOrNull;
+    f.suggestedPacks.isEmpty ? null : allOnnxRuntimeDownloads.where((d) => d.id == f.suggestedPacks.first).firstOrNull;
 
 /// An accelerator, as the user knows it (no runtime names).
 String acceleratorName(OrtProvider p) => switch (p) {
@@ -96,6 +96,7 @@ String acceleratorName(OrtProvider p) => switch (p) {
       OrtProvider.CUDA => 'the NVIDIA graphics card',
       OrtProvider.MIGRAPHX => 'the AMD graphics card',
       OrtProvider.OPEN_VINO => 'the Intel graphics chip',
+      OrtProvider.DIRECT_ML => 'the graphics card (DirectML)',
       OrtProvider.WEB_GPU => 'the graphics card, through the browser',
       OrtProvider.QNN => 'the Snapdragon chip',
       OrtProvider.NNAPI => 'the phone\'s AI chip',
@@ -107,5 +108,6 @@ String packCardName(String id) => switch (id) {
       'cuda12' || 'cuda13' => 'an NVIDIA graphics card',
       'migraphx' => 'an AMD graphics card',
       'openvino' => 'an Intel graphics chip',
+      'directml' => 'a DirectX 12 graphics card',
       _ => 'a graphics card',
     };
