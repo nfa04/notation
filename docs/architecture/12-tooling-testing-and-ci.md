@@ -37,7 +37,7 @@ This volume catalogs Notation's developer tools (`tool/`), automated test suite 
 - **`gpu_runtime/make_pack.sh`, `gpu_runtime/make_pack_windows.ps1`:** Build Linux (CUDA/MIGraphX/OpenVINO) and Windows (DirectML) ONNX Runtime packs with SHA-256 `manifest.json`.
 - **`pin_models.py`:** Generates `lib/llm/model_pins_data.dart` (18 Hugging Face repos with commit SHAs & SHA-256s).
 - **`security_tests.sh`:** Runs `test/security/` attack tests.
-- **`signaling_server.dart`, `uninotes_mcp.dart`, `translation_todo.dart`, `l10n_gen.dart`, `use_sqlite_source.sh`:** Dart signaling server, MCP stdio bridge CLI, translation gap reporter (reads ARB files), ARB/ICU code generator (`--export-arb`, generate, `--check`, configured by `l10n.yaml`), and SQLite amalgamation patcher (for F-Droid/Flathub; `flathub/README.md` matches `flathub/flatpak-flutter.yml` at SQLite 3.54.0 source build and ONNX Runtime 1.28.0).
+- **`signaling_server.dart`, `uninotes_mcp.dart`, `translation_todo.dart`, `l10n_gen.dart`, `use_sqlite_source.sh`:** Dart signaling server, MCP stdio bridge CLI, translation gap reporter (reads ARB files), ARB/ICU code generator (`--export-arb`, generate, `--check`, configured by `tool/l10n.yaml`), and SQLite amalgamation patcher (for F-Droid/Flathub; `flathub/README.md` matches `flathub/flatpak-flutter.yml` at SQLite 3.54.0 source build and ONNX Runtime 1.28.0).
 
 ---
 

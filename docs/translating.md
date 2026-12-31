@@ -6,7 +6,7 @@ The words of the app are written in English in the code. All 5 languages (`en`, 
 
 ## Pipeline & generated files
 
-`l10n.yaml` configures the ARB directory and output paths. `dart run tool/l10n_gen.dart` validates all 5 ARB files and generates:
+`tool/l10n.yaml` configures the ARB directory and output paths. `dart run tool/l10n_gen.dart` validates all 5 ARB files and generates:
 
 * `lib/l10n/generated/app_localizations.g.dart` — defines `AppLocalizations` and `AppLocalizations.delegate` (registered in
   `MaterialApp.localizationsDelegates` in `lib/main.dart`) with `supportedLocales`, `of(BuildContext)`, and `maybeOf(BuildContext)`.
