@@ -364,6 +364,7 @@ previews -> models
 previews -> painters
 previews -> pdf
 previews -> widgets
+profile -> core
 profile -> models
 properties -> data
 properties -> tags

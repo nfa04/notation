@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/profile_keys.dart';
 import '../models/authorship.dart';
 
 /// Who uses this device: the name others see (in live sessions, in the history of a note, on what is added to a
@@ -11,12 +12,12 @@ import '../models/authorship.dart';
 /// Whether the intro was done is kept here too.
 class UserProfile extends ChangeNotifier {
   /// The key of the name is the one the live settings always used, so that a name set before carries over.
-  static const nameKey = 'collab_name';
-  static const idKey = 'profile_id';
+  static const nameKey = ProfileKeys.name;
+  static const idKey = ProfileKeys.id;
   static const introKey = 'intro_done';
 
   /// The ids this device had before [adopt] replaced them, comma-separated: what was written under them is still the person's own.
-  static const formerIdsKey = 'profile_ids_before';
+  static const formerIdsKey = ProfileKeys.formerIds;
 
   final Future<String?> Function(String key) _read;
   final Future<void> Function(String key, String value) _write;

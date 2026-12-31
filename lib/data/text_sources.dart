@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import '../core/profile_keys.dart';
 import '../core/text_source.dart';
 import '../models/authorship.dart' show Author;
-import '../profile/user_profile.dart';
 import 'note_data.dart';
 import 'note_repository.dart';
 
@@ -77,8 +77,8 @@ Future<bool> _writtenByOthers(NoteRepository notes, String noteId) async {
       'SELECT author FROM text_boxes WHERE note_id = ? AND author IS NOT NULL UNION SELECT author FROM strokes WHERE note_id = ? AND author IS NOT NULL UNION SELECT author FROM images WHERE note_id = ? AND author IS NOT NULL',
       [noteId, noteId, noteId]);
   if (authors.isEmpty) return false;
-  final ids = {await notes.settings.get(UserProfile.idKey), ...?(await notes.settings.get(UserProfile.formerIdsKey))?.split(',')};
-  final name = (await notes.settings.get(UserProfile.nameKey))?.trim() ?? '';
+  final ids = {await notes.settings.get(ProfileKeys.id), ...?(await notes.settings.get(ProfileKeys.formerIds))?.split(',')};
+  final name = (await notes.settings.get(ProfileKeys.name))?.trim() ?? '';
   return authors.any((r) {
     final a = Author.parse(r['author'] as String);
     if (a == null) return false;

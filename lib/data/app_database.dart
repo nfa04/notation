@@ -2,7 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:io' show File, FileSystemException;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show compute, debugPrint, kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart' show ValueNotifier, compute, debugPrint, kIsWeb, visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -106,6 +106,9 @@ class AppDatabase {
     }
     throw failure!;
   }
+
+  /// Set when the check after the start found the database damaged (see `DatabaseBanner`); false again once the person dismissed the note.
+  static final damaged = ValueNotifier<bool>(false);
 
   /// How often the database is checked when nothing calls for it sooner.
   static const checkEvery = Duration(days: 7);
