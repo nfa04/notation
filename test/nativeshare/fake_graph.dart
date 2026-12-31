@@ -38,6 +38,9 @@ class FakeGraph {
   /// Makes `invite` fail as an administrator who forbids sharing would.
   bool forbidInvite = false;
 
+  /// How many entries a listing answers at once (null: all of them); the rest follows `@odata.nextLink`.
+  int? pageSize;
+
   /// Whether the answer to an invitation tells the id of the share (`shareId`); some do not.
   bool tellsShareId = true;
 
@@ -285,12 +288,16 @@ class FakeGraph {
     if (tail == '/children') {
       if (target == null || !target.isDir) return error(404, 'itemNotFound');
       final prefixPath = '${target.path}/';
+      final all = [
+        for (final n in _nodes.values)
+          if (n.drive == target.drive && n.path.startsWith(prefixPath) && !n.path.substring(prefixPath.length).contains('/'))
+            {'name': n.name, if (n.isDir) 'folder': {} else 'file': {}},
+      ];
+      final skip = int.tryParse(req.uri.queryParameters['skip'] ?? '') ?? 0;
+      final size = pageSize ?? all.length;
       return send(200, {
-        'value': [
-          for (final n in _nodes.values)
-            if (n.drive == target.drive && n.path.startsWith(prefixPath) && !n.path.substring(prefixPath.length).contains('/'))
-              {'name': n.name, if (n.isDir) 'folder': {} else 'file': {}},
-        ],
+        'value': all.skip(skip).take(size).toList(),
+        if (skip + size < all.length) '@odata.nextLink': '$address${req.uri.path}?skip=${skip + size}',
       });
     }
     if (tail == '/content') {
