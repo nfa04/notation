@@ -6752,6 +6752,7 @@ const Map<String, String> generatedFrenchTexts = <String, String>{
   'Written text: {added} lines new, {removed} lines gone': 'Texte écrit : {added} lignes nouvelles, {removed} lignes disparues',
   'Wrong': 'Faux',
   'Wrong answers become cards': 'Les mauvaises réponses deviennent des cartes',
+  'Your notes database is damaged. Export a backup before you close Notation: it may not start again.': 'La base de données de vos notes est endommagée. Exportez une sauvegarde avant de fermer Notation : l’application pourrait ne plus démarrer.',
   'YYYY-MM-DD': 'AAAA-MM-JJ',
   'Year': 'Année',
   'Yellow': 'Jaune',

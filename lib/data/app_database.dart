@@ -1,7 +1,8 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show File, FileSystemException;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart' show compute, debugPrint, kIsWeb, visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -20,7 +21,17 @@ class AppDatabase {
 
   /// [path] defaults to `notes.db` in the app's data directory; pass
   /// [inMemoryDatabasePath] in tests.
-  static Future<Database> open({String? path}) async {
+  ///
+  /// The integrity check (`PRAGMA quick_check(1)`) reads the whole database, so it holds up the start only when something may have
+  /// happened to the file: the run before did not end properly ([uncleanExit], true when that is not known), an upgrade ran, or the
+  /// last check failed. Otherwise it runs at most every [checkEvery], [checkDelay] after opening and off this isolate; [onDamaged] is
+  /// then told of a failure, and the next start checks before it opens.
+  static Future<Database> open({
+    String? path,
+    bool uncleanExit = true,
+    void Function(String message)? onDamaged,
+    Duration checkDelay = const Duration(seconds: 20),
+  }) async {
     // (the web has no data directory: the database is named, and the browser keeps it)
     final dbPath = path ?? (kIsWeb ? 'notes.db' : p.join((await getApplicationSupportDirectory()).path, 'notes.db'));
     final options = OpenDatabaseOptions(
@@ -55,9 +66,10 @@ class AppDatabase {
         },
       );
     final factories = makeDatabaseFactories();
+    var upgraded = false;
     if (!kIsWeb && path != inMemoryDatabasePath) {
       databaseFactory = factories.first;
-      await backUpBeforeUpgrade(dbPath);
+      upgraded = await backUpBeforeUpgrade(dbPath);
     }
     // (on the web the first way of running SQLite may be refused by the browser: the next is tried, and what failed is logged)
     Object? failure;
@@ -66,19 +78,24 @@ class AppDatabase {
         final db = await factory.openDatabase(dbPath, options: options);
         databaseFactory = factory;
         if (!kIsWeb && path != inMemoryDatabasePath) {
-          final rows = await db.rawQuery('PRAGMA quick_check(1)');
-          final verdict = rows.isEmpty ? null : rows.first.values.first?.toString();
-          if (verdict != 'ok') {
-            debugPrint('The database failed quick_check(1) ($dbPath): $rows');
-            await db.close().catchError((Object _) {});
-            final backup = '$dbPath.before-upgrade';
-            final hasBackup = await File(backup).exists();
-            throw StateError(
-              'The notes database ($dbPath) appears to be corrupted (quick_check: ${verdict ?? 'no result'}). '
-              '${hasBackup ? 'A pre-upgrade copy exists at $backup.' : 'No pre-upgrade copy was found at $backup.'}',
-            );
+          final last = await _lastCheck(dbPath);
+          if (uncleanExit || upgraded || last == _checkFailed) {
+            final rows = await db.rawQuery('PRAGMA quick_check(1)');
+            final verdict = rows.isEmpty ? null : rows.first.values.first?.toString();
+            if (verdict != 'ok') {
+              debugPrint('The database failed quick_check(1) ($dbPath): $rows');
+              await db.close().catchError((Object _) {});
+              await _noteCheck(dbPath, _checkFailed);
+              throw StateError(await _damaged(dbPath, verdict));
+            }
+            await _noteCheck(dbPath, '${DateTime.now().millisecondsSinceEpoch}');
+            await dropOldUpgradeCopy(db, dbPath);
+          } else if (_checkDue(last, DateTime.now())) {
+            backgroundCheck = Future.delayed(checkDelay, () => checkApart(db, dbPath, onDamaged));
+            unawaited(backgroundCheck);
+          } else {
+            await dropOldUpgradeCopy(db, dbPath);
           }
-          await dropOldUpgradeCopy(db, dbPath);
         }
         return db;
       } catch (e) {
@@ -88,6 +105,84 @@ class AppDatabase {
       }
     }
     throw failure!;
+  }
+
+  /// How often the database is checked when nothing calls for it sooner.
+  static const checkEvery = Duration(days: 7);
+
+  /// The check that runs after the last [open], if one was due (tests wait for it).
+  @visibleForTesting
+  static Future<void>? backgroundCheck;
+
+  /// What the file beside the database says when the last check did not pass (else it holds the time of the last one that did).
+  static const _checkFailed = 'failed';
+
+  static Future<String?> _lastCheck(String dbPath) async {
+    try {
+      final f = File('$dbPath.checked');
+      return await f.exists() ? (await f.readAsString()).trim() : null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  static Future<void> _noteCheck(String dbPath, String value) async {
+    try {
+      await File('$dbPath.checked').writeAsString(value, flush: true);
+    } on FileSystemException catch (e) {
+      debugPrint('The result of the database check could not be kept: $e');
+    }
+  }
+
+  /// Whether a check is due at [now] after the one [last] tells of (a time ahead of the clock counts as due).
+  static bool _checkDue(String? last, DateTime now) {
+    final at = int.tryParse(last ?? '');
+    if (at == null) return true;
+    final age = now.millisecondsSinceEpoch - at;
+    return age < 0 || age >= checkEvery.inMilliseconds;
+  }
+
+  static Future<String> _damaged(String dbPath, String? verdict) async {
+    final backup = '$dbPath.before-upgrade';
+    final hasBackup = await File(backup).exists();
+    return 'The notes database ($dbPath) appears to be corrupted (quick_check: ${verdict ?? 'no result'}). '
+        '${hasBackup ? 'A pre-upgrade copy exists at $backup.' : 'No pre-upgrade copy was found at $backup.'}';
+  }
+
+  /// The weekly check of the open database [db] at [dbPath], on a connection of its own on another isolate (queries of [db] go on).
+  /// A check that could not run (the file is busy, say) changes nothing and is tried again at the next start.
+  @visibleForTesting
+  static Future<void> checkApart(Database db, String dbPath, void Function(String message)? onDamaged) async {
+    try {
+      final verdict = await compute(_quickCheck, dbPath);
+      if (verdict == 'ok') {
+        await _noteCheck(dbPath, '${DateTime.now().millisecondsSinceEpoch}');
+        await dropOldUpgradeCopy(db, dbPath);
+        return;
+      }
+      await _noteCheck(dbPath, _checkFailed);
+      onDamaged?.call(await _damaged(dbPath, verdict));
+    } catch (e) {
+      debugPrint('The database could not be checked: $e');
+    }
+  }
+
+  /// What `quick_check(1)` says of the database at [path]: `ok`, or what is wrong. Throws when it could not be looked at.
+  static Future<String> _quickCheck(String path) async {
+    Database? db;
+    try {
+      db = await databaseFactoryFfiNoIsolate.openDatabase(path, options: OpenDatabaseOptions(readOnly: true, singleInstance: false));
+      await db.rawQuery('PRAGMA busy_timeout = 5000');
+      final rows = await db.rawQuery('PRAGMA quick_check(1)');
+      return rows.isEmpty ? 'no result' : '${rows.first.values.first}';
+    } on DatabaseException catch (e) {
+      // (damage that stops the check itself; any other failure says nothing about the file)
+      final text = '$e';
+      if (text.contains('malformed') || text.contains('not a database')) return text;
+      rethrow;
+    } finally {
+      await db?.close().catchError((Object _) {});
+    }
   }
 
   static final _createIndex = RegExp(
@@ -153,9 +248,10 @@ class AppDatabase {
   /// is kept, the one from before the last upgrade, and [dropOldUpgradeCopy] deletes it once the upgraded app has run for a week.
   /// Nothing is copied when the database is new or up to date. The copy holds no plain content of a locked note that was open (see
   /// [scrubLockedCopy]).
-  static Future<void> backUpBeforeUpgrade(String path) async {
+  /// Gives back whether an upgrade is about to run.
+  static Future<bool> backUpBeforeUpgrade(String path) async {
     final version = await fileVersion(path);
-    if (version == null || version == 0 || version >= schemaVersion) return;
+    if (version == null || version == 0 || version >= schemaVersion) return false;
     final copy = '$path.before-upgrade';
     try {
       await File(path).copy(copy);
@@ -171,6 +267,7 @@ class AppDatabase {
       // (no room for the copy: the upgrade goes ahead, as it did before there were copies)
       debugPrint('The database could not be copied before its upgrade: $e');
     }
+    return true;
   }
 
   /// Takes the content of every locked note that is marked open out of the copy at [copy] (and its pictures' rows, text and the rest,

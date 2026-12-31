@@ -31,6 +31,25 @@ void main() {
     expect(text, contains(RegExp(r'v\S+ testos')));
   });
 
+  test('lastRunClosedProperly tells whether the run before ended properly, and is false when that cannot be told', () async {
+    final first = make(enabled: null);
+    expect(first.lastRunClosedProperly, isFalse);
+    await first.start();
+    expect(first.lastRunClosedProperly, isTrue);
+    // (no cleanExit: the app was killed)
+    final second = make(enabled: null);
+    await second.start();
+    expect(second.lastRunClosedProperly, isFalse);
+    second.cleanExit();
+    final third = make(enabled: null);
+    await third.start();
+    expect(third.lastRunClosedProperly, isTrue);
+    await third.setEnabled(false);
+    final off = make(enabled: null);
+    await off.start();
+    expect(off.lastRunClosedProperly, isFalse);
+  });
+
   test('rotation keeps two files of at most the limit each', () async {
     final log = make(maxBytes: 2000);
     for (var i = 0; i < 60; i++) {

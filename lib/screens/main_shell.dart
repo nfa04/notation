@@ -21,6 +21,7 @@ import '../extensions/extension_doors.dart' show CommandPlace;
 import 'extension_commands.dart';
 import 'extension_dialogs.dart';
 import '../widgets/crash_banner.dart';
+import '../widgets/database_banner.dart';
 import '../widgets/settings_link.dart';
 import '../util/error_log.dart';
 import '../mcp/mcp_service.dart' show McpActivity;
@@ -1860,7 +1861,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           child: Stack(children: [
             Positioned.fill(child: _shell(context)),
             // (after a run that ended unexpectedly: a quiet note at the bottom, see CrashBanner)
-            Positioned(left: 0, right: 0, bottom: 0, child: CrashBanner(log: ErrorLog.instance)),
+            // (the same for a database the weekly check found damaged, see DatabaseBanner)
+            Positioned(left: 0, right: 0, bottom: 0, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [const DatabaseBanner(), CrashBanner(log: ErrorLog.instance)])),
           ]),
         ),
       ]);

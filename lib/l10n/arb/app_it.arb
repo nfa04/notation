@@ -6749,6 +6749,7 @@
   "msg_written_text_added_lines_876dbe4b": "Testo scritto: {added} righe nuove, {removed} righe scomparse",
   "msg_wrong_a633bed8": "Sbagliato",
   "msg_wrong_answers_become_car_0b66d87e": "Le risposte sbagliate diventano schede",
+  "msg_your_notes_database_is_d_6b01574d": "Il database delle tue note è danneggiato. Esporta un backup prima di chiudere Notation: potrebbe non avviarsi più.",
   "msg_yyyy_mm_dd_6c48580b": "AAAA-MM-GG",
   "msg_year_89f68325": "Anno",
   "msg_yellow_19dd83f1": "Giallo",

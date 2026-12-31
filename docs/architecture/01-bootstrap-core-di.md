@@ -74,7 +74,7 @@ Runs sequentially before `_start()`:
 Sequential:
 1. `installWebFiles()` (`web_files_io.dart` / `web_files_web.dart`).
 2. `if (kIsWeb) await pdfrxFlutterInitialize()`.
-3. `AppDatabase.initFfi()` and `final db = await AppDatabase.open()`.
+3. `AppDatabase.initFfi()` and `final db = await AppDatabase.open(uncleanExit: !ErrorLog.instance.lastRunClosedProperly, onDamaged: ...)`; a failed background check is recorded in `ErrorLog` and shown by `DatabaseBanner` (`lib/widgets/database_banner.dart`).
 4. `if (!kIsWeb) await ContentStore.install(db)` or `if (kIsWeb) await keepWebFiles(db)`.
 5. Record `startupMarks['database']`.
 

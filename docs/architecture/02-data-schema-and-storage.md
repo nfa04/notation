@@ -17,7 +17,7 @@ This volume documents Notation's complete persistence layer: the SQLite schema (
   - `PRAGMA synchronous = NORMAL`
 - **Downgrade protection:** Opening a database whose `user_version > schemaVersion` throws `StateError` without modifying the file.
 - **Pre-upgrade scrubbed backup (`AppDatabase.backUpBeforeUpgrade`):** Copies `notes.db` + `-wal` to `.before-upgrade` before migrating, runs `scrubLockedCopy()` (`LockRepository.purgeContent`, sets `open = 0`, `VACUUM`, `PRAGMA wal_checkpoint(TRUNCATE)` so plaintext open locked notes never sit in the backup), deletes the copy on any error. `dropOldUpgradeCopy()` removes `.before-upgrade*` after `upgradeCopyKept = 7 days` (tracked by setting `upgrade_copy_first_run`).
-- **Post-open integrity check (IO):** Runs `PRAGMA quick_check(1)` (throws `StateError` if `!= 'ok'`).
+- **Integrity check (IO):** `PRAGMA quick_check(1)` reads the whole database, so `AppDatabase.open` runs it before it returns (throws `StateError` if `!= 'ok'`) only when `uncleanExit` is set (from `ErrorLog.lastRunClosedProperly`; also when that cannot be told), an upgrade ran, or the last check failed. Otherwise a check that is due (`checkEvery = 7 days`) runs `checkDelay` after opening through `compute` on a connection of its own (`checkApart`), and a failure goes to `onDamaged`. The time of the last passed check, or `failed`, is in `notes.db.checked` beside the database.
 - **Idempotent migration runner (`migration_runner.dart`):** `runMigrationStatement` checks `PRAGMA table_info(<table>)` to skip duplicate `ALTER TABLE ... ADD COLUMN` statements. `_shouldRunIndexMigration` skips `CREATE INDEX IF NOT EXISTS` on partial test DBs lacking the target table/column.
 - **`AppDatabase.fileVersion(path)`:** Reads SQLite header offset 60 (big-endian uint32), or opens read-only to query `PRAGMA user_version` if `-wal` exists.
 
@@ -558,7 +558,7 @@ The full list, generated from the schema, is in the [inventory](inventory.md#dat
   8. `cited_places_card_gone` (`AFTER DELETE ON review_cards`)
   9. `cited_places_item_gone` (`AFTER DELETE ON learning_items`)
   10. `cited_places_item_removed` (`AFTER UPDATE OF removed ON learning_items WHEN NEW.removed != 0`)
-  *(Because `INSERT OR REPLACE` does not fire `DELETE` triggers, writers clear `cited_places` explicitly.)*
+  *(`INSERT OR REPLACE` does not fire `DELETE` triggers: where a `note_ai` row or a `learning_items` row gets new content, the writer replaces its places; removing learning items updates the row, so trigger 10 clears them.)*
 
 ### Migration Milestones (schema 1 to 93)
 The number in brackets is the step `migrations[v]`, which leads from schema `v` to `v + 1`.
@@ -658,7 +658,7 @@ sequenceDiagram
     E->>DB: saveNote(note, expectedUpdatedAt: _dbStamp)
     DB->>DB: UPDATE notes ... WHERE id=? AND updated_at=?
     alt 1 row updated
-        DB->>DB: Persist strokes/boxes/images/highlights/FTS
+        DB->>DB: Write the stroke, box, image and highlight rows that differ from the stored ones, then FTS
         DB-->>E: Success (updates _lastSavedUpdatedAt)
         E->>E: Refresh _dbStamp
     else 0 rows updated & note exists (conflict)
