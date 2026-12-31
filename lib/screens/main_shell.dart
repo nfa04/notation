@@ -873,7 +873,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       if (handle case final CardOfferOnLeave offering) _sayCardOffer(id, offering.cardOfferOnLeave()); // (not waited for)
       if (automations != null && await _app.repository.locks.lockModeOf(id) == 0) {
         final info = await _app.repository.noteInfo(id);
-        await automations.bus.emit(AppEvent(AutomationEvent.noteClosed.name, noteId: id, title: handle?.noteTitle ?? info?.title ?? '', folderId: info?.folderId, editor: handle));
+        await automations.noteClosing(AppEvent(AutomationEvent.noteClosed.name, noteId: id, title: handle?.noteTitle ?? info?.title ?? '', folderId: info?.folderId, editor: handle));
       }
     }
     if (!mounted) return;

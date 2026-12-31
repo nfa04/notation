@@ -36,6 +36,8 @@ class AppEvent {
   final Object? editor;
 
   const AppEvent(this.type, {this.noteId, this.folderId, this.title = '', this.data = const {}, this.editor});
+
+  AppEvent withoutEditor() => AppEvent(type, noteId: noteId, folderId: folderId, title: title, data: data);
 }
 
 /// Announces events to whoever listens. [emit] waits for the handlers one after the other, so a
@@ -64,6 +66,18 @@ class EventBus {
   /// Keeps what is announced from now on until [release]: at the start of the app things happen before the rules that react to them
   /// are read, and they are not to be lost.
   void hold() => _held ??= [];
+
+  /// Whether events are being kept for [release].
+  bool get holding => _held != null;
+
+  /// The editor of note [noteId] is going away before what was held is delivered: the events keep everything but it.
+  void forgetEditor(String noteId) {
+    final held = _held;
+    for (var i = 0; i < (held?.length ?? 0); i++) {
+      final e = held![i].event;
+      if (e.noteId == noteId && e.editor != null) held[i] = (event: e.withoutEditor(), delivered: held[i].delivered);
+    }
+  }
 
   /// Delivers what was held, in the order it came, and delivers at once from now on.
   void release() {
