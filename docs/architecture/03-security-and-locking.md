@@ -163,6 +163,7 @@ sequenceDiagram
 ---
 
 ## See Also
+- [Threat model](../threat-model.md)
 - [02 — Data Schema, Repositories & Storage Formats](02-data-schema-and-storage.md)
 - [09 — Device Sync, Collaboration, Cloud & Calendar](09-sync-collab-cloud-calendar.md)
 - [10 — Automations, Extensions, MCP & Capture](10-automations-extensions-mcp-capture.md)

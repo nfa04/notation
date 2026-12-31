@@ -25,6 +25,8 @@ Start with the [System Architecture Overview](architecture.md), then dive into a
 
 ## Why, and what must hold
 - [decisions/](decisions/README.md) — Decision records: context, decision, alternatives, consequences
+- [threat-model.md](threat-model.md) — Who might attack, what they reach, what answers it
+- [budgets.md](budgets.md) — Start, pen latency, save time and memory: what is measured and what is to be decided
 
 ---
 
