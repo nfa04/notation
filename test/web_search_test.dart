@@ -190,6 +190,13 @@ void main() {
       expect((hits.single.url.toString(), hits.single.snippet), ('https://en.wikipedia.org/wiki/Google_matrix', 'Google matrix & more'));
     });
 
+    test('in the language of the question first', () async {
+      final server = _Server((url) => _reply(found(url.host.startsWith('it') ? ['Berna'] : [])));
+      final hits = await WikipediaSearch(get: server.get, language: () => 'de').searchIn('it', 'abitanti di Berna');
+      expect([for (final a in server.asked) a.url.host], ['it.wikipedia.org']);
+      expect(hits.single.url.host, 'it.wikipedia.org');
+    });
+
     test('the text comes through the API', () async {
       final server = _Server((_) => _reply(jsonEncode({'query': {'pages': [{'extract': 'The whole text.'}]}})));
       final search = WikipediaSearch(get: server.get, language: () => 'en');

@@ -12,8 +12,9 @@ import 'web_search.dart';
 /// is the project's, the same for everybody. Not in a browser (see `userAgentHeader`).
 const _agent = kIsWeb ? <String, String>{} : {'User-Agent': 'Notation (https://github.com/nfa04/notation)'};
 
-/// Wikipedia through its API: in the language of the app, and in English when that finds nothing.
-class WikipediaSearch implements WebSearch {
+/// Wikipedia through its API: in the language of the question where it is known, else in that of the app, and in English when that finds
+/// nothing.
+class WikipediaSearch implements WebSearchByLanguage {
   final WebGet _get;
   final String Function() _language;
   final DateTime Function() _now;
@@ -75,9 +76,13 @@ class WikipediaSearch implements WebSearch {
   }
 
   @override
-  Future<List<WebHit>> search(String words, {AiCancel? cancel}) async {
-    final own = _language();
-    for (final language in {own, 'en'}) {
+  Future<List<WebHit>> search(String words, {AiCancel? cancel}) => _search({_language(), 'en'}, words, cancel);
+
+  @override
+  Future<List<WebHit>> searchIn(String language, String words, {AiCancel? cancel}) => _search({language, _language(), 'en'}, words, cancel);
+
+  Future<List<WebHit>> _search(Set<String> languages, String words, AiCancel? cancel) async {
+    for (final language in languages) {
       final found = await _ask(language, {'list': 'search', 'srsearch': words, 'srlimit': '$maxWebHits'}, cancel);
       final list = found['search'];
       final hits = [

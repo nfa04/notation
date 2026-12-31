@@ -72,7 +72,7 @@ Set<String> toolsNamedIn(String request, {Iterable<String> before = const []}) {
   return {
     for (final (words, tools) in _about) if (words.hasMatch(said)) ...tools,
     if (_newNote.hasMatch(said)) 'notes.create',
-    if (asksOtherNotes(request)) 'notes.list',
+    if (asksOtherNotes(request) || meansAllNotes(request)) 'notes.list',
     if (_wholeNote.hasMatch(said)) ...['notes.list', 'notes.trash', 'notes.restore'],
     // (a task that was added is changed by the id its list gives)
     for (final (_, tools) in _about) if (tools.any((t) => !const {'note.', 'notes.'}.contains(family(t)) && last.contains(family(t)))) ...tools,
@@ -111,6 +111,20 @@ bool asksOtherNotes(String request) {
   const plans = ['study.list', 'tasks.list', 'reminders.list', 'calendar.events'];
   if (asksOwnPlans(request) && !used.any(plans.contains)) return (what: 'what the user has planned (exams, study plans, tasks, reminders, calendar)', tools: plans);
   return null;
+}
+
+/// Whether [request] means every note of some kind ("tag all my biology notes").
+bool meansAllNotes(String request) => RegExp(
+        r'\b(?:all|every|each|both|alle[nr]?|jede[nrs]?|samtliche\w*|saemtliche\w*|beide\w*|toutes|chaque|todas|cada|tutt[ei]|ogni) (?:(?:of|my|the|meine[nr]?|mes|les|mis|las|le|mie|miei|gli|i) )*(?:\w+ ){0,2}?(?:notes?|notebooks?|notiz(?:en)?|notas?|appunt[oi])\b')
+    .hasMatch(plainWords(request));
+
+/// Whether [request] asks if something could be done in another way than the note has it ("can I make it without eggs?"): no note says
+/// that, and a model leaves it at saying so.
+bool asksOtherWay(String request) {
+  if (!request.contains('?')) return false;
+  final said = plainWords(request);
+  return RegExp(r'\b(?:can|could|may) (?:i|we|you|one|it)\b|\b(?:is it|would it be) possible\b|\b(?:kann|konnte|koennte|darf) (?:ich|man|wir)\b|\bgeht (?:es|das|er|sie)\b|\b(?:puis je|peut on|on peut|je peux|est ce que je peux)\b|\b(?:puedo|se puede|podria)\b|\b(?:posso|si puo|potrei)\b').hasMatch(said) &&
+      RegExp(r'\b(?:without|instead|replace|swap|substitute|leave out|skip|ohne|statt|anstatt|stattdessen|ersetzen|weglassen|sans|remplacer|a la place|sin|sustituir|en vez|senza|sostituire|invece|al posto)\b').hasMatch(said);
 }
 
 /// Whether [answer] says that something is not there or cannot be seen (any denial counts: it only decides whether a look is asked for).

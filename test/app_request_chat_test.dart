@@ -67,6 +67,11 @@ class _Api extends ExtensionApi {
   Future<List<Map<String, Object?>>> listTasks({bool? done}) async => [{'id': 't', 'title': 'Buy milk', 'due': null, 'done': false}];
 
   @override
+  Future<void> tagNote(String id, List<String> tags) async => did.add('tag $id');
+  @override
+  Future<List<Map<String, Object?>>> listNotes({String? folder, int limit = 20}) async => [{'id': 'a', 'title': 'Cell biology'}, {'id': 'b', 'title': 'Biology exercises'}];
+
+  @override
   Future<void> addTask(String title, {String? due}) async => did.add('task $title');
 }
 
@@ -199,4 +204,29 @@ void main() {
     expect(model.prompts, hasLength(1));
     expect(model.prompts.single.user, isNot(contains('notes.search')));
   });
+
+  test('all notes of a kind: it is not left at the ones that were at hand', () async {
+    final (chat, api, model) = _chat([
+      _c('notes.tag', {'id': 'a', 'tags': ['biology']}),
+      const AiToolReply('The note is tagged.'),
+      _c('notes.list'),
+      _c('notes.tag', {'id': 'b', 'tags': ['biology']}),
+      const AiToolReply('Both notes are tagged.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Tag all my notes about biology with biology.'));
+    expect(api.did, ['tag a', 'tag b']);
+    expect(chat.messages.last.text, 'Both notes are tagged.');
+    expect(model.prompts[2].user, contains('notes.list'));
+  });
+}
+
+/// Does [what] and allows every card on the way.
+Future<void> _allowing(AssistantChat chat, Future<void> Function() what) async {
+  var over = false;
+  final done = what().whenComplete(() => over = true);
+  for (var i = 0; i < 400 && !over; i++) {
+    await pumpEventQueue();
+    if (chat.messages.lastOrNull?.steps.any((s) => s.state == AgentStepState.asking) ?? false) chat.decide(AgentChoice.once);
+  }
+  await done;
 }

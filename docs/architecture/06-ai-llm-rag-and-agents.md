@@ -276,7 +276,7 @@ flowchart TD
 - **`NoteAi` (`note_ai.dart`):** Cached `summary`, `presentation`, `studyGuide`, `quiz`, `actions` with `sourceHash` staleness & `editedPrefix` manual-edit protection. Also `StudyMakers`, `NoteTranslator` (`protectMarkdown()` `§N§` placeholders, 14 languages), `tutor.dart`, `work_check.dart`, `creative_ideas.dart`, `spoken_make.dart`, `student_context.dart`.
 
 ### Web Search (`lib/web_search/`)
-- **`WikipediaSearch`:** MediaWiki API in app language falling back to English (`explaintext=1`, 429 retries max 20s).
+- **`WikipediaSearch`:** MediaWiki API in the language of the question (`WebSearchByLanguage`), then the app language, then English (`explaintext=1`, 429 retries max 20s).
 - **`ServiceSearch`:** Strictly allowlisted to `openrouter.ai` (Exa plugin), `api.openai.com` (`/v1/responses`, `store: false`), and `ollama.com` (`/api/web_search`). Sends **only** the approved query — zero note content or history.
 - **Safety (`web_fetch.dart`, `page_text.dart`):** `checkPublicHost` + `publicPinnedHttpClient`, max 3 MB, max 5 redirects, strips all links/URLs, isolates article parsing (`> 100 KB`), max 20k chars, caps `maxWebHits = 8`, `maxWebPages = 3`, `maxFreeSearches = 5`, `maxFreePages = 8`.
 

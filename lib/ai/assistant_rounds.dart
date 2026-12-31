@@ -624,6 +624,31 @@ extension _Rounds on AssistantChat {
           continue;
         }
       }
+      // (it searched, and answers without a page: the search was for nothing, and nobody can check the answer)
+      if (calls.isEmpty && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && _webUnused(split.text)) {
+        reminded = true;
+        unseen = split.text.trim();
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+        user = AiTexts.webUnread.fill();
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
+      // (it was to be done for all notes of a kind, and was done for those that were at hand, without a look for others)
+      if (calls.isEmpty && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && meansAllNotes(request) && !split.text.trim().endsWith('?')) {
+        final did = [for (final s in answer.steps) if (s.state == AgentStepState.done && const {'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'note.addTags', 'note.moveToFolder'}.contains(s.tool?.name)) s];
+        if (did.isNotEmpty && !answer.steps.any((s) => const {'notes.list', 'notes.search'}.contains(s.tool?.name)) && usable().any((t) => t.name == 'notes.list')) {
+          reminded = true;
+          unseen = split.text.trim();
+          if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+          if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+          user = AiTexts.allMeant.fill({'done': did.map((s) => s.action.summary).join('; ')});
+          userImages = [];
+          answer.text = '';
+          continue;
+        }
+      }
       // (it is asked about other notes, or about what is planned, and answers that it cannot see that, without having looked)
       if (calls.isEmpty && !directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && saysNotThere(split.text)) {
         final about = toLookUp(request, {for (final s in answer.steps) if (s.tool != null) s.tool!.name});

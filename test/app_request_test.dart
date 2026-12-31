@@ -140,4 +140,19 @@ void main() {
     expect(wrongWeekday('Add a task to buy pens', '2027-01-01', now), isEmpty);
     expect(wrongWeekday('Remind me on Monday', null, now), isEmpty);
   });
+
+  test('all notes of a kind, and whether something can be done another way', () {
+    for (final q in const ['Put all my notes about biology into the School folder and tag them with biology.', 'Tagge alle meine Notizen zu Bio mit bio', 'Star every biology note', 'Range toutes mes notes de chimie dans École']) {
+      expect(meansAllNotes(q), isTrue, reason: q);
+    }
+    for (final q in const ['Tag this note with exam', 'Delete all the empty lines in this note', 'Accept all changes']) {
+      expect(meansAllNotes(q), isFalse, reason: q);
+    }
+    for (final q in const ['posso farlo senza uova?', 'Can I make it without eggs?', 'Kann ich Butter statt Öl nehmen?', 'Puis-je remplacer le beurre ?', '¿Puedo hacerlo sin huevos?']) {
+      expect(asksOtherWay(q), isTrue, reason: q);
+    }
+    for (final q in const ['can i use a calculator', 'What happens without oxygen?', 'Can you add a line instead of the last one']) {
+      expect(asksOtherWay(q), isFalse, reason: q);
+    }
+  });
 }
