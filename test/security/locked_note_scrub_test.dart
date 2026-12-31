@@ -172,7 +172,7 @@ void main() {
     // ordinary save freed before it)
     await db.rawQuery('PRAGMA secure_delete = ON');
     // (enough different words for several pages of the index: the first word of a page also stands in note_fts_idx)
-    final words = [for (final c in 'abcdefghij'.split('')) for (var i = 0; i < 150; i++) '${c}qzx$i'];
+    final words = [for (final c in 'abcdefghij'.split('')) for (var i = 0; i < 600; i++) '${c}qzx$i'];
     final lockedId = await repo.createNote(title: 'Diary', id: 'words-1');
     final n = (await repo.loadNote(lockedId))!;
     n.documentText = words.join(' ');
@@ -193,7 +193,11 @@ void main() {
     Future<List<String>> indexData() async =>
         [for (final r in await db.rawQuery('SELECT id, hex(block) AS block FROM note_fts_data ORDER BY id')) '${r['id']}:${r['block']}'];
 
+    Future<Iterable<String>> separators() async =>
+        [for (final r in await db.rawQuery('SELECT CAST(term AS TEXT) AS term FROM note_fts_idx')) r['term'] as String].where((t) => t.contains('qzx'));
+
     expect(await found(), isNotEmpty);
+    expect(await separators(), isNotEmpty); // (else there is too little text to prove anything)
     await locks.lockEncrypted(lockedId, 'correct horse');
     expect(await found(), isEmpty);
     expect(await db.rawQuery('SELECT note_id FROM note_fts WHERE note_fts MATCH ?', ['ordinary']), hasLength(1));
@@ -201,16 +205,46 @@ void main() {
     // opened and put away again: nothing of it went into the index, so there is nothing to rebuild it for
     final before = await indexData();
     expect(await locks.unlock(lockedId, 'correct horse'), isTrue);
+    // (what opening it left behind in free pages is dropped, so that the bytes show what putting it away leaves)
+    await db.execute('VACUUM');
+    expect(await found(), isNotEmpty);
     await locks.seal(lockedId);
+    expect(await found(), isEmpty);
     expect(await indexData(), before);
     expect(await db.query('note_fts', where: 'note_id = ?', whereArgs: [lockedId]), isEmpty);
-    final terms = [for (final r in await db.rawQuery('SELECT CAST(term AS TEXT) AS term FROM note_fts_idx')) r['term'] as String];
-    expect(terms.where((t) => t.contains('qzx')), isEmpty);
+    expect(await separators(), isEmpty);
+  });
+
+  test('a note left open when the app stopped is taken out of the database bytes at the next start', () async {
+    await db.rawQuery('PRAGMA secure_delete = ON');
+    final words = [for (final c in 'abcdefghij'.split('')) for (var i = 0; i < 600; i++) '${c}qzx$i'];
+    final id = await repo.createNote(title: 'Diary', id: 'words-4');
+    await locks.lockEncrypted(id, 'correct horse');
+    expect(await locks.unlock(id, 'correct horse'), isTrue);
+    final n = (await repo.loadNote(id))!;
+    n.documentText = words.join(' ');
+    await repo.saveNote(n);
+    await db.execute('VACUUM'); // (as above)
+    await db.close(); // (the app stops with the note open)
+
+    db = await AppDatabase.open(path: p.join(dir.path, 'notes.db'));
+    repo = NoteRepository(db);
+    final next = NoteLockService(repo, NoteFileService(repo, supportDirectory: () async => dir), deviceAuth: _Device(), vault: _Vault(), iterations: 1000);
+    await next.startup();
+
+    expect((await repo.locks.lockRow(id))!.open, isFalse);
+    final bytes = StringBuffer();
+    for (final f in [File(p.join(dir.path, 'notes.db')), File(p.join(dir.path, 'notes.db-wal'))]) {
+      if (await f.exists()) bytes.write(latin1.decode(await f.readAsBytes(), allowInvalid: true));
+    }
+    final all = bytes.toString();
+    expect([for (final w in words) if (all.contains(w)) w], isEmpty);
   });
 
   test('rows of a locked note that are still in the search index are taken out of its shadow tables too', () async {
     final id = await repo.createNote(title: 'Diary', id: 'words-3');
-    await db.update('notes', {'lock_mode': 2}, where: 'id = ?', whereArgs: [id]);
+    await locks.lockEncrypted(id, 'correct horse');
+    expect(await NoteTextRepository.lockedBefore(db, id), isTrue);
     await db.insert('note_fts', {'note_id': id, 'place': 'document', 'page': 0, 'text': 'aqzxleftover'});
     await NoteTextRepository.purgeNoteFts(db, id);
     final blocks = [for (final r in await db.rawQuery('SELECT block FROM note_fts_data')) latin1.decode(r['block'] as List<int>, allowInvalid: true)];

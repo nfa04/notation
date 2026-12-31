@@ -195,6 +195,7 @@ class LockRepository {
     if (secure) await _db.rawQuery('PRAGMA secure_delete = ON');
     try {
       await _db.transaction((txn) async {
+        final wasLocked = await NoteTextRepository.lockedBefore(txn, id); // (asked before the lock is written below)
         await txn.insert(
           'note_locks',
           {
@@ -214,7 +215,6 @@ class LockRepository {
           },
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
-        final wasLocked = await NoteTextRepository.isLockedNote(txn, id);
         await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
         if (lock.mode != 0) {
           await NoteTextRepository.purgeNoteFts(txn, id, wasLocked: wasLocked);

@@ -94,29 +94,36 @@ class NoteTextRepository {
     }
   }
 
-  /// Removes every FTS5 entry for [noteId] and, when words of it may still be in the index, rebuilds `note_fts` so that no plain token
-  /// stays in the shadow tables. A rebuild reads every note again (seconds in a big library), so it is left out when nothing of this note
-  /// can be there: it had no rows and was locked before ([wasLocked]; by default read from `notes`). A locked note is never indexed
-  /// (see [reindexNoteFts]), and it was scrubbed here when it was locked. FTS5's `secure-delete` option is no replacement for the
-  /// rebuild: it leaves words of the deleted rows in `note_fts_idx`.
+  /// Removes every FTS5 entry for [noteId] and rebuilds `note_fts` so that no plain token of it stays in the shadow tables. A rebuild
+  /// reads every note again (seconds in a big library), so it is left out only when the database shows that nothing of this note can be
+  /// there: it has no rows now, and it was locked before this change ([wasLocked]; by default [lockedBefore]). A locked note is never
+  /// indexed (see [reindexNoteFts]) and was rebuilt away here when it was locked. Whenever that cannot be told, it is rebuilt.
+  ///
+  /// Do not replace the rebuild with FTS5's `secure-delete` option (or a plain delete): the first word of each index page is also kept,
+  /// as a separator, in `note_fts_idx`, and neither takes it from there. Measured with SQLite 3.46: after `secure-delete` with
+  /// `PRAGMA secure_delete = ON` and a checkpoint, up to 17 of 1,500 words that only the deleted note had could still be read in the
+  /// database file; after `rebuild`, none (test/security/locked_note_scrub_test.dart).
   static Future<void> purgeNoteFts(DatabaseExecutor txn, String noteId, {bool? wasLocked}) async {
     if (!await _hasFtsTable(txn)) return;
     try {
       final removed = await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
-      if (removed == 0 && (wasLocked ?? await isLockedNote(txn, noteId))) return;
+      if (removed == 0 && (wasLocked ?? await lockedBefore(txn, noteId))) return;
       await txn.execute("INSERT INTO note_fts(note_fts) VALUES('rebuild')");
-    } on DatabaseException {
-      // FTS5 unavailable in this environment.
+    } on DatabaseException catch (e) {
+      // (any other failure must undo the whole change: rows that are gone without the rebuild would pass for a scrubbed note)
+      if (!'$e'.contains('no such module')) rethrow; // FTS5 unavailable in this environment.
     }
   }
 
-  /// Whether note [noteId] is marked as locked in `notes` (false when that cannot be told).
-  static Future<bool> isLockedNote(DatabaseExecutor txn, String noteId) async {
+  /// Whether note [noteId] is locked already: marked so in `notes` and with its lock kept in `note_locks`. False when either cannot be
+  /// told (no such row, a database of an older schema).
+  static Future<bool> lockedBefore(DatabaseExecutor txn, String noteId) async {
     try {
-      final rows = await txn.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [noteId]);
-      return rows.isNotEmpty && (rows.single['lock_mode'] as int? ?? 0) != 0;
+      final rows = await txn.rawQuery(
+          'SELECT 1 FROM notes n JOIN note_locks l ON l.note_id = n.id WHERE n.id = ? AND n.lock_mode != 0', [noteId]);
+      return rows.isNotEmpty;
     } on DatabaseException {
-      return false; // (a partial database without the column)
+      return false;
     }
   }
 

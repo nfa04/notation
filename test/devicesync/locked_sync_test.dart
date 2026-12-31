@@ -123,6 +123,32 @@ void main() {
     expect((await a.db.query('notes', where: 'id = ?', whereArgs: [id])).single['document_text'], '');
   });
 
+  test('a lock that arrives for a note readable here takes its words out of the database bytes', () async {
+    // (enough different words for several pages of the search index, whose first words are also kept apart)
+    final words = [for (final c in 'abcdefghij'.split('')) for (var i = 0; i < 600; i++) '${c}qzx$i'];
+    final id = await a.note('Diary', words.join(' '));
+    await meet();
+    expect(await b.db.rawQuery("SELECT 1 FROM note_fts_idx WHERE instr(CAST(term AS TEXT), 'qzx') > 0"), isNotEmpty);
+    // (what receiving it left behind in free pages is dropped, so that the bytes show what taking the lock in leaves)
+    await b.db.execute('VACUUM');
+
+    Future<List<String>> found() async {
+      final bytes = StringBuffer();
+      for (final f in [File('${b.dir.path}/n.db'), File('${b.dir.path}/n.db-wal')]) {
+        if (await f.exists()) bytes.write(latin1.decode(await f.readAsBytes(), allowInvalid: true));
+      }
+      final all = bytes.toString();
+      return [for (final w in words) if (all.contains(w)) w];
+    }
+
+    expect(await found(), isNotEmpty);
+    await tick();
+    await la.lockEncrypted(id, 'pw');
+    await meet();
+    expect(await b.repo.locks.lockModeOf(id), 2);
+    expect(await found(), isEmpty);
+  });
+
   test('edits made while a note is unlocked reach the other device as the sealed copy, with the note\'s version', () async {
     final id = await synced();
     await tick();
