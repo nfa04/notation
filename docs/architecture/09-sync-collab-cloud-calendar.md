@@ -115,6 +115,7 @@ sequenceDiagram
 
 - **Sub-sync rules:**
   - `SettingPolicy` (`lib/core/setting_policy.dart`) answers from the declarations in `lib/core/setting_registry.dart` which `settings` keys travel between devices (`syncedSetting` delegates to `SettingPolicy.isSynced`) and which stay out of backups (`isSecretSetting` delegates to `SettingPolicy.excludedFromBackup`). An undeclared key does neither travel nor go into a backup.
+  - A setting is replaced by the later version, except a document whose kind merges field by field: `SyncLibrary.plan` asks for it also when it is older but differs, and `applySetting` puts the two together (`mergeDocuments`, see [volume 02](02-data-schema-and-storage.md)).
   - The `automations` list of an older version is not put in place like other settings: `SyncLibrary.plan` wants it when `AutomationRules.brings` says it changes something here (also when it is older), and `applySetting` reads it into the per-rule settings (`AutomationRules.take`, volume 10).
   - `SyncPeers` (`sync_peers.dart`): incremental manifests (`sync_peers`, `sync_told`), full manifest at least every `1 day`; prunes tombstones/lineage once all peers ack or after `180 days`.
   - `BlobExchange` (`blob_exchange.dart`): splits notes `>= 256 KB` on worker isolate; 256 KB pieces verified by SHA-256; matches existing files in `images/`/`pdfs/` via LRU 1024.

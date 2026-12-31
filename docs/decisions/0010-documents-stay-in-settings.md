@@ -12,7 +12,7 @@ They stay in `settings`. Every kind is declared in code (`documentKinds` in `lib
 A `documents` table. Reasons against it:
 - Devices of older versions know only settings on the wire, and older builds restore only the tables they know, so the sync and the backup would have to translate between the two for good.
 - The documents count in the tens to thousands and are filtered in the app: no index or join is waiting for a table.
-- Merging per field does not need one.
+- Merging per field does not need one: the clocks are inside the value, where devices of older versions carry them along. A side table with the clocks was considered too: what an older version passes on would reach the next device without them, and the outcome would depend on who synced first.
 
 ## Consequences
 - A new kind of document is one declaration, which has to say what it holds of notes.

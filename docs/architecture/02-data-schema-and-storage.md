@@ -732,6 +732,17 @@ What a person made and is kept as JSON under a prefix of `settings` is a *docume
 
 **Reading them.** `SettingsRepository.under(prefix)` and `withPrefix` ask for a range of keys (`afterPrefix`), so that only those rows are read; `versioned(key)` reads one. `allWhere(include)` reads the whole table and is for what goes through all of it. `readAhead` leaves out the kinds marked `large`: they are read when asked for.
 
+**Merging field by field (`lib/core/field_merge.dart`).** For a kind with `DocumentMerge.fields` two versions of one document are put together, not replaced. Its `DocumentShape` names the collections whose items are fields of their own (`lists` of objects with an `id`, `sets`, `maps`) and the `writeOnce` numbers; a list whose items have no id is one field.
+
+- The clocks travel inside the value as `_c`: `b` the version of every field not listed, `f` the fields that differ from it (a listed field that is not there was removed), `o` when each list item was added, `h` a hash of the content. `SettingsRepository.set` writes them by comparing with what was there.
+- A version of the app without `_c` relays the string as it is. One that edits writes the value without it, or with a hash that no longer fits: then every field and every absence is as of the version of the value.
+- `mergeDocuments` is a join: the later field wins, a field that is there beats an absence of the same time, and the order of arrival does not matter. Both devices come to the same text and version.
+- A value that says the document was removed is not merged: the later one is taken as a whole. So a document brought back after a removal can lack a field edit that was made at the same time on a third device.
+- At most `maxRemovals` (200) removed fields are noted in a value; an older removal can be undone by a copy that still has the thing.
+- A new list item goes by when it was added, so lists are in that order after a merge.
+
+Merged kinds: courses.
+
 The reasons against a table of their own are in [decision 0010](../decisions/0010-documents-stay-in-settings.md).
 
 ## 4. `.notation` Archive Format, `ContentStore`, `FileGc` & Library Backup

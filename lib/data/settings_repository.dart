@@ -5,6 +5,7 @@ import '../palette/swatch_formats.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/field_merge.dart';
 import '../core/hlc.dart';
 import '../core/setting_registry.dart';
 import '../util/whole_number.dart';
@@ -85,6 +86,11 @@ class SettingsRepository {
   }
 
   Future<void> set(String key, String value) {
+    final shape = documentKindFor(key)?.shape;
+    if (shape != null) {
+      _ahead[_db]?[key] = value;
+      return _rewrite(key, (was, wasHlc, hlc) => was == null ? value : stampDocument(shape, was, wasHlc, value, hlc));
+    }
     // One statement, so the write is queued at once (a read asked for right after a set, without waiting for it, sees the new value).
     // The sync's version of the value moves on from the one it had, as Hlc.tick does: the later of "the old one plus one" (the old one
     // counted no further than a day ahead of this clock) and "this clock".
@@ -96,6 +102,24 @@ class SettingsRepository {
       'hlc = max(min(COALESCE(settings.hlc, 0), ?) + 1, excluded.hlc)',
       [key, value, now, Hlc.fromMs(now), Hlc.fromMs(now + Hlc.maxSkew.inMilliseconds) + Hlc.counterMax],
     );
+  }
+
+  /// Writes [key] as [make] says from what is there. The transaction is queued at once, so a read asked for after it sees the value.
+  Future<void> _rewrite(String key, String Function(String? was, int wasHlc, int hlc) make) => _db.transaction((txn) async {
+        final rows = await txn.query('settings', where: 'key = ?', whereArgs: [key]);
+        final was = rows.isEmpty ? null : _version(rows.single);
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final hlc = Hlc.tick(was?.hlc, now: now);
+        final value = make(was?.value, was?.hlc ?? 0, hlc);
+        _ahead[_db]?[key] = value;
+        await txn.insert('settings', {'key': key, 'value': value, 'changed_at': now, 'hlc': hlc}, conflictAlgorithm: ConflictAlgorithm.replace);
+      });
+
+  /// Writes a document with things left out of it or brought back to it that nobody edited (a lock does that): see [rewriteDocument].
+  Future<void> setWithoutStamp(String key, Map<String, Object?> content) {
+    final shape = documentKindFor(key)?.shape;
+    if (shape == null) return set(key, jsonEncode(content));
+    return _rewrite(key, (was, wasHlc, hlc) => was == null ? jsonEncode(content) : rewriteDocument(shape, was, wasHlc, content));
   }
 
   /// A value that came from another device, with the time it was set there ([hlc]: its version there; none: from a device that sends only

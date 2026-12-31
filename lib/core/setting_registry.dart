@@ -5,6 +5,7 @@
 library;
 
 import 'deck_keys.dart';
+import 'field_merge.dart';
 import 'quote_keys.dart';
 
 /// Whether a library backup carries a key.
@@ -106,6 +107,9 @@ enum DocumentMerge {
 
   /// The app merges them itself (study plans: `StudyPlanner.takeSynced`).
   own,
+
+  /// Field by field, by the clocks kept in the value (see `field_merge.dart`); the kind says its [DocumentKind.shape].
+  fields,
 }
 
 /// One kind of document: every key that starts with [prefix].
@@ -117,6 +121,9 @@ class DocumentKind {
   final DocumentRemoval removal;
   final DocumentMerge merge;
 
+  /// What in a document is a field of its own, for [DocumentMerge.fields].
+  final DocumentShape? shape;
+
   /// The member of the value that says which form it has; null: it says none.
   final String? versionMember;
 
@@ -126,7 +133,7 @@ class DocumentKind {
   /// Whether its documents can be large: they are not read ahead at the start.
   final bool large;
 
-  const DocumentKind(this.prefix, this.about, {required this.holds, this.synced = true, this.removal = DocumentRemoval.none, this.merge = DocumentMerge.latest, this.versionMember, this.namesPictures = false, this.large = false});
+  const DocumentKind(this.prefix, this.about, {required this.holds, this.synced = true, this.removal = DocumentRemoval.none, this.merge = DocumentMerge.latest, this.shape, this.versionMember, this.namesPictures = false, this.large = false});
 }
 
 const _nothing = HoldsNothing();
@@ -137,7 +144,7 @@ bool _deckOf(String key, Set<String> notes) => notes.any((n) => key == 'deckshar
 /// A new thing a person makes is declared here (not as a plain [SettingKey]).
 const documentKinds = <DocumentKind>[
   DocumentKind('study_plan:', 'Study plans (StudyPlanner).', holds: Embeds(Embedded.plan), removal: DocumentRemoval.deletedMember, merge: DocumentMerge.own, versionMember: 'v'),
-  DocumentKind('course:', 'Courses (CourseRepository).', holds: _nothing, removal: DocumentRemoval.removedMember),
+  DocumentKind('course:', 'Courses (CourseRepository).', holds: _nothing, removal: DocumentRemoval.removedMember, merge: DocumentMerge.fields, shape: DocumentShape(lists: {'parts'}, sets: {'plans'})),
   DocumentKind('planpart:', 'The course a study plan is of.', holds: _nothing),
   DocumentKind('handin:', 'Hand-ins of a course.', holds: _nothing),
   DocumentKind('course_ai:', 'The role of the AI in a course (AiRoleRepository).', holds: _nothing),
