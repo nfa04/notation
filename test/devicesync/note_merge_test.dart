@@ -262,4 +262,43 @@ void main() {
       {'local-new', 'theirs-new'},
     );
   });
+
+  test('merges disjoint offline documentText line edits without conflict', () {
+    const baseText = 'Line 1\nLine 2\nLine 3\nLine 4';
+    const localText = 'Line 1 local\nLine 2\nLine 3\nLine 4';
+    const theirsText = 'Line 1\nLine 2\nLine 3\nLine 4 theirs';
+
+    final base = encodeNoteFile(makeParts('doc-disjoint', documentText: baseText));
+    final local = encodeNoteFile(makeParts('doc-disjoint', documentText: localText));
+    final theirs = encodeNoteFile(makeParts('doc-disjoint', documentText: theirsText));
+
+    final result = NoteMerge.merge(
+      base: NoteMerge.slim(base)!,
+      local: local,
+      theirs: theirs,
+    )!;
+    expect(result.conflicts, 0);
+    expect(
+      decodeNoteFile(result.bytes).note.documentText,
+      'Line 1 local\nLine 2\nLine 3\nLine 4 theirs',
+    );
+  });
+
+  test('reports a conflict when offline documentText edits overlap on the same line', () {
+    const baseText = 'Line 1\nLine 2\nLine 3';
+    const localText = 'Line 1\nLine 2 local\nLine 3';
+    const theirsText = 'Line 1\nLine 2 theirs\nLine 3';
+
+    final base = encodeNoteFile(makeParts('doc-overlap', documentText: baseText));
+    final local = encodeNoteFile(makeParts('doc-overlap', documentText: localText));
+    final theirs = encodeNoteFile(makeParts('doc-overlap', documentText: theirsText));
+
+    final result = NoteMerge.merge(
+      base: NoteMerge.slim(base)!,
+      local: local,
+      theirs: theirs,
+    )!;
+    expect(result.conflicts, 1);
+    expect(decodeNoteFile(result.bytes).note.documentText, theirsText);
+  });
 }

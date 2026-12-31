@@ -90,7 +90,7 @@ public address, and optionally `handles`/`fetch` for links that need the service
 | S3-compatible (R2, B2, Wasabi, MinIO, S3) | Settings → Sharing copies | 7 days | own SigV4 signing, signed link; no app registration |
 | Dropbox | sign-in in the browser | 30 days (the app deletes its copies) | needs `dropboxAppKey` in `collab/defaults.dart` |
 | OneDrive (personal) | sign-in in the browser | 30 days (the app deletes its copies) | needs `oneDriveClientId`; work/school accounts often forbid anonymous links |
-| Google Drive | sign-in in the browser | 30 days (the app deletes its copies) | needs the `googleDrive...ClientId` values in `collab/defaults.dart`; the permission is `drive.file` only (the app sees just its own files); steps in [docs/google-drive-setup.md](docs/google-drive-setup.md) |
+| Google Drive | sign-in in the browser | 30 days (the app deletes its copies) | needs the `googleDrive...ClientId` values in `collab/defaults.dart`; the permission is `drive.file` only (the app sees just its own files); steps in [docs/google-drive-setup.md](google-drive-setup.md) |
 
 Dropbox, OneDrive and Google Drive are always listed in the settings but need an app registration: the build's (the steps and the
 redirect `notation://oauth/<service>` are in `collab/defaults.dart`) or one the person enters in the settings; the sign-in is OAuth with PKCE, no secret in the app.
@@ -142,7 +142,7 @@ the cloud sync: the same engine, `FolderSync`, run for the shared note or folder
 access control, and can read them); locked notes cannot be shared. A note of a share that is open on two people's devices at once is worked on **live**, like one that is open on two of your own devices. From the note's *Share…* sheet (*Share with people...*), or the
 folder menu (*Share with people...*); what was shared with you waits in *Settings → Sharing and files → Shared with people*. Nextcloud
 works against a real server; OneDrive and Dropbox are built from their documentation and tested against fakes only (a OneDrive share is found from a link the sender passes on; Dropbox needs an app with access to the whole Dropbox). How it works, what a participant can and cannot reach, and what each service needs:
-[docs/native-sharing.md](docs/native-sharing.md). (`lib/nativeshare/`)
+[docs/native-sharing.md](native-sharing.md). (`lib/nativeshare/`)
 
 ## Sync profile: several devices, one person
 
@@ -152,7 +152,7 @@ with the button in "Use a link from another device"); both screens show six digi
 The devices then connect directly (WebRTC), prove who they are to each other with a secret each device keeps to itself, and
 bring their libraries together. With "Keep my devices in sync automatically" on (opt-in: it tells the signalling server that a
 device of yours is online) they do it again whenever two of them are online together; otherwise press "Sync now" on both. How
-it works, what is and is not shared, and the server side: [docs/profile-sync.md](docs/profile-sync.md).
+it works, what is and is not shared, and the server side: [docs/profile-sync.md](profile-sync.md).
 
 With the automatic sync on, a note that is open on two of your devices at once is worked on **live**: the two copies follow each
 other as you draw and type, like a shared session but with no link and no asking (the devices have proved who they are).
@@ -212,7 +212,7 @@ sizes, units and so on) and the numbers the checker found. *Give me a hint* give
 where to look, which rule to check, then the corrected line (or the two lines side by side when it cannot be worked out for certain).
 *Explain with the assistant* asks it for a Socratic hint; only that button sends the line to it. The explanation and the hints are worked out
 on the device from what the checker found. Going all the way to the third hint is counted once for the line as a small, weak entry in what
-you know (see [docs/mastery.md](docs/mastery.md)), so a line you needed the answer to does not look mastered. `lib/algebra/math_hint.dart`,
+you know (see [docs/mastery.md](mastery.md)), so a line you needed the answer to does not look mastered. `lib/algebra/math_hint.dart`,
 `lib/screens/editor_math_hint.dart`.
 
 **Chemistry.** For someone who chose *Chemistry, biology and medicine* in the intro (or later in *Settings > Sync and sharing > You*), a line that is a chemical equation
@@ -345,7 +345,7 @@ boxes being edited, grammar (a language model or a LanguageTool server could be 
 
 What the app tells a person is a short sentence in plain words ("The request took too long. Check the connection and try again.", not "SocketException: ..."), made by
 `userMessage(error)` (`lib/util/user_message.dart`); the raw text goes to the debug log only. Wording rules are in
-[docs/glossary.md](docs/glossary.md).
+[docs/glossary.md](glossary.md).
 
 **The crash log** (`lib/util/error_log.dart`) is on by default. When something goes wrong, a short note (time, version, platform, the error
 and where it happened, never what a note says) is kept in two small files on the device (256 KB at most, 20 lines to an entry). *Settings >
@@ -366,7 +366,7 @@ steps print `[exit] ...` lines with their times.
 ## Automations that work for you
 
 The Automations tab holds rules: *when* something happens, *do* something. The whole list of events and actions, with every setting, is in
-[docs/extensions.md](docs/extensions.md#automations); this is what it adds up to for the person using it.
+[docs/extensions.md](extensions.md#automations); this is what it adds up to for the person using it.
 
 * **Events** are more than a note being opened or closed: a note left alone for half a minute, a page, a highlight, a link or a PDF added to
   a note, a recording kept, a task ticked off, a calendar event about to start (or a meeting over), a to-do line found in a note, something
@@ -832,7 +832,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   always looks the same). The soft ones and the roller *paint*: they are left out when handwriting and formulas are read
   (`Brushes.writes`). A line keeps only the brush's id, so a note drawn with one still opens where the brush is missing (drawn as the pen).
   The brushes are in the menu of the brush button; the pen and the roller stay there with the tool off.
-- **Designed brushes** (`lib/models/brush_desc.dart`, `lib/models/brush_build.dart`, `lib/screens/brush_designer.dart`, [docs/strokedesc.md](docs/strokedesc.md)): *Design a brush...* at the end
+- **Designed brushes** (`lib/models/brush_desc.dart`, `lib/models/brush_build.dart`, `lib/screens/brush_designer.dart`, [docs/strokedesc.md](strokedesc.md)): *Design a brush...* at the end
   of the brush menu. Every kind of brush - ink, roller, soft, charcoal, stamp (dabs of dots, stars, leaves...), and a *mix* of two of them - is a set of numbers with sliders (or typed in), an *Advanced* part under headings (pressure and speed as curves you drag, own start and end, hand wobble, colour that varies or runs along the line - gradient, rainbow, fade, shade by pressure - dashes and dots, shadow, glow and border, a darkening blend) and a live line; *Start from* takes the
   numbers of a brush the app comes with or a ready-made effect. A brush can also be copied as a line of text and pasted on another device, and saved as a copy of itself. A brush is a `.strokedesc` file (JSON: `format`, `version`, `name`, `kind`, `params`) that can be exported and
   imported. A line keeps the id of its brush, which is made of the numbers, so changing a brush makes a new one and old lines keep their look. The
@@ -1414,7 +1414,7 @@ The **Graph** tab shows the concepts or the facts in your notes (or the notes th
 "Generate graph", or made blank and filled by hand. The facts are written by the AI provider that is chosen (on the device or a service; the graph screen says which and has the
 switch) with the extraction prompt of OpenKnowledgeBase: abstract definitions, mechanisms, causes, rules and categories, each
 a standalone sentence, never a piece of a slide. Without a model there are no facts. The design, and what was changed from
-OpenKnowledgeBase, is in [docs/graph-architecture.md](docs/graph-architecture.md).
+OpenKnowledgeBase, is in [docs/graph-architecture.md](graph-architecture.md).
 
 **Concepts.** A graph of concepts has one node for each thing your notes speak of, with its definition, the places that mention it and
 lines such as *is a*, *part of*, *requires* or *causes*. **An AI model reads these out of your notes, and they can be wrong**: each comes
@@ -1699,7 +1699,7 @@ focus timer* changes the four numbers). It has a start button and a clock in the
 for the last days), in a study plan's session and in a guided session, and a stretch started there knows what it is for (the note and page,
 the course folder, or the plan, part and session). The minutes are kept per place and are read by study plans as evidence of how long
 things really take: they feed the measured pace of the plan, not what you know (they never count in the recall measure of
-[docs/mastery.md](docs/mastery.md)). Stretches are synced with the other devices. A running timer is kept on the device and goes on after
+[docs/mastery.md](mastery.md)). Stretches are synced with the other devices. A running timer is kept on the device and goes on after
 the app is closed and opened again; phases that ended in the meantime are counted as they would have been, quietly (a stretch that ran to its
 end counts completely). Stopping a stretch keeps the whole minutes it lasted, and a stretch of under a minute is not kept.
 `lib/review/focus.dart`, `lib/screens/focus_widgets.dart`.

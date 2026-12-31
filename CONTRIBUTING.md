@@ -54,6 +54,7 @@ Run it locally with `SHOTS_DIR=/some/folder flutter test integration_test/ios_sm
 * **Every text the user sees needs a German translation.** Wrap it in `tr(...)` (or use the `Text` of `lib/l10n/text.dart`) and add
   the English text with its German translation to `lib/l10n/german.dart`; `test/german_coverage_test.dart` fails otherwise.
 * **Add a test** for a fix or a feature. Widget tests are in `test/`, next to the existing tests of the same area.
+* **Update the docs and UML diagrams** in the same change whenever you modify architecture, schema, APIs, protocols, platforms, tooling, CI, or user-visible features (see [AGENTS.md](AGENTS.md) for the exact code-path-to-doc mapping and [docs/README.md](docs/README.md) for the index).
 * **Keep data on the device.** A feature that sends anything over the network must be something the person switches on, and must be
   described in `docs/privacy.md`. Models run on the device; new models must have a licence that allows redistribution, and the licence
   is named where the person turns the model on.

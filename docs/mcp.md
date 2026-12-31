@@ -42,7 +42,7 @@ The app has to be running. *New token* lets out every agent that has the old one
 | `delete_page`, `delete_text_box`, `delete_image` | **destructive** | Take a page, a text box or a picture away. |
 | `add_flashcards` | write | Keeps flashcards of a note for review. |
 | `add_calendar_event`, `add_reminder` | write | Adding an event to a calendar that takes them; reminders (one can be about a note: `note_id`, tapping it opens the note). |
-| `export_note` | write | Exports a note to PDF, Markdown, PNG, SVG, OpenRaster or `.notation`, writing only into the export folder chosen in settings. |
+| `export_note` | write | Exports a note to **PDF or Markdown** (`'pdf'` or `'markdown'` only; other formats throw `McpToolError`), writing only into the export folder chosen in settings (`mcp_export_folder`). |
 | `remove_reminder` | **destructive** | The reminder goes to the trash for 30 days (see below). |
 
 *Kind* is decided in one place, `mcpToolKinds` in `lib/mcp/mcp_notes.dart` (a test fails for a tool that is not in it). It says how a call is treated:
@@ -69,8 +69,7 @@ No answer in 2 minutes counts as Deny, and so does a call while the app has no w
 (`lib/mcp/mcp_approvals.dart`; the window's is `WindowMcpApprover`, tests pass a fake). *Allow deletions without asking* in the settings (off by default)
 skips the card.
 
-An agent that goes over its limit (30 changes or 5 destructive calls in a minute per agent, or 120 changes / 15 destructive calls in a minute across all agents combined; token buckets in `McpRateLimiter`) gets a tool error that tells
-it to slow down.
+An agent that goes over its limit (30 changes or 5 destructive calls in a minute per agent, or 120 changes / 15 destructive calls in a minute across all agents combined; token buckets in `McpRateLimiter`, capping tracked clients at `maxBuckets = 256` with oldest eviction) gets a tool error that tells it to slow down.
 
 **The trash for tasks and reminders:** a task or reminder deleted by an agent (and by the assistant, and by extensions: they share `LibraryApi`) is not
 deleted but marked (`trashed_at`). It is left out of every list, brought back with `TaskRepository.restoreTask` / `ReminderRepository.restore`, and removed for
@@ -107,9 +106,10 @@ steer it.
 
 Streamable HTTP, one endpoint (`POST /mcp`), JSON replies. Both families of revisions are served, told apart by how a request begins, with no session:
 
-* `2025-11-25`, `2025-06-18`, `2025-03-26`: `initialize`, then `tools/list` and `tools/call`.
-* `2026-07-28`: no handshake; every request carries `_meta` with the version, and the headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` that
-  repeat it (a mismatch is a 400, `-32020`). `server/discover` tells the versions and the tools; a version it does not speak is `-32022`.
+* `2025-11-25`, `2025-06-18`, `2025-03-26`: `initialize`, then `tools/list` and `tools/call` (up to `_maxSessions = 64` concurrent sessions tracked by `Mcp-Session-Id`).
+* `2026-07-28`: no handshake; every request carries `_meta` with the version, and the headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` (non-ASCII values use `=?base64?...?=` decoding) that repeat it (a mismatch is a 400, `-32020`). `server/discover` tells the versions and the tools; a version it does not speak is `-32022`.
+
+HTTP server limits (`McpHttpServer`): `maxBytes = 8 MB`, `maxInFlight = 32` (HTTP 503), `bodyTimeout = 30 s` (HTTP 408), `Cache-Control: no-store`. The stdio bridge (`tool/uninotes_mcp.dart`) reads legacy environment variables `UNINOTES_MCP_TOKEN` and `UNINOTES_MCP_URL`.
 
 `GET` and `DELETE` are 405: there is no stream to listen on and no session to end. Besides tools, the server exposes resources and prompts (`McpResources` in `lib/mcp/mcp_notes.dart`):
 
@@ -132,7 +132,9 @@ Streamable HTTP, one endpoint (`POST /mcp`), JSON replies. Both families of revi
 
 ## In the code
 
-`lib/mcp/`: `mcp_protocol.dart` (JSON-RPC and the revisions, no I/O), `mcp_notes.dart` (the tools), `stored_note_api.dart` (the assistant's API for a note
+`lib/mcp/`: `mcp_protocol.dart` (JSON-RPC and the revisions, no I/O), `mcp_notes.dart` (the 55 tools), `library_api.dart` (`McpLibraryApi`), `stored_note_api.dart` (the assistant's API for a note
 that is not open), `agent_editable.dart` (what an open editor offers), `mcp_server.dart` (HTTP and the checks), `mcp_service.dart` (settings, token,
 start and stop, what agents change), `mcp_bridge.dart` (stdio to HTTP), `mcp_approvals.dart` (kinds, the approver, the rate limit), `mcp_support.dart`; `lib/data/debounced_changes.dart` (how the lists keep up). The settings card is `lib/screens/settings_mcp.dart`. Tests are in `test/mcp/` (see above).
 The macOS release build needs the `com.apple.security.network.server` entitlement to listen; it is in `macos/Runner/Release.entitlements`.
+
+For the full sequence diagram (auth -> rate limit -> lock guard -> approval -> open/closed note), see [docs/architecture/10-automations-extensions-mcp-capture.md](architecture/10-automations-extensions-mcp-capture.md).

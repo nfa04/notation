@@ -1,54 +1,41 @@
-import 'dart:async';
-
 import '../data/note_repository.dart';
-import '../data/repo_changes.dart';
 import '../data/settings_repository.dart';
+import '../data/synced_collection.dart';
 import 'note_view.dart';
 
-/// The saved views of notes (see [NoteViewDef]): one setting each, `view:<id>` with the definition as JSON, so they travel between the
-/// devices of a profile and are in a library backup with the other settings. A view that is deleted is kept as an empty setting (a removed
-/// setting would come back from another device).
+/// The saved views of notes (see [NoteViewDef]): backed by [SyncedCollection] under `view:<id>` so they travel
+/// between the devices of a profile and are in a library backup with the other settings.
 class ViewRepository {
   static const keyPrefix = 'view:';
 
-  final SettingsRepository _settings;
+  final SyncedCollection<NoteViewDef> _collection;
 
-  ViewRepository(this._settings);
-
-  final _changes = StreamController<void>.broadcast();
+  ViewRepository(SettingsRepository settings)
+      : _collection = SyncedCollection<NoteViewDef>(
+          settings: settings,
+          prefix: keyPrefix,
+          encode: (view) => view.encode(),
+          decode: (_, raw) => NoteViewDef.decode(raw),
+          repoChangeId: 'views',
+        );
 
   /// Fires after a view was saved or deleted here.
-  Stream<void> get changes => _changes.stream;
-
-  void _changed() {
-    if (!_changes.isClosed) _changes.add(null);
-    RepoChanges.shared.announce(RepoKind.setting, const ['views']);
-  }
+  Stream<void> get changes => _collection.changes;
 
   /// Every view, by name.
   Future<List<NoteViewDef>> all() async {
-    final values = await _settings.allWhere((k) => k.startsWith(keyPrefix));
-    final out = [for (final v in values.values) if (v.value.isNotEmpty) ?NoteViewDef.decode(v.value)];
+    final out = await _collection.all();
     out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return out;
   }
 
-  Future<NoteViewDef?> get(String id) async {
-    final v = await _settings.get('$keyPrefix$id');
-    return v == null || v.isEmpty ? null : NoteViewDef.decode(v);
-  }
+  Future<NoteViewDef?> get(String id) => _collection.get(id);
 
   /// A view with a new id (not saved yet).
   static NoteViewDef blank(String name, {String? folderId, ViewKind kind = ViewKind.table}) =>
       NoteViewDef(id: NoteRepository.newId(), name: name, folderId: folderId, kind: kind);
 
-  Future<void> save(NoteViewDef view) async {
-    await _settings.set('$keyPrefix${view.id}', view.encode());
-    _changed();
-  }
+  Future<void> save(NoteViewDef view) => _collection.put(view.id, view);
 
-  Future<void> delete(String id) async {
-    await _settings.set('$keyPrefix$id', '');
-    _changed();
-  }
+  Future<void> delete(String id) => _collection.delete(id);
 }

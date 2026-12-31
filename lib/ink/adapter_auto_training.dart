@@ -3,14 +3,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../collab/device_budget.dart';
+import '../search/background_ink_reader.dart' show UserActivity;
 import 'glm_adapter_trainer.dart';
 
-/// When the person last did something in the app (a tap, a pen stroke, a key): the app stamps it from one listener at its root, and the
-/// training of the personal adapter waits for quiet.
+/// When the person last did something in the app (a tap, a pen stroke, a key): delegates to [UserActivity.shared] so every background job
+/// watches a single activity clock.
 class AppActivity {
-  static DateTime _last = DateTime.now();
-  static void touch() => _last = DateTime.now();
-  static Duration idleFor() => DateTime.now().difference(_last);
+  static void touch() => UserActivity.shared.touch();
+  static Duration idleFor() => UserActivity.shared.since;
 }
 
 /// Trains the person's handwriting adapter by itself: once enough corrected lines have come since the last training, while the device is

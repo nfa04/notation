@@ -292,7 +292,7 @@ const _prelude = r'''
     }),
     notes: Object.freeze({
       search: (query, options) => call('notes.search', Object.assign({}, options, { query: String(query) })),
-      read: (id) => call('notes.read', { id: String(id) }),
+      read: (id, options) => call('notes.read', Object.assign({}, options, { id: String(id) })),
       links: (id) => call('notes.links', { id: id == null ? null : String(id) }),
       backlinks: (id) => call('notes.backlinks', { id: id == null ? null : String(id) }),
       origins: (id) => call('notes.origins', { id: id == null ? null : String(id) }),
@@ -642,7 +642,9 @@ class ExtensionRuntime {
         return await api.searchNotes(_string(p, 'query', max: 200), limit: ((limit as num?)?.toInt() ?? 10).clamp(1, 20));
       case 'notes.read':
         _need(ExtensionPermission.notesReadAll);
-        return await api.readNote(_string(p, 'id', max: 200));
+        final page = p['page'];
+        if (page != null && page is! num) throw ExtensionError('"page" has to be a number.');
+        return await api.readNote(_string(p, 'id', max: 200), page: (page as num?)?.toInt());
       case 'notes.create':
         _need(ExtensionPermission.notesManage);
         final folder = p['folder'];

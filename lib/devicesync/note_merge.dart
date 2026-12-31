@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
+import 'package:notation_content/history/document_merge.dart' show mergeDocumentData;
 import 'package:notation_content/history/box_merge.dart';
 
 import '../collab/note_delta.dart';
@@ -275,14 +276,17 @@ class NoteMerge {
 
   // ---- boxes and the document
 
-  /// The text box [key] put together from what it was and what each device made of it ([mergeBoxData]), or null when that cannot be
-  /// done. (The written document is not put together here: it holds the whole of a person's writing in one piece, and two devices that
-  /// changed it separately keep both versions; it merges by characters in a live session only.)
+  /// The text box or written document [key] put together from what it was and what each device made of it
+  /// ([mergeBoxData] / [mergeDocumentData]), or null when conflicting changes require keeping both versions.
   static CollabOp? _putTogether(String key, Map<String, Object?>? base, Map<String, Object?>? local, Map<String, Object?>? theirs, ElementKind? kind, String? id) {
     // (how handwriting is shown: of two choices the later one wins, and there is nothing to keep a copy for: the strokes are not of it)
     if (kind == ElementKind.look && local != null && theirs != null && id != null) {
       final at = (local['at'] as num? ?? 0).compareTo(theirs['at'] as num? ?? 0);
       return CollabOp(ElementKind.look, id, const Version(1, 'merge'), data: at > 0 ? local : theirs);
+    }
+    if (kind == ElementKind.note && id == 'doc' && base != null && local != null && theirs != null) {
+      final merged = mergeDocumentData(base, local, theirs, take: 'theirs');
+      return merged.conflict ? null : CollabOp(ElementKind.note, 'doc', const Version(1, 'merge'), data: merged.data);
     }
     if (kind != ElementKind.box || id == null) return null;
     final out = mergeBoxData(base, local, theirs);

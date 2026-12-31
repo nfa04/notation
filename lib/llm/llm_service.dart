@@ -21,8 +21,12 @@ class LlmService extends ModelFilesService {
 
   final Future<CausalLm> Function(String modelPath) _open;
 
+  /// Optional fallback (e.g. the local chat model) used when the dedicated title model is not installed.
+  final Future<String?> Function(String input)? fallbackTitle;
+
   LlmService({
     Future<CausalLm> Function(String)? open,
+    this.fallbackTitle,
     super.modelDirectory,
     super.download,
     this.keepLoaded = const Duration(seconds: 30),
@@ -77,9 +81,19 @@ class LlmService extends ModelFilesService {
 
   Future<String?> _shortTitle(String text) async {
     final input = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (!installed || input.isEmpty) return null;
+    if (input.isEmpty) return null;
     // a line of a few words is a title already, and a title takes seconds to write
     if (input.split(' ').length <= 3) return null;
+    if (!installed) {
+      final fallback = fallbackTitle;
+      if (fallback == null) return null;
+      try {
+        final answer = await fallback(input);
+        return answer == null ? null : acceptTitle(answer, input);
+      } catch (_) {
+        return null;
+      }
+    }
     _unload?.cancel();
     try {
       final tokenizer = _tokenizer ??= QwenTokenizer.parse(await (await file('tokenizer.json')).readAsString());

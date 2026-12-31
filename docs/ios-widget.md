@@ -26,7 +26,9 @@ One entry point on the Dart side, the same links on every platform.
 2. Xcode creates a folder with sample files: delete them (move to trash) and add the files of `ios/NotationWidgets/` instead (right-click the
    target's group > Add Files, target membership `NotationWidgets` only): `NotationWidgets.swift`, the five `*.lproj/Localizable.strings`,
    `Info.plist`, `NotationWidgets.entitlements`. In Build Settings of the target set *Info.plist File* to `NotationWidgets/Info.plist` and
-   *Code Signing Entitlements* to `NotationWidgets/NotationWidgets.entitlements`; iOS Deployment Target the same as the Runner (14.0 or later).
+   *Code Signing Entitlements* to `NotationWidgets/NotationWidgets.entitlements`; iOS Deployment Target the same as the Runner (**16.0** or later).
+
+*(Note: unlike Android, which converts `ACTION_SEND` share intents into `notation://capture` links inside `MainActivity.kt`, iOS does not ship a Share Extension yet.)*
 3. Signing & Capabilities: the Runner and the `NotationWidgets` target both need the capability **App Groups** with
    `group.io.github.nfa04.notation` (create the group in the developer account if it does not exist; the Runner's provisioning profile has to be
    regenerated with it).

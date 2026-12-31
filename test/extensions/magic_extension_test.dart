@@ -322,4 +322,31 @@ void main() {
       expect(magicSystem, contains(e.name), reason: 'prompt: ${e.name}');
     }
   });
+
+  test('auto-permission detection covers extended API calls', () {
+    final samples = [
+      ('notation.pages.add()', 'pages.edit'),
+      ('notation.draw.shape({})', 'draw.page'),
+      ('notation.calendar.addEvent("t", "2026-12-24")', 'calendar.manage'),
+      ('notation.reminders.add("t", "2026-12-24T09:00")', 'reminders.manage'),
+      ('notation.tasks.list()', 'tasks.manage'),
+      ('notation.notes.search("x")', 'notes.readAll'),
+      ('notation.notes.trash("n1")', 'notes.delete'),
+      ('notation.cards.add([])', 'cards.add'),
+    ];
+    for (final (code, expected) in samples) {
+      final raw = '''
+### manifest.json
+{"id":"perm-check","name":"Perm Check","version":"1.0.0","commands":[{"id":"go","title":"Go"}]}
+### main.js
+notation.command('go', async () => { await $code; });
+### explanation
+Checks auto permission detection.
+### automations
+none
+''';
+      final draft = magic([]).check(raw);
+      expect(draft.manifest.permissions.map((p) => p.id), contains(expected), reason: code);
+    }
+  });
 }

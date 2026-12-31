@@ -1,6 +1,6 @@
 # The graph view: design
 
-This is the draft the graph view in the app (`lib/graph/`, `lib/screens/graph_view.dart`) is built from. It starts from
+This is the design the graph view in the app (`lib/graph/`, `lib/screens/graph_view.dart`) is built from (for UML diagrams and the full class/pipeline map, see [docs/architecture/08-knowledge-graph-study-mastery.md](architecture/08-knowledge-graph-study-mastery.md)). It starts from
 what OpenKnowledgeBase (`~/Documents/OpenKnowledgeBase`, Python) does and says what was changed and why.
 
 ## What OpenKnowledgeBase does
@@ -51,13 +51,14 @@ Four layers, each a pure step over the one before, with what is expensive kept i
    vectors that the sorting of notes keeps (`note_embeddings`).
 3. **Structure** (`graph_builder.dart`, a pure function of nodes and vectors, so it is testable and repeatable):
    * *edges*: each node is joined to its few nearest neighbours above a similarity bar (mutual and strong ones weigh
-     more); a note that links to another note (`note:<id>` in a text) is an explicit edge that always shows; two notes that cite the same source (`[@key]`, see the citations) are joined by an edge of their own (`cites`) that also always shows, the stronger the more sources they share - a source that more than 12 notes cite joins nobody;
+     more); a note that links to another note (`note:<id>` in a text) is an explicit edge that always shows; two notes that cite the same source (`[@key]`, see the citations) are joined by an edge of their own (`cites`) that also always shows, the stronger the more sources they share - a source that more than 12 notes cite joins nobody; cross-note facts with differing normalized numbers and high word/vector overlap (`overlap >= 0.6` or `cosine >= 0.85`, capped at 200) emit a **`contradicts`** edge (`lib/graph/contradictions.dart`);
+   * *fact tags*: `parseFacts` (`fact_extractor.dart`) accepts seven tags: `fact`, `explanation`, `data`, `method`, `result`, `claim`, and `definition`;
    * *communities* (topics): the Leiden algorithm (modularity) over the weighted edges, small ones folded into
      the nearest big one - no tree, so a fact can sit between two topics through its edges. Nothing is random (the same
      graph gives the same topics) and every community it finds is connected (`communities.dart`);
    * *themes*: the same algorithm once more over the topics, coarser. They are not shown or named: the layout only uses
      them to put the topics of one theme near each other. Neither resolution (topics 1, themes 0.3) is tuned on real notes;
-   * *names* of a topic: its most telling words (TF-IDF over the titles and keywords of the topic against all);
+   * *names* of a topic (`_nameTopics` in `graph_builder.dart`): tries (1) shared `"Parent: ..."` prefix (facts only, `>= 50%` & `>= 2` members), (2) most central non-nameless member title, (3) TF-IDF telling words against all topics, (4) `#n`;
    * *topic hubs*: one node per topic with at least 3 members, joined to them; *note hubs* (optional): a note joined
      to its facts. This gives the hierarchy OpenKnowledgeBase has (topic - fact, note - fact) without moving
      anything around.
@@ -159,8 +160,7 @@ two (*Remove this link* in the concept's panel, or unjoining them). A removed re
 concepts stay. Undo, or bringing the link back, forgets it. These are kept on this device; the edit of the graph itself syncs like other
 edits.
 
-**Looking one up.** The assistant and agents on the computer can ask for a concept, or for how two are connected (`concept_answer.dart`,
-see [mcp.md](mcp.md)); the answer quotes the notes and says who read the relations.
+**Looking one up & related modules.** The assistant and agents on the computer can ask for a concept, or for how two are connected (`concept_answer.dart`, `concept_index.dart`, `concept_lookup.dart`, `concept_rank.dart` personalized PageRank, `connecting_question.dart`, see [mcp.md](mcp.md)); the answer quotes the notes and says who read the relations. `echoes.dart` / `echo_prefs.dart` and `join_reason.dart` power cross-note echo surfacing. Concept anchors store `'note'` only when the label is unique to a single note so locking it pulls the edit into its encrypted block. Single-graph workspace tabs use `GraphView(pinned: true, graphId: ...)` with `onOpenCited` quote highlighting.
 
 ## Looking at a big graph
 
@@ -186,14 +186,14 @@ what changed.
 **Background reading** (`graph_reader.dart`, *Settings*, off unless switched on; not in the browser) reads changed notes for kept concept
 graphs ahead of time, so that Update is quick. It does not change any graph. One note at a time, only a note left unedited for 10 minutes,
 only while the app is in front and nothing was touched for a minute, on a phone or tablet only while charging, and with at most a set
-number of requests a day (50 unless changed). The yes is for where the text goes then: this device, or one service; see
+number of requests a day (50 unless changed), metered via `meteringRequests` (`_Metered`). Consent is bound to the destination (`graph_background_destination` / `graphReadingOnDevice`): this device, or one service; see
 [privacy.md](privacy.md).
 
 ## Editing by hand
 
 A graph can be changed by hand (`graph_edits.dart`, pure; `graph_edit_store.dart`; the edit mode of the view is
 `lib/screens/graph_editor.dart`): add, rename, change the text of, delete and merge nodes, join and unjoin them, move one to a topic, drag
-it to a place (and reset that), and add, rename, merge and delete topics. Deleted and merged things and removed links can be brought back
+it to a place, **pin/unpin** a node or topic hub (`pin: true` keeps exact uncentered coordinates in `layoutGraph(pinned: ...)`), and add, rename, merge and delete topics. Deleted and merged things and removed links can be brought back
 (*Hidden items*), and steps are undone and redone while the view is open. It needs no model and works with the AI off.
 
 The graph that was made is never changed. The edits are rows of `learning_items` in the group `g:<graph uid>`, one for each thing changed,

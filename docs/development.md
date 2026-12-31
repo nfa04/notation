@@ -17,21 +17,21 @@ A release build is signed with the key in `android/key.properties` (never commit
 `keytool -genkeypair -v -keystore ~/upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload` and keep it (and its passwords)
 somewhere safe: a lost key means no more updates under the same app id.
 
-The workflows in `.github/workflows/` (every action is pinned to a commit):
+The workflows in `.github/workflows/` (every action is pinned to a commit SHA, except `coreml-probe.yml` which uses tags; see [docs/architecture/12-tooling-testing-and-ci.md](architecture/12-tooling-testing-and-ci.md) for the full diagram and `tool/` catalog):
 
-- `ci.yml` (every push and pull request): `flutter analyze` and the tests of `pdf_overlay` and `pure_audio`; the tests on a Linux debug build
-  (the plugins with native code are found in its bundle); the same tests on macOS and Windows (`test-desktop`: what needs the Linux bundle is
-  skipped with a reason, see `test/support/native_libs.dart`; not blocking yet); the web-safe tests in Chrome (`web-tests`, the files are
-  listed in `test/web_tests.txt`; not blocking yet); an Android debug build.
-- `android-smoke.yml` (push to `main`, pull requests): the app on an Android emulator (API 34, KVM), `integration_test/android_smoke_test.dart`:
-  make a note, draw a stroke, leave and reopen it.
-- `builds.yml` (push to `main`, pull requests that change `lib/`, `assets/`, the packages or the platform folders `ios/ macos/ windows/ android/
-  linux/ web/`, `pubspec.*`; on request): the release builds of every platform. `release.yml` runs it for a version tag and publishes.
-- `nightly.yml` (every night at 02:00 UTC, on request): the integration tests with real models (Qwen3-0.6B, Whisper base, Qwen3.5-0.8B) and the
-  release smoke test, in the real app on a virtual screen. The models come from the commits pinned in `lib/llm/model_pins_data.dart`
-  (`tool/ci_fetch_models.py`, SHA-256 checked, cached). GLM-OCR and TexTeller need data that is not in the repository and are not run there.
-- `native-priority.yml` (changes to the ONNX Runtime plugin): thread priority of the model calls on Linux, macOS and Windows.
-- `coreml-check.yml`, `coreml-probe.yml` (by hand): what the Apple GPU and Neural Engine do with the models.
+- `ci.yml` (every push and pull request; skips same-repo PR duplicates): **blocking** jobs `analyze` (`flutter analyze`, `pdf_overlay`, `pure_audio`), `content` (`packages/notation_content` pure Dart VM analyze + test), `test` (Linux debug build + full suite), `test-desktop` (macOS & Windows, `--concurrency=2 --timeout=3x`), `web-tests` (Chrome `--concurrency=1` over `test/web_tests.txt`), and `android` (arm64 debug APK); **non-blocking** `startup-time` (Linux profile `tool/profile_app.dart` `PROFILE_ONLY=startup`, warns if first frame > 4 s).
+- `android-smoke.yml` (push to `main`, PRs): Android emulator (API 34, KVM) running `integration_test/android_smoke_test.dart`.
+- `ios_smoke.yml` (push to `main`, dispatch): macOS simulator smoke check (iPad blocking, iPhone advisory).
+- `builds.yml` (push to `main`, code/platform PRs, dispatch, `workflow_call`): release builds for Apple (unsigned iOS `.ipa`, optional signed App Store `.ipa` + TestFlight, macOS `.zip` + `.dmg`), Web (verifies `sqlite3.wasm`, `sqflite_sw.js`, `pdfium_sync.js`, `ort/`, `.htaccess`), Windows (optional `signtool` + Inno Setup installer), Android (split + universal APKs), and Linux tarball -> Flatpak.
+- `release.yml` (tag `v*`): calls `builds.yml`, verifies tag matches `pubspec.yaml`, emits `altstore.json` + `SHA256SUMS.txt`, and publishes GitHub Release (excludes `web-build` and `notation-ios-appstore`).
+- `codeql.yml` (push/PR `main`, weekly cron): security analysis across 6 languages.
+- `cross-version-sync.yml` (sync/lock/content changes, dispatch): two-process sync compatibility matrix (`0.2.2`, `0.3.0`, current) via `tool/cross_version/run.sh`.
+- `nightly.yml` (02:00 UTC, dispatch): real-model integration tests (Qwen3-0.6B, Whisper base, Qwen3.5-0.8B) and release smoke test using pinned models (`tool/ci_fetch_models.py`).
+- `native-priority.yml` (changes to `packages/flutter_onnxruntime/`): thread priority integration test on Linux, macOS, and Windows.
+- `screenshots.yml` (dispatch / test changes): generates 9 phone + 9 desktop store screenshots under `xvfb-run`.
+- `coreml-check.yml`, `coreml-probe.yml`: Apple Neural Engine / GPU verification for GLM-OCR and TexTeller.
+
+Key tools in `tool/` include `profile_app.dart` (AOT profiling), `assistant_bench/`, `concept_bench/`, `retrieval_bench/`, `handwriting_bench/`, `chat_focus/`, `web_probe/`, `cross_version/`, `gpu_runtime/`, `security_tests.sh`, `pin_models.py`, `build_extensions.dart`, `uninotes_mcp.dart`, and `use_sqlite_source.sh`.
 
 After an upgrade of Flutter, run `python3 tool/fallback_fonts.py` and commit what it changes in `web/fallback_fonts/`: the web version serves
 the fonts for other scripts and emoji itself, and each Flutter names the files it wants (the web job of `builds.yml` fails if one is missing).

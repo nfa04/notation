@@ -47,7 +47,7 @@ class _Service extends GraphService {
     return KnowledgeGraph(mode: 'facts', builtAt: DateTime(2026), nodes: const [], edges: const [], clusters: const [GraphCluster(0, 'Topic', 1)]);
   }
 
-  void progress() => notifyListeners();
+  void notifyProgress() => notifyListeners();
   void changed(List<SavedGraph> now) {
     saved = now;
     notifyListeners();
@@ -78,7 +78,7 @@ void main() {
     expect(told, 1);
 
     for (var i = 0; i < 50; i++) {
-      service.progress();
+      service.notifyProgress();
     }
     await _wait();
     expect(service.loads, 2, reason: 'progress is not a change of the kept graphs');
@@ -95,7 +95,7 @@ void main() {
     expect(kept.graphs.map((g) => g.id), [1, 3]);
 
     service.runs++; // a run ended
-    service.progress();
+    service.notifyProgress();
     await _wait();
     expect(service.loads, 4, reason: 'nothing changed in the list: nothing is decoded again');
     kept.removeListener(() {});
@@ -144,7 +144,7 @@ void main() {
     expect(service.loads, 3);
     await tester.runAsync(() async {
       for (var i = 0; i < 50; i++) {
-        service.progress();
+        service.notifyProgress();
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
       await _wait(600);

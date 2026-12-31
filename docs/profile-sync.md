@@ -1,6 +1,10 @@
 # Profile sync: one person, several devices
 
+For full architecture, key hierarchy, hub/parts class diagrams, and the 5-step wire protocol sequence diagram, see [docs/architecture/09-sync-collab-cloud-calendar.md](architecture/09-sync-collab-cloud-calendar.md).
+
 What a person sees: *Settings → Sync profile* (and the first screen of the app). A second device is added with a link; from then on the devices share the id and name, the notes and folders, and the settings that are about the person rather than the device. Code: `lib/devicesync/`, UI in `lib/screens/sync_settings.dart`.
+
+*(Note: newer additions documented in Volume 09 include `SealedLock` v3 strict note-bound AAD, `FolderLayout.shared` v3 under `.notation-sync/`, `CloudSignIn` recovery-key sign-in, and `ServerDeviceDirectory` under `.notation-devices/`.)*
 
 ## What is shared
 
@@ -95,7 +99,7 @@ When this device takes in a note that it changed too since the two last agreed, 
 * The result is a version of its own, later than both (`Hlc.tick` of the later), whose ancestors are both: the other device takes it as plainly newer, with no conflict.
 * Where the base is missing (the first sync of a note after an update, a base that was collected, a note too odd to read), or the other device is of an older version: what was done before - the newer note replaces, the older is kept as a copy.
 
-**The base** is the note as it was when the two devices last agreed on it, kept without what is big (the PDF and the sounds are left out; a picture is only a mark that there is one; a line says what was left out, by name, size and checksum, so a change to those is seen): `NoteMerge.slim`, stored once under its SHA-256 in `sync_bases`, one per note-and-version. `sync_marks.base` points to it for each device it was agreed with; `sync_digest.base` holds the newest version of each note passed through a sync (so that a mark made later - when the other device shows it has the version - finds it without reading the note again). A base is deleted when no mark and no remembered version points to it (`SyncLibrary.collectBases`: when a mark moves or is forgotten, and for notes that are gone). A note that was worked on live with other devices counts as agreed with them when the session ends (`markNoteAgreed`), and its content then is the base.
+**The base** is the note as it was when the two devices last agreed on it, kept without what is big (the PDF and the sounds are left out; a picture is only a mark that there is one; a line says what was left out, by name, size and checksum, so a change to those is seen): `NoteMerge.slim`, stored once under its SHA-256 in `sync_bases`, one per note-and-version. Concurrent text-box edits merge field-by-field (`mergeBoxData`), and disjoint `documentText` edits merge line-by-line via `mergeDocumentData` (overlapping line edits fall back to a conflict copy). `sync_marks.base` points to it for each device it was agreed with; `sync_digest.base` holds the newest version of each note passed through a sync (so that a mark made later - when the other device shows it has the version - finds it without reading the note again). A base is deleted when no mark and no remembered version points to it (`SyncLibrary.collectBases`: when a mark moves or is forgotten, and for notes that are gone). A note that was worked on live with other devices counts as agreed with them when the session ends (`markNoteAgreed`), and its content then is the base.
 
 Syncs are run: when a device appears in the room, when something was saved (after 20 s), every five minutes, and on "Sync now".
 

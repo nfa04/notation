@@ -28,6 +28,9 @@ exist; without them that platform is built unsigned, as before. Pinned actions: 
 | `IOS_PROVISIONING_PROFILE` | An **App Store** provisioning profile for `io.github.nfa04.notation`, base64 (`base64 -i Notation.mobileprovision`). |
 | `IOS_TEAM_ID` | The team ID. With the three above, `flutter build ipa --dart-define=STORE_BUILD=true` makes a signed `notation-ios-appstore` artifact (not part of the GitHub Release). |
 | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | Optional: an App Store Connect API key (App Store Connect → Users and Access → Keys): its ID, the issuer ID, and the `.p8` file as base64. With them the signed build is uploaded to TestFlight. |
+| `GOOGLE_DRIVE_DESKTOP_CLIENT_ID`, `GOOGLE_DRIVE_DESKTOP_CLIENT_SECRET`, `GOOGLE_DRIVE_ANDROID_CLIENT_ID`, `GOOGLE_DRIVE_IOS_CLIENT_ID` | Optional Google Drive OAuth registrations consumed by `builds.yml` (see [google-drive-setup.md](google-drive-setup.md)). |
+
+Note: `builds.yml` also produces a `web-build` artifact (not attached to GitHub Releases by `release.yml`).
 
 The App Store path and the Windows signing have not been run yet (no accounts): expect to fix details on the first run.
 
@@ -100,9 +103,11 @@ Release tags are `v` plus the pubspec name (`v0.1.0`); the check strips the `v` 
 Flathub builds from source, so it cannot use `linux/flatpak/io.github.nfa04.notation.yml` (that one packs the CI's prebuilt
 bundle, for the `.flatpak` on the release page). See `flathub/README.md` for what the source manifest needs.
 
+> **Known template note:** `flathub/flatpak-flutter.yml` pins `tag: v0.0.1`, ONNX Runtime `1.28.0`, and the `sqlite-amalgamation-3540000.zip` (SQLite 3.54.0) source build; `flathub/README.md` matches those versions. Update `tag:` / `commit:` when cutting a Flathub submission.
+
 ## F-Droid
 
-`fdroid/io.github.nfa04.notation.yml` is a draft recipe for `fdroiddata`. Reviewers will look at these:
+`fdroid/io.github.nfa04.notation.yml` is a draft recipe for `fdroiddata` (currently still pinned at `versionName: 0.0.2` / `versionCode: 2002`, behind `pubspec.yaml` `0.3.2+10`). It invokes `tool/use_sqlite_source.sh` to compile SQLite from the pinned amalgamation source. Reviewers will look at these:
 
 * **Proprietary or prebuilt code.** Done: ML Kit (`mobile_scanner`) was replaced by `qr_code_scanner_plus` (ZXing); the release dependency tree has no Google Play services, ML Kit or Firebase. Still to check with `fdroid scanner`: the native libraries inside the `onnxruntime-android` and WebRTC (`io.github.webrtc-sdk`) AARs (Maven Central, usually accepted), `com.github.davidliu:audioswitch` (JitPack), and **pdfrx**, which downloads PDFium binaries while building.
 * **Anti-features.** Reviewers may ask about `NonFreeNet`: the app can sync to Dropbox / OneDrive and use an OpenAI-compatible service, but only if the person adds one, and it downloads models from Hugging Face / GitHub on request. Describe that in the merge request and let them decide the tags.

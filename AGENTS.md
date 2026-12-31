@@ -1,0 +1,50 @@
+# Agent Instructions (Notation)
+
+This file is the single source of truth for **all** automated agents working in this repository (Antigravity, Claude Code, Codex, Cursor, Windsurf, GitHub Copilot, and others).
+
+---
+
+## 1. Mandatory Rule: Keep Documentation Updated on Every Change
+
+Whenever you change code, schema, protocols, APIs, UI architecture, platform integrations, tooling, or CI workflows, you **MUST** update the corresponding documentation and any affected Mermaid UML diagrams in the **same change / PR**.
+
+- Treat documentation and diagrams as part of the implementation — never leave them stale for "later".
+- Never delete or rename existing files under `docs/` without updating all references (notably `docs/extensions.md`, which is bundled as a Flutter asset in `pubspec.yaml` and tested by `test/extensions/extension_ui_test.dart` & `test/extensions/magic_extension_test.dart`, and `docs/notation.d.ts`).
+- When adding, renaming, or removing classes, methods, tables, columns, triggers, wire messages, settings keys, MCP tools, automation events/actions, extension APIs, or CI jobs, reflect those exact names in the docs and Mermaid diagrams.
+- Keep all Mermaid diagrams GitHub-compatible (`flowchart`, `sequenceDiagram`, `classDiagram`, `stateDiagram-v2`, `erDiagram`): quote labels containing parentheses, brackets, slashes, colons, `<`, `>`, or commas, and do **not** put HTML tags (`<br/>`, `<b>`, etc.) inside labels.
+
+### Code Path -> Documentation Mapping
+
+| If you modify... | Update... |
+| --- | --- |
+| `lib/main.dart`, `lib/bootstrap/`, `lib/app_services.dart`, `lib/app_version.dart`, `lib/navigation_requests.dart`, `lib/core/`, `lib/events/`, `lib/features/`, `lib/jobs/`, `lib/l10n/`, `lib/legal/`, `lib/net/`, `lib/profile/`, `lib/shortcuts/`, `lib/style/`, `lib/util/` | [docs/architecture/01-bootstrap-core-di.md](docs/architecture/01-bootstrap-core-di.md) (and [docs/architecture.md](docs/architecture.md) if bundles, layers, or globals change) |
+| `lib/data/`, `lib/history/`, `lib/images/`, `lib/previews/`, `lib/properties/`, `lib/search/`, `lib/tags/`, `lib/templates/`, `lib/export/library_backup.dart`, `lib/export/backup_seal.dart`, `packages/notation_content/` | [docs/architecture/02-data-schema-and-storage.md](docs/architecture/02-data-schema-and-storage.md) (update ER diagrams, table/trigger counts & migration milestones on any `database_schema.dart` change) |
+| `lib/core/lock_crypto.dart`, `lib/lock/`, `lib/data/lock_repository.dart`, `lib/data/open_notes_copy.dart`, `lib/data/locked_study.dart`, `lib/data/hidden_text.dart`, `lib/data/locked_graphs.dart`, `lib/devicesync/sealed_lock.dart` | [docs/architecture/03-security-and-locking.md](docs/architecture/03-security-and-locking.md) and [docs/privacy.md](docs/privacy.md) |
+| `lib/models/`, `lib/painters/`, `lib/editor/`, `lib/block_editor/`, `lib/markdown/`, `lib/outline/`, `lib/margin/`, `lib/diagram/`, `lib/palette/`, `lib/replay/`, `lib/spelling/`, `lib/screens/fixed_page_note_editor.dart`, `lib/screens/editor_*.dart`, `lib/screens/editor/` | [docs/architecture/04-canvas-editors-and-markdown.md](docs/architecture/04-canvas-editors-and-markdown.md) (and [docs/strokedesc.md](docs/strokedesc.md) if brush format changes) |
+| `lib/pdf/`, `pdf_overlay/`, `lib/export/`, `lib/import/`, `lib/citations/` | [docs/architecture/05-pdf-overlay-import-export.md](docs/architecture/05-pdf-overlay-import-export.md) |
+| `lib/ai/`, `lib/llm/`, `lib/web_search/`, `packages/flutter_onnxruntime/`, `assets/onnx/`, `assets/diagnostics/` | [docs/architecture/06-ai-llm-rag-and-agents.md](docs/architecture/06-ai-llm-rag-and-agents.md), [docs/ai-state.md](docs/ai-state.md), and [docs/gpu-runtime-packs.md](docs/gpu-runtime-packs.md) / [docs/model-downloads.md](docs/model-downloads.md) as applicable |
+| `lib/ink/`, `lib/algebra/`, `lib/scan/`, `lib/speech/`, `lib/audio/`, `lib/transcript/`, `pure_audio/` | [docs/architecture/07-ink-math-algebra-speech-audio.md](docs/architecture/07-ink-math-algebra-speech-audio.md) (and [docs/benchmarks.md](docs/benchmarks.md) if measurements change) |
+| `lib/graph/`, `lib/review/`, `lib/coach/`, `lib/screens/learning_hub.dart`, `lib/screens/hub/`, `lib/screens/graph_*.dart` | [docs/architecture/08-knowledge-graph-study-mastery.md](docs/architecture/08-knowledge-graph-study-mastery.md), [docs/graph-architecture.md](docs/graph-architecture.md), and [docs/mastery.md](docs/mastery.md) |
+| `lib/devicesync/`, `lib/collab/`, `packages/notation_content/lib/collab/`, `lib/cloudsync/`, `lib/nativeshare/`, `lib/sync/`, `lib/reminders/`, `tool/signaling/` | [docs/architecture/09-sync-collab-cloud-calendar.md](docs/architecture/09-sync-collab-cloud-calendar.md), [docs/profile-sync.md](docs/profile-sync.md), [docs/native-sharing.md](docs/native-sharing.md), and [docs/notation-server-sign-in.md](docs/notation-server-sign-in.md) |
+| `lib/automations/`, `lib/extensions/`, `extensions/` | [docs/architecture/10-automations-extensions-mcp-capture.md](docs/architecture/10-automations-extensions-mcp-capture.md), [docs/extensions.md](docs/extensions.md), and [docs/notation.d.ts](docs/notation.d.ts) |
+| `lib/mcp/`, `tool/uninotes_mcp.dart` | [docs/architecture/10-automations-extensions-mcp-capture.md](docs/architecture/10-automations-extensions-mcp-capture.md) and [docs/mcp.md](docs/mcp.md) |
+| `lib/capture/` | [docs/architecture/10-automations-extensions-mcp-capture.md](docs/architecture/10-automations-extensions-mcp-capture.md) |
+| `lib/screens/main_shell.dart`, `lib/widgets/`, `lib/home_widgets/`, `lib/web/`, `android/`, `ios/`, `linux/`, `macos/`, `windows/`, `web/` | [docs/architecture/11-ui-shell-and-platforms.md](docs/architecture/11-ui-shell-and-platforms.md) (and [docs/install.md](docs/install.md) / [docs/ios-widget.md](docs/ios-widget.md) if setup changes) |
+| `tool/`, `test/`, `integration_test/`, `.github/workflows/`, `fastlane/`, `fdroid/`, `flathub/` | [docs/architecture/12-tooling-testing-and-ci.md](docs/architecture/12-tooling-testing-and-ci.md), [docs/development.md](docs/development.md), and [docs/releasing.md](docs/releasing.md) |
+| Any user-visible feature or behavior | [docs/features.md](docs/features.md) (and [docs/privacy.md](docs/privacy.md) if anything leaves the device) |
+
+For the full documentation index, see [docs/README.md](docs/README.md).
+
+---
+
+## 2. Core Repository Conventions
+
+- **No `dart format` on existing files:** Notation uses long lines (~150 chars). Match surrounding style instead of reformatting whole files.
+- **Localization:** User-facing strings are written in English using `tr(...)` / `lib/l10n/text.dart` and paired with German entries in `lib/l10n/german.dart` (`test/german_coverage_test.dart` enforces coverage).
+- **UI Design (`DESIGN.md`):** Follow the flat, hairline-ruled **Paper Look** (`lib/style/paper_look.dart`, `lib/widgets/paper.dart`), use Material Symbols (`Symbols.*` weight 300, never `Icons.*`, guarded by `test/paper_look_rules_test.dart`), `.adaptive` controls, and `PlatformAlertDialog`.
+- **Layer Purity:** Respect `test/layer_imports_test.dart` (zero exceptions allowed) and `test/core_imports_test.dart` (23 headless entry files + pure `packages/notation_content/`).
+- **Privacy & Licences:** Any feature that sends data off-device must be opt-in and documented in `docs/privacy.md`. New bundled third-party files need licence text in `assets/licenses/` and an entry in `lib/legal/bundled_licenses.dart`.
+- **Verification before finishing:**
+  - When touching `docs/extensions.md`, `docs/notation.d.ts`, or `lib/extensions/`: run `flutter test test/extensions/extension_ui_test.dart test/extensions/magic_extension_test.dart`.
+  - When touching imports or `packages/notation_content/`: run `flutter test test/layer_imports_test.dart test/core_imports_test.dart`.
+  - Keep all relative links in `docs/` valid and all Mermaid blocks syntactically clean.

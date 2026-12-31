@@ -99,4 +99,17 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     expect(services.navigation.hasShell, isFalse);
   });
+
+  test('dispose closes every broadcast controller including coachRequests', () async {
+    final nav = NavigationRequests();
+    var coachDone = false, reqDone = false, fragDone = false;
+    nav.requests.listen((_) {}, onDone: () => reqDone = true);
+    nav.fragmentRequests.listen((_) {}, onDone: () => fragDone = true);
+    nav.coachRequests.listen((_) {}, onDone: () => coachDone = true);
+    nav.dispose();
+    await Future<void>.delayed(Duration.zero);
+    expect(reqDone, isTrue);
+    expect(fragDone, isTrue);
+    expect(coachDone, isTrue);
+  });
 }

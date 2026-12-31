@@ -20,6 +20,12 @@ class SettingsRepository {
   /// The keys of settings that were replaced by a value from another device (a sync), for what holds a copy of one in memory.
   Stream<String> get changedBySync => _fromSync.stream;
 
+  /// Emits synced or announced changes whose key starts with [prefix].
+  Stream<String> watchPrefix(String prefix) => _fromSync.stream.where((k) => k.startsWith(prefix));
+
+  /// Emits synced or announced changes whose key is in [keys].
+  Stream<String> watchKeys(Set<String> keys) => _fromSync.stream.where(keys.contains);
+
   /// Says that [key] was changed by something that is not a sync but that holds a copy of it should look again (the same stream).
   void announceChanged(String key) => _fromSync.add(key);
 

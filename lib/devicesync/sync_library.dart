@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint, mapEqua
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/setting_policy.dart';
 import '../data/knowledge_repository.dart' show SavedGraph;
 import '../data/brush_library.dart';
 import '../data/note_data.dart';
@@ -37,71 +38,9 @@ import 'learning_sync.dart';
 import 'mastery_sync.dart';
 import 'page_move_sync.dart';
 
-/// The settings that travel between the devices of a profile: how the app looks and behaves, not where it connects to or
-/// what it is allowed to (servers, accounts, the choice of model are per device, and secrets are never in the settings).
-bool syncedSetting(String key) =>
-    const {
-      'collab_name',
-      'app_accent',
-      'app_language',
-      'calendar_theme',
-      'features_areas',
-      'features_enabled',
-      'ai_enabled',
-      'ai_summary_config',
-      'automations',
-      'ocr_language',
-      'spell_languages',
-      'spell_personal',
-      'whisper_language',
-      'translate_to',
-      'straighten_lines',
-      'toolbar_layout',
-      'toolbar_profiles',
-      'sync_cloud_on',
-      'sync_cloud_provider',
-      'sync_cloud_mode',
-      'sync_cloud_outside',
-      'native_shares',
-      'sync_cloud_folder',
-      'sync_signin_verifier',
-      'card_retention',
-      'card_new_per_day',
-      'focus_config',
-    }.contains(key) ||
-    key.startsWith('a11y_') ||
-    // the study plans, one key each (see StudyPlanner)
-    key.startsWith('study_plan:') ||
-    // the courses, one key each (see CourseRepository)
-    key.startsWith('course:') ||
-    // which graded part a study plan is for (see CourseRepository)
-    key.startsWith('planpart:') ||
-    // which graded parts were handed in (see CourseRepository)
-    key.startsWith('handin:') ||
-    // how the assistant helps in each course (see AiRoleRepository): the person's own, a shared course does not carry it
-    key.startsWith('course_ai:') ||
-    // what the colours of highlights mean in a course, and what was said about quotes (see QuoteStore)
-    key.startsWith('course_colors:') ||
-    key.startsWith('quote_source:') ||
-    key.startsWith('quote_headings:') ||
-    key.startsWith('quote_text:') ||
-    key.startsWith('mock_exam:') ||
-    // the stretches of the focus timer, one key each, and the class timetable of each course (see FocusRepository, TimetableRepository)
-    key.startsWith('focus:') ||
-    key.startsWith('timetable:') ||
-    key.startsWith('timetable_alarm:') ||
-    // shared decks and course notebooks (see DeckShare, SharedExtras): what a deck's owner publishes, what a receiver follows, the course as told
-    key.startsWith('deckpub:') ||
-    key.startsWith('deckshare:') ||
-    key.startsWith('deckin:') ||
-    key.startsWith('courseshare:') ||
-    // designed brushes (see BrushLibrary)
-    key.startsWith('brush:') ||
-    key.startsWith('view:') ||
-    key.startsWith('stylus_') ||
-    // the library of sources and the citation styles (see CitationRepository)
-    key.startsWith('cite:') ||
-    key.startsWith('citation_style');
+/// The settings that travel between the devices of a profile: delegated to [SettingPolicy.isSynced] so sync and backup
+/// policies stay defined in one place.
+bool syncedSetting(String key) => SettingPolicy.isSynced(key);
 
 class SyncFolder {
   final String id;

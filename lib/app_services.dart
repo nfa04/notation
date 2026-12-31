@@ -1,7 +1,10 @@
 import 'ai/ai_service.dart';
+import 'ai/note_knowledge.dart';
+import 'ai/student_context.dart';
 import 'core/data_plot_blocks.dart';
 import 'ai/ai_switch.dart';
 import 'ai/study_makers.dart';
+import 'graph/graph_service.dart';
 import 'jobs/job_runner.dart';
 import 'web_search/web_search_settings.dart';
 import 'automations/automation_service.dart';
@@ -10,8 +13,10 @@ import 'review/course.dart';
 import 'review/focus.dart';
 import 'review/timetable.dart';
 import 'review/mastery_repository.dart';
+import 'review/mastery_service.dart';
 import 'review/mock_paper.dart';
 import 'review/study_planner.dart';
+import 'search/background_ink_reader.dart' show UserActivity;
 import 'citations/citation_service.dart';
 import 'collab/collab_service.dart';
 import 'data/bookmark_repository.dart';
@@ -35,6 +40,7 @@ import 'ink/math_service.dart';
 import 'llm/embedding_service.dart';
 import 'llm/llm_service.dart';
 import 'llm/model_memory.dart';
+import 'llm/model_registry.dart';
 import 'mcp/mcp_service.dart';
 import 'lock/note_lock_service.dart';
 import 'profile/user_profile.dart';
@@ -109,6 +115,9 @@ class CoreServices {
   /// The library of sources notes cite and the style they are cited in; null: no citations.
   final CitationService? citations;
 
+  /// Shared pointer/keyboard idle tracker for background readers; null falls back to [UserActivity.shared].
+  final UserActivity? activity;
+
   const CoreServices({
     required this.repository,
     required this.tasks,
@@ -127,6 +136,7 @@ class CoreServices {
     this.features,
     required this.style,
     this.citations,
+    this.activity,
   });
 }
 
@@ -144,6 +154,9 @@ class AiServices {
   /// Keeps the models in memory within what the device can spare, and lets idle ones go when the system is short of memory; null in tests.
   final ModelMemoryCoordinator? memory;
 
+  /// Central catalog of downloadable on-device models (disk usage, installed status, coordinated unload); null in tests.
+  final ModelRegistry? models;
+
   final HandwritingService? handwriting;
 
   final MathService? math;
@@ -160,18 +173,23 @@ class AiServices {
   /// Writes the recordings of notes down; null: not offered.
   final RecordingTranscription? transcription;
 
+  /// Passages index for answering across all notes; null falls back to a shell-owned instance.
+  final NoteKnowledge? knowledge;
+
   const AiServices({
     this.llm,
     this.embeddings,
     this.ai,
     this.aiSwitch,
     this.memory,
+    this.models,
     this.handwriting,
     this.math,
     this.ocr,
     this.subject,
     this.speech,
     this.transcription,
+    this.knowledge,
   });
 }
 
@@ -221,6 +239,15 @@ class StudyServices {
   /// How the assistant takes part in each course; one for the app, so that a change is known everywhere. Null: asked for when needed.
   final AiRoleRepository? aiRoles;
 
+  /// Knowledge graphs service shared across the shell and study planner; null falls back to a shell-owned instance.
+  final GraphService? graphs;
+
+  /// Combined mastery model derived from cards and quiz evidence; null falls back to a shell-owned instance.
+  final MasteryService? masteryService;
+
+  /// Student context summary fed to tutors; null falls back to a shell-owned instance.
+  final StudentContextSource? studentContext;
+
   const StudyServices({
     this.aiRoles,
     this.cards,
@@ -231,6 +258,9 @@ class StudyServices {
     this.review,
     this.focus,
     this.timetable,
+    this.graphs,
+    this.masteryService,
+    this.studentContext,
   });
 }
 
@@ -335,22 +365,28 @@ class AppServices {
     FeatureSettings? features,
     required StyleService style,
     CitationService? citations,
+    UserActivity? activity,
     LlmService? llm,
     EmbeddingService? embeddings,
     AiService? ai,
     AiSwitch? aiSwitch,
     ModelMemoryCoordinator? memory,
+    ModelRegistry? models,
     HandwritingService? handwriting,
     MathService? math,
     OcrService? ocr,
     SubjectService? subject,
     SpeechToText? speech,
     RecordingTranscription? transcription,
+    NoteKnowledge? knowledge,
     DeviceSyncService? sync,
     CollabService? collab,
     McpService? mcp,
     CardRepository? cards,
     MasteryRepository? mastery,
+    MasteryService? masteryService,
+    GraphService? graphs,
+    StudentContextSource? studentContext,
     StudyPlanner? planner,
     CourseRepository? courses,
     PaperReader? papers,
@@ -372,10 +408,10 @@ class AppServices {
     ExtensionService? extensions,
     NavigationRequests? navigation,
   }) : this.grouped(
-          coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, publisher: publisher, profile: profile, features: features, style: style, citations: citations),
-          aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech, transcription: transcription),
+          coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, publisher: publisher, profile: profile, features: features, style: style, citations: citations, activity: activity),
+          aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, models: models, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech, transcription: transcription, knowledge: knowledge),
           syncServices: SyncServices(sync: sync, collab: collab, mcp: mcp),
-          studyServices: StudyServices(cards: cards, mastery: mastery, planner: planner, courses: courses, papers: papers, review: review, focus: focus, timetable: timetable, aiRoles: aiRoles),
+          studyServices: StudyServices(cards: cards, mastery: mastery, masteryService: masteryService, graphs: graphs, studentContext: studentContext, planner: planner, courses: courses, papers: papers, review: review, focus: focus, timetable: timetable, aiRoles: aiRoles),
           calendarServices: CalendarServices(events: events, caldav: caldav, device: device, ics: ics, mirror: mirror, reminders: reminders),
           platformServices: PlatformServices(appTheme: appTheme, accessibility: accessibility, stylus: stylus, shortcuts: shortcuts, spell: spell, extensions: extensions),
           navigation: navigation,
@@ -418,22 +454,28 @@ class AppServices {
   FeatureSettings? get features => coreServices.features;
   StyleService get style => coreServices.style;
   CitationService? get citations => coreServices.citations;
+  UserActivity? get activity => coreServices.activity;
   LlmService? get llm => aiServices.llm;
   EmbeddingService? get embeddings => aiServices.embeddings;
   AiService? get ai => aiServices.ai;
   AiSwitch? get aiSwitch => aiServices.aiSwitch;
   ModelMemoryCoordinator? get memory => aiServices.memory;
+  ModelRegistry? get models => aiServices.models;
   HandwritingService? get handwriting => aiServices.handwriting;
   MathService? get math => aiServices.math;
   OcrService? get ocr => aiServices.ocr;
   SubjectService? get subject => aiServices.subject;
   SpeechToText? get speech => aiServices.speech;
   RecordingTranscription? get transcription => aiServices.transcription;
+  NoteKnowledge? get knowledge => aiServices.knowledge;
   DeviceSyncService? get sync => syncServices.sync;
   CollabService? get collab => syncServices.collab;
   McpService? get mcp => syncServices.mcp;
   CardRepository? get cards => studyServices.cards;
   MasteryRepository? get mastery => studyServices.mastery;
+  MasteryService? get masteryService => studyServices.masteryService;
+  GraphService? get graphs => studyServices.graphs;
+  StudentContextSource? get studentContext => studyServices.studentContext;
   StudyPlanner? get planner => studyServices.planner;
   CourseRepository? get courses => studyServices.courses;
   PaperReader? get papers => studyServices.papers;
@@ -471,6 +513,9 @@ class AppServices {
     jobs?.ready.ignore(); // (the kept ones are read and looked through for locked notes; nothing is run until the person says so)
     final planner = this.planner;
     if (planner != null) {
+      if (masteryService != null) {
+        planner.mastery ??= masteryService;
+      }
       bool aiOn() => aiSwitch?.enabled ?? true;
       // (runs of pages cut by their topics, and the summaries and cards of a plan's parts, where the person asks for them)
       planner.topics ??= StudyTopicSplitter(pageTexts: (id) => readPageTexts(repository.text, id), model: () => ai?.provider, enabled: aiOn);

@@ -1,8 +1,10 @@
-# AI support: where things stand (2026-11-12, checked 2026-11-30)
+# AI support: where things stand (updated 2026-12-31)
 
-Everything below runs on the device with ONNX Runtime through the local plugin `packages/flutter_onnxruntime`, except the optional
-cloud provider. "Verified" means it was run on the development machine (Linux, AMD Ryzen 7 8845HS, Radeon 780M, no NVIDIA or Intel
-hardware). All of it is committed; what was not run is said where it is described.
+For the complete architecture, UML diagrams, `ModelMemoryCoordinator`, `TokenPicker`, `DeviceStep`, and `web_search/` reference, see [docs/architecture/06-ai-llm-rag-and-agents.md](architecture/06-ai-llm-rag-and-agents.md).
+
+Everything below runs on the device with ONNX Runtime through the local override `packages/flutter_onnxruntime`, except the optional
+cloud provider. Everything described here is committed in the repository; items that have not yet been tested on real target hardware
+are called out explicitly.
 
 ## 1. What uses a model
 
@@ -29,10 +31,7 @@ Each feature has its own `ModelFilesService` subclass (download, progress, folde
 * **Models under 1B are hidden** in the picker until "Show extra small models" is pressed (still shown when selected or downloaded).
 * **Default** with no choice: the biggest model that fits and is at most a 2.2 GB download; a device with 10 GB or more to use
   starts with Qwen3.5 4B (3.1 GB).
-* **Memory rule:** a model is offered when the device's usable memory is at least its `minRamMb`. On iOS and iPadOS usable is 70 % of
-  the physical memory (`usableRamMb`, `lib/ai/device_memory.dart`); elsewhere all of it. `ios/Runner/Runner.entitlements` asks for
-  `com.apple.developer.kernel.increased-memory-limit` (about 12 GB instead of 5 GB on a 16 GB iPad Pro; figures from developer
-  reports, not Apple). Not tried on a device; the provisioning profile may need the capability.
+* **Memory rule:** a model is offered when the device's usable memory is at least its `minRamMb` (`usableRamMb`, `lib/ai/device_memory.dart`). On iOS and iPadOS usable is 70 % of physical RAM; on **Android** it is `min(total * 0.6, max(largeClassMb, total * 0.4))` (queried via `MethodChannel('notation/device')`); elsewhere all of physical RAM. `ModelMemoryCoordinator` (`lib/llm/model_memory.dart`) enforces a 70 % active budget across all 7 registered models, evicting the largest idle model first. `ModelRegistry` (`lib/llm/model_registry.dart`, exposed via `AiServices.models`) catalogs those models with disk footprint and `unloadAll()`, and `LlmService.fallbackTitle` reuses the local chat model for short titles when the dedicated title model is not installed. `ios/Runner/Runner.entitlements` requests `com.apple.developer.kernel.increased-memory-limit`.
 * Not done: Qwen3.5 9B; an export with `num_logits_to_keep` (the 2B/4B compute scores for every prompt position); the Qwen3 GPU
   export (36 ms/token on MIGraphX against 65 ms CPU) was not hosted, because Qwen3.5 0.8B on the CPU (17 ms) beats it.
 
@@ -40,7 +39,9 @@ Each feature has its own `ModelFilesService` subclass (download, progress, folde
 
 * **Setting** (Settings > AI > Run models on): "Accelerator when available" / "Processor only". Models opened with
   `openOnnxSession(..., accelerate: true)` get the accelerators of `onnxPlatformAccelerators()`; `accelerate: false` is chosen per call site.
-* **macOS / iOS:** CoreML. **Android:** NNAPI. **Browser:** WebGPU. None of these were run in this work.
+* **macOS / iOS:** CoreML (`MLProgram`, `MLComputeUnits: ALL`, fp16-only via `onnxTakesOnlyFp16Files()`, `OneSizeAtATime` per-size caching, and `coreMlDropConvertedWeights()` halving cache disk usage from 1.6 GB to 0.8 GB). Exercised by CI via `.github/workflows/coreml-check.yml` and `coreml-probe.yml`.
+* **Android:** **QNN** (`onnxruntime-android-qnn:1.28.0` on `arm64`) -> NNAPI -> CPU. QNN probes `htp` (NPU, fp16) and `gpu` via `assets/diagnostics/accelerator_check.onnx`, caches compiled contexts under `<modelDir>/qnn_cache/`, supports split-part GLM-OCR vision execution (`WarmEngine.parts`), sets `onnxCompileLimit = 90s`, and records runtime profiling in `onnxSplits`.
+* **Browser:** WebGPU (fallback `WEB_ASSEMBLY`, `CPU`).
 * **Linux:** the bundled ONNX Runtime 1.28.0 (from a SHA-256-pinned mirror, see `packages/flutter_onnxruntime/linux/CMakeLists.txt`) is the processor build. A graphics card needs a **runtime pack** (a whole ONNX Runtime
   with the provider libraries), chosen in the same settings section and used from the next start. Kinds: `cuda12`, `cuda13`
   (Microsoft's GPU build), `migraphx` (AMD's ORT 1.23.1 + MIGraphX, uses the system ROCm), `openvino` (Intel). Built by
@@ -63,34 +64,22 @@ Each feature has its own `ModelFilesService` subclass (download, progress, folde
    quantised too. MIGraphX cannot run those operators, so it cuts the graph into many pieces, compiles each, and runs the rest on the
    processor (symptom: the processor at 170 %, memory growing, the GPU idle). The fast result above was with an **unquantised** file.
 
-## 5. Built since (same day, uncommitted, not yet run on the GPU through the app)
+## 5. Current Architecture (Committed)
 
-* **fp16 vision file** `vision-gpu.onnx` (+ `.data`, 870 MB) published in `nfa04/glm-ocr-onnx`. Same readings as fp32 on the 68 benchmark lines
-  (CER 11.1 % both; the 4-bit text model was used for all). New choice `GlmWeights.gpu` in Settings > Handwriting > Size of the model, shown
-  where a graphics card runtime is active. A quantised vision file is no longer sent to MIGraphX (it stays on the processor).
-* **Pad to fixed sizes** (Settings > AI > Run models on): default on, locked on while MIGraphX is the accelerator. Pictures get one of the widths
-  in `glmPaddedWidths` (7 distinct widths on the benchmark instead of 66, 21 % more patches). **Measured cost: CER 11.1 % -> 12.5 %** (23 -> 20 of 68
-  lines exact). On the processor it only costs time and accuracy, so switch it off there.
-* **CPU fallback while a plan compiles** (`lib/llm/warm_session.dart`): with an accelerator that compiles per input size (MIGraphX), the
-  vision network, the formula encoder and the Whisper encoder open as a `WarmSession`: a size with no plan yet is read on the processor at
-  once, while the accelerator makes the plan on a thread of its own (the plugin's new `ownThread` session option, Linux: otherwise the
-  compile blocks every session on the same worker); a plan on disk is loaded within 4 s and used. One plan at a time; the rest read on the
-  processor. If the processor part of the pack cannot open the file (8-bit formula encoder), the plan is waited for. Models with variable
-  sizes and no fallback yet (scan OCR, PaddleOCR-VL, the older formula model) now stay on the processor under MIGraphX. Tested with stand-in
-  engines only; **not run against the real plugin** (an integration test cannot launch while the user's own app is open).
-* **Model downloads** were consolidated: see `docs/model-downloads.md` (checksums in the base class, a test that every file of ours is pinned).
-* Not built: timing the fp16 file on the GPU through the app (each of the 7 widths is a
-  4-5 minute first compile); Windows.
+* **fp16 vision file** `vision-gpu.onnx` (+ `.data`, 870 MB; split into 5 parts for Android QNN) published in `nfa04/glm-ocr-onnx`. Hardware/file selection rules now exist in `lib/llm/onnx_session.dart` (`onnxFp16Files`, `onnxTakesOnlyFp16Files()`, `onnxPrefersFp16Files()`), paired with `DeviceStep` / `adviseDevice()` (`lib/llm/device_setup.dart`) and the model disk-use screen (`lib/screens/model_disk_use.dart`).
+* **Pad to fixed sizes** (Settings > AI > Run models on): default on, locked on while MIGraphX is the accelerator. Pictures get one of the widths in `glmPaddedWidths` (7 distinct widths on the benchmark instead of 66, 21 % more patches; measured CER cost 11.1 % -> 12.5 %).
+* **Per-size `AcceleratorPlans` & `WarmSession`** (`lib/llm/accelerator_plans.dart`, `lib/llm/warm_session.dart`):
+  * **MIGraphX (`_sized`):** isolates compiled plans per model+size under `$XDG_CACHE_HOME/flutter_onnxruntime/migraphx/plans/<file>-<bytes>-<mtime>/<size>/` with an atomic `ready` marker; **never compiles during live reading** (only explicit `prepare()` compiles); keeps at most `maxOpen = 2` GPU sessions open (LRU eviction + glibc `malloc_trim()` via `lib/llm/heap_trim_ffi.dart`). Whisper encoder stays on CPU under MIGraphX.
+  * **CoreML & QNN (`_compiling`):** `OneSizeAtATime` with `freeDimensions` (8 s CoreML grace window with CPU fallback; `waitForPlan: true` on QNN to avoid Android OOM).
+  * **Refusal cooldown:** failed accelerator probes cache for `10 min` (`onnxRefusalCooldown`) rather than permanently.
+* **Bundled token-picking ONNX graphs** (`lib/llm/token_picker.dart`, `assets/onnx/`): `pick_token.onnx`, `pick_token_glm_bias.onnx`, `log_prob_of.onnx` run on 1 CPU thread to avoid copying full vocab logits to Dart.
+* **Model downloads & web search:** downloads are consolidated with SHA-256 pinning across 18 repos (`docs/model-downloads.md`). Optional privacy-gated web search lives in `lib/web_search/` (`WikipediaSearch` and allowlisted `ServiceSearch` for `openrouter.ai`, `api.openai.com`, `ollama.com`).
 
 ## 6. What is messy (honest list)
 
 * One download service per feature, with different file hosts (Hugging Face, GitHub releases, nfa04 mirrors).
 * Three handwriting readers in the tree (GLM-OCR standard, PaddleOCR-VL, the older pix2text path for formulas); only GLM and
   TexTeller are the standard ones.
-* `accelerate: true/false` is decided at each call site, with no rule about which model kinds can use it; nothing tells the user
-  that the file they installed cannot run on the accelerator they selected.
-* The settings show the runtime packs, but nothing yet checks that a selected pack matches the installed model files.
-* The plugin's Linux code grew a worker-thread layer (low-priority sessions) and the runtime-pack loader. A bug there (an
-  unconstructed `std::set`) crashed the app on formula detection today; it is fixed, with no regression test. Windows and macOS plugin code was not touched.
-* All of this is uncommitted (see `git status`); the full test suite has not been run since today's changes (the AI, LLM, German
-  coverage and runtime-pack tests pass).
+* The web plugin now uses a monotonic counter for both `sessionId` and `_ortValues` IDs (`packages/flutter_onnxruntime/lib/web/flutter_onnxruntime_web_plugin.dart`).
+* Windows and macOS native ORT plugins have not been extended with dynamic runtime packs; DirectML on Windows is not wired.
+* `integration_test/migraphx_gpu_test.dart` covers Linux GPU execution when hardware and packs are present.

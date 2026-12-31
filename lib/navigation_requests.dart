@@ -264,6 +264,7 @@ class NavigationRequests {
     _controller.close();
     _fragmentController.close();
     _citationController.close();
+    _coachController.close();
     _momentController.close();
     _offerController.close();
   }

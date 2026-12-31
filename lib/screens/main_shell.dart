@@ -148,11 +148,12 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// Reads text out loud (the speech of the system).
   late final ReadAloud _reader = ReadAloud.forPlatform();
 
-  late final GraphService _graphs = GraphService(_app.repository, ai: _app.ai, enabled: () => _aiOn, embedder: _app.embeddings, embedderReady: () => _aiOn && (_app.embeddings?.installed ?? false), joinByCitations: () => _app.citations?.enabled() ?? false, isSource: (key) => _app.citations?.has(key) ?? false);
+  bool get _ownsGraphs => _app.graphs == null;
+  late final GraphService _graphs = _app.graphs ?? GraphService(_app.repository, ai: _app.ai, enabled: () => _aiOn, embedder: _app.embeddings, embedderReady: () => _aiOn && (_app.embeddings?.installed ?? false), joinByCitations: () => _app.citations?.enabled() ?? false, isSource: (key) => _app.citations?.has(key) ?? false);
 
   /// Reads changed notes for the graph of concepts while the app is left alone (when the person turned it on).
   late final GraphReading _graphReading = GraphReading(_graphs, activity: _activity, watch: [_app.aiSwitch]);
-  final _activity = UserActivity();
+  late final UserActivity _activity = _app.activity ?? UserActivity.shared;
 
   void _touched(PointerEvent _) => _activity.touch();
 
@@ -162,7 +163,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   }
 
   /// The assistant that answers from all notes (the words alone find the passages while there is no sentence model).
-  late final NoteKnowledge _knowledge = () {
+  late final NoteKnowledge _knowledge = _app.knowledge ?? () {
     final embedder = _app.embeddings;
     bool ready() => _aiOn && embedder != null && embedder.installed;
     final TextEmbedder model = embedder ?? const NoEmbedder();
@@ -200,10 +201,12 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
   /// What is known of every part of the notes (cards and quiz evidence together), made once here for the graph, the plans and the hub to read.
   /// It does nothing until it is used (and reads nothing where there are no cards).
-  late final MasteryService _mastery = MasteryService(cards: _app.cards, log: _app.mastery);
+  bool get _ownsMastery => _app.masteryService == null;
+  late final MasteryService _mastery = _app.masteryService ?? MasteryService(cards: _app.cards, log: _app.mastery);
 
   /// What the tutor is told of the person, made once for every chat.
-  late final StudentContextSource _student = StudentContextSource(notes: _app.repository, mastery: _mastery, cards: _app.cards, planner: _app.planner);
+  bool get _ownsStudent => _app.studentContext == null;
+  late final StudentContextSource _student = _app.studentContext ?? StudentContextSource(notes: _app.repository, mastery: _mastery, cards: _app.cards, planner: _app.planner);
 
   /// Whether the learning hub has a place in the menu: it holds the study plans and the cards.
   bool get _learnOn => _studyOn || _cardsOn;
@@ -1499,8 +1502,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   void dispose() {
     phoneNavItems.removeListener(_navChosen);
     SettingsLinks.open = null;
-    _student.dispose();
-    _mastery.dispose();
+    if (_ownsStudent) _student.dispose();
+    if (_ownsMastery) _mastery.dispose();
     _favouritesLive.dispose();
     _showFavourites.dispose();
     _folderRequest.dispose();
@@ -1537,6 +1540,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _shortcuts.removeHandler(_onShortcut);
     _app.extensions?.removeListener(_syncCommandKeys);
     _graphs.removeListener(_graphsChanged);
+    if (_ownsGraphs) _graphs.dispose(); // (shell-owned fallback only; AppServices-owned instances live across shell rebuilds)
     _focusedPane.dispose();
     _railSlide.dispose();
     super.dispose();
@@ -1579,8 +1583,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       _markSignedIn();
     }
     _graphs.addListener(_graphsChanged);
-    _app.planner?.facts = GraphStudyFacts(_graphs, mastery: _app.mastery); // (the quizzes of study sessions)
-    _app.planner?.mastery = _mastery; // (what is known: readiness, the time of each part, the gaps)
+    _app.planner?.facts ??= GraphStudyFacts(_graphs, mastery: _app.mastery); // (the quizzes of study sessions)
+    _app.planner?.mastery ??= _mastery; // (what is known: readiness, the time of each part, the gaps)
     WidgetsBinding.instance.addObserver(this);
     _shortcuts.addHandler(_onShortcut);
     _app.extensions?.addListener(_syncCommandKeys);
@@ -1598,18 +1602,19 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _notices = _app.collab?.notices.listen(_showNotice);
     _agentActivity = _app.mcp?.activity.listen(_showAgentNotice);
     _app.mcp?.approver = WindowMcpApprover(() => mounted ? context : null);
-    if (_app.collab != null) {
+    // a link that opens the app (or that is clicked while it runs): OAuth redirects, widgets, shares, capture, pairing, collab invites.
+    // Probe getInitialLink() first so platforms/tests without the app_links plugin fail cleanly before EventChannel reports a FlutterError.
+    unawaited(() async {
       try {
-        // a link that opens the app (or that is clicked while it runs) is an invitation
         final links = AppLinks();
+        final initial = await links.getInitialLink();
+        if (!mounted) return;
         _links = links.uriLinkStream.listen(_onLink, onError: (_) {});
-        links.getInitialLink().then((uri) {
-          if (uri != null) _onLink(uri);
-        }, onError: (_) {});
+        if (initial != null) _onLink(initial);
       } catch (_) {
         // no way to receive links on this platform: pasting an invite still works
       }
-    }
+    }());
     final automations = _app.automations;
     if (automations != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => automations.bus.emit(AppEvent(AutomationEvent.appStarted.name)));

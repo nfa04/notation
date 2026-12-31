@@ -53,7 +53,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'package:flutter/material.dart' hide Text;
-import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/rendering.dart' show RenderBox, RenderEditable, RenderParagraph, RenderRepaintBoundary, ScrollCacheExtent;
 import '../pdf/pdf_content_editor.dart';
@@ -99,7 +98,6 @@ import '../models/editor_handles.dart';
 import '../mcp/agent_editable.dart';
 import '../collab/collab_service.dart';
 import '../collab/invite.dart';
-import '../collab/note_delta.dart';
 import '../collab/replica.dart';
 import '../collab/session.dart';
 import '../collab/shared_pdf_files.dart';
@@ -282,7 +280,6 @@ import 'lookup_panel.dart';
 import 'margin_ruler.dart';
 import 'note_ai_sheet.dart';
 import 'board_controller.dart';
-import '../models/note_card.dart';
 import 'page_scrollbar.dart';
 import 'plot_dialog.dart';
 import 'shape_style_dialog.dart';
@@ -312,11 +309,14 @@ import 'editor/editor_chrome_widgets.dart';
 export 'editor/editor_chrome_widgets.dart' show ClipboardContent, readSystemClipboard;
 import 'editor/editor_export_coordinator.dart';
 import 'editor/editor_ink_features.dart';
+import '../editor/editor_document_session.dart';
 import 'editor/editor_math_coordinator.dart';
 import 'editor/editor_media_coordinator.dart';
 import 'editor/editor_panel_actions.dart';
 import 'editor/editor_reference_coordinator.dart';
+import 'editor/editor_semantics_coordinator.dart';
 import 'editor/editor_study_tools.dart';
+import 'editor/editor_text_chain_coordinator.dart';
 part 'editor_selection.dart';
 part 'editor_comments.dart';
 part 'editor_assistant.dart';
@@ -334,7 +334,6 @@ part 'editor_pdf_pages.dart';
 part 'editor_pdf_edit.dart';
 part 'editor_agent_changes.dart';
 part 'editor_text_boxes.dart';
-part 'editor_text_chains.dart';
 part 'editor_shortcuts.dart';
 part 'editor_page_tile.dart';
 part 'editor_collab.dart';
@@ -348,7 +347,6 @@ part 'editor_canvas.dart';
 part 'editor_pen_tool.dart';
 part 'editor_zoom_box.dart';
 part 'editor_free_transform.dart';
-part 'editor_semantics.dart';
 part 'editor_selection_actions.dart';
 part 'editor_selection_card.dart';
 
@@ -719,8 +717,19 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   late final _panelActions = EditorPanelActions(_PanelActionsHost(this));
   late final _inkFeatures = EditorInkFeatures(_InkFeaturesHost(this));
   late final _media = EditorMediaCoordinator(_MediaHost(this));
+  late final _semantics = EditorSemanticsCoordinator(_SemanticsHost(this));
+  late final _textChains = EditorTextChainCoordinator(_TextChainHost(this));
 
-  // Forwarding shims kept until Wave 4C moves editor_text_boxes.dart (and editor_text_chains.dart).
+  // Forwarding shims for extracted coordinators.
+  Widget _pageSemanticsLayer(int pageIndex, double pageHeight) => _semantics.pageSemanticsLayer(pageIndex, pageHeight);
+  bool _mayChain(TextBoxWidgetModel box) => _textChains.mayChain(box);
+  bool _isLastFrame(TextBoxWidgetModel box) => _textChains.isLastFrame(box);
+  Future<void> _continueOnNextPage(TextBoxWidgetModel box, {bool fill = false, double overshoot = 0}) => _textChains.continueOnNextPage(box, fill: fill, overshoot: overshoot);
+  void _splitIfPastPageEnd(TextBoxWidgetModel box) => _textChains.splitIfPastPageEnd(box);
+  bool _deleteChainFrame(TextBoxWidgetModel box) => _textChains.deleteChainFrame(box);
+  void _caretToFrame(TextBoxWidgetModel frame, int offset) => _textChains.caretToFrame(frame, offset);
+
+  // Forwarding shims kept until Wave 4C moves editor_text_boxes.dart.
   bool get _isBoard => _panelActions.isBoard;
   Widget? _boardCardBody(TextBoxWidgetModel box, bool isSelected) => _panelActions.boardCardBody(box, isSelected);
   Future<void> _editCitation(TextEditingController controller, MdRun run) => _refs.editCitation(controller, run);
@@ -1939,8 +1948,12 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   int? get _lastSavedSignature => _saveCtrl.lastSavedSignature;
   set _lastSavedSignature(int? v) => _saveCtrl.lastSavedSignature = v;
 
+  /// Tracks the database's last-edited timestamp and performs TOCTOU-safe saves with conflict-copy creation.
+  late final _session = EditorDocumentSession(repository: widget.repository, noteId: widget.noteId);
+
   /// When the database's copy was last edited, as far as this editor knows (what it loaded or wrote).
-  DateTime? _dbStamp;
+  DateTime? get _dbStamp => _session.dbStamp;
+  set _dbStamp(DateTime? value) => _session.dbStamp = value;
 
   /// How many saves failed one after the other (0: the last one went through).
   int get _saveFailures => _saveCtrl.failures;
@@ -2408,7 +2421,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       if (!mounted || _live != null || _writing > 0 || _signature() != _lastSavedSignature || _lastSavedSignature != before) return;
       final t = await widget.repository.noteTimes(widget.noteId);
       if (!mounted || _live != null || _writing > 0 || _signature() != _lastSavedSignature) return;
-      if (t == null || _dbStamp == null || !t.edited.isAfter(_dbStamp!)) return;
+      if (!_session.hasExternalUpdate(t?.edited)) return;
       final reloaded = await _load(reload: true, expectedSignature: _signature());
       if (reloaded && mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('Updated: a newer copy of this note came from the cloud'))));
     } finally {
@@ -2670,14 +2683,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Refreshes [_dbStamp] from the database after an internal auxiliary write
   /// (theme image, kept AI output, handwriting correction, lock metadata) so
   /// subsequent saves and [refreshFromStore] see our own stamp.
-  Future<void> _refreshDbStamp() async {
-    try {
-      final t = await widget.repository.noteTimes(widget.noteId);
-      if (mounted && t != null) _dbStamp = t.edited;
-    } catch (e) {
-      debugPrint('refreshing note timestamp failed: $e');
-    }
-  }
+  Future<void> _refreshDbStamp() => _session.refreshDbStamp(isAlive: () => mounted);
 
   Future<void> _saveNow() {
     _rememberCurrentImagePaths();
@@ -2706,48 +2712,30 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // one save at a time, in order
     return _saveCtrl.enqueue(() async {
       var committed = false;
-      var conflicted = false;
-      var deleted = false;
-      final expected = _dbStamp?.millisecondsSinceEpoch;
-      final prevSavedMs = widget.repository.lastSavedUpdatedAt(widget.noteId);
       try {
-        await widget.repository.saveNote(
-          note,
-          expectedUpdatedAt: expected,
-          onConflict: () => conflicted = true,
+        final result = await _session.saveWithConflictResolution(
+          note: note,
+          conflictCopyTitle: (remoteTitle) => '${remoteTitle.isEmpty ? tr('Untitled') : remoteTitle} (${tr('conflict copy')})',
         );
-        if (conflicted) {
-          committed = await _resolveSaveConflict(note, sig, changes);
-        } else {
-          final savedMs = widget.repository.lastSavedUpdatedAt(widget.noteId);
-          if (savedMs != null && savedMs != prevSavedMs) {
-            _dbStamp = DateTime.fromMillisecondsSinceEpoch(savedMs);
+        switch (result.status) {
+          case EditorSaveStatus.committed:
             committed = true;
-          } else {
-            // Either saved within the same millisecond, skipped because the note
-            // row was deleted externally, or a test override omitted lastSavedUpdatedAt.
-            try {
-              final t = await widget.repository.noteTimes(widget.noteId);
-              if (t == null) {
-                deleted = true;
-              } else {
-                _dbStamp = t.edited;
-                committed = true;
-              }
-            } catch (e) {
-              debugPrint('reading note timestamp after save failed: $e');
-              committed = true;
-            }
-          }
-          if (committed) {
             if (changes > _confirmedChanges) _confirmedChanges = changes;
             _savedNow();
             _saveCtrl.recordSuccess(sig);
-          } else if (deleted) {
+            if (result.madeCopy && mounted) {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                SnackBar(content: Text(tr('This note was changed elsewhere; the other version was kept as a copy.'))),
+              );
+            }
+          case EditorSaveStatus.deleted:
             _saveCtrl.recordFailure();
             if (mounted) _saveState.value = NoteSaveState.failed;
             _noteDeletedElsewhere();
-          }
+          case EditorSaveStatus.secondConflict:
+            _saveCtrl.recordFailure();
+            if (mounted) _saveState.value = NoteSaveState.failed;
+            _saveFailed(StateError('conflict'));
         }
       } catch (e) {
         _saveCtrl.recordFailure(); // try again on the next change
@@ -2770,110 +2758,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         }
       }
     });
-  }
-
-  Future<bool> _resolveSaveConflict(NoteData note, int sig, int changes) async {
-    // Read remoteTimes before loadNote so any write occurring between the two
-    // queries is caught by the retry's expectedUpdatedAt guard.
-    final remoteTimes = await widget.repository.noteTimes(widget.noteId);
-    final remote = await widget.repository.loadNote(widget.noteId);
-    if (remote == null) {
-      _saveCtrl.recordFailure();
-      if (mounted) _saveState.value = NoteSaveState.failed;
-      _noteDeletedElsewhere();
-      return false;
-    }
-
-    var madeCopy = false;
-    try {
-      final differs = !mapEquals(NoteDelta.digests(remote), NoteDelta.digests(note));
-      if (differs) {
-        final folderId = (await widget.repository.noteInfo(widget.noteId))?.folderId;
-        final copyTitle = '${remote.title.isEmpty ? tr('Untitled') : remote.title} (${tr('conflict copy')})';
-        final copyId = await widget.repository.createNote(title: copyTitle, folderId: folderId);
-        final copy = NoteData(
-          id: copyId,
-          title: copyTitle,
-          background: remote.background,
-          layers: remote.layers,
-          pageFormat: remote.pageFormat,
-          landscape: remote.landscape,
-          themeImage: remote.themeImage,
-          marginLeft: remote.marginLeft,
-          marginRight: remote.marginRight,
-          marginTop: remote.marginTop,
-          marginBottom: remote.marginBottom,
-          documentText: remote.documentText,
-          documentSpans: remote.documentSpans,
-          pdfName: remote.pdfName,
-          pdfPath: remote.pdfPath,
-          pdfSha256: remote.pdfSha256,
-          pdfPageCount: remote.pdfPageCount,
-          pdfs: remote.pdfs,
-          nativePages: remote.nativePages,
-          documentPage: remote.documentPage,
-          formValues: remote.formValues,
-          inkLooks: remote.inkLooks,
-          strokes: remote.strokes,
-          textBoxes: remote.textBoxes,
-          highlights: remote.highlights,
-          images: remote.images,
-        );
-        await widget.repository.saveNote(copy);
-        if (remote.themeImage != null) {
-          await widget.repository.setNoteThemeImage(copyId, remote.themeImage);
-        }
-        madeCopy = true;
-      }
-    } finally {
-      for (final boxes in remote.textBoxes.values) {
-        for (final b in boxes) {
-          b.dispose();
-        }
-      }
-    }
-
-    var secondConflict = false;
-    final prevSavedMs = widget.repository.lastSavedUpdatedAt(widget.noteId);
-    await widget.repository.saveNote(
-      note,
-      expectedUpdatedAt: remoteTimes?.edited.millisecondsSinceEpoch,
-      onConflict: () => secondConflict = true,
-    );
-    if (secondConflict) {
-      _dbStamp = (await widget.repository.noteTimes(widget.noteId))?.edited;
-      _saveCtrl.recordFailure();
-      if (mounted) _saveState.value = NoteSaveState.failed;
-      _saveFailed(StateError('conflict'));
-      return false;
-    }
-
-    final savedMs = widget.repository.lastSavedUpdatedAt(widget.noteId);
-    if (savedMs != null && savedMs != prevSavedMs) {
-      _dbStamp = DateTime.fromMillisecondsSinceEpoch(savedMs);
-    } else {
-      try {
-        final t = await widget.repository.noteTimes(widget.noteId);
-        if (t == null) {
-          _saveCtrl.recordFailure();
-          if (mounted) _saveState.value = NoteSaveState.failed;
-          _noteDeletedElsewhere();
-          return false;
-        }
-        _dbStamp = t.edited;
-      } catch (e) {
-        debugPrint('reading note timestamp after conflict save failed: $e');
-      }
-    }
-    if (changes > _confirmedChanges) _confirmedChanges = changes;
-    _savedNow();
-    _saveCtrl.recordSuccess(sig);
-    if (madeCopy && mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(tr('This note was changed elsewhere; the other version was kept as a copy.'))),
-      );
-    }
-    return true;
   }
 
   /// Tells the person once when the note was deleted externally; does not resurrect or retry endlessly.
@@ -5340,4 +5224,97 @@ class _MediaHost implements EditorMediaHost {
     List<PageBookmark> Function(List<PageBookmark> moved)? marks,
   }) =>
       _s._reshapePages(to, onUndo: onUndo, onRedo: onRedo, relit: relit, marks: marks);
+}
+
+class _SemanticsHost implements EditorSemanticsHost {
+  final _FixedPageNoteEditorState _s;
+  const _SemanticsHost(this._s);
+
+  @override
+  Listenable inkRevisionOf(int pageIndex) => _s._inkRevisionOf(pageIndex);
+  @override
+  Listenable get selectionListenable => _s._sel;
+  @override
+  Listenable get boxesListenable => _s._boxes;
+  @override
+  Listenable get inkViewListenable => _s._inkView;
+  @override
+  double get paperWidth => _s._paperWidth;
+  @override
+  bool get infinite => _s._infinite;
+  @override
+  Map<int, List<DrawingStroke>> get strokesPerPage => _s._strokesPerPage;
+  @override
+  Map<int, List<TextBoxWidgetModel>> get textBoxesPerPage => _s._textBoxesPerPage;
+  @override
+  Map<int, List<ImageItem>> get imagesPerPage => _s._imagesPerPage;
+  @override
+  int? get selectedStrokePage => _s._selectedStrokePage;
+  @override
+  List<DrawingStroke> get selection => _s._selection;
+  @override
+  TextBoxWidgetModel? get activeSelectedBox => _s._activeSelectedBox;
+  @override
+  List<TextBoxWidgetModel> get groupBoxes => _s._groupBoxes;
+  @override
+  ImageItem? get selectedImage => _s._selectedImage;
+  @override
+  List<ImageItem> get groupImages => _s._groupImages;
+  @override
+  Rect boundsOf(DrawingStroke stroke) => _s._boundsOf(stroke);
+  @override
+  List<({InkCluster block, String? text, String? latex})> inkReadings() =>
+      _s._inkFeatures.ink?.readings() ?? const <({InkCluster block, String? text, String? latex})>[];
+}
+
+class _TextChainHost implements EditorTextChainHost {
+  final _FixedPageNoteEditorState _s;
+  const _TextChainHost(this._s);
+
+  @override
+  bool get mounted => _s.mounted;
+  @override
+  bool get infinite => _s._infinite;
+  @override
+  bool get isBoard => _s._isBoard;
+  @override
+  bool get isBlank => _s._isBlank;
+  @override
+  int get pageCount => _s._pageCount;
+  @override
+  bool get canShapePages => _s._canShapePages;
+  @override
+  double get marginTop => _s._marginTop;
+  @override
+  double get marginBottom => _s._marginBottom;
+  @override
+  String? get currentAuthor => _s._authorship.current;
+  @override
+  Map<int, List<TextBoxWidgetModel>> get textBoxesPerPage => _s._textBoxesPerPage;
+  @override
+  TextBoxController get boxes => _s._boxes;
+  @override
+  set activeSelectedBox(TextBoxWidgetModel? box) => _s._activeSelectedBox = box;
+  @override
+  bool inGutter(TextBoxWidgetModel box) => _s._inGutter(box);
+  @override
+  int? pageOfBox(TextBoxWidgetModel box) => _s._pageOfBox(box);
+  @override
+  bool isDocumentPage(int page) => _s._isDocumentPage(page);
+  @override
+  double heightOf(int page) => _s._heightOf(page);
+  @override
+  double? laidOutHeight(TextBoxWidgetModel box) => _s._laidOutHeight(box);
+  @override
+  void attachBox(TextBoxWidgetModel box) => _s._attachBox(box);
+  @override
+  void flushMeta() => _s._flushMeta();
+  @override
+  Future<void> insertPage(int index) => _s._insertPage(index);
+  @override
+  void clipboardProblem(String message) => _s._clipboardProblem(message);
+  @override
+  void scheduleSave() => _s._scheduleSave();
+  @override
+  void applyState(VoidCallback fn) => _s._applyState(fn);
 }

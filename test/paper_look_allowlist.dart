@@ -33,7 +33,7 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/editor_pdf_pages.dart': 2,
     'lib/screens/editor_selection.dart': 1,
     'lib/screens/editor_text_boxes.dart': 3,
-    'lib/screens/editor_text_chains.dart': 1,
+    'lib/screens/editor/editor_text_chain_coordinator.dart': 1,
     'lib/screens/editor_toolbar.dart': 1,
     'lib/screens/editor_zoom_box.dart': 1,
     'lib/screens/event_dialogs.dart': 2,

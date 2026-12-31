@@ -107,7 +107,7 @@ error the script can catch (`This extension did not ask for the permission "…"
 | *(none)* | work on the text it is given, show a message, keep a little data of its own | `ctx`, `notation.ui.message`, `notation.storage.*` |
 | `note.read` | read the text and the title of the note it is used on, how it is formatted, which pages it has and what is on them | `notation.note.get`, `notation.note.inspect`, `notation.pdf.read`, `notation.pdf.search`, `notation.pages.list`, `notation.textBoxes.list`, `notation.images.list`, `notation.ink.read`, `notation.ink.strokes` |
 | `note.write` | insert text into the note, replace the selection or other text, format text, set the title, and place, move and delete text boxes and pictures | `notation.note.insertText`, `notation.note.setTitle`, `notation.selection.replace`, `notation.note.replaceText`, `notation.note.format`, `notation.note.resolveChanges`, `notation.textBoxes.add`, `notation.textBoxes.move`, `notation.textBoxes.delete`, `notation.images.move`, `notation.images.delete` |
-| `notes.readAll` | search, list and read **all** of the person's notes, not only the one it is used on, and see the folders, and where the text of a note came from and what was made from it | `notation.notes.search`, `notation.notes.read`, `notation.notes.list`, `notation.folders.list`, `notation.notes.origins`, `notation.notes.citedPlaces` |
+| `notes.readAll` | search, list and read **all** of the person's notes, not only the one it is used on, and see folders, tags, links, cards, citations, and where text came from | `notation.notes.search`, `notation.notes.read`, `notation.notes.list`, `notation.notes.links`, `notation.notes.backlinks`, `notation.notes.byTag`, `notation.folders.list`, `notation.tags.list`, `notation.cards.list`, `notation.cards.due`, `notation.citations.search`, `notation.notes.origins`, `notation.notes.citedPlaces` |
 | `notes.manage` | create notes and folders, rename folders, and file notes in folders and give them tags | `notation.notes.create`, `notation.note.addTags`, `notation.note.moveToFolder`, `notation.notes.move`, `notation.notes.tag`, `notation.notes.favorite`, `notation.folders.create`, `notation.folders.rename`, `notation.citations.add` |
 | `notes.delete` | put notes in the trash and bring them back (nothing is deleted for good) | `notation.notes.trash`, `notation.notes.restore` |
 | `pages.edit` | add, delete and move the pages of the note it is used on, and set up their paper | `notation.pages.add`, `notation.pages.delete`, `notation.pages.move`, `notation.pages.setup` |
@@ -171,7 +171,7 @@ Handlers may be `async` (return a promise). An error that is thrown (or a promis
 
 ## The `notation` API
 
-`notation` is the only object of the app the script can reach. Every call returns a **promise** (use `await`). `notation.version` is `1` (while `manifest.json` `apiVersion` is `2`).
+`notation` is the only object of the app the script can reach (`globalThis.uninotes` is kept as a non-enumerable alias for backwards compatibility). Every call returns a **promise** (use `await`). `notation.version` is `1` (while `manifest.json` `apiVersion` is `2`).
 Arguments of the wrong kind fail with a message such as `"text" has to be text.`
 
 ### Registering
@@ -221,7 +221,7 @@ task, puts text on the clipboard or returns a message instead.
 | call | returns / does | permission |
 |---|---|---|
 | `await notation.notes.search(query, { limit })` | `[{ id, title, snippet }]`: the notes that have **all** the words of `query` (in the title, the text, the text boxes, the PDF or the handwriting that was read), the best first; `limit` 1-20 (10) | `notes.readAll` |
-| `await notation.notes.read(id)` | `{ id, title, text }` of that note (cut after about 20 000 characters); a locked note cannot be read | `notes.readAll` |
+| `await notation.notes.read(id, { page })` | `{ id, title, text }` of that note (with optional 1-based `page`; cut after about 20 000 characters); a locked note cannot be read | `notes.readAll` |
 | `await notation.notes.create(title, text, { folder })` | makes a note with that title and that text (Markdown, written into its document); `folder` is the name of a folder; returns `{ id }` | `notes.manage` |
 | `await notation.note.addTags(tags)` | gives the note the tags (a list of names); the tags it has stay | `notes.manage` |
 | `await notation.note.moveToFolder(name)` | moves the note into the folder called `name`; `null` takes it out of all folders | `notes.manage` |
@@ -265,7 +265,7 @@ Text boxes and pictures are placed on a page with `x` and `y`, measured in page 
 | `await notation.images.move(id, { page, x, y, width })` | moves the picture and/or resizes it (`width`; the height follows) | `note.write` |
 | `await notation.images.delete(id)` | removes the picture from the page | `note.write` |
 | `await notation.draw.shape({ type, x, y, width, height, x2, y2, page, color, lineWidth, fill, dash })` | draws a shape and returns `{ drawn }`. `type`: `"rectangle"`, `"ellipse"`, `"triangle"`, `"diamond"` (a box at `x`, `y` of `width` by `height`) or `"line"`, `"arrow"` (from `x`, `y` to `x2`, `y2`; no `fill`). `color` and `fill` are `"#rrggbb"`, `dash` is `"solid"`, `"dashed"` or `"dotted"`, `lineWidth` 0.1-300. `page` defaults to the page in view | `draw.page` |
-| `await notation.draw.strokes(strokes, { page })` | draws lines, `[{ points: [[x, y], ...], color, width, fill, dash }]`, with the same limits as the result of a [drawing tool](#drawing-tools-drawadd); returns `{ drawn }` | `draw.page` |
+| `await notation.draw.strokes(strokes, { page })` | draws lines, `[{ points: [[x, y], ...], color, width, fill, dash, brush }]`, with the same limits as the result of a [drawing tool](#drawing-tools-drawadd); returns `{ drawn }` | `draw.page` |
 
 A drawing is one step to take back, and counts as drawn by the person.
 
@@ -530,7 +530,7 @@ Manifest: `blocks` (`{ id, title, language }`). A fenced code block with that la
 view (exports show the source). The handler gets the text and the room there is and answers with shapes, never HTML:
 
 ```js
-notation.block('board', (ctx) => {   // ctx: { text, width }
+notation.block('board', (ctx) => {   // ctx: { text, language, width }
   return { width: 320, height: 320,
            strokes: [{ points: [[0, 0], [320, 0]], color: '#000000', width: 1 }],   // as drawing tools return
            texts: [{ x: 10, y: 10, text: 'a', size: 20, color: '#000000' }] };
@@ -546,7 +546,7 @@ shows as a one-line message in place of the drawing.
   `noteCreated`, `noteOpened`, `noteClosed`, `notePaused`, `appStarted`, `taskCompleted`, `captureReceived`, `pdfImported` and `noteLinked`; the person
   can switch the reactions off by switching the extension off. At most 30 runs a minute for each extension.
 - `capture` (`{ id, title, sites }`): a handler for pages kept from those websites (`captureReceived`). `notation.capture(id, async (ctx) => ...)` gets
-  `{ url, site, title, text }` and may add to the new note.
+  `{ url, site, title, text, note: { id, title } }` and may add to the new note.
 - More to read: `notation.notes.links(id?)` and `notation.notes.backlinks(id?)`, `notation.notes.byTag(tag)`, `notation.tags.list()`,
   `notation.cards.list()` and `notation.cards.due()`, `notation.citations.search(query)` and `notation.citations.add(entry)`,
   `notation.ink.read({ page })` (what the handwriting reader has already read, never runs it; `corrected: true` marks what the person said it says) and `notation.ink.strokes({ page, box })` (`box` is `{ left, top, right, bottom }`: only the lines that touch it).
@@ -556,7 +556,7 @@ shows as a one-line message in place of the drawing.
     `{ n, noteId, title, page?, recording?, ms?, handwriting? }`, or `{ n, named: false }` for a locked, shared or deleted note.
   - `notation.notes.citedPlaces(id?)`: what was made from places of the note, `{ kind, keptWith?, page?, handwriting?, recording?, ms? }`
     (`kind` is `ai`, `card`, `quiz` or `course`); no words of what was made.
-- `notation.ai.complete(prompt, { maxTokens })` (`ai.use`) asks the AI the person chose; at most 5 calls for each run.
+- `notation.ai.complete(prompt, { maxTokens })` (`ai.use`) asks the AI the person chose; at most 5 calls for each run (`prompt` <= 12 000 characters, `maxTokens` 1-1500, default 400).
 
 ## Tools for the assistant
 
@@ -591,13 +591,14 @@ What the app checks, whatever the server says:
 - The catalogue is signed (Ed25519) with the key the app trusts, over https, and its `sequence` never goes back, so an old catalogue cannot be replayed.
 - The zip has the size and the `sha256` the catalogue lists. The zip is read strictly: a file name that differs between the zip's directory and
   its file headers, the same name twice, or a file that fails its checksum refuses the package.
-- The `manifest.json` and the script in the zip have the `manifestSha256` and `mainSha256` the store listed: they are the files the store reviewed.
+- The `manifest.json`, script, and every module/template file in the zip match the `manifestSha256`, `mainSha256`, and exact `filesSha256` set the store listed: they are the files the store reviewed.
+- If `extensions_state` or `extensions_revoked` cannot be parsed, the runtime fails closed (affected extensions stay disabled and state writes are skipped).
 - The extension's id, version and permissions are the ones listed. Then the same review as for any install (what it asks for) is shown, and nothing
   is switched on until the person does so.
 
 - **Revocation.** The signed head may list `revoked`: extensions (and, optionally, versions) that must no longer run. An installed one is switched
   off with a notice and cannot be switched on again until the store takes it off the list (or a version that is not listed is installed).
-- **Key rotation.** The head may carry a `nextKey`. The app stores it only if the signature on it is from a key it trusts at that moment, and
+- **Key rotation.** The head may carry a `nextKey`. The app stores it only if the signature on it is from a key it trusts at that moment (at most `maxExtraKeys = 4`), and
   accepts heads signed by it from then on. The key built into the app stays accepted until a head signed by the next key has been seen; after that,
   a head signed by the built-in key with a newer `sequence` is refused. The `sequence` rule applies across the change.
 - **Updates.** Once a day (and when the store screen opens) the app looks in the catalogue for a newer version of each extension that was installed
@@ -764,11 +765,13 @@ After `noteOpened` and `noteClosed` an automation runs only for a note that was 
 | action | needs | parameters |
 |---|---|---|
 | `extensionAction` (*Run an action of an extension*) | an extension that is on | `extension`: `<extension id>/<action id>` |
-| `exportPdf` | the editor open (`noteOpened`, `noteClosed`) | `dir`: the folder the PDF goes to |
+| `exportPdf` | any `event.hasNote` (uses open editor when present, else `NoteExportService`) | `dir`: local folder, or `cloud`: connected cloud account |
 | `addTask` | any event | `title` (`{title}` is the note's title, `{date}` today; for `dateFound` also `{found}`, `{time}`, `{line}`, `{summary}`), `due`: `none`, `today`, `tomorrow`, `inAWeek` |
 | `moveToFolder` | a note | `folder`: the folder's id |
-| `sortIntoFolder` | `noteOpened`, `noteClosed`, `noteStale`, `dateFound` | `within`, `unfiledOnly`, `strictness` |
-| `saveNoteFile` | a note | `dir` |
+| `sortIntoFolder` | `noteOpened`, `noteClosed`, `notePaused`, `captureReceived`, `noteStale`, `dateFound` | `within`, `unfiledOnly`, `strictness` |
+| `saveNoteFile` | a note | `dir`: local folder, or `cloud`: connected cloud account |
+| `backupLibrary` | any event (once/day via `fired`) | `dir`, `keep` (default 5), `passphrase` (optional secret stored in OS keystore) |
+| `mirrorMarkdown` | any event (also checked on `tick` with `verify: true`) | `dir`: one-way Markdown mirror tracked by `.notation-mirror.json` |
 | `convertHandwriting` | `noteOpened`, `noteClosed` | none |
 | `prepareInk` | `noteOpened` | `what`: `both`, `text`, `formulas` |
 | `indexInk` | `appStarted` | none |
@@ -786,11 +789,10 @@ After `noteOpened` and `noteClosed` an automation runs only for a note that was 
 | `createNoteFromTemplate` | any event | `template` (the id of a template of the app, or `saved:<id>`), `title`, `folder` |
 | `meetingNote` | `calendarEventStarting` | `template` (optional), `title` (default `{title} {day}`), `folder`, `carry` (`yes`: the lines still to do from the note of the last meeting with that name, found as for `todoFound`, are put in the new note): a note for the meeting, remembered for `calendarEventEnded` |
 | `setReminder` | any event | `when` (`inAnHour`, `thisEvening`, `tomorrow`, `inAWeek`), `text`: a reminder for the note (a plain one when there is no note) |
-| `exportImages` | `noteOpened`, `noteClosed` | `dir`, `preset` (`web`, `screen`, `print`, `square`, `slide`, `tall`): a PNG of each page |
+| `exportImages` | any `event.hasNote` (uses open editor when present, else `NoteExportService`) | `dir`, `preset` (`web`, `screen`, `print`, `square`, `slide`, `tall`): a PNG of each page |
 
 A rule can have **steps** (`then`, a list of `{ action, params }`): they run after the first action, one after the other, in the background, each with what
-the one before said as `{result}`; one that says it could not do its work ends the chain. Steps cannot be actions that need the open editor
-(`exportPdf`, `exportImages`, `prepareInk`, `convertHandwriting`), `indexInk`, `reviewCardsTask` or actions of extensions.
+the one before said as `{result}`; one that says it could not do its work ends the chain. Steps cannot be `exportPdf`, `exportImages`, `prepareInk`, `indexInk`, `convertHandwriting`, `extensionAction`, `reviewCardsTask`, `backupLibrary`, or `mirrorMarkdown`.
 
 The last runs of every rule are kept (twenty are shown) with the steps that take back what they did (`task`, `tag`, `star`, `move`, `note`, `reminder`,
 `cards`, `title`, `box`); *Describe a rule* turns a request into rules that are off (`lib/automations/rule_writer.dart`).

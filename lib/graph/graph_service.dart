@@ -35,6 +35,18 @@ import '../ai/citations.dart' show inkSaying;
 import '../ai/note_knowledge.dart' show chunksOfNote;
 import '../search/search_query.dart' show InkText;
 
+/// Snapshot of an in-flight or idle graph build/refresh operation.
+class GraphBuildProgress {
+  final bool active;
+  final String stage;
+
+  /// Fractional completion in `0..1`, or null when indeterminate.
+  final double? done;
+
+  const GraphBuildProgress({this.active = false, this.stage = '', this.done});
+  const GraphBuildProgress.idle() : this();
+}
+
 /// Makes the graphs (see docs/graph-architecture.md) and keeps them. Nothing here runs on its own: [generate] is called by the
 /// person.
 class GraphService extends ChangeNotifier {
@@ -88,9 +100,15 @@ class GraphService extends ChangeNotifier {
   /// How many graphs are being made now (the background reading gives way to them).
   final making = ValueNotifier<int>(0);
 
+  final _progress = ValueNotifier<GraphBuildProgress>(const GraphBuildProgress.idle());
+
+  /// Granular progress snapshot for the current graph build (idle when none is running).
+  ValueListenable<GraphBuildProgress> get progress => _progress;
+
   @override
   void dispose() {
     _editChanges.cancel();
+    _progress.dispose();
     super.dispose();
   }
 
@@ -721,10 +739,16 @@ class GraphService extends ChangeNotifier {
   }) async {
     if (!enabled()) throw StateError(tr('The AI features are turned off.'));
     making.value++;
+    void report(String what, double? done) {
+      _progress.value = GraphBuildProgress(active: true, stage: what, done: done);
+      progress?.call(what, done);
+    }
+    _progress.value = const GraphBuildProgress(active: true);
     try {
-      return await _generate(mode, noteHubs: noteHubs, replace: replace, keepScope: keepScope, progress: progress, cancel: cancel);
+      return await _generate(mode, noteHubs: noteHubs, replace: replace, keepScope: keepScope, progress: report, cancel: cancel);
     } finally {
       making.value--;
+      if (making.value == 0) _progress.value = const GraphBuildProgress.idle();
     }
   }
 

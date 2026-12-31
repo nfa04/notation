@@ -13,8 +13,8 @@ building, given as a pinned source and put where the plugin looks for it:
 | What | Package (locked version) | Where it goes |
 |---|---|---|
 | PDFium `chromium/8125` | `pdfium_dart` 0.4.1 (build hook) | `.dart_tool/hooks_runner/shared/pdfium_dart/build/chromium_8125/linux-<arch>/libpdfium.so` |
-| SQLite 3.8.0 (`libsqlite3.<arch>.linux.so`) | `sqlite3` 3.8.0 (build hook) | `.dart_tool/hooks_runner/shared/sqlite3/build/download-<first 8 of its hash>/libsqlite3.so` |
-| ONNX Runtime 1.28.3 | `flutter_onnxruntime` 1.9.0 (CMake) | `build/linux/<arch>/release/plugins/flutter_onnxruntime/onnxruntime/onnxruntime-linux-<arch>-1.28.3` |
+| SQLite 3.54.0 (compiled from source) | `sqlite3` 3.8.0 (build hook) | `third_party/sqlite3/sqlite3.c` via `tool/use_sqlite_source.sh` |
+| ONNX Runtime 1.28.0 | `flutter_onnxruntime` 1.9.0 (CMake) | `build/linux/<arch>/release/plugins/flutter_onnxruntime/onnxruntime/onnxruntime-linux-<arch>-1.28.0` |
 | libwebrtc `m150.7871.07` | `flutter_webrtc` 1.6.3 (CMake) | `<pub cache>/flutter_webrtc-1.6.3/third_party/downloads/` |
 
 **These four are tied to the locked versions.** After a `flutter pub upgrade` of any of those packages, look up the new version
@@ -46,7 +46,7 @@ build stops with "Failed to download".
 
 ## Open questions for the reviewers
 
-* **Prebuilt binaries.** PDFium, SQLite, ONNX Runtime and libwebrtc are upstream release binaries, downloaded by hash. Flathub accepts
+* **Prebuilt binaries.** SQLite 3.54.0 is compiled from the upstream source amalgamation (`sqlite-amalgamation-3540000.zip`). PDFium, ONNX Runtime and libwebrtc are upstream release binaries, downloaded by hash. Flathub accepts
   this for Flutter apps when it cannot be avoided (the same as the PDFium of other apps); expect to be asked why, and be ready to say
   that PDFium and libwebrtc have no practical source build for a Flatpak and that every file is pinned by SHA-256.
 * **GNOME 50 and clang.** The runtime is `org.gnome.Platform//50`, built on freedesktop 25.08, so the clang extension is `llvm20`

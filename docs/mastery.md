@@ -3,7 +3,8 @@
 One measure of how well a place in the notes is known, read by the plans for exams, the graph and the Learning hub. It is worked out from
 what the person did (cards answered, quizzes graded, exam questions marked), never guessed from the notes themselves. Code:
 `lib/review/mastery.dart` (pure Dart: places, the index), `mastery_repository.dart` (the evidence log), `mastery_service.dart` (keeps the
-index current), `topic_places.dart` (which graph topic lies in which plan part).
+index current), `topic_places.dart` (which graph topic lies in which plan part). For architecture and UML diagrams, see
+[docs/architecture/08-knowledge-graph-study-mastery.md](architecture/08-knowledge-graph-study-mastery.md).
 
 ## Places
 
@@ -53,7 +54,7 @@ number of cards still includes it).
 `MasteryIndex.recallAt(places, when)` gives a `Mastery`: the chance of remembering, how much of it is known at all, and the counts of cards
 (all, due, weak, never answered), with when something was last answered.
 
-* A card's recall is its FSRS retrievability at `when` (so it counts what has faded by an exam day). A card from before FSRS uses its
+* A card's recall is its **FSRS-6** retrievability (`lib/core/fsrs.dart`, 21 default weights) at `when` (so it counts what has faded by an exam day). A card from before FSRS uses its
   interval as its stability.
 * The log rows of one place are replayed through FSRS in the order they happened, as answers (a score of 0.8 or more is Good, 0.5 or more
   Hard, else Again) on a card that was never seen. That gives one stability and one last time for the place, which fades like a card.
@@ -64,9 +65,9 @@ number of cards still includes it).
 
 ## Rollups
 
-The index is asked for any list of places: `forUnit` (a plan part), `forTopic` (a graph topic), `forNote`, `forNotes` (a course), at today
+The index is asked for any list of places: `forUnit` (a plan part), `forTopic` (a graph topic), `forNote`, `forNotes` (a course), and `weakestAt`, at today
 or on any day. `dueCardIds(places, when)` gives the cards to go through for those places (what Practise and Review due open in the review
-screen). `MasteryService` builds the index from the cards and the log, and builds it again a moment after either changes; it is a
+screen). `bestGraphFor` ranks covering graphs `facts > concepts > notes`, then preferred, then newest ID. `MasteryService` builds the index from the cards and the log, and builds it again a moment after either changes; it is a
 `ChangeNotifier`, so each screen listens to the one index and they cannot disagree.
 
 ## Plans
@@ -89,7 +90,7 @@ screen). `MasteryService` builds the index from the cards and the log, and build
 
 ## Guided sessions and routines
 
-A session (of a plan, or "Study now" for any note or course) is gone through in the steps of a **routine**: overview of the parts and their summaries, a few warm-up questions, the pages, the flashcards that are due, a quiz, the maths mistakes, and steps of the person's own. Three routines come with the app (Guided, Quick review, Exam drill); they can be changed, reset and copied, and the person makes their own. One is the default, a plan can use another, and the routine can be switched while studying. The plan decides which parts and how long; the routine decides how they are worked through. They are kept in `learning_items` (group `routines`), so they sync.
+A session (of a plan, or "Study now" for any note or course) is gone through in the steps of a **routine**: overview of the parts and their summaries, a few warm-up questions, the pages, a standalone `StepKind.coach` step, the flashcards that are due, a quiz, the maths mistakes, oral exam, and steps of the person's own (with optional `Routine.byPart` interleaving). **Four** routines come with the app (`Routine.builtIns`): **Guided**, **Quick review**, **Exam drill**, and **Coach & recall** (`coach, cards, quiz`); they can be changed, reset and copied, and the person makes their own. One is the default, a plan can use another, and the routine can be switched while studying. The plan decides which parts and how long; the routine decides how they are worked through. They are kept in `learning_items` (group `routines`), so they sync.
 
 * The **slides** step shows the pages of the session's parts as one deck, one slide at a time (`lib/screens/slide_pager.dart`): swipe, arrow keys, page up and down, space or the arrows on screen; a strip of thumbnails (left out where the screen is low), a grid of all slides and a "7 / 40" counter; two fingers zoom. A part of a written document is one slide with its text. Above the slide are the title of its part with *Walk me through* and *Open in the editor* (which opens at that slide). Where the coach is available, a *Read myself / With coach* switch (kept on the device, not synced) stands above the slides: with the coach, a button for each part starts the walk in the editor, with all slides below (a tap on one reads it). A walk gone through to its end and left with *Back to the session* marks the step as done once every part of it was walked, and the session goes on to the next step; leaving earlier changes nothing. The coach of a plan's session skips title and reference slides as the plan says. Forward from the last slide goes on like *Next*, and coming back (to the step, from the list, or from the editor) shows the slide that was left, as long as the app runs.
 * The **oral exam** step (not in the built-in routines) asks about the pages of the session's parts. An older version leaves the step out of a
@@ -113,14 +114,7 @@ A session (of a plan, or "Study now" for any note or course) is gone through in 
 * *Plan*: each part has a bar of its recall on the exam day (weak and fading marked), the graph topics inside it with theirs, **Practise**
   (the due cards of its places, then the quiz when a model can write one) and **Show in graph**.
 * *Graph*: the *What I know* lens and a topic's panel ([graph-architecture.md](graph-architecture.md)).
-* *Learning hub*, *Today* tab: "Weakest before *plan*" (up to three weak or fading parts of the plan whose exam is next, each with the weakest graph
-  topic inside it, **Practise** and **Show in graph**). Without such a plan, "Weakest right now": the up-to-three weakest topics today of
-  the default saved graph (the weakest notes when there is no graph), only those with evidence below `weakRecall`, each with **Practise**
-  (its due cards), **Show in graph** (that graph's tab, the topic chosen, the lens on today) and, for a graph of facts while a model is
-  ready, **Quiz** (a saved quiz; answers go to the mastery log). The recall of each note is in the deck rows of the *Cards* tab. The *Exams*
-  tab has the study plans and also lists the practice exams (course, date, score; a tap opens the result) and **New practice exam**, which starts the same flow as a course's *Practice exam*;
-  it shows without the study plans when there are courses, cards or practice exams. An exam can be renamed, retaken, edited and deleted there; deleting writes a removed line
-  under its setting (`mock_exam:<id>`), so that the other devices learn of it.
+* *Learning hub* (`lib/screens/learning_hub.dart`, five tabs: **Today**, **Cards**, **Quizzes** incl. Oral exam, **Exams**, and **Maps**, plus a global course filter and **Mistakes** chip): *Today* shows `LectureNowCard`, `StudySessionCard`, `FocusTodayCard`, due cards, "Your week" weekly review, routines, timetable, and "Weakest before *plan*" (up to three weak or fading parts of the plan whose exam is next, each with the weakest graph topic inside it, **Practise** and **Show in graph**). Without such a plan, "Weakest right now": the up-to-three weakest topics today of the default saved graph (the weakest notes when there is no graph), only those with evidence below `weakRecall`, each with **Practise** (its due cards), **Show in graph** (that graph's tab, the topic chosen, the lens on today) and, for a graph of **facts or concepts** (`g.graph.kind.studied`) while a model is ready, **Quiz** (a saved quiz; answers go to the mastery log). The recall of each note is in the deck rows of the *Cards* tab. The *Exams* tab has the study plans and also lists the practice exams (course, date, score; a tap opens the result) and **New practice exam**, which starts the same flow as a course's *Practice exam*; it shows without the study plans when there are courses, cards or practice exams. An exam can be renamed, retaken, edited and deleted there; deleting writes a removed line under its setting (`mock_exam:<id>`), so that the other devices learn of it.
 * *Course*: the recall of its notes next to the grade.
 
 All of this needs cards or the study plans, and works without an AI model; only writing quiz questions needs one.

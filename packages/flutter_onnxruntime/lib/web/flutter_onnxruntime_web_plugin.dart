@@ -76,6 +76,7 @@ extension NavigatorJSExtension on NavigatorJS {
 class FlutterOnnxruntimeWebPlugin extends FlutterOnnxruntimePlatform {
   // A map to store the created inference sessions
   final Map<String, JSObject> _sessions = {};
+  int _nextSessionNumber = 0;
 
   /// Registers this class as the default instance of [FlutterOnnxruntimePlatform].
   static void registerWith(Registrar registrar) {
@@ -96,8 +97,8 @@ class FlutterOnnxruntimeWebPlugin extends FlutterOnnxruntimePlatform {
       // Create the session using onnxruntime-web
       final session = await createInferenceSession(modelPath, jsSessionOptions);
 
-      // Generate a unique session ID
-      final sessionId = DateTime.now().millisecondsSinceEpoch.toString();
+      // Generate a unique session ID (monotonic counter prevents collisions within the same millisecond)
+      final sessionId = '${DateTime.now().millisecondsSinceEpoch}_${_nextSessionNumber++}';
 
       // Get input and output names
       final inputNames = getInputNames(session);

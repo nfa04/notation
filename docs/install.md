@@ -45,6 +45,13 @@ What to know about the free Apple ID:
 Flatpak: download `Notation-linux-x86_64.flatpak` and run `flatpak install --user Notation-linux-x86_64.flatpak`, then start
 Notation from the application menu or with `flatpak run io.github.nfa04.notation`.
 
+* **Non-Flatpak `notation://` deep links:** run `tool/install_linux_link_handler.sh` to register the desktop URL handler.
+* **GPU acceleration:** Linux builds bundle CPU ONNX Runtime. For NVIDIA CUDA, AMD MIGraphX/ROCm, or Intel OpenVINO runtime packs, see [gpu-runtime-packs.md](gpu-runtime-packs.md).
+
+## Web (self-hosted)
+
+The web build (`web-build` artifact from `.github/workflows/builds.yml`) is self-contained with self-hosted `sqlite3.wasm`, `ort/`, and `web/fallback_fonts/`. Serve it with the headers in `web/.htaccess` (`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` enable multi-threaded WASM on Chromium/Firefox). Browser-side Nextcloud sync requires CORS headers on your Nextcloud server; see [nextcloud-on-the-web.md](nextcloud-on-the-web.md).
+
 ## Android
 
 Download the APK for your device and open it (allow "install unknown apps" for your browser or file manager when
@@ -54,6 +61,8 @@ asked):
 * `Notation-android-arm32.apk`: older 32-bit ARM devices.
 * `Notation-android-x64.apk`: the Android emulator on a PC, Chromebooks and x86 Android devices.
 * `Notation-android-universal.apk`: all three in one file (about 260 MB). Works anywhere, but is much bigger; prefer the one for your device.
+
+Android also ships home-screen widgets (`ButtonsWidget`, `ActionsWidget`), a Quick Settings tile (*New note*), and app icon shortcuts. Store listings (Flathub, F-Droid, Google Play, App Store) are not published yet; see [releasing.md](releasing.md) for current status.
 
 ## Check the download
 

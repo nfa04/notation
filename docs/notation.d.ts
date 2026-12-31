@@ -47,14 +47,15 @@ interface DrawnStroke {
 }
 
 interface Notation {
+  readonly version: 1;
   // what the manifest lists gets its handler here
   tool(id: string, fn: (ctx: { text: string }) => string | { replace?: string; insert?: string; message?: string } | void | Promise<string | { replace?: string; insert?: string; message?: string } | void>): void;
   action(id: string, fn: (ctx: { event: string | null; note: { id: string; title: string }; data?: Json; params?: { [id: string]: Json } }) => string | void | Promise<string | void>): void;
   drawTool(id: string, fn: (ctx: { points: [number, number][]; start: [number, number]; end: [number, number]; pressures: number[] | null; shift: boolean; color: string; width: number; page: { width: number; height: number } }) => { strokes: DrawnStroke[]; message?: string } | Promise<{ strokes: DrawnStroke[]; message?: string }>): void;
   transcriptSource(id: string, fn: (ctx: { input: string }) => Json | Promise<Json>): void;
   importer(id: string, fn: (ctx: { files: FileOfImport[]; name: string }) => { notes: ImportedNote[]; notices?: string[] } | Promise<{ notes: ImportedNote[]; notices?: string[] }>): void;
-  exporter(id: string, fn: (ctx: { note: { id: string; title: string; markdown: string; tags: string[] } }) => { name: string; text?: string; base64?: string } | Promise<{ name: string; text?: string; base64?: string }>): void;
-  command(id: string, fn: (ctx: { note?: { id: string; title: string } }) => string | void | Promise<string | void>): void;
+  exporter(id: string, fn: (ctx: { note: { id: string; title: string; markdown: string; tags: string[]; pages?: number } }) => { name: string; text?: string; base64?: string } | Promise<{ name: string; text?: string; base64?: string }>): void;
+  command(id: string, fn: (ctx: { note?: { id: string; title: string }; noteId?: string; selection?: string; text?: string }) => string | void | Promise<string | void>): void;
   block(id: string, fn: (ctx: { text: string; language: string; width: number }) => { width: number; height: number; strokes?: DrawnStroke[]; texts?: { x: number; y: number; text: string; size?: number; color?: string }[] } | Promise<{ width: number; height: number; strokes?: DrawnStroke[]; texts?: { x: number; y: number; text: string; size?: number; color?: string }[] }>): void;
   agentTool(id: string, fn: (ctx: { args: { [name: string]: Json } }) => string | Json | Promise<string | Json>): void;
   capture(id: string, fn: (ctx: { url: string; site: string; title: string; text: string; note: { id: string; title: string } }) => string | void | Promise<string | void>): void;
@@ -77,7 +78,7 @@ interface Notation {
   };
   notes: {
     search(query: string, options?: { limit?: number }): Promise<{ id: string; title: string; snippet: string }[]>;
-    read(id: string): Promise<{ id: string; title: string; text: string }>;
+    read(id: string, options?: { page?: number }): Promise<{ id: string; title: string; text: string; pages?: number; page?: number }>;
     create(title: string, text: string, options?: { folder?: string }): Promise<{ id: string }>;
     list(options?: { folder?: string | null; limit?: number }): Promise<{ id: string; title: string; folder: string | null; updated: Day }[]>;
     favorite(id: string, on?: boolean): Promise<void>;

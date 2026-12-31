@@ -1,0 +1,261 @@
+# 06 — On-Device AI, ONNX Runtime, Hybrid RAG, Agents & Web Search
+
+This volume documents Notation's AI stack end-to-end: the vendored `flutter_onnxruntime` plugin, hardware execution providers and Linux GPU runtime packs, `WarmSession` / `AcceleratorPlans`, bundled token-picking ONNX graphs, Qwen local inference, sentence embeddings, `ModelMemoryCoordinator`, cloud OpenAI-compatible providers, single-stage hybrid RAG with citation verification, Agent Mode (and its web-taint security rule), `ReadingAgent`, `NoteAi`, and `lib/web_search/`.
+
+**Key source locations:** `packages/flutter_onnxruntime/`, `lib/llm/`, `lib/ai/` (incl. `command_catalog.dart`), `lib/web_search/`, `assets/onnx/`, `assets/diagnostics/accelerator_check.onnx`.
+
+---
+
+## 1. AI Providers, ONNX Sessions & Memory Coordinator
+
+```mermaid
+classDiagram
+    class TextModelProvider {
+        <<interface>>
+        +ProviderState state
+        +complete(AiPrompt, AiCancel)
+    }
+    class ToolCalling {
+        <<mixin>>
+        +completeWithTools(...)
+    }
+    class VisionCapable {
+        <<mixin>>
+        +bool supportsImages
+    }
+    class OffDevice {
+        <<mixin>>
+        +bool sendsOffDevice
+        +string destination
+    }
+    class OnnxChatProvider {
+        +Duration keepLoaded = 30s
+        +int contextChars
+        +OnnxQwen _model
+    }
+    class OpenAiProvider {
+        +List~OpenAiProfile~ profiles
+        +KeystoreSecretStore keys
+        +postJson(...)
+    }
+    class AiService {
+        +List~TextModelProvider~ providers
+        +AiInputSize inputSize
+        +condense(...)
+        +completeWhole(...)
+    }
+    class ModelMemoryCoordinator {
+        +float budgetShare = 0.7
+        +evict largest idle first
+    }
+    class ModelFilesService {
+        <<abstract>>
+        +HandwritingStatus status
+        +fetchFile(...)
+        +SHA-256 verification
+    }
+    class WarmSession {
+        +run(...)
+        +prepare(...)
+        +close()
+    }
+    class CausalLm {
+        <<interface>>
+        +generate(...)
+        +close()
+    }
+    class OnnxQwen {
+        +KV + linear-attention cache
+        +shared prefix cache
+        +48-token slicing
+    }
+
+    TextModelProvider <|.. OnnxChatProvider
+    TextModelProvider <|.. OpenAiProvider
+    ToolCalling <|.. OpenAiProvider
+    VisionCapable <|.. OpenAiProvider
+    OffDevice <|.. OpenAiProvider
+    ModelFilesService <|-- OnnxChatProvider
+    ModelFilesService <|-- LlmService
+    ModelFilesService <|-- EmbeddingService
+    ModelFilesService <|-- GlmOcrService
+    ModelFilesService <|-- MathService
+    ModelFilesService <|-- SpeechToText
+    ModelFilesService <|-- OcrService
+    ModelFilesService <|-- SubjectService
+    AiService o-- TextModelProvider
+    ModelMemoryCoordinator o-- ModelFilesService : coordinates 7 models
+    OnnxChatProvider *-- OnnxQwen
+    CausalLm <|.. OnnxQwen
+    GlmOcrService ..> WarmSession
+    MathService ..> WarmSession
+    SpeechToText ..> WarmSession
+```
+
+---
+
+## 2. Vendored `packages/flutter_onnxruntime/` & Execution Providers
+
+Notation overrides `flutter_onnxruntime` (base v1.9.0) via `pubspec.yaml` to add:
+1. **ORT 1.28.0 downloads & mirrors:** Falls back to `masicai/onnxruntime-binaries` with SHA-256 pins in Linux/Windows CMake and SPM fork `1.28.1`.
+2. **Android arm64 QNN split:** Uses `com.microsoft.onnxruntime:onnxruntime-android-qnn:1.28.0` on `android-arm64`, standard `onnxruntime-android:1.28.0` elsewhere.
+3. **Linux dynamic runtime packs (`linux/src/ort_runtime.cc`):** `dlopen()`s a user-installed `libonnxruntime.so` (`FLUTTER_ONNXRUNTIME_LIBRARY` or `~/.config/flutter_onnxruntime/library`), negotiates OrtApi `>= 22`, sets `ORT_DISABLE_TELEMETRY=1`, and leaks `Ort::Env` on exit when a pack is active to prevent HIP/CUDA teardown segfaults.
+4. **Linux `ScopedCLocale` (`session_manager.cc`):** Forces `LC_NUMERIC="C"` during `Ort::Env` / `Ort::Session` creation so comma-decimal locales (`de_DE`, `fr_FR`) never parse operator constants as `0`.
+5. **Linux multi-worker threading (`worker.h`):** Dedicated `normal_worker`, `low_worker` (nice 19), and per-session `own_workers` (`ownThread`) so multi-minute MIGraphX compiles never starve other models.
+6. **Extended `OrtSessionOptions`:** Adds `lowPriority`, `ownThread`, `providerOptions`, `logSeverityLevel`, `profile` + `endProfiling()`, `freeDimensions`, and global `OrtSession.onRun` callback.
+
+*(Both `_ortValues` and `sessionId` in `flutter_onnxruntime_web_plugin.dart` use monotonic counters to prevent same-millisecond collisions.)*
+
+### Platform Execution Provider Priority (`lib/llm/onnx_session.dart`)
+| Platform | Provider Order | Key Notes |
+| --- | --- | --- |
+| **Web** | `WEB_GPU`, `CPU` (fallback `WEB_ASSEMBLY`) | `int64Value()` uses `createOrtValue('int64', ...)` (no `Int64List` on web). |
+| **iOS / macOS** | `CORE_ML`, `CPU` | MLProgram, `MLComputeUnits: ALL`, cached in `cache/coreml/...`. `coreMlDropConvertedWeights()` removes duplicate `model/Data` once `compiled_model.mlmodelc` exists (1.6 GB -> 0.8 GB). |
+| **Android** | `QNN`, `NNAPI`, `CPU` | QNN probes `htp` (NPU, fp16) then `gpu` using `assets/diagnostics/accelerator_check.onnx`. Caches contexts in `<modelDir>/qnn_cache/`. `onnxCompileLimit = 90s`, runtime profiling populates `onnxSplits`. |
+| **Linux** | `CUDA`, `MIGRAPHX`, `OPEN_VINO`, `CPU` | Only providers present in the downloaded runtime pack (`lib/llm/onnx_runtime_packs.dart`: `cuda13`, `cuda12`, `migraphx` ROCm 7.1, `openvino`). Bundled ORT is CPU-only. |
+| **Windows / other** | `[]` (CPU-only) | `DIRECT_ML`, `ROCM`, `XNNPACK` exist in enum but are not requested. |
+
+- **Settings (`onnx_acceleration_setting.dart`):** `onnx_acceleration` (`'cpu'` disables globally), `onnx_pad_fixed_sizes` (forced on for MIGraphX).
+- **FP16 gating:** `onnxFp16Files = {'encoder-gpu.onnx', 'vision-gpu.onnx'}`. `onnxTakesOnlyFp16Files()` is true for `MIGRAPHX` and `CORE_ML`; `onnxPrefersFp16Files()` adds `CUDA`.
+- **Refusal cooldown:** `_refused` caches failures for `onnxRefusalCooldown = 10 min`. `_tooSlow` remembers timed-out NNAPI/QNN models until restart.
+- **Accelerator probe:** `assets/diagnostics/accelerator_check.onnx` (2 convs on `[1, 8, 32, 32]` sine input, tolerance `1e-3`).
+- **`device_setup.dart`:** `DeviceStep` + `adviseDevice(DeviceFacts)` drives the Settings "This device" card.
+
+### `ModelFilesService` Download & `WarmSession` State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> NotInstalled
+    NotInstalled --> Downloading : fetch / downloadToFile
+    Downloading --> Verifying : .part complete
+    Verifying --> Installed : SHA-256 matches model_pins_data.dart -> atomic rename
+    Verifying --> NotInstalled : Hash mismatch -> delete .part
+    Downloading --> NotInstalled : Error -> delete .part
+
+    state Installed {
+        [*] --> Cold
+        Cold --> Preparing : MIGraphX prepare() only\n(never compiles during live read)
+        Preparing --> ReadyPlan : verified run + *.mxr + ready marker
+        Cold --> Compiling : CoreML (8s grace -> CPU) /\nQNN (waitForPlan: true, no CPU copy)
+        Compiling --> Active : Session open
+        ReadyPlan --> Active : maxOpen=2 LRU (evict + malloc_trim)
+        Active --> Cold : Idle timer / MemoryPressure (unless compiling != null)
+    }
+```
+
+- **`AcceleratorPlans` (`accelerator_plans.dart`):** Isolates MIGraphX plans per model+size at `$XDG_CACHE_HOME/flutter_onnxruntime/migraphx/plans/<basename>-<bytes>-<mtime>/<size>/` with atomic `ready` marker (guards against ORT 1.23 loading wrong-shape `-0` plans).
+- **`WarmSession` (`warm_session.dart`):** Supports per-size MIGraphX (`maxOpen = 2` + `trimHeap()` via glibc `malloc_trim`), single-session `OneSizeAtATime` (CoreML/QNN `freeDimensions`), and split-part execution (`WarmEngine.parts`, e.g. GLM-OCR 5-part vision on Android QNN with per-part CPU fallback). Set `NOTATION_CHECK_ACCELERATOR=1` to diff GPU output vs CPU.
+- **Bundled Token-Picking ONNX Graphs (`lib/llm/token_picker.dart`, `assets/onnx/`):** Run on 1 CPU thread using FNV-1a-hashed temp asset copies:
+  - `pick_token.onnx` — in-ORT argmax + logProb (saves ~7.5 ms/token by avoiding copying 59,392 logits to Dart).
+  - `pick_token_glm_bias.onnx` — applies word-list bias + end-of-word boost, returning unbiased logProb.
+  - `log_prob_of.onnx` — logProb for a candidate token (used by `GlmRepick`).
+
+---
+
+## 3. Local LLMs, Embeddings, Memory & Pinning (`lib/llm/`)
+
+- **`OnnxQwen` (`onnx_qwen.dart`):** Always runs on CPU (`accelerate: false`, `useArena: false`, `threads = clamp(cores ~/ 2, 2, 8)`). Auto-discovers `past_*` inputs to support both standard KV caches (Qwen2.5/3) and Qwen3.5 hybrid linear-attention states (`past_conv.*`). Supports split `embed_tokens_q4.onnx` with 3-row M-RoPE `position_ids` (`[3, 1, T]`), feeds prompts in 48-token slices with 8 ms `_breathe()` yields, caches shared system prefixes, and uses Dart `_argmax()` with optional repetition penalty.
+- **10 `ChatModelSpec`s (`chat_models.dart`, smallest first):** `qwen3.5-0.8b` (526+18 MB), `qwen2.5-0.5b` (786+7 MB), `qwen3-0.6b` (919+9 MB), `qwen2.5-1.5b` (1787+7 MB), `qwen3.5-2b` (1536+20 MB, embedFile), `qwen3-1.7b` (2147+9 MB), `qwen3.5-4b` (3109+20 MB, embedFile), `qwen3-4b-2507` (3962+9 MB, no thinking), `qwen3-8b` (6077+11 MB), `qwen3-14b` (9982+11 MB). Web caps at `<= 1000 MB`. `contextChars`: `3500` (<1 GB), `6000` (<2.5 GB), `10000` (>=2.5 GB).
+- **`LlmService` (`llm_service.dart`):** Dedicated Qwen3-0.6B (`model_int8.onnx`) for `shortTitle()` with `acceptTitle()` anti-hallucination word/date check (`keepLoaded = 30s`). Accepts an optional `fallbackTitle` callback wired in `lib/bootstrap/service_wiring.dart` to reuse the local `OnnxChatProvider` when the dedicated title model is not installed (still validated with `acceptTitle()`).
+- **`EmbeddingService` (`embedding_service.dart`):** 384-dim L2-normalized mean-pooled embeddings, always on CPU (4 threads, `keepLoaded = 60s`, `memoryFactor = 2.0`): `multilingual-minilm` (118+17 MB, default, Unigram tokenizer) or `minilm-l6` (23+1 MB, WordPiece tokenizer).
+- **`ModelMemoryCoordinator` (`model_memory.dart` + `lib/ai/device_memory.dart`) & `ModelRegistry` (`model_registry.dart`):** Coordinates 7 models within `0.7 * usableRamMb()`, evicting largest idle model first. `ModelRegistry` (`AiServices.models`) catalogs those 7 downloadable models with installation status, disk footprint (`totalDiskBytes()`), memory estimates, and isolated `unloadAll()`. Android usable RAM = `min(total*0.6, max(largeClassMb, total*0.4))` via `MethodChannel('notation/device')`; iOS = `0.7 * total` (with `increased-memory-limit` entitlement).
+- **Pinned downloads (`model_pins.dart`, `model_pins_data.dart`):** Rewrites Hugging Face `resolve/main` URLs for **18 repos** to pinned commit SHAs and enforces exact SHA-256 checksums.
+
+---
+
+## 4. `AiService`, Cloud Providers, Hybrid RAG & Citation Verification (`lib/ai/`)
+
+- **`OpenAiProvider` (`openai_provider.dart`):** Multi-profile OpenAI-compatible client. `https` allowed anywhere; `http` **only** on loopback (`localhost`, `127.0.0.1`, `::1`). API keys live in `KeystoreSecretStore` (`ai_openai_key` / `ai_openai_key_$id`). Supports SSE streaming, tool calling, vision (`_noVision` cache), pacing, and 429 retries (3 retries, max 90s).
+- **`AiService` (`ai_service.dart`):** Manages `AiInputSize` (`compact: 0.25`, `balanced: 0.5` capped 120k off-device, `full: 1.0`), 47 user-editable `AiTask`s across 5 groups (`assistant`, `selection`, `study`, `notes`, `creative`), recursive `condense()` (up to 8 parts, 3 rounds), `_shrinking()` on 413/TPM/context errors, and `completeWhole()`.
+- **`AiCancel`:** Hierarchical cancellation with `cutOff` detection. `AiSwitch` (`ai_enabled`) globally unloads local AI models when off.
+
+### Single-Stage Hybrid RAG & Citation Verification
+
+```mermaid
+sequenceDiagram
+    participant U as "User Question"
+    participant RG as "retrieval_gate.dart"
+    participant NK as "NoteKnowledge (Isolate)"
+    participant LLM as "Active Provider"
+    participant CV as "citations.dart (checkAnswer)"
+
+    U->>RG: retrievalNeed() -> none | focused | broad
+    alt focused or broad
+        RG->>NK: rewriteQuery() / comparedSides()
+        NK->>NK: Exclude lock_mode != 0 & trashed notes
+        NK->>NK: In-memory BM25 (rankTerms) + 384-dim cosine
+        NK->>NK: Reciprocal Rank Fusion (_rrfK = 60, top 100 each)
+        Note over NK: Passages without vectors scaled 2x; rare-term top-3 bypass weak-fit pruning; citation-link boost (+1.0 score / +0.5 rank)
+        NK-->>LLM: Top passages labeled [Page 3] or [Title - Page 3]
+    end
+    LLM-->>CV: Raw answer with inline citations
+    CV->>CV: Parse citations (skip code/math via replaceInProse)
+    CV->>CV: Flag unknown/fabricated citations
+    CV->>CV: Check word overlap (>=20% or cosine >=0.5) & numbers
+    CV->>CV: Extract 6-word quote + handwriting flag + better passage if wrong page
+    CV-->>U: Verified answer with [¹](cite:1) links
+```
+
+*(Note: RAG does **not** use SQLite FTS5 — it runs pure in-memory BM25 + vector cosine + RRF in `runApart()` when large. `conceptBoostOn` is currently `false` pending benchmark.)*
+
+---
+
+## 5. Assistant, Agent Mode, `ReadingAgent`, `NoteAi` & Web Search
+
+### Agent Mode Tool Execution, Web-Taint Gating & Undo
+
+```mermaid
+sequenceDiagram
+    participant U as "User Message"
+    participant AC as "AssistantChat (assistant_rounds.dart)"
+    participant W as "WebSearch (if enabled)"
+    participant AP as "Approval Gate (_needsLeave)"
+    participant ED as "AgentEditable / NotesAgentApi"
+    participant CH as "AgentChanges (Undo)"
+
+    U->>AC: Send prompt (with optional ChatScope)
+    opt Web tool called
+        AC->>AP: Always show WebAsk card (exact query & host)
+        AP->>W: Approved -> fetch (DNS-pinned, max 3 MB, 5 redirects)
+        W-->>AC: Sanitized page text -> sets _webRead = true (TAINTED)
+    end
+    AC->>AC: Model requests tool (53 built-in + startEditing + ext/web/maker/job)
+    AC->>AP: _needsLeave(tool)
+    alt _webRead == true & non-read-only tool
+        AP-->>U: MANDATORY approval (never persisted to _allowFor)
+    else asksForChange(userText) & tool in agentFreeInNote / agentFreeAnywhere
+        AP->>ED: Execute without prompting
+    else startEditing or privileged/destructive tool
+        AP-->>U: Prompt AgentChoice (once / always / deny)
+    end
+    U-->>AP: Approved
+    AP->>ED: Execute within ScopedNotesApi allow-list
+    ED->>CH: Record before/after AgentTextChange / AgentOtherChange
+    CH-->>U: Reversible via note.undo (refuses if user edited since)
+```
+
+- **Built-in Agent Tool Inventory (`lib/ai/note_agent.dart`, 53 tools + `startEditing`):**
+  - Read-only: `work.check`, `note.get`, `note.inspect`, `pages.list`, `textBoxes.list`, `images.list`, `pdf.read`/`pdf.search` (no `id`).
+  - `noteWrite`: `note.insertText`, `arrange`, `moveText`, `replaceText`, `deleteText`, `undo`, `format`, `setTitle`, `resolveChanges`, `textBoxes.add/move/delete`, `images.move/delete`.
+  - `pagesEdit`: `pages.add/delete/move/setup`. `drawPage`: `draw.shape/strokes`. `cardsAdd`: `cards.add`.
+  - `notesReadAll`: `notes.search/read/concept/list`, `folders.list`, `pdf.read/search` (with `id`).
+  - `notesManage`: `notes.create/favorite/move/tag`, `note.addTags/moveToFolder`, `folders.create/rename`.
+  - `notesDelete`: `notes.trash/restore`.
+  - `tasks` / `tasksManage`: `tasks.add/list/complete/update/remove`, `study.list/replan`.
+  - `calendarManage`: `calendar.events/addEvent`. `remindersManage`: `reminders.add/list/remove`. `clipboard`: `clipboard.write`.
+  - Extensions: `ext_<extId>_<toolId>` (blocked if extension requests `network`).
+  - Assistant extras: `web.search`, `web.read`, `job.plan` (2–8 step multi-maker plans), `MakerTool`s.
+- **`ReadingAgent` (`reading_agent.dart`):** Autonomous read-only loop (`rounds = 8`, `callsPerRound = 6`), hard-restricted to `notes.search/read/concept/list`, `pdf.read/search`, `tasks.list`. Used by `WeeklyReviewService`.
+- **`NoteAi` (`note_ai.dart`):** Cached `summary`, `presentation`, `studyGuide`, `quiz`, `actions` with `sourceHash` staleness & `editedPrefix` manual-edit protection. Also `StudyMakers`, `NoteTranslator` (`protectMarkdown()` `§N§` placeholders, 14 languages), `tutor.dart`, `work_check.dart`, `creative_ideas.dart`, `spoken_make.dart`, `student_context.dart`.
+
+### Web Search (`lib/web_search/`)
+- **`WikipediaSearch`:** MediaWiki API in app language falling back to English (`explaintext=1`, 429 retries max 20s).
+- **`ServiceSearch`:** Strictly allowlisted to `openrouter.ai` (Exa plugin), `api.openai.com` (`/v1/responses`, `store: false`), and `ollama.com` (`/api/web_search`). Sends **only** the approved query — zero note content or history.
+- **Safety (`web_fetch.dart`, `page_text.dart`):** `checkPublicHost` + `publicPinnedHttpClient`, max 3 MB, max 5 redirects, strips all links/URLs, isolates article parsing (`> 100 KB`), max 20k chars, caps `maxWebHits = 8`, `maxWebPages = 3`, `maxFreeSearches = 5`, `maxFreePages = 8`.
+
+---
+
+## See Also
+- [07 — Handwriting OCR, Math OCR, Algebra, Speech & Audio](07-ink-math-algebra-speech-audio.md)
+- [08 — Knowledge Graph, Study Plans, Mastery & Coach](08-knowledge-graph-study-mastery.md)
+- [docs/ai-state.md](../ai-state.md) & [docs/gpu-runtime-packs.md](../gpu-runtime-packs.md)

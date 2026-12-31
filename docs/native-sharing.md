@@ -1,6 +1,8 @@
 # Sharing with people through the cloud service (native sharing)
 
-*Status: built for Nextcloud (tested against a real Nextcloud 34), OneDrive and Dropbox (tested against fakes of their APIs only). "What is built" and "What is left" at the end say what that means.*
+For full architecture and diagrams of sharing, device sync, and collaboration, see [docs/architecture/09-sync-collab-cloud-calendar.md](architecture/09-sync-collab-cloud-calendar.md).
+
+*Status: built for Nextcloud (tested against a real Nextcloud 34), OneDrive, Dropbox (tested against fakes of their APIs only), and Notation Server (including blind-mode **X25519 sealed shares** via `lib/collab/share_crypto.dart`: ephemeral X25519 + HKDF `'notation-server wrap-share-key v1'` + XChaCha20-Poly1305).*
 
 Share a **note** or a whole **folder** with another person who uses the **same cloud service** (Nextcloud, OneDrive, Dropbox), as the
 service itself understands sharing: the person is invited by name or e-mail, sees the share in their own cloud account, can be given
@@ -116,12 +118,7 @@ sharing calls.
 | **Notation server** | `/api/people` (search), `/api/shares` (give, list, change role, remove), `/api/shares/incoming` and `.../accept` for receiving; the files of a share are at `/api/store/shared/<id>` | Own server of the person's choice. See the section below. |
 | **S3** | none | S3 has no users to share with; use link copies. |
 
-**Notation server.** Transparent (readable) accounts only for now: a sealed account says in plain words that it cannot share, because the
-server could not hand over files it cannot read. The shared folder is the owner's own folder (`Notation Shares/<name> (Notation <6 hex>)`),
-so the **quota is charged to the owner** and the files stay plain files in their store; the person it is shared with reads and writes them
-through `/api/store/shared/<id>` with paths relative to the folder (a role of *read* is refused writes by the server). A share given to
-the account is listed with its id as its place, which is how the app tells it from a folder of its own; it must be accepted first. The
-sync of shares works unchanged on top of this.
+**Notation server.** Supports transparent (readable) accounts and **blind-mode sealed shares** (`sealsShares = true`, `lib/collab/share_crypto.dart`): accounts publish an X25519 public key (`ensureShareKeyPublished()`), and the sender wraps a random 32-byte `shareKey` to the recipient using ephemeral X25519 + HKDF (`'notation-server wrap-share-key v1'`) + XChaCha20-Poly1305. The shared folder lives in the owner's store (`Notation Shares/<name> (Notation <6 hex>)`), so quota is charged to the owner; recipients access it via `/api/store/shared/<id>`. A share given to the account is listed with its id as its place and must be accepted first.
 
 **OneDrive.** (Microsoft Learn, *driveItem: invite*, *createLink*, *sharedWithMe*.)
 

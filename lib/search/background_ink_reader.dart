@@ -10,6 +10,9 @@ import 'ink_indexer.dart';
 
 /// When the person last touched the app (the screen, the pen, a key): the app is idle when it was a while ago.
 class UserActivity {
+  /// The single process-wide activity tracker shared by background ink reading, recording transcription, graph reading, and adapter training.
+  static final UserActivity shared = UserActivity();
+
   DateTime _last;
   final DateTime Function() _now;
   UserActivity({DateTime Function()? now})

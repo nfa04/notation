@@ -127,16 +127,24 @@ class MagicExtension {
   }
 
   static final _uses = <ExtensionPermission, RegExp>{
-    ExtensionPermission.noteRead: RegExp(r'notation\s*\.\s*note\s*\.\s*get\b'),
-    ExtensionPermission.noteWrite: RegExp(r'notation\s*\.\s*(?:note\s*\.\s*(?:insertText|setTitle)|selection\s*\.\s*replace)\b'),
+    ExtensionPermission.noteRead: RegExp(r'notation\s*\.\s*(?:note\s*\.\s*(?:get|inspect)|pdf\s*\.\s*(?:read|search)|pages\s*\.\s*list|textBoxes\s*\.\s*list|images\s*\.\s*list|ink\s*\.\s*(?:read|strokes))\b'),
+    ExtensionPermission.noteWrite: RegExp(r'notation\s*\.\s*(?:note\s*\.\s*(?:insertText|setTitle|replaceText|format|resolveChanges)|selection\s*\.\s*replace|textBoxes\s*\.\s*(?:add|move|delete)|images\s*\.\s*(?:move|delete))\b'),
+    ExtensionPermission.notesReadAll: RegExp(r'notation\s*\.\s*(?:notes\s*\.\s*(?:search|read|list|links|backlinks|byTag|origins|citedPlaces)|folders\s*\.\s*list|tags\s*\.\s*list|cards\s*\.\s*(?:list|due)|citations\s*\.\s*search)\b'),
+    ExtensionPermission.notesManage: RegExp(r'notation\s*\.\s*(?:notes\s*\.\s*(?:create|move|tag|favorite)|note\s*\.\s*(?:addTags|moveToFolder)|folders\s*\.\s*(?:create|rename)|citations\s*\.\s*add)\b'),
+    ExtensionPermission.notesDelete: RegExp(r'notation\s*\.\s*notes\s*\.\s*(?:trash|restore)\b'),
+    ExtensionPermission.pagesEdit: RegExp(r'notation\s*\.\s*pages\s*\.\s*(?:add|delete|move|setup)\b'),
+    ExtensionPermission.drawPage: RegExp(r'notation\s*\.\s*draw\s*\.\s*(?:shape|strokes)\b'),
+    ExtensionPermission.draw: RegExp(r'notation\s*\.\s*drawTool\b'),
+    ExtensionPermission.calendarManage: RegExp(r'notation\s*\.\s*calendar\s*\.\s*(?:events|addEvent)\b'),
+    ExtensionPermission.remindersManage: RegExp(r'notation\s*\.\s*reminders\s*\.\s*(?:add|list|remove)\b'),
+    ExtensionPermission.cardsAdd: RegExp(r'notation\s*\.\s*cards\s*\.\s*add\b'),
     ExtensionPermission.tasks: RegExp(r'notation\s*\.\s*tasks\s*\.\s*add\b'),
+    ExtensionPermission.tasksManage: RegExp(r'notation\s*\.\s*tasks\s*\.\s*(?:list|complete|update|remove)\b'),
     ExtensionPermission.clipboard: RegExp(r'notation\s*\.\s*clipboard\s*\.\s*write\b'),
     ExtensionPermission.network: RegExp(r'notation\s*\.\s*network\s*\.\s*fetch\b'),
     ExtensionPermission.eventsEmit: RegExp(r'notation\s*\.\s*events\s*\.\s*emit\b'),
     ExtensionPermission.notesImport: RegExp(r'notation\s*\.\s*importer\b'),
     ExtensionPermission.aiUse: RegExp(r'notation\s*\.\s*ai\s*\.\s*complete\b'),
-    ExtensionPermission.notesReadAll: RegExp(r'notation\s*\.\s*(?:notes\s*\.\s*(?:links|backlinks|byTag)|tags\s*\.\s*list|cards\s*\.\s*(?:list|due)|citations\s*\.\s*search)\b'),
-    ExtensionPermission.notesManage: RegExp(r'notation\s*\.\s*citations\s*\.\s*add\b'),
   };
 
   static bool _registers(String script, String kind, String id) => RegExp('notation\\s*\\.\\s*$kind\\s*\\(\\s*[\'"`]${RegExp.escape(id)}[\'"`]').hasMatch(script);

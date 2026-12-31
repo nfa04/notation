@@ -22,6 +22,7 @@ import '../data/note_repository.dart';
 import '../data/open_notes_copy.dart';
 import '../data/repo_changes.dart';
 import '../core/hlc.dart';
+import '../core/setting_policy.dart';
 import '../l10n/language.dart';
 import '../lock/lock_crypto.dart' show LockKdf;
 import '../util/user_message.dart';
@@ -145,25 +146,7 @@ const _tables = <_Table>[
 /// Whether a setting is a secret or says who this device is (it is not carried in a backup): a name with token, password, secret,
 /// credential, private, pairing, identity, verifier or key in it, the state of the device sync (`sync_`), the guesses at a lock, the
 /// ids of this device and profile and the links that cloud shares gave out.
-bool isSecretSetting(String key) {
-  final k = key.toLowerCase();
-  return RegExp(r'(token|passw|secret|credential|private|pair|identity|verifier|apikey|api_key|(^|_)key$|^key_|keystore|signin)').hasMatch(k) ||
-      k.startsWith('sync_') ||
-      k.startsWith('lock_guess') ||
-      k == 'profile_id' ||
-      // (the yes to reading notes in the background was given on this device, for where they go from here; and what graphs were made
-      // of is this device's too)
-      k.startsWith('graph_background_') ||
-      k.startsWith('graph_from:') ||
-      k == 'shared_with_me' ||
-      k == 'google_drive_client_id' ||
-      k == 'googledrive_client_id' ||
-      k == 'google_drive_client_secret' ||
-      k == 'googledrive_client_secret' ||
-      k.startsWith('ice_relay') ||
-      k.endsWith('_share_links') ||
-      k.endsWith('_links');
-}
+bool isSecretSetting(String key) => SettingPolicy.excludedFromBackup(key);
 
 /// The whole library in one file, and back: every note (one `.notation` file each, written one at a time straight into the zip, so the
 /// memory used does not grow with the library), the locked ones as their sealed records, and the other tables of the app (see

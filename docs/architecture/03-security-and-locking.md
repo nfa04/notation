@@ -1,0 +1,158 @@
+# 03 — Security, Note Locking & Isolation Boundaries
+
+Notation protects sensitive notes with per-note envelope encryption, keeps plaintext out of derived indexes and backups when sealed, and isolates untrusted inputs (ZIP archives, remote web pages, extensions, MCP clients, cloud folders) behind explicit defense-in-depth boundaries.
+
+**Key source locations:** `lib/core/lock_crypto.dart`, `lib/lock/`, `lib/data/lock_repository.dart`, `lib/data/open_notes_copy.dart`, `lib/data/locked_study.dart`, `lib/data/hidden_text.dart`, `lib/data/locked_graphs.dart`, `lib/devicesync/sealed_lock.dart`, `lib/util/public_host.dart`, `packages/notation_content/lib/data/safe_zip.dart`, `safe_names.dart`.
+
+---
+
+## 1. Envelope Encryption & Key Derivation (`lib/core/lock_crypto.dart`, `lib/devicesync/sealed_lock.dart`)
+
+Two modes exist (`LockMode`): `passcode (1)` and `encrypted (2)`. Both encrypt identically using a random 256-bit `dataKey`; `passcode` permits shorter secrets and initially remains open in the DB until sealed.
+
+```mermaid
+flowchart TD
+    S["User Passcode / Passphrase"] --> KDF["LockKdf\nNew: Argon2id (19456 KiB, 2 iter, 1 lane)\nLegacy: PBKDF2-HMAC-SHA256"]
+    SALT["16-byte random salt"] --> KDF
+    KDF --> KEK["256-bit KEK"]
+    KEK --> WRAP["AES-256-GCM Wrap\nAAD: notation-lock-v2:wrap:<aadNoteId>"]
+    DK["Random 256-bit dataKey"] --> WRAP
+    WRAP --> WK["note_locks.wrapped_key\n(12B nonce + ciphertext + 16B tag)"]
+
+    BIO["OS Keystore (KeystoreVault)\nBiometric / User-Presence Gate"] -.optional 'dk1:<b64>'.-> DK
+
+    NF[".notation archive + study.json\n(note content + LockedStudy)"] --> PAY["AES-256-GCM Encrypt\nAAD: notation-lock-v2:payload:<aadNoteId>"]
+    DK --> PAY
+    PAY --> BLOB["note_locks.data / ContentStore (data_sha)\n(12B nonce + ciphertext + 16B tag)"]
+
+    WK --> SL["SealedLock Wire Format\nUNILOCK + ver(1|2|3) + JSON"]
+    BLOB --> SL
+```
+
+### KDF & Acceleration
+- **Default (`standardArgon2id`):** Argon2id (`memoryKiB = 19456`, `iterations = 2`, `parallelism = 1` — OWASP baseline), run on a background isolate via `runApart`.
+- **Legacy PBKDF2:** Still parsed and accepted; automatically upgraded to Argon2id on unlock (`_strengthen`). Linux supports native OpenSSL FFI (`libcrypto.so.3/1.1/.so`: `PKCS5_PBKDF2_HMAC` + `EVP_sha256` in `lib/core/pbkdf2_native_io.dart`).
+- **Biometric / Device Unlock (`KeystoreVault`):** Stores `'dk1:<base64(dataKey)>'` (never the passphrase) in `biometricSecureStorage` (`note_lock_bio_<id>`), plus a presence flag in `appSecureStorage` (`note_lock_has_<id>`) so `has()` never triggers a biometric prompt. Android/iOS enforce per-operation user presence (`readPromptsUser`).
+- **Brute-force throttling:** Stored locally in `settings` as `lock_guess:<id> = failures,untilMs` (excluded from backup and sync). After 3 failed guesses, exponential backoff doubles from `2s` up to `900s` (15 minutes).
+
+### Strict Note-Bound AAD (`aadVersion == 1`, `SealedLock` v3)
+- `wrapped_key` AAD: `'notation-lock-v2:wrap:<aadNoteId>'`.
+- Payload AAD: `'notation-lock-v2:payload:<aadNoteId>'`.
+- When `aadVersion >= 1`, empty AAD fallback is **strictly forbidden** (prevents ciphertext transplant attacks across notes). Legacy `aadVersion == 0` tries note-bound AAD first, then empty AAD, and upgrades to `aadVersion = 1` on unlock (re-binding conflict copies to their own `noteId` via `aad_note_id`).
+
+### `SealedLock` Sync Wire Format
+Bytes: ASCII `UNILOCK` + 1-byte version (`1` PBKDF2, `2` Argon2id, `3` strict AAD) + UTF-8 JSON `{mode, salt, it, nonce, data, key, kdf?, aad?, origin?, originVer?}` (binary fields base64-encoded). Only `sendable` locks (carrying `wrappedKey`, `data`, and `nonce`) leave a device. Peers must advertise `locks >= SealedLock.versionAad (3)` to receive v3 locks.
+
+---
+
+## 2. Lock / Unlock / Auto-Lock State Machine (`lib/lock/note_lock_service.dart`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Sealed : Note locked & closed
+    Sealed --> Unlocking : User enters secret / biometric
+    Unlocking --> Throttled : Wrong secret (>=3 fails)
+    Throttled --> Unlocking : Backoff expired (2s..900s)
+    Unlocking --> Open : Decrypt -> unpack -> load study.json\n_keys[id] cached, open=1
+    Open --> Refreshing : afterSave (20s debounce)
+    Refreshing --> Open : Re-encrypt -> putLock(open=1)
+    Open --> Sealing : Note closed / flushAll /\n30s lockGrace out of foreground
+    Sealing --> Sealed : pack + encrypt + purgeContent\nwipePurged + zero _keys[id], open=0
+    Open --> CrashRecovery : Process killed while open=1
+    CrashRecovery --> Sealed : startup() -> purgeLeftOpen()\nwipePurged + sweep temp copies
+```
+
+- **Key memory handling:** `_keys[noteId]` holds the raw 32-byte `dataKey` and is overwritten with zeros (`fillRange(0, len, 0)`) on seal, drop, replace, or `dispose()` (`clearKeys()`).
+- **Per-note serialization:** All lock operations for a given note serialize through `_serial(noteId, ...)`.
+- **Refresh & background locking:** `afterSave` debounces re-encryption by `refreshEvery = 20s` while foregrounded. When `AppLifecycleState != resumed`, `flushAll(outOfSight: true)` flushes immediately and disables throttling until resumed. `MainShellNavigation` starts a `lockGrace = 30s` timer when leaving foreground before sealing all open locked notes (`_lockAway()` -> `locks.sealAll()`).
+- **Crash recovery (`startup()`):** Sweeps leftover `backup_tmp/open-notes-*` and `restore-*.zip`, runs `purgeLeftOpen()` (only for locks with valid `wrapped_key` + encrypted data), calls `wipePurged()`, starts `HiddenText`, and reloads `lock_guess:*`.
+
+---
+
+## 3. Sealing, Content Purge & Disk Wiping (`lib/data/lock_repository.dart`)
+
+```mermaid
+sequenceDiagram
+    participant S as "NoteLockService"
+    participant LS as "LockedStudy"
+    participant LR as "LockRepository"
+    participant DB as "SQLite (secure_delete=ON)"
+    participant FS as "Filesystem"
+
+    S->>LS: Collect study rows into study.json
+    S->>S: Pack .notation + study.json -> AES-256-GCM encrypt
+    S->>LR: putLock(open: true, new encrypted data)
+    S->>LS: record() (store ids + digests only in locked_study)
+    S->>LR: purgeContent(noteId)
+    LR->>DB: Collect disk paths (pdf_path, pdf_files, theme_image, images, md image:...)
+    LR->>DB: PRAGMA secure_delete = ON
+    LR->>DB: Delete rows from 20+ child tables & clear notes plaintext columns
+    LR->>DB: purgeNoteFts + INSERT INTO note_fts(note_fts) VALUES('rebuild')
+    LR->>DB: scrubGraphs(db, {id}), study.purge(id), hidden.sweepChats()
+    LR->>DB: PRAGMA secure_delete = OFF
+    LR->>DB: PRAGMA wal_checkpoint(TRUNCATE)
+    S->>LR: markClosed(open: false)
+    S->>FS: wipePurged() -> overwrite zeros + delete unshared files
+    S->>S: Zero _keys[id] bytes & remove from unlocked set
+```
+
+Tables purged for `note_id`: `strokes`, `text_boxes`, `highlights`, `images`, `pdf_text`, `ink_text`, `ink_reads`, `note_embeddings`, `note_chunks`, `note_chunk_state`, `note_ai`, `facts`, `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `note_properties`, `audio_marks`, `note_branches`, `note_refs`, `note_links`, `cited_places`, `note_fts` (plus full FTS5 `rebuild` to erase shadow index segments!), `assistant_chat:<id>`, and coach learning items. `notes` plaintext columns (`title`, `document_text`, `document_spans`, `theme_image`, `pdf_*`, `native_pages`, `document_page`, `form_values`, `ink_looks`, `layers`) are blanked, `mastery_log.ref` is nulled for quiz rows, `sync_marks.base`/`sync_digest.base` are cleared and orphaned `sync_bases` pruned, and `ConceptRepository.forgetUnusedNames` cleans orphaned concept labels.
+
+---
+
+## 4. `OpenNotesCopy` — Backup & Sync Isolation (`lib/data/open_notes_copy.dart`)
+
+When a locked note is open in the editor, its plaintext lives transiently in SQLite. Any exporter reading raw tables (backup, device sync, folder sync) runs inside `OpenNotesCopy.use(...)` so plaintext never escapes.
+
+```mermaid
+sequenceDiagram
+    participant B as "LibraryBackup / Sync"
+    participant O as "OpenNotesCopy"
+    participant Live as "Live notes.db"
+    participant Copy as "backup_tmp/open-notes-<us>.db"
+
+    B->>O: OpenNotesCopy.use(body)
+    O->>Live: VACUUM INTO backup_tmp/open-notes-<us>.db
+    O->>Copy: Query note_locks WHERE open = 1
+    loop Each open locked note
+        O->>Copy: Run LockRepository.purgeContent + LockedStudy.takeOut + HiddenText
+        Note over Copy: Uses _KeptFiles no-op wrapper so shared ContentStore blobs stay intact
+        O->>Copy: Decrement modified settings/graph HLCs so scrubbed copy never looks newer
+    end
+    O->>B: Pass isolated Copy Database to body()
+    B-->>O: Done / exception
+    O->>Copy: finally: wipe copy + WAL + SHM + journal
+```
+
+---
+
+## 5. Companion Isolation Stores
+
+- **`LockedStudy` (`lib/data/locked_study.dart`):** Moves flashcards, quizzes, exam sheets, problem sheet state, graph edits, mock exam questions, study plan points, and quote texts into `study.json` inside the encrypted lock block, leaving only digests in `locked_study`. Unlocking/removing a lock with held shared items raises `HeldItemsException` unless an explicit `delete` set is passed.
+- **`HiddenText` (`lib/data/hidden_text.dart`):** Seals assistant chat messages and study references mentioning locked notes under `settings` keys `hidden_chat:*` / `hidden_study:*`, encrypted with a 32-byte keystore key (`hidden_text_key`).
+- **Locked Graphs (`lib/data/locked_graphs.dart`):** `graphWithout`, `scrubGraphs`, and `forgetGraphSources` strip locked notes' nodes, concept places, relations, orphaned topics, and `graph_from:*` hashes from `saved_graphs` and `graph_versions`.
+- **Search / List / AI Guards:** `note_fts` and `note_links` queries always filter `lock_mode = 0 AND deleted_at IS NULL`. `NoteRepository.noteSummarySelect` nulls `theme_image` when `lock_mode != 0`. `listNotesPage` sorts locked notes under localized `'Locked note'`.
+
+---
+
+## 6. Cross-Cutting Security Boundary Matrix
+
+| Threat Surface | Mechanism & Enforcement | Location |
+| --- | --- | --- |
+| **Hostile ZIP archives** (zip bombs, path traversal, spoofed central dir) | Dual declared + actual streamed caps (`128 MiB` entry, `256 MiB` total, `10,000` entries); `strict: true` validates local vs central headers & CRC-32; synthetic `archive:` paths | `packages/notation_content/lib/data/safe_zip.dart`, `safe_names.dart` |
+| **SSRF (capture, web search, extensions)** | `checkPublicHost` + DNS-pinned HTTP clients bypassing proxies; blocks loopback, RFC1918, link-local, CGNAT, ULA, IPv4-mapped IPv6 across every redirect hop (max 5 redirects) | `lib/util/public_host.dart`, `lib/extensions/pinned_connection.dart` |
+| **Extension sandbox escape** | QuickJS (`jsf`) in dedicated `Isolate`; no FS/network/`require`/DOM; 32 MB RAM / 512 KB stack / 1.5s piece / 15s total caps; 19 explicit permissions enforced in `_dispatch`; disabled on web | `lib/extensions/script_engine.dart`, `isolate_engine.dart`, `extension_host.dart` |
+| **Extension store tampering / rollback** | Ed25519 domain-separated v2 signatures (`entryDomain`, `headDomain`, `nextKeyDomain`), monotonic `sequence`, revocation list (<=500), key rotation (`maxExtraKeys = 4`), `filesSha256` exact match, fail-closed on corrupt state | `lib/extensions/extension_store.dart` |
+| **Prompt injection -> exfiltration** | **Web-taint rule**: once web text enters AI chat, every non-read-only tool requires explicit approval (`_allowFor` disabled). Extensions with `network` permission are barred from registering `agentTools` | `lib/ai/assistant_rounds.dart`, `lib/extensions/extension_manifest.dart` |
+| **MCP unauthorized local access / DNS rebinding** | Desktop-only, binds `127.0.0.1`, validates loopback `Host` & `Origin`, constant-time Bearer token (32B keystore), `8 MB` / `32` in-flight / `30s` caps, per-client token-bucket `McpRateLimiter` (max 256 buckets), 2-min `WindowMcpApprover`, locked-note guard runs before approval | `lib/mcp/mcp_server.dart`, `mcp_approvals.dart`, `mcp_notes.dart` |
+| **Encrypted library backups** | `BackupSeal` (`NTNBKUP1`): Argon2id (64 MiB, 3 iter, 1 lane) + XChaCha20-Poly1305 per 1 MiB chunk with AAD binding header, counter, and final-chunk flag | `lib/export/backup_seal.dart` |
+| **Sync rollback & compromised approver** | `ManifestWatermarks` rejects manifests > 1h behind highest seen HLC; `DeviceBook._holdDoubtful()` freezes devices whose approval chain passes through a removed approver | `lib/devicesync/device_trust.dart`, `sync_devices.dart` |
+| **Crash / error log leakage** | `ErrorLog.redact()` strips Authorization/Bearer/Basic headers, `notation://` query/fragment secrets, sensitive query params, and OS home usernames | `lib/util/error_log.dart` |
+| **Settings secret/sync classification** | Single `SettingPolicy` (`SettingScope { synced, local, secret }`) drives both `syncedSetting` and `isSecretSetting` so secrets never leak into sync or backups (cloud target/verifier keys intentionally stay synced but backup-excluded) | `lib/core/setting_policy.dart` |
+
+---
+
+## See Also
+- [02 — Data Schema, Repositories & Storage Formats](02-data-schema-and-storage.md)
+- [09 — Device Sync, Collaboration, Cloud & Calendar](09-sync-collab-cloud-calendar.md)
+- [10 — Automations, Extensions, MCP & Capture](10-automations-extensions-mcp-capture.md)
