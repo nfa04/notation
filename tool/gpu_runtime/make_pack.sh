@@ -30,7 +30,7 @@ case "$kind" in
   cuda12|cuda13)
     # Microsoft's own build with the CUDA provider. The user needs the CUDA ${kind#cuda} runtime and cuDNN on the system (libcudart,
     # libcublas, libcudnn ...): the provider says so itself when it cannot find them.
-    name="cuda-${kind#cuda}-ort-$ORT_VERSION"
+    name="${kind}-ort-$ORT_VERSION"
     curl -fL -o "$work/ort.tgz" "https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/onnxruntime-linux-x64-gpu_${kind}-$ORT_VERSION.tgz"
     tar -xzf "$work/ort.tgz" -C "$work"
     src=$(echo "$work"/onnxruntime-linux-x64-gpu*)

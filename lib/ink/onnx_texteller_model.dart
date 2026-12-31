@@ -106,7 +106,8 @@ class OnnxTexTeller with WidgetsBindingObserver implements ScoredTexTeller {
     final options = !kIsWeb && Platform.isAndroid
         ? OrtSessionOptions(intraOpNumThreads: threads, interOpNumThreads: 1, useArena: false, lowPriority: true, freeDimensions: {'batch_size': 1, 'num_channels': 1, 'height': texTellerImageSize, 'width': texTellerImageSize})
         : _options;
-    // (MIGraphX and CoreML get the fixed 16-bit encoder only: on a Mac's CoreML the 8-bit one answered 15 % off, see [onnxFp16Files])
+    // (MIGraphX and CoreML get the fixed 16-bit encoder only: on a Mac's CoreML the 8-bit one answered 15 % off, see [onnxFp16Files].
+    // Legacy dynamic-int8 `encoder.onnx` is automatically rewritten to `MatMulNBits` for CUDA in [openOnnxSession].)
     final made = _encoder ?? await _timed<WarmSession>('open', () async => openWarmSession(_encoderPath, options: options, accelerate: onnxCheckedForFp16(_encoderPath) || !await onnxTakesOnlyFp16Files()));
     _encoder = made;
     return made;
