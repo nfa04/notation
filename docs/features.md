@@ -1628,7 +1628,7 @@ For law and similar subjects there is a **Case brief** template (facts, issue, r
 
 The *Learning hub* in the sidebar (`lib/screens/learning_hub.dart`, `lib/screens/hub/`) is sorted by kind of thing, in tabs: **Today** (the
 study session, the cards due, what is weakest), **Cards** (the decks), **Quizzes**, **Exams** (study plans and practice exams) and **Maps**
-(the kept graphs). The tabs of a tool that is switched off are not there. Once there is a course, a filter above the tabs narrows all of
+(the kept graphs). Edits of one course, timetable or practice exam made on two devices are both kept: they are put together part by part, slot by slot and answer by answer when the devices sync (removing the whole course or exam goes by which was done later). The tabs of a tool that is switched off are not there. Once there is a course, a filter above the tabs narrows all of
 them to it; courses are made and managed from there too (*Manage courses*: terms, grades, the average by credits; a course whose folder is
 gone is only removed by hand). The tabs other than *Today* have a search, and a *New* button where there is something to make.
 

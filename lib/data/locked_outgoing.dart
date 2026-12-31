@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/field_merge.dart';
 import '../core/setting_registry.dart';
 import '../l10n/language.dart';
 import 'card_sync.dart';
@@ -182,6 +183,9 @@ class LockedOutgoing {
       final kept = _map(exam[part])..removeWhere((k, _) => gone.contains(k));
       kept.isEmpty ? exam.remove(part) : exam[part] = kept;
     }
+    // (the clocks of what is left out go with it)
+    if (hasClocks(value)) return rewriteDocument(documentKindFor(_examPrefix)!.shape!, value, 0, exam);
+    exam.remove(clocksMember);
     return jsonEncode(exam);
   }
 
@@ -254,15 +258,19 @@ class LockedOutgoing {
     if (mine == null || theirs == null || theirs['removed'] == true || theirs['deleted'] == true) return incoming;
     final ids = exam ? await _examEntries(mine) : _planParts(mine);
     var changed = false;
+    final shape = documentKindFor(key)!.shape;
+    // (what the incoming value says was removed is not brought back: that is an edit it was told of)
+    final removed = shape == null ? const <String>{} : removedFields(shape, incoming);
     for (final part in exam ? const ['q', 'answers', 'pics'] : const ['material']) {
       final from = _map(mine[part]), to = _map(theirs[part]);
       for (final id in ids) {
-        if (from[id] == null || to.containsKey(id)) continue;
+        if (from[id] == null || to.containsKey(id) || removed.contains('$part/$id')) continue;
         to[id] = from[id];
         changed = true;
       }
       if (to.isNotEmpty) theirs[part] = to;
     }
-    return changed ? jsonEncode(theirs) : incoming;
+    if (!changed) return incoming;
+    return shape != null && hasClocks(incoming) ? rewriteDocument(shape, incoming, 0, theirs, from: local) : jsonEncode(theirs..remove(clocksMember));
   }
 }

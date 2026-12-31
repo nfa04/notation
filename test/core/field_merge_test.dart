@@ -141,6 +141,37 @@ void main() {
     expect(mergeDocuments(week, two, 210, one, 200), out);
   });
 
+  test('two devices answering one exam keep both, and a hand-in stays', () {
+    const exam = DocumentShape(maps: {'answers', 'marks'}, sets: {'flags'}, writeOnce: {'start', 'end'});
+    final was = jsonEncode({'id': 'e', 'start': 10, 'answers': {'q1': 'a'}});
+    String write(Map<String, Object?> c, int at, {String? over, int overHlc = 100, String? basis}) => stampDocument(exam, over ?? was, overHlc, jsonEncode(c), at, basis: basis);
+    final handedIn = write({'id': 'e', 'start': 10, 'end': 50, 'answers': {'q1': 'a', 'q2': 'b'}}, 200);
+    final other = write({'id': 'e', 'start': 10, 'answers': {'q1': 'a', 'q3': 'c'}, 'flags': ['q3']}, 210);
+    final out = mergeDocuments(exam, handedIn, 200, other, 210)!;
+    expect(mergeDocuments(exam, other, 210, handedIn, 200), out);
+    expect(content(out.value)['end'], 50);
+    expect(content(out.value)['answers'], {'q1': 'a', 'q2': 'b', 'q3': 'c'});
+
+    // (a screen that did not see the merge saves its copy: it changes one answer and removes nothing of the others)
+    final screen = write({'id': 'e', 'start': 10, 'end': 70, 'answers': {'q1': 'z', 'q3': 'c'}, 'flags': ['q3']}, 300, over: out.value, overHlc: out.hlc, basis: other);
+    expect(content(screen)['answers'], {'q1': 'z', 'q2': 'b', 'q3': 'c'});
+    expect(content(screen)['end'], 50);
+  });
+
+  test('what is left out without being an edit is not noted as removed, and comes back', () {
+    const exam = DocumentShape(maps: {'answers'});
+    final was = jsonEncode({'answers': {'a': '1', 'b': '2'}});
+    final stamped = stampDocument(exam, was, 100, jsonEncode({'answers': {'a': '1', 'b': '3'}}), 200);
+    final without = rewriteDocument(exam, stamped, 200, {'answers': {'a': '1'}});
+    expect(hasClocks(without), isTrue);
+    expect(removedFields(exam, without), isEmpty);
+    expect(((jsonDecode(without) as Map)[clocksMember] as Map)['f'], isEmpty);
+    expect(content(mergeDocuments(exam, without, 300, stamped, 200)!.value)['answers'], {'a': '1', 'b': '3'});
+    final back = rewriteDocument(exam, without, 300, {'answers': {'a': '1', 'b': '3'}}, from: stamped);
+    expect(content(back), content(stamped));
+    expect(hasClocks(back), isTrue);
+  });
+
   test('a list whose items have no id is one field', () {
     final V a = (value: jsonEncode({'parts': [{'name': 'x'}]}), hlc: 100);
     final V b = (value: jsonEncode({'parts': [{'name': 'y'}]}), hlc: 200);

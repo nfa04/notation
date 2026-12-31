@@ -166,33 +166,57 @@ String _write(DocumentShape shape, _Doc doc, Set<String> split) {
   return canonicalJson({...content, clocksMember: {'b': doc.base, 'f': clocks, 'o': born, 'h': _hash(content)}});
 }
 
+/// The number that stays of two a [DocumentShape.writeOnce] field was given.
+bool _smaller(Object? a, Object? b) => a is num && b is num && a < b;
+
 /// [next], which was written over [previous] (of version [previousHlc]), with the clocks saying what changed: at version [hlc].
-String stampDocument(DocumentShape shape, String previous, int previousHlc, String next, int hlc) {
-  final a = _object(previous), b = _object(next);
+///
+/// [basis] is what the writer had in front of it when that is older than [previous] (a screen that stays open while the document is
+/// merged): then only what differs from [basis] is the writer's edit, and everything else stays as [previous] has it.
+String stampDocument(DocumentShape shape, String previous, int previousHlc, String next, int hlc, {String? basis}) {
+  final a = _object(previous), b = _object(next), c = basis == null ? null : _object(basis);
   if (!_live(a) || !_live(b)) return next;
-  final split = _collections(shape, {...a!}..remove(clocksMember)).intersection(_collections(shape, b!));
+  var split = _collections(shape, {...a!}..remove(clocksMember)).intersection(_collections(shape, {...b!}..remove(clocksMember)));
+  if (c != null) split = split.intersection(_collections(shape, {...c}..remove(clocksMember)));
   final was = _read(shape, a, previousHlc, split), now = _read(shape, {...b}..remove(clocksMember), hlc, split);
+  final seen = c == null ? was : _read(shape, {...c}..remove(clocksMember), previousHlc, split);
   final out = _Doc()..base = was.base;
-  out.fields.addAll(now.fields);
   for (final path in {...was.fields.keys, ...now.fields.keys, ...was.clocks.keys}) {
-    final same = was.fields.containsKey(path) == now.fields.containsKey(path) && canonicalJson(was.fields[path]) == canonicalJson(now.fields[path]);
-    out.clocks[path] = same ? was.clock(path) : hlc;
-  }
-  for (final path in now.born.keys) {
-    out.born[path] = was.born[path] ?? hlc;
+    final inSeen = seen.fields.containsKey(path), inNow = now.fields.containsKey(path);
+    var edited = inSeen != inNow || canonicalJson(seen.fields[path]) != canonicalJson(now.fields[path]);
+    if (edited && shape.writeOnce.contains(path) && was.fields.containsKey(path)) edited = inNow && _smaller(now.fields[path], was.fields[path]);
+    final from = edited ? now : was;
+    if (from.fields.containsKey(path)) out.fields[path] = from.fields[path];
+    final changed = from.fields.containsKey(path) != was.fields.containsKey(path) || canonicalJson(from.fields[path]) != canonicalJson(was.fields[path]);
+    out.clocks[path] = changed ? hlc : was.clock(path);
+    if (out.fields.containsKey(path) && (was.born.containsKey(path) || now.born.containsKey(path))) out.born[path] = was.born[path] ?? hlc;
   }
   return _write(shape, out, split);
 }
 
+/// Whether [raw] carries clocks that fit it.
+bool hasClocks(String raw) {
+  final j = _object(raw);
+  return j != null && _read(const DocumentShape(), j, -1, const {}).base != -1;
+}
+
+/// The fields that [raw] says were removed.
+Set<String> removedFields(DocumentShape shape, String raw) {
+  final j = _object(raw);
+  if (!_live(j)) return const {};
+  final doc = _read(shape, j!, 0, _collections(shape, {...j}..remove(clocksMember)));
+  return {for (final path in doc.clocks.keys) if (!doc.fields.containsKey(path)) path};
+}
+
 /// [content], which is [previous] with things left out or brought back without either being an edit (a lock does that): the clocks of
 /// what is left stay, what is left out is not noted as removed, and what came back has the clock it has in [from].
-String rewriteDocument(DocumentShape shape, String previous, int previousHlc, Map<String, Object?> content, {String? from, int fromHlc = 0}) {
+String rewriteDocument(DocumentShape shape, String previous, int previousHlc, Map<String, Object?> content, {String? from}) {
   final a = _object(previous);
   if (!_live(a) || !_live(content)) return jsonEncode(content);
-  final split = _collections(shape, {...a!}..remove(clocksMember)).intersection(_collections(shape, content));
+  final split = _collections(shape, {...a!}..remove(clocksMember)).intersection(_collections(shape, {...content}..remove(clocksMember)));
   final was = _read(shape, a, previousHlc, split), now = _read(shape, {...content}..remove(clocksMember), previousHlc, split);
   final other = from == null ? null : _object(from);
-  final source = other == null ? null : _read(shape, other, fromHlc, split);
+  final source = other == null ? null : _read(shape, other, was.base, split);
   final out = _Doc()..base = was.base;
   out.fields.addAll(now.fields);
   for (final path in {...was.clocks.keys, ...now.fields.keys}) {

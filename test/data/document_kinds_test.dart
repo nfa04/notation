@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/core/deck_keys.dart';
+import 'package:notes/core/field_merge.dart';
 import 'package:notes/core/setting_registry.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/hidden_text.dart';
@@ -89,6 +90,19 @@ void main() {
         expect(sent, isNot(contains('SECRET')), reason: key);
         expect(await out.keepLocal(key, sent, here), contains('SECRET'), reason: key);
       }
+    });
+
+    test('takes the clocks of what it strips out too, and brings both back', () async {
+      final out = await LockedOutgoing.of(db);
+      final shape = documentKindFor('mock_exam:x')!.shape!;
+      final was = jsonEncode({'id': 'e', 'q': {'c': {'src': locked, 'f': 'SECRET', 'b': 'SECRET'}}, 'answers': <String, String>{}});
+      final here = stampDocument(shape, was, 100, jsonEncode({'id': 'e', 'q': {'c': {'src': locked, 'f': 'SECRET', 'b': 'SECRET'}}, 'answers': {'c': 'SECRET'}}), 200);
+      final sent = (await out.setting('mock_exam:x', here))!;
+      expect(sent, isNot(contains('SECRET')));
+      expect(sent, isNot(contains('answers/c')));
+      expect(hasClocks(sent), isTrue);
+      final back = await out.keepLocal('mock_exam:x', sent, here);
+      expect(jsonDecode(back), jsonDecode(here));
     });
 
     test('the pictures a document names are not cleaned away', () async {

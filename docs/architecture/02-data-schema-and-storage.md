@@ -741,7 +741,10 @@ What a person made and is kept as JSON under a prefix of `settings` is a *docume
 - At most `maxRemovals` (200) removed fields are noted in a value; an older removal can be undone by a copy that still has the thing.
 - A new list item goes by when it was added, so lists are in that order after a merge.
 
-Merged kinds: courses (parts, plans), timetables (slots, kept in the order of the week). A shared place does not merge: what a shared course carries is taken as a whole, without clocks (`ScopedSyncLibrary.mergesDocuments`).
+Merged kinds: courses (parts, plans), timetables (slots, kept in the order of the week) and practice exams (`q`, `answers`, `pics`, `marks` by question; `flags`, `made`; `start` and `end` are set once and the earlier stays, so a hand-in is never undone; an answer given on a device that had not yet heard of the hand-in is kept).
+
+- A writer that stays open while its document can be merged passes what it had (`save(..., since:)`, the exam screen): only its own edits are written.
+- A lock takes parts out and brings them back with `setWithoutStamp` / `rewriteDocument`, so this is noted neither as a removal nor as an edit. `LockedOutgoing` drops the clocks of what it strips, and `keepLocal` does not bring back what the incoming value says was removed. A shared place does not merge: what a shared course carries is taken as a whole, without clocks (`ScopedSyncLibrary.mergesDocuments`).
 
 The reasons against a table of their own are in [decision 0010](../decisions/0010-documents-stay-in-settings.md).
 

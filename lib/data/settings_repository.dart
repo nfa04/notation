@@ -88,11 +88,14 @@ class SettingsRepository {
         where: end == null ? 'key >= ?' : 'key >= ? AND key < ?', whereArgs: [prefix, ?end], orderBy: '+rowid'); // (+: the order does not pick the index)
   }
 
-  Future<void> set(String key, String value) {
+  ///
+  /// [since], for a document merged field by field, is what the writer had in front of it: only what differs from it is written (see
+  /// [stampDocument]).
+  Future<void> set(String key, String value, {String? since}) {
     final shape = documentKindFor(key)?.shape;
     if (shape != null) {
       _ahead[_db]?[key] = value;
-      return _rewrite(key, (was, wasHlc, hlc) => was == null ? value : stampDocument(shape, was, wasHlc, value, hlc));
+      return _rewrite(key, (was, wasHlc, hlc) => was == null ? value : stampDocument(shape, was, wasHlc, value, hlc, basis: since));
     }
     // One statement, so the write is queued at once (a read asked for right after a set, without waiting for it, sees the new value).
     // The sync's version of the value moves on from the one it had, as Hlc.tick does: the later of "the old one plus one" (the old one

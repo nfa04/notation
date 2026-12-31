@@ -608,7 +608,9 @@ class LockedStudy {
     if (exam == null || exam['removed'] == true) return;
     Map<String, Object?> part(String key) => {...?(exam[key] as Map?)?.cast<String, Object?>()};
     final questions = part('q'), answers = part('answers'), pics = part('pics');
+    final before = jsonEncode([questions, answers, pics]);
     change(questions, answers, pics);
+    if (jsonEncode([questions, answers, pics]) == before) return;
     for (final (key, value) in [('q', questions), ('answers', answers), ('pics', pics)]) {
       if (value.isEmpty) {
         exam.remove(key);
@@ -616,8 +618,8 @@ class LockedStudy {
         exam[key] = value;
       }
     }
-    final next = jsonEncode(exam);
-    if (next != text) await settings.set('$_examPrefix$id', next);
+    // (taking a locked note's part out, or putting it back, is no edit of the exam)
+    await settings.setWithoutStamp('$_examPrefix$id', exam);
   }
 
   /// Changes the summary points kept in the study plan [id], if it is there and not deleted.
