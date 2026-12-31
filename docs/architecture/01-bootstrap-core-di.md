@@ -332,7 +332,7 @@ Note: `lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `ex
 ## 5. Events, Jobs, Features & Utilities
 
 ### Event Bus (`lib/events/`)
-- `EventBus` (`event_bus.dart`): `register`, `unregister`, `type`, `types`, `listen` (returns unsubscribe closure), sequential `emit` isolating handler exceptions. Types carry `EventType(id, label, {hasNote, hasEditor, internal})`; payloads are `AppEvent(type, {noteId, folderId, title, data, editor})`.
+- `EventBus` (`event_bus.dart`): `register`, `unregister`, `type`, `types`, `listen` (returns unsubscribe closure), `hold`/`release` for what happens before the listeners are there, sequential `emit` isolating handler exceptions. Types carry `EventType(id, label, {hasNote, hasEditor, internal})`; payloads are `AppEvent(type, {noteId, folderId, title, data, editor})`.
 - 5 `event_sources.dart` producers:
   - `NoteEventSource` -> `'noteCreated'` (`notes.created`)
   - `IdleSource` (default `pause: 30s`) -> `'notePaused'` (`notes.saved`)
