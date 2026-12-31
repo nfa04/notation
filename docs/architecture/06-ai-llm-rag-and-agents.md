@@ -96,7 +96,7 @@ classDiagram
 
 ## 2. Vendored `packages/flutter_onnxruntime/` & Execution Providers
 
-Notation overrides `flutter_onnxruntime` (base v1.9.0) via `pubspec.yaml` to add:
+Notation overrides `flutter_onnxruntime` (base v1.9.0) via `pubspec.yaml`. The full list of changes against upstream is in [`PATCHES.md`](../../packages/flutter_onnxruntime/PATCHES.md); the main ones:
 1. **ORT 1.28.0 downloads:** Linux and Windows CMake (x64 and arm64) and the Flathub manifest fetch Microsoft's GitHub release, pinned by SHA-256; iOS and macOS use the `masicai` SPM fork `1.28.1`.
 2. **Android arm64 QNN split:** Uses `com.microsoft.onnxruntime:onnxruntime-android-qnn:1.28.0` on `android-arm64`, standard `onnxruntime-android:1.28.0` elsewhere.
 3. **Dynamic runtime packs (`linux/src/ort_runtime.cc`, `windows/src/ort_runtime.cc`):** Linux `dlopen()`s a user-installed `libonnxruntime.so` (`~/.config/flutter_onnxruntime/library` or `FLUTTER_ONNXRUNTIME_LIBRARY`) and Windows `LoadLibraryExW()`s a user-installed `onnxruntime.dll` + sibling `DirectML.dll` (`%LOCALAPPDATA%\flutter_onnxruntime\library` or `FLUTTER_ONNXRUNTIME_LIBRARY`). Both negotiate OrtApi `>= 22`, set `ORT_DISABLE_TELEMETRY=1`, and expose `getRuntimeInfo` / `chooseRuntime`. Windows appends DirectML via `OrtSessionOptionsAppendExecutionProvider_DML` (falling back to generic `"DML"`) with `DisableMemPattern()` and `ORT_SEQUENTIAL`. Linux leaks `Ort::Env` on exit when a pack is active to prevent HIP/CUDA teardown segfaults.
