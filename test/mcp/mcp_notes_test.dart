@@ -282,6 +282,14 @@ void main() {
 
   for (final inEditor in [true, false]) {
     test('words written into a note that is ${inEditor ? 'open' : 'not open'} are marked as from elsewhere, other changes are not', () async {
+      // (written by the person: `make` goes through a tool, which marks the note already)
+      Future<String> mine() async {
+        final id = await repo.createNote(title: 'Mine');
+        final note = (await repo.loadNote(id))!..documentText = 'text';
+        await repo.saveNote(note);
+        return id;
+      }
+
       for (final (tool, args) in [
         ('append_to_note', {'text': 'new'}),
         ('replace_in_note', {'find': 'text', 'replacement': 'b'}),
@@ -290,13 +298,13 @@ void main() {
         ('add_text_box', {'text': 'box'}),
       ]) {
         expect(mcpTextTools, contains(tool));
-        final id = await make('Mine', 'text');
+        final id = await mine();
         if (inEditor) open[id] = _OpenEditor();
         expect(await textSourcesOf(repo, id), isEmpty);
         await call(tool, {'note_id': id, ...args});
         expect(await textSourcesOf(repo, id), {TextSource.unknown}, reason: tool);
       }
-      final id = await make('Mine', 'text');
+      final id = await mine();
       if (inEditor) open[id] = _OpenEditor();
       await call('format_note_text', {'note_id': id, 'target': 'all', 'italic': true});
       expect(await textSourcesOf(repo, id), isEmpty);
