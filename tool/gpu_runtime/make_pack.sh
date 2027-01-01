@@ -63,18 +63,24 @@ case "$kind" in
     # MIGraphX's own libraries: where they look is already $ORIGIN-relative
     ;;
   openvino)
-    # Intel's build of ONNX Runtime with the OpenVINO provider (their wheel) and the OpenVINO runtime (the `openvino` wheel, Apache-2.0).
+    # Intel's build of ONNX Runtime with the OpenVINO provider (their wheel). Linux wheels >= 1.24 bundle the OpenVINO runtime
+    # (libopenvino*, libtbb*) directly inside onnxruntime/capi/; older wheels list `openvino` in METADATA.
     name="openvino-ort-$OPENVINO_ORT"
     pe=$(patchelf_bin)
     pip3 download --no-deps --only-binary=:all: --python-version 3.12 --platform manylinux_2_28_x86_64 -d "$work/d" "onnxruntime-openvino==$OPENVINO_ORT" >/dev/null
-    ov=$(unzip -p "$work"/d/onnxruntime_openvino-*.whl '*/METADATA' | grep -iE '^Requires-Dist: openvino[ =(<>~]' | head -1 | grep -oE '[0-9]{4}\.[0-9]+\.[0-9]+' | head -1)
-    pip3 download --no-deps --only-binary=:all: --python-version 3.12 --platform manylinux2014_x86_64 -d "$work/d" "openvino==${ov:?no openvino version in the metadata}" >/dev/null
-    mkdir "$work/w" "$work/o"
+    mkdir "$work/w"
     (cd "$work/w" && unzip -q ../d/onnxruntime_openvino-*.whl)
-    (cd "$work/o" && unzip -q ../d/openvino-*.whl)
     rm -rf "$out/$name"; mkdir -p "$out/$name"
     cp -a "$work"/w/onnxruntime/capi/libonnxruntime* "$out/$name/"
-    cp -a "$work"/o/openvino/libs/* "$out/$name/"
+    if ls "$work"/w/onnxruntime/capi/libopenvino* >/dev/null 2>&1; then
+      cp -a "$work"/w/onnxruntime/capi/libopenvino* "$work"/w/onnxruntime/capi/libtbb* "$out/$name/" 2>/dev/null || true
+    else
+      ov=$(unzip -p "$work"/d/onnxruntime_openvino-*.whl '*/METADATA' | grep -iE '^Requires-Dist: openvino[ =(<>~]' | head -1 | grep -oE '[0-9]{4}\.[0-9]+\.[0-9]+' | head -1)
+      pip3 download --no-deps --only-binary=:all: --python-version 3.12 --platform manylinux2014_x86_64 -d "$work/d" "openvino==${ov:?no openvino version in the metadata}" >/dev/null
+      mkdir "$work/o"
+      (cd "$work/o" && unzip -q ../d/openvino-*.whl)
+      cp -a "$work"/o/openvino/libs/* "$out/$name/"
+    fi
     for f in "$out/$name"/*.so*; do [ -L "$f" ] || "$pe" --set-rpath '$ORIGIN' "$f" 2>/dev/null || true; done
     ;;
   *) echo "unknown kind: $kind"; exit 1;;
