@@ -24,6 +24,15 @@ void main() {
     expect(merged.single.key, 'schrodinger equation');
   });
 
+  test('an abbreviation of the last words only is no name of the whole', () {
+    final merged = mergeConcepts([_m('n1', 'Production of adenosine triphosphate (ATP)'), _m('n2', 'ATP'), _m('n3', 'Adenosine triphosphate (ATP)')]).concepts;
+    expect(merged.map((c) => c.name).toSet(), {'Production of adenosine triphosphate (ATP)', 'Adenosine triphosphate'});
+    // (one that none of the words begins as, and the abbreviation written first)
+    expect(splitAcronym('Fettsäuresynthese (mtFASII)').acronym, 'mtFASII');
+    expect(splitAcronym('Sauerstoff (O2)').base, 'Sauerstoff (O2)');
+    expect(splitAcronym('BST (binary search tree)').acronym, 'BST');
+  });
+
   test('an abbreviation on its own joins the one concept it was written beside', () {
     final merged = mergeConcepts([_m('n1', 'Binary search tree (BST)'), _m('n2', 'BST')]).concepts;
     expect(merged.single.name, 'Binary search tree');
@@ -80,7 +89,7 @@ void main() {
   });
 
   test('a yes about something that joined another concept does not chain on', () {
-    final mentions = [_m('n1', 'Alpha', angle: 0), _m('n2', 'Beta', angle: 30), _m('n3', 'Gamma', angle: 60)];
+    final mentions = [_m('n1', 'Alpha', definition: 'a', angle: 0), _m('n2', 'Beta', definition: 'b', angle: 30), _m('n3', 'Gamma', definition: 'c', angle: 60)];
     expect(mergeConcepts(mentions).questions, hasLength(2));
     final merged = mergeConcepts(mentions, answers: [ConceptAnswer('alpha', '', 'beta', '', true), ConceptAnswer('beta', '', 'gamma', '', true)]);
     expect(merged.concepts.map((c) => c.key), ['alpha', 'gamma']);
@@ -88,22 +97,55 @@ void main() {
   });
 
   test('a name inside another is asked about only when the vectors are close', () {
-    final close = mergeConcepts([_m('n1', 'Search tree', angle: 0), _m('n2', 'Binary search tree', angle: 45)]);
+    final close = mergeConcepts([_m('n1', 'Search tree', definition: 'a', angle: 0), _m('n2', 'Binary search tree', definition: 'b', angle: 45)]);
     expect(close.questions, hasLength(1));
-    final far = mergeConcepts([_m('n1', 'Search tree', angle: 0), _m('n2', 'Binary search tree', angle: 80)]);
+    final far = mergeConcepts([_m('n1', 'Search tree', definition: 'a', angle: 0), _m('n2', 'Binary search tree', definition: 'b', angle: 80)]);
     expect(far.questions, isEmpty);
+  });
+
+  test('two names of one note are not asked about, nor a name without a definition', () {
+    for (final (a, b) in [('Left subtree', 'Right subtree'), ('Delete', 'Search'), ('IS-IS', 'OSPF'), ('Treap', 'Red-black tree'), ('Linker Teilbaum', 'Rechter Teilbaum')]) {
+      expect(mergeConcepts([_m('n1', a, definition: 'x', angle: 0), _m('n1', b, definition: 'y', angle: 1)]).questions, isEmpty, reason: '$a, $b');
+      expect(mergeConcepts([_m('n1', a, definition: 'x', angle: 0), _m('n2', b, angle: 1)]).questions, isEmpty, reason: '$a, $b');
+      expect(mergeConcepts([_m('n1', a, definition: 'x', angle: 0), _m('n2', b, definition: 'y', angle: 1)]).questions, hasLength(1), reason: '$a, $b');
+    }
+  });
+
+  ConceptRelationRow called(String note, String from, String to) => ConceptRelationRow(noteId: note, from: from, kind: ConceptRelation.alsoCalled, to: to);
+
+  test('what a note calls by another name is one concept, unless the person said no, and without chains', () {
+    final mentions = [_m('n1', 'Abstand'), _m('n1', 'Entfernung'), _m('n1', 'Kosten'), _m('n2', 'Abstand')];
+    final said = [called('n1', 'Abstand', 'Entfernung'), called('n1', 'Abstand', 'Kosten')];
+    final merged = mergeConcepts(mentions, said: said).concepts;
+    expect(merged.single.name, 'Abstand');
+    expect(merged.single.norms, {'abstand', 'entfernung', 'kosten'});
+    final no = mergeConcepts(mentions, said: said, answers: [ConceptAnswer('abstand', '', 'kosten', '', false)]).concepts;
+    expect(no.map((c) => c.key), ['abstand', 'kosten']);
+    // (only about the main one: what joined it brings nothing along)
+    final chain = mergeConcepts([_m('n1', 'Alpha'), _m('n2', 'Alpha'), _m('n1', 'Beta'), _m('n3', 'Beta'), _m('n3', 'Gamma')], said: [called('n1', 'Alpha', 'Beta'), called('n3', 'Beta', 'Gamma')]).concepts;
+    expect(chain.map((c) => c.key), ['alpha', 'gamma']);
+  });
+
+  test('another name joins the one of two homonyms that the note mentions', () {
+    final merged = mergeConcepts([
+      _m('n1', 'Kernel', definition: 'The core of an operating system.', angle: 0),
+      _m('n2', 'Kernel', definition: 'The vectors a linear map sends to zero.', angle: 90),
+      _m('n2', 'Null space'),
+    ], said: [called('n2', 'Kernel', 'Null space')]).concepts;
+    expect(merged.map((c) => c.mentions.length), unorderedEquals([1, 2]));
+    expect(merged.where((c) => c.mentions.length == 2).single.definition, contains('linear map'));
   });
 
   test('the pairs are asked about in one numbered request, and only what is answered is kept', () {
     final pairs = mergeConcepts([
       _m('n1', 'Car', definition: 'A vehicle.', angle: 0),
-      _m('n2', 'Automobile', angle: 5),
+      _m('n2', 'Automobile', definition: 'A road vehicle.', angle: 5),
       _m('n3', 'Sun', definition: 'A star.', angle: 90),
       _m('n4', 'Sol', definition: 'The star of our system.', angle: 95),
     ]).questions;
     expect(pairs, hasLength(2));
     final prompt = conceptQuestionsPrompt(pairs);
-    expect(prompt.user, allOf(contains('1.\nA) '), contains('2.\nA) '), contains('A vehicle.'), contains('"Automobile"')));
+    expect(prompt.user, allOf(contains('1.\nA) '), contains('2.\nA) '), contains('A vehicle.'), contains('A road vehicle.')));
     expect(prompt.system, contains('number | yes'));
     final answers = parseConceptAnswers('Here:\n**1** | Yes\n7 | yes\nnonsense', pairs);
     expect(answers.single.same, isTrue);

@@ -102,7 +102,7 @@ Notation overrides `flutter_onnxruntime` (base v1.9.0) via `pubspec.yaml`. The f
 3. **Dynamic runtime packs (`linux/src/ort_runtime.cc`, `windows/src/ort_runtime.cc`):** Linux `dlopen()`s a user-installed `libonnxruntime.so` (`~/.config/flutter_onnxruntime/library` or `FLUTTER_ONNXRUNTIME_LIBRARY`) and Windows `LoadLibraryExW()`s a user-installed `onnxruntime.dll` + sibling `DirectML.dll` (`%LOCALAPPDATA%\flutter_onnxruntime\library` or `FLUTTER_ONNXRUNTIME_LIBRARY`). Both negotiate OrtApi `>= 22`, set `ORT_DISABLE_TELEMETRY=1`, and expose `getRuntimeInfo` / `chooseRuntime`. Windows appends DirectML via `OrtSessionOptionsAppendExecutionProvider_DML` (falling back to generic `"DML"`) with `DisableMemPattern()` and `ORT_SEQUENTIAL`. Linux leaks `Ort::Env` on exit when a pack is active to prevent HIP/CUDA teardown segfaults.
 4. **Linux `ScopedCLocale` (`session_manager.cc`):** Forces `LC_NUMERIC="C"` during `Ort::Env` / `Ort::Session` creation so comma-decimal locales (`de_DE`, `fr_FR`) never parse operator constants as `0`.
 5. **Linux multi-worker threading (`worker.h`):** Dedicated `normal_worker`, `low_worker` (nice 19), and per-session `own_workers` (`ownThread`) so multi-minute MIGraphX compiles never starve other models.
-6. **Extended `OrtSessionOptions`:** Adds `lowPriority`, `ownThread`, `providerOptions`, `logSeverityLevel`, `profile` + `endProfiling()`, `freeDimensions`, and global `OrtSession.onRun` callback.
+6. **Extended `OrtSessionOptions`:** Adds `lowPriority`, `ownThread`, `providerOptions`, `logSeverityLevel`, `profile` + `endProfiling()` (Android, Linux), `freeDimensions`, and global `OrtSession.onRun` callback.
 
 *(Both `_ortValues` and `sessionId` in `flutter_onnxruntime_web_plugin.dart` use monotonic counters to prevent same-millisecond collisions.)*
 
@@ -117,7 +117,7 @@ Notation overrides `flutter_onnxruntime` (base v1.9.0) via `pubspec.yaml`. The f
 | **Other** | `[]` (CPU-only) | `ROCM`, `XNNPACK` exist in enum but are not requested. |
 
 - **Settings (`onnx_acceleration_setting.dart`):** `onnx_acceleration` (`'cpu'` disables globally), `onnx_pad_fixed_sizes` (forced on for MIGraphX).
-- **FP16 gating:** `onnxFp16Files = {'encoder-gpu.onnx', 'vision-gpu.onnx'}`. `onnxTakesOnlyFp16Files()` is true for `MIGRAPHX` and `CORE_ML`; `onnxPrefersFp16Files()` adds `CUDA`.
+- **FP16 gating & CUDA int8 rewrite:** `onnxFp16Files = {'encoder-gpu.onnx', 'vision-gpu.onnx'}`. `onnxTakesOnlyFp16Files()` is true for `MIGRAPHX` and `CORE_ML`; `onnxPrefersFp16Files()` adds `CUDA`. Only when `onnxReportedAccelerator() == OrtProvider.CUDA` and opening a non-fp16 model, `onnxPrepareForCuda()` (`lib/llm/onnx_cuda_quant.dart`) caches an automatic protobuf rewrite of legacy dynamic-int8 `MatMulInteger`/`ConvInteger` graphs into `com.microsoft::MatMulNBits` (8-bit) + `DequantizeLinear` + `Conv` under `<appCache>/cuda_nb8/` (no-op for `MatMulNBits`, fp16, or fp32 models; CPU fallback and all other runtimes always load the original file untouched).
 - **Refusal cooldown:** `_refused` caches failures for `onnxRefusalCooldown = 10 min`. `_tooSlow` remembers timed-out NNAPI/QNN models until restart.
 - **Accelerator probe:** `assets/diagnostics/accelerator_check.onnx` (2 convs on `[1, 8, 32, 32]` sine input, tolerance `1e-3`).
 - **`device_setup.dart`:** `DeviceStep` + `adviseDevice(DeviceFacts)` drives the Settings "This device" card.

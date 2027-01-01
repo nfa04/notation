@@ -27,7 +27,11 @@ enum ConceptRelation {
   usedFor,
   contrastsWith,
   exampleOf,
-  relatedTo;
+  relatedTo,
+
+  /// The text itself calls the two the same thing. Not a relation of the graph: it only joins them into one concept (`mergeConcepts`)
+  /// and is left out wherever relations are shown or counted. Last, so that the others keep their order.
+  alsoCalled;
 
   static ConceptRelation of(String name) => values.where((r) => r.name == name).firstOrNull ?? relatedTo;
 }
@@ -162,12 +166,18 @@ bool isAcronym(String s) {
 final _bracketed = RegExp(r'^(.*[^\s(])\s*\(([^()]+)\)$');
 
 /// "Binary search tree (BST)" (or the other way round) as the name and the abbreviation. Anything else in brackets, as in
-/// "Kernel (algebra)", is part of the name.
+/// "Kernel (algebra)", is part of the name. So is an abbreviation that stands for the last words only ("Production of adenosine
+/// triphosphate (ATP)"): it begins as a later word does, and not as the first.
 ({String base, String? acronym}) splitAcronym(String name) {
   final m = _bracketed.firstMatch(name.trim());
   if (m != null) {
     final head = m[1]!.trim(), inside = m[2]!.trim();
-    if (isAcronym(inside)) return (base: head, acronym: inside);
+    if (isAcronym(inside)) {
+      final short = conceptNorm(inside), words = conceptNorm(head).split(' ');
+      final first = short.isEmpty ? ' ' : short[0]; // (no word begins with a space)
+      final ofLastWords = !words.first.startsWith(first) && words.skip(1).any((w) => w.startsWith(first));
+      return ofLastWords ? (base: name.trim(), acronym: null) : (base: head, acronym: inside);
+    }
     if (isAcronym(head) && inside.contains(' ')) return (base: inside, acronym: head);
   }
   return (base: name.trim(), acronym: null);

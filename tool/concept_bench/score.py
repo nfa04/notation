@@ -55,6 +55,10 @@ report(f'Merges of different names judged wrong (bar: at most {WRONG_MERGES:.0%}
 for how in sorted({r['how'] for r in merges}):
     report(f'  of all merges, {how}', [r for r in merges if r['how'] == how], 'wrong')
 report('Concepts judged right (no bar)', read(dirs, 'concepts.csv'), 'right')
+# (folders written before there were other names have no such sheet)
+with_aliases = [d for d in dirs if os.path.exists(os.path.join(d, 'aliases.csv'))]
+if with_aliases:
+    report('Other names judged right (no bar)', read(with_aliases, 'aliases.csv'), 'right')
 print('\nWhat the gate dropped')
 for d in dirs:
     with open(os.path.join(d, 'stats.json'), encoding='utf-8') as f:
@@ -63,3 +67,6 @@ for d in dirs:
             print(f"  {s['language']:4} {s['model']:32} relations written {s['relationsWritten']}, quote not found {s['relationsQuoteNotFound']}, "
                   f"dropped otherwise or said twice {other}, kept {s['relationsKept']}; concepts written {s['conceptsWritten']}, "
                   f"quote not found {s['conceptsQuoteNotFound']}; unread windows {s['unreadWindows']}")
+            if 'relationsChecked' in s:
+                print(f"       checked {s['relationsChecked']}, turned {s['relationsTurned']}, dropped {s['relationsDroppedByCheck']}, "
+                      f"unanswered {s['relationsUnanswered']}; other names written {s['otherNamesWritten']}, kept {s['otherNamesKept']}")

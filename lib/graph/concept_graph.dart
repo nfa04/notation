@@ -64,6 +64,7 @@ Float32List? _unit(Float32List? v) {
   final links = <GraphLink>[];
   final related = <String>{};
   for (final row in rows) {
+    if (row.kind == ConceptRelation.alsoCalled) continue; // (another name, no relation: the merge has taken it in)
     final a = meant(row, row.from), b = meant(row, row.to);
     if (a == null || b == null || a.key == b.key) continue;
     related.addAll([a.key, b.key]);

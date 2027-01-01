@@ -14,6 +14,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import '../close_editor.dart';
 import '../ink_prefetch_test.dart' show FakeReader, word;
 import '../support/fake_model.dart';
+import '../support/selection_more.dart';
 import '../support/temp_dir.dart';
 import 'study_day.dart';
 
@@ -238,7 +239,7 @@ void main() {
     await tester.pump();
     await held.up();
     await tester.pumpAndSettle();
-    final ask = find.text('Ask about this');
+    final ask = selectionMenuItem('Ask about this');
     expect(ask, findsOneWidget, reason: 'step 3: a selection in the written document offers to ask about it, first in its menu');
     await tester.tap(ask);
     await waitFor(tester, find.byKey(const ValueKey('assistant-quote')), 'step 3: what was selected is quoted');

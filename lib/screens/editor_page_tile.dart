@@ -207,7 +207,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
     ));
     buttonItems.add(
       ContextMenuButtonItem(
-        label: 'Highlight',
+        label: tr('Highlight'),
         onPressed: () {
           hide();
           _applyHighlightOrCommentToSelection(
@@ -243,7 +243,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
     }
     buttonItems.add(
       ContextMenuButtonItem(
-        label: 'Comment',
+        label: tr('Comment'),
         onPressed: () {
           hide();
           _applyHighlightOrCommentToSelection(
@@ -272,18 +272,11 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
       context: region.context,
       contextMenuBuilder: (context) => menuAtScreenSize(
         region.context,
-        TextSelectionToolbar(
+        selectionPillMenu(
+          context,
+          anchors,
+          items,
           key: const ValueKey('mouse-selection-menu'),
-          anchorAbove: anchors.primaryAnchor,
-          anchorBelow: anchors.secondaryAnchor ?? anchors.primaryAnchor,
-          children: [
-            for (final (i, item) in items.indexed)
-              TextSelectionToolbarTextButton(
-                padding: TextSelectionToolbarTextButton.getPadding(i, items.length),
-                onPressed: item.onPressed,
-                child: Text(AdaptiveTextSelectionToolbar.getButtonLabel(context, item)),
-              ),
-          ],
         ),
       ),
     );
@@ -580,9 +573,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   final anchors = selectableRegionState.contextMenuAnchors;
                   return menuAtScreenSize(
                     selectableRegionState.context,
-                    AdaptiveTextSelectionToolbar.buttonItems(
-                      anchors: anchors,
-                      buttonItems: _selectionMenuItems(pageIndex, selectableRegionState, selectableRegionState.hideToolbar, anchors.primaryAnchor),
+                    selectionPillMenu(
+                      context,
+                      anchors,
+                      _selectionMenuItems(pageIndex, selectableRegionState, selectableRegionState.hideToolbar, anchors.primaryAnchor),
                     ),
                   );
                 },
@@ -1217,7 +1211,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     }
                   },
                   onTap: () => setState(() {
-                    if (!_justGrewBox && !_boxJustMade) _activeSelectedBox = null; // (the tap that grew a box from a side is not one on the page)
+                    if (!_boxJustMade) _activeSelectedBox = null; // (the tap that made a box, or grew one from a side, is not one on the page)
                   }),
                   child: Container(
                     width: _paperWidth,

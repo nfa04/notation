@@ -13,6 +13,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 // ignore: depend_on_referenced_packages
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/selection_more.dart';
 import 'support/temp_dir.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
@@ -55,7 +56,7 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Calculate'));
+    await tapSelectionMenu(tester, 'Calculate');
     await tester.pumpAndSettle();
     if (find.byKey(const ValueKey('calc-plot')).evaluate().isNotEmpty) {
       await tester.tap(find.byKey(const ValueKey('calc-plot')));

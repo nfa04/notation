@@ -1,6 +1,6 @@
 # What the note editor's state shares with its parts and adapters, checked by test/editor_reach_test.dart. The list may only get
 # shorter. Written by `dart run tool/editor_reach.dart`.
-# field: 260, part: 401, host: 206
+# field: 260, part: 400, host: 206
 field _activeToolbarProfile
 field _agentBoxText
 field _agentChanges
@@ -379,7 +379,6 @@ part _foundAt
 part _gapDrag
 part _gapTool
 part _generatedTick
-part _grewBoxAt
 part _groupBoxes
 part _groupImages
 part _hScroll

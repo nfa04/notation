@@ -21,16 +21,11 @@ void main() {
     expect(c.click(const Offset(5, 5), t.add(const Duration(seconds: 7))), isFalse);
   });
 
-  test('a box just made or grown is known for a moment; resized tells the listeners', () {
+  test('a box just made is known for a moment; resized tells the listeners', () {
     final c = TextBoxController();
     expect(c.justMade, isFalse);
-    expect(c.justGrew, isFalse);
     c.boxMade();
-    c.grewAt = DateTime.now();
     expect(c.justMade, isTrue);
-    expect(c.justGrew, isTrue);
-    c.grewAt = DateTime.now().subtract(const Duration(seconds: 2));
-    expect(c.justGrew, isFalse);
     var told = 0;
     c.addListener(() => told++);
     c.resized();

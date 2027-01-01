@@ -42,5 +42,5 @@ const _nextOpen = '<next>', _nextClose = '</next>';
 /// [prompt] with the wish for questions to ask next, among the standing instructions (which stay the same from question to question).
 AiPrompt _askingNext(AiPrompt prompt) {
   final system = [prompt.system, AiTexts.nextQuestions.fill()].join('\n\n');
-  return AiPrompt(system: system, user: prompt.user, history: prompt.history, exact: prompt.exact, images: prompt.images);
+  return AiPrompt(system: system, user: prompt.user, history: prompt.history, exact: prompt.exact, noThinking: prompt.noThinking, images: prompt.images);
 }

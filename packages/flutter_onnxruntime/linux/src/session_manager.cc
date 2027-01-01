@@ -135,6 +135,21 @@ bool SessionManager::closeSession(const std::string &session_id) {
   return true;
 }
 
+std::string SessionManager::endProfiling(const std::string &session_id) {
+  auto info = find(session_id);
+  if (!info) {
+    throw Ort::Exception("Session not found", ORT_INVALID_ARGUMENT);
+  }
+  std::lock_guard<std::mutex> run_lock(info->run_mutex);
+  Ort::Session *session = info->session.get();
+  if (!session) {
+    throw Ort::Exception("Session is invalid", ORT_INVALID_ARGUMENT);
+  }
+  Ort::AllocatorWithDefaultOptions allocator;
+  auto profile_path = session->EndProfilingAllocated(allocator);
+  return profile_path ? std::string(profile_path.get()) : std::string();
+}
+
 bool SessionManager::hasSession(const std::string &session_id) {
   std::lock_guard<std::mutex> lock(mutex_);
   return sessions_.find(session_id) != sessions_.end();

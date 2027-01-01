@@ -324,7 +324,7 @@ extension AssistantTutor on AssistantChat {
     return user;
   }
 
-  AiPrompt _named(AiPrompt p, String request) => AiPrompt(system: p.system, user: _asAnswer(p.user, request), history: p.history, exact: p.exact, images: p.images);
+  AiPrompt _named(AiPrompt p, String request) => AiPrompt(system: p.system, user: _asAnswer(p.user, request), history: p.history, exact: p.exact, noThinking: p.noThinking, images: p.images);
 
   /// Whether another form ("a bit friendlier") or one more ("another example") is wanted of an answer that stands in the conversation only.
   bool get _ofChatOnly {

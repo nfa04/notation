@@ -70,12 +70,15 @@ Future<void> chooseOnnxRuntimePack(OnnxRuntimePack? pack) => OnnxRuntime().choos
 
 // ---- fetching a pack
 
-/// Where the packs are kept for download: one folder per kind, each with a `manifest.json` that tool/gpu_runtime/make_pack.sh writes
-/// (`{"name": "cuda12-ort-1.28.3", "files": [{"path": "libonnxruntime.so.1.28.3", "bytes": 123, "sha256": "..."},
+/// Where the packs are kept for download: a GitHub Release first (faster downloads; flat asset names `<id>--<path>`), with Hugging Face
+/// as a fallback if GitHub cannot be reached (nested folders `<id>/<path>`). Each has a `manifest.json` that tool/gpu_runtime/make_pack.sh
+/// writes (`{"name": "cuda12-ort-1.28.3", "files": [{"path": "libonnxruntime.so.1.28.3", "bytes": 123, "sha256": "..."},
 /// {"path": "libonnxruntime.so", "link": "libonnxruntime.so.1.28.3"}]}`).
-const onnxRuntimePackHost = 'https://huggingface.co/nfa04/onnxruntime-packs/resolve/main';
+const onnxRuntimePackGithubHost = 'https://github.com/nfa04/notation/releases/download/gpu-runtime-packs';
+const onnxRuntimePackHubHost = 'https://huggingface.co/nfa04/onnxruntime-packs/resolve/main';
+const onnxRuntimePackHost = onnxRuntimePackGithubHost;
 
-/// A pack on offer: [id] is its folder at the host.
+/// A pack on offer: [id] is its asset prefix on GitHub Releases (or folder at Hugging Face).
 class OnnxRuntimeDownload {
   final String id;
   final String label;
@@ -83,7 +86,8 @@ class OnnxRuntimeDownload {
   /// What it needs on the machine, said to the user.
   final String needs;
   const OnnxRuntimeDownload(this.id, this.label, this.needs);
-  String get manifestUrl => '$onnxRuntimePackHost/$id/manifest.json';
+  String get manifestUrl => fileUrl('manifest.json');
+  String fileUrl(String path, {bool github = true}) => github ? '$onnxRuntimePackGithubHost/$id--${path.replaceAll('/', '__')}' : '$onnxRuntimePackHubHost/$id/$path';
 }
 
 const onnxRuntimeDownloads = [
@@ -152,7 +156,13 @@ Future<OnnxRuntimePack> downloadOnnxRuntimePack(
   await temp.create();
   try {
     final manifestFile = p.join(temp.path, '.manifest.json');
-    await fetch(d.manifestUrl, manifestFile, (_) {});
+    var useGithub = true;
+    try {
+      await fetch(d.fileUrl('manifest.json', github: true), manifestFile, (_) {});
+    } catch (_) {
+      useGithub = false;
+      await fetch(d.fileUrl('manifest.json', github: false), manifestFile, (_) {});
+    }
     final manifest = jsonDecode(await File(manifestFile).readAsString()) as Map<String, dynamic>;
     final name = '${manifest['name']}';
     // (the name and the paths become file names here: nothing may point out of the folder)
@@ -172,7 +182,7 @@ Future<OnnxRuntimePack> downloadOnnxRuntimePack(
         continue;
       }
       final size = (f['bytes'] as num?)?.toInt() ?? 0;
-      await fetch('${d.manifestUrl.substring(0, d.manifestUrl.length - 'manifest.json'.length)}$path', target, (x) => progress?.call(total == 0 ? 0 : (before + x * size) / total));
+      await fetch(d.fileUrl(path, github: useGithub), target, (x) => progress?.call(total == 0 ? 0 : (before + x * size) / total));
       // a library that is opened by the app is never taken without a checksum: a manifest that leaves it out is refused
       final want = f['sha256'];
       if (want is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(want.toLowerCase())) throw FormatException('$path has no checksum in the manifest');

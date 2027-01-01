@@ -171,7 +171,7 @@ Which of them may import which is in [`test/layer_edges.txt`](../../test/layer_e
 
 ## CI workflows
 
-12 workflows.
+13 workflows.
 
 | File in `.github/workflows/` | Name | Jobs |
 | --- | --- | --- |
@@ -182,6 +182,7 @@ Which of them may import which is in [`test/layer_edges.txt`](../../test/layer_e
 | `coreml-check.yml` | CoreML check | `coreml` |
 | `coreml-probe.yml` | CoreML probe | `probe` |
 | `cross-version-sync.yml` | Sync between versions | `sync` |
+| `gpu-runtime-packs.yml` | GPU runtime packs | `prepare-release`, `pack` |
 | `ios_smoke.yml` | iOS smoke | `simulator` |
 | `native-priority.yml` | Native priority | `priority` |
 | `nightly.yml` | Nightly | `models` |
