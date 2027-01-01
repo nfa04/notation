@@ -291,8 +291,31 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
         }
         if (!_drawingLayer.editable) throw ExtensionError('The layer in use is hidden or locked: nothing can be added to it.');
         final (page, scrolled) = _visiblePage();
-        _addTextBoxAt(page, Offset(_visibleLeft + 40, scrolled + 40), initialText: text);
+        _addTextBoxAt(page, _infinite ? _freeCanvasPlace(text) : Offset(_visibleLeft + 40, scrolled + 40), initialText: text);
       });
+
+  /// Where a new box with [text] goes on the endless canvas: in view where nothing stands, else below everything.
+  Offset _freeCanvasPlace(String text) {
+    const width = 260.0, gap = 16.0;
+    final probe = TextBoxWidgetModel(id: '', position: Offset.zero, initialText: text, size: const Size(width, 0));
+    final size = Size(width, math.max(30.0, measuredBoxHeight(context, probe)));
+    probe.dispose();
+    final taken = [
+      for (final b in _textBoxesPerPage[0] ?? const <TextBoxWidgetModel>[]) _boxRect(b),
+      for (final s in _strokesPerPage[0] ?? const <DrawingStroke>[]) if (s.points.isNotEmpty) _boundsOf(s),
+      for (final m in _imagesPerPage[0] ?? const <ImageItem>[]) m.position & m.size,
+    ];
+    final view = _viewCorner & Size(_viewportW / _pageScale, _viewportH / _pageScale);
+    final left = view.left + 40;
+    // the top left of what is in view, then under and beside what stands there
+    final places = [view.topLeft + const Offset(40, 40), for (final r in taken) ...[Offset(left, r.bottom + gap), Offset(r.right + gap, r.top)]]
+      ..sort((a, b) => a.dy != b.dy ? a.dy.compareTo(b.dy) : a.dx.compareTo(b.dx));
+    for (final place in places) {
+      final r = place & size;
+      if (r.left >= view.left && r.top >= view.top && r.right <= view.right && r.bottom <= view.bottom && !taken.any(r.overlaps)) return place;
+    }
+    return Offset(left, taken.fold(view.top + 40, (y, r) => math.max(y, r.bottom + gap)));
+  }
 
   /// Records speech and puts what was said on the page in view as a text box.
   Future<void> _dictate() async {

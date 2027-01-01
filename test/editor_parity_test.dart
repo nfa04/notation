@@ -32,7 +32,7 @@ const knownDifferences = <String, Set<String>>{
   'addTextBox': {'returns'},
   'addTextBox without a place': {'returns'},
   'addTextBox on a canvas': {'returns'},
-  // the editor writes at the top of what is in view; without one, the box goes below everything, and is wider
+  // the editor writes where there is room in what is in view; without one, the box goes below everything, and is wider
   'insertText on a canvas': {'boxes.width', 'boxes.x', 'boxes.y'},
 };
 
@@ -180,6 +180,13 @@ void main() {
         final a = await left(open, onScreen), b = await left(stored, offScreen);
         return (paths: shapeDifferences(a, b), open: a, stored: b);
       }))!;
+
+      if (name == 'insertText on a canvas') {
+        final boxes = [for (final b in differences.open['boxes']! as List) b as Map];
+        final old = boxes.first, added = boxes.last;
+        expect((added['y'] as double) >= (old['y'] as double) + (old['height'] as double) || (added['x'] as double) >= (old['x'] as double) + (old['width'] as double), isTrue,
+            reason: 'the new box stands on the one that was there: $boxes');
+      }
 
       final known = knownDifferences[name] ?? const <String>{};
       expect(differences.paths, known,
