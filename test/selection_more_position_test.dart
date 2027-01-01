@@ -58,14 +58,23 @@ void main() {
 
       final more = find.byKey(const ValueKey('selection-more'));
       expect(more, findsOneWidget);
-      final moreRect = tester.getRect(more);
+      final pill = find.byType(SelectionPill);
+      final collapsedSize = tester.getSize(pill);
+      expect(find.byTooltip('Simplify'), findsNothing);
       await tester.tap(more);
       await tester.pumpAndSettle();
 
-      final simplify = find.text('Simplify');
+      // Expanded inline to the side inside the same pill (same height/flow, wider)
+      final simplify = find.descendant(of: pill, matching: find.byTooltip('Simplify'));
       expect(simplify, findsOneWidget);
-      final menuRect = tester.getRect(simplify);
-      expect((menuRect.left - moreRect.left).abs(), lessThan(220));
+      final expandedSize = tester.getSize(pill);
+      expect(expandedSize.width, greaterThan(collapsedSize.width));
+      expect(expandedSize.height, closeTo(collapsedSize.height, 1.0));
+
+      // Tapping again collapses smoothly back
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Simplify'), findsNothing);
       debugDefaultTargetPlatformOverride = null;
     });
   }
