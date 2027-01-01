@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 
 // The home-screen widgets: "New note", "Quick capture" and today's to-dos. The Flutter side (lib/home_widgets/widget_data.dart) writes the
-// to-dos as JSON into the App Group's defaults; every tap is a notation:// link the app handles (lib/navigation_requests.dart).
+// to-dos as JSON into the App Group's defaults; every tap is a notation:// link the app handles (lib/navigation/navigation_requests.dart).
 // The App Group is group.io.github.nfa04.notation: it must be the same in the Runner and in this extension.
 
 private let appGroup = "group.io.github.nfa04.notation"

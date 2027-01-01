@@ -18,7 +18,7 @@ import java.util.Locale
 
 // The home-screen widgets and the quick-settings tile. They never open the database: the Flutter side writes today's to-dos as a small
 // JSON text (lib/home_widgets/widget_data.dart) that is kept here in the preferences. Every tap is a notation://widget/... (or
-// notation://capture) link that the app handles (lib/navigation_requests.dart, parseLaunchAction).
+// notation://capture) link that the app handles (lib/navigation/navigation_requests.dart, parseLaunchAction).
 object WidgetStore {
     private const val PREFS = "notation_home_widgets"
     private const val KEY = "tasks"
