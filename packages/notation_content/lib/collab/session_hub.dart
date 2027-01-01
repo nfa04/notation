@@ -93,6 +93,9 @@ abstract class SessionHub {
   void flushLocal();
   void flushAny();
 
+  /// Flushes again in a moment if a picture was left out because its file was not loaded ([Replica.picturesHeld]).
+  void retryHeldPictures();
+
   /// The host gives changes to the guests (see [CollabSession.protocolVersion]).
   Future<void> relayOps(Object? ops, {SessionPeer? from});
 

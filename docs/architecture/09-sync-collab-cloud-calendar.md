@@ -243,6 +243,8 @@ classDiagram
     Replica *-- TextCrdt
 ```
 
+**Pictures that cannot be read yet.** In a browser a picture's file may not be loaded. `Replica.localChanges` and `Replica.state` then send nothing of it (never an image without its bytes, never a deletion) and set `picturesHeld`; `CollabSession.retryHeldPictures` flushes again a second later. A picture that was already announced when `state` could not read it (a guest joining) is marked and sent again by the next `localChanges` with the same version, so who has it ignores it. A blind relay snapshot is not uploaded while a picture is held.
+
 ### Live Session Join, `TextCrdt`, `WetInk` & Host Succession
 
 ```mermaid

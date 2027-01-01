@@ -10,6 +10,7 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/models/page_background.dart';
 import 'package:notes/models/pdf_models.dart';
 import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/util/not_loaded.dart';
 import '../support/temp_dir.dart';
 
 DrawingStroke line(double y, {int points = 6}) =>
@@ -165,6 +166,29 @@ void main() {
     a.note.textBoxes[3]!.clear();
     b.takeAll(a.changes());
     expect(b.note.textBoxes[3], isEmpty);
+  });
+
+  test('a picture whose file is not loaded is neither new nor gone, and never goes without its bytes', () {
+    final a = Device('a', dir), b = Device('b', dir);
+    final file = File('${dir.path}/pic.png')..writeAsBytesSync([5, 6, 7, 8]);
+    a.note.images[0] = [ImageItem(id: 'img', path: file.path, position: const Offset(10, 20), size: const Size(50, 60))];
+    Never loading(String path) => throw ContentNotLoadedError(path);
+
+    expect(a.replica.localChanges(a.note, readImage: loading).where((o) => o.kind == ElementKind.image), isEmpty);
+    expect(a.replica.picturesHeld, isTrue);
+    final first = a.changes().singleWhere((o) => o.kind == ElementKind.image);
+    expect(first.data['bytes'], isNotNull);
+    expect(a.replica.picturesHeld, isFalse);
+
+    // known to the others, and not loaded when somebody new asks for the whole note
+    expect(a.replica.state(a.note, readImage: loading).where((o) => o.kind == ElementKind.image), isEmpty);
+    expect(a.replica.picturesHeld, isTrue);
+    expect(a.replica.localChanges(a.note, readImage: loading), isEmpty, reason: 'not sent, and not taken for deleted');
+    final again = a.changes().singleWhere((o) => o.kind == ElementKind.image);
+    expect((again.version.clock, again.data['bytes']), (first.version.clock, first.data['bytes']));
+    expect(a.changes(), isEmpty);
+    expect(b.take(again), isTrue);
+    expect(b.take(again), isFalse, reason: 'who has it ignores it');
   });
 
   test('a picture comes with its bytes the first time, and later moves are small', () {

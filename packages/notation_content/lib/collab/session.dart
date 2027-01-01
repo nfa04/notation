@@ -534,6 +534,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
     final binding = holder.binding;
     if (_state != SessionState.live || binding == null) return;
     final ops = replica.localChanges(binding.note(), readImage: imageReader);
+    retryHeldPictures();
     if (ops.isEmpty) return;
     for (final o in ops) {
       if (o.kind == ElementKind.stroke) wet.finished(o.id); // (the line goes as it is now: its wet form is not needed any more)
@@ -565,7 +566,17 @@ class CollabSession extends ChangeNotifier implements SessionHub {
     final note = holder.headless;
     if (note == null) return;
     final ops = replica.localChanges(note, readImage: imageReader);
+    retryHeldPictures();
     if (ops.isNotEmpty) _sendOwn(ops);
+  }
+
+  Timer? _heldPictures;
+
+  /// Looks again in a moment when a picture was left out of what was just sent because its file was not loaded yet.
+  @override
+  void retryHeldPictures() {
+    if (!replica.picturesHeld || (_heldPictures?.isActive ?? false)) return;
+    _heldPictures = Timer(const Duration(seconds: 1), flushAny);
   }
 
   /// The host gives changes ([ops], as they are sent; from the guest [from], or made here) to the guests: to those of an older version
@@ -611,6 +622,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
     if (_state == SessionState.ended) return;
     _endReason = reason;
     _debounce?.cancel();
+    _heldPictures?.cancel();
     lanes.stop();
     heartbeat.stopAll();
     successors.stop();
@@ -653,6 +665,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
     successors.budget?.removeListener(successors.reportVeto);
     warm.check(); // (nothing is wanted of a disposed session: closes the links to and from successors)
     _debounce?.cancel();
+    _heldPictures?.cancel();
     lanes.dispose();
     heartbeat.stopAll();
     holder.dispose();

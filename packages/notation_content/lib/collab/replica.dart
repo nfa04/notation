@@ -19,6 +19,7 @@ import '../models/ink_link.dart';
 import '../models/stroke_label.dart';
 import '../models/layers.dart';
 import '../models/page_background.dart';
+import '../util/not_loaded.dart';
 import '../models/page_format.dart';
 import '../models/pdf_models.dart';
 import '../models/rich_text.dart';
@@ -126,6 +127,9 @@ class _Known {
   bool deleted;
   int generation;
   int fingerprint;
+
+  /// A picture that was announced without its bytes because they could not be read then: it goes out again once they can.
+  bool unsent = false;
 
   /// Where a box is and how it looks, part by part (see [Replica._boxParts]): what each part was as of the last time it was sent or taken
   /// in, and the version of the change that last made it different. Each part is changed on its own: somebody who only types, or moves
@@ -838,17 +842,49 @@ class Replica {
 
   // ---- finding what changed here
 
+  /// Set when the last [localChanges] or [state] left out a picture whose file is not loaded ([ContentNotLoadedError]): it is to be
+  /// called again in a moment.
+  bool picturesHeld = false;
+
   /// The changes the person here made to [note] since the last call: new elements, changed ones,
   /// and deleted ones. [readImage] reads a picture's bytes (sent along the first time).
   List<CollabOp> localChanges(NoteData note, {ImageReader? readImage}) {
     final ops = <CollabOp>[];
     final seen = <String>{};
+    picturesHeld = false;
 
     void check(ElementKind kind, String id, int fingerprint, Map<String, Object?> Function() data, {TextCrdt? crdt, Map<String, int>? parts}) {
       final key = _key(kind, id);
       seen.add(key);
       final known = _known[key];
-      if (known != null && !known.deleted && known.fingerprint == fingerprint && !known.dirty && !(crdt?.hasChanges ?? false)) return;
+      final unchanged = known != null && !known.deleted && known.fingerprint == fingerprint && !known.dirty && !(crdt?.hasChanges ?? false);
+      if (unchanged && !known.unsent) return;
+      // the picture itself goes along the first time, and when it could not then
+      ImageItem? picture;
+      Uint8List? bytes;
+      if (kind == ElementKind.image && (known == null || known.deleted || known.unsent)) {
+        picture = _findImage(note, id)!;
+        try {
+          bytes = (readImage ?? _readFile)(picture.path);
+        } on ContentNotLoadedError {
+          picturesHeld = true;
+          return; // (nothing about it goes out without it: the next call tries again)
+        }
+      }
+      Map<String, Object?> withPicture(Map<String, Object?> d) {
+        if (bytes != null) {
+          d['bytes'] = base64Encode(bytes);
+          d['ext'] = _extension(picture!.path);
+        }
+        return d;
+      }
+
+      if (unchanged) {
+        // (the same change as was announced: whoever has it ignores this one, whoever does not takes it)
+        known.unsent = false;
+        ops.add(CollabOp(kind, id, known.version, generation: known.generation, data: withPicture(data())));
+        return;
+      }
       final v = _tick();
       final d = data();
       final generation = known == null ? 0 : (known.deleted ? known.generation + 1 : known.generation);
@@ -868,15 +904,7 @@ class Replica {
           for (final e in parts.entries) e.key: !fresh && known.partSig[e.key] == e.value ? known.partVer[e.key] ?? v : v,
       };
       if (parts != null) d['gv'] = {for (final e in partVer.entries) e.key: e.value.toJson()};
-      if (kind == ElementKind.image && (known == null || known.deleted)) {
-        // the picture itself goes along the first time
-        final m = _findImage(note, id)!;
-        final bytes = (readImage ?? _readFile)(m.path);
-        if (bytes != null) {
-          d['bytes'] = base64Encode(bytes);
-          d['ext'] = _extension(m.path);
-        }
-      }
+      withPicture(d);
       _known[key] = _Known(v, false, fingerprint, generation)
         ..partSig = parts ?? const {}
         ..partVer = partVer;
@@ -926,6 +954,7 @@ class Replica {
     // what was there and is not now
     for (final e in _known.entries.toList()) {
       if (e.value.deleted || seen.contains(e.key)) continue;
+      e.value.unsent = false;
       final colon = e.key.indexOf(':');
       final kind = ElementKind.values.firstWhere((k) => k.name == e.key.substring(0, colon));
       if (kind == ElementKind.note) continue;
@@ -975,7 +1004,14 @@ class Replica {
       final key = _key(kind, id);
       final known = _known[key];
       if (known == null || known.deleted) return;
-      final d = data();
+      final Map<String, Object?> d;
+      try {
+        d = data();
+      } on ContentNotLoadedError {
+        known.unsent = true; // (localChanges sends it once it can be read)
+        picturesHeld = true;
+        return;
+      }
       final crdt = spans == null || !mergesTexts ? null : _texts[key];
       if (crdt != null) {
         d.addAll(_textPart(crdt, whole: true, consume: false));
