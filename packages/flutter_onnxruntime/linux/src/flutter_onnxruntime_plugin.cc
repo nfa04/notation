@@ -11,9 +11,12 @@
 #include <gtk/gtk.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
+#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <sstream>
 
 #include "ort_runtime.h"
 #include "session_manager.h"
@@ -79,6 +82,7 @@ static FlMethodResponse *get_available_providers(FlutterOnnxruntimePlugin *self,
 static FlMethodResponse *get_runtime_info();
 static FlMethodResponse *choose_runtime(FlValue *args);
 static FlMethodResponse *run_inference(FlutterOnnxruntimePlugin *self, FlValue *args);
+static FlMethodResponse *end_profiling(FlutterOnnxruntimePlugin *self, FlValue *args);
 static FlMethodResponse *close_session(FlutterOnnxruntimePlugin *self, FlValue *args);
 static FlMethodResponse *get_metadata(FlutterOnnxruntimePlugin *self, FlValue *args);
 static FlMethodResponse *get_input_info(FlutterOnnxruntimePlugin *self, FlValue *args);
@@ -222,7 +226,8 @@ static void flutter_onnxruntime_plugin_handle_method_call(FlutterOnnxruntimePlug
   FlValue *args = fl_method_call_get_args(method_call);
 
   // The long calls are not done here, on the thread of the screen (see Worker).
-  if (strcmp(method, "createSession") == 0 || strcmp(method, "runInference") == 0 || strcmp(method, "closeSession") == 0) {
+  if (strcmp(method, "createSession") == 0 || strcmp(method, "runInference") == 0 ||
+      strcmp(method, "endProfiling") == 0 || strcmp(method, "closeSession") == 0) {
     bool low = false, own = false;
     Worker *target = nullptr;
     if (strcmp(method, "createSession") == 0) {
@@ -269,6 +274,8 @@ static void flutter_onnxruntime_plugin_handle_method_call(FlutterOnnxruntimePlug
         }
       } else if (name == "runInference") {
         response = run_inference(self, args);
+      } else if (name == "endProfiling") {
+        response = end_profiling(self, args);
       } else {
         response = close_session(self, args);
       }
@@ -372,6 +379,15 @@ static FlMethodResponse *create_session(FlutterOnnxruntimePlugin *self, FlValue 
       } catch (const Ort::Exception &e) {
         return FL_METHOD_RESPONSE(fl_method_error_response_new("SESSION_OPTIONS_ERROR", e.what(), nullptr));
       }
+    }
+
+    // Enable ORT profiling when requested (see endProfiling)
+    auto profile_val = options_map.find("profile");
+    if (profile_val != options_map.end() && fl_value_get_type(profile_val->second) == FL_VALUE_TYPE_BOOL &&
+        fl_value_get_bool(profile_val->second)) {
+      const char *tmp = std::getenv("TMPDIR");
+      std::string prefix = (tmp != nullptr && tmp[0] != '\0' ? std::string(tmp) : std::string("/tmp")) + "/ort_profile";
+      session_options.EnableProfiling(prefix.c_str());
     }
 
     // The CPU memory arena is on by default in ONNX Runtime, so only an explicit false changes anything
@@ -717,6 +733,163 @@ static FlMethodResponse *run_inference(FlutterOnnxruntimePlugin *self, FlValue *
     return FL_METHOD_RESPONSE(fl_method_success_response_new(outputs_map));
   } catch (const Ort::Exception &e) {
     return FL_METHOD_RESPONSE(fl_method_error_response_new("INFERENCE_ERROR", e.what(), nullptr));
+  } catch (const std::exception &e) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new("PLUGIN_ERROR", e.what(), nullptr));
+  }
+}
+
+// Minimal JSON scanner for ORT profile arrays: sums `dur` (microseconds) and counts events per `args.provider`
+// for every object where `cat == "Node"` and `name` ends with `"_kernel_time"`.
+static std::string json_unescape_string(const std::string &s, size_t &i) {
+  std::string out;
+  if (i >= s.size() || s[i] != '"') return out;
+  ++i;
+  while (i < s.size()) {
+    char c = s[i++];
+    if (c == '"') break;
+    if (c == '\\' && i < s.size()) {
+      char e = s[i++];
+      if (e == '"' || e == '\\' || e == '/') out.push_back(e);
+      else if (e == 'b') out.push_back('\b');
+      else if (e == 'f') out.push_back('\f');
+      else if (e == 'n') out.push_back('\n');
+      else if (e == 'r') out.push_back('\r');
+      else if (e == 't') out.push_back('\t');
+      else out.push_back(e);
+    } else {
+      out.push_back(c);
+    }
+  }
+  return out;
+}
+
+static void json_skip_ws(const std::string &s, size_t &i) {
+  while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n')) ++i;
+}
+
+static void json_skip_value(const std::string &s, size_t &i) {
+  json_skip_ws(s, i);
+  if (i >= s.size()) return;
+  if (s[i] == '"') {
+    (void)json_unescape_string(s, i);
+  } else if (s[i] == '{' || s[i] == '[') {
+    char open = s[i++], close = open == '{' ? '}' : ']';
+    int depth = 1;
+    while (i < s.size() && depth > 0) {
+      if (s[i] == '"') (void)json_unescape_string(s, i);
+      else if (s[i] == open) { ++depth; ++i; }
+      else if (s[i] == close) { --depth; ++i; }
+      else ++i;
+    }
+  } else {
+    while (i < s.size() && s[i] != ',' && s[i] != '}' && s[i] != ']') ++i;
+  }
+}
+
+static double json_parse_number(const std::string &s, size_t &i) {
+  json_skip_ws(s, i);
+  size_t start = i;
+  while (i < s.size() && (std::isdigit(static_cast<unsigned char>(s[i])) || s[i] == '-' || s[i] == '+' ||
+                          s[i] == '.' || s[i] == 'e' || s[i] == 'E')) ++i;
+  if (i == start) return 0.0;
+  try {
+    return std::stod(s.substr(start, i - start));
+  } catch (...) {
+    return 0.0;
+  }
+}
+
+static std::map<std::string, std::pair<double, int>> parse_ort_profile_json(const std::string &json) {
+  std::map<std::string, std::pair<double, int>> totals;
+  size_t i = json.find('[');
+  if (i == std::string::npos) return totals;
+  ++i;
+  while (i < json.size()) {
+    json_skip_ws(json, i);
+    if (i >= json.size() || json[i] == ']') break;
+    if (json[i] == ',') { ++i; continue; }
+    if (json[i] != '{') { json_skip_value(json, i); continue; }
+    ++i;
+    std::string cat, name, provider;
+    double dur = 0.0;
+    while (i < json.size()) {
+      json_skip_ws(json, i);
+      if (i >= json.size() || json[i] == '}') { if (i < json.size()) ++i; break; }
+      if (json[i] == ',') { ++i; continue; }
+      if (json[i] != '"') { json_skip_value(json, i); continue; }
+      std::string key = json_unescape_string(json, i);
+      json_skip_ws(json, i);
+      if (i < json.size() && json[i] == ':') ++i;
+      json_skip_ws(json, i);
+      if (key == "cat" && i < json.size() && json[i] == '"') {
+        cat = json_unescape_string(json, i);
+      } else if (key == "name" && i < json.size() && json[i] == '"') {
+        name = json_unescape_string(json, i);
+      } else if (key == "dur") {
+        dur = json_parse_number(json, i);
+      } else if (key == "args" && i < json.size() && json[i] == '{') {
+        ++i;
+        while (i < json.size()) {
+          json_skip_ws(json, i);
+          if (i >= json.size() || json[i] == '}') { if (i < json.size()) ++i; break; }
+          if (json[i] == ',') { ++i; continue; }
+          if (json[i] != '"') { json_skip_value(json, i); continue; }
+          std::string akey = json_unescape_string(json, i);
+          json_skip_ws(json, i);
+          if (i < json.size() && json[i] == ':') ++i;
+          json_skip_ws(json, i);
+          if (akey == "provider" && i < json.size() && json[i] == '"') {
+            provider = json_unescape_string(json, i);
+          } else {
+            json_skip_value(json, i);
+          }
+        }
+      } else {
+        json_skip_value(json, i);
+      }
+    }
+    static const std::string suffix = "_kernel_time";
+    if (cat == "Node" && !provider.empty() && name.size() >= suffix.size() &&
+        name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
+      auto &entry = totals[provider];
+      entry.first += dur / 1000.0;
+      entry.second += 1;
+    }
+  }
+  return totals;
+}
+
+static FlMethodResponse *end_profiling(FlutterOnnxruntimePlugin *self, FlValue *args) {
+  FlValue *session_id_value = args == nullptr ? nullptr : fl_value_lookup_string(args, "sessionId");
+  if (session_id_value == nullptr || fl_value_get_type(session_id_value) != FL_VALUE_TYPE_STRING) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new("INVALID_SESSION", "Invalid session ID", nullptr));
+  }
+  const char *session_id = fl_value_get_string(session_id_value);
+  if (!self->session_manager->hasSession(session_id)) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new("INVALID_SESSION", "Session not found", nullptr));
+  }
+  try {
+    std::string path = self->session_manager->endProfiling(session_id);
+    std::map<std::string, std::pair<double, int>> totals;
+    if (!path.empty()) {
+      std::ifstream in(path);
+      if (in) {
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        totals = parse_ort_profile_json(ss.str());
+      }
+      std::remove(path.c_str());
+    }
+    g_autoptr(FlValue) result = fl_value_new_map();
+    for (const auto &entry : totals) {
+      FlValue *item = fl_value_new_map();
+      fl_value_set_string_take(item, "ms", fl_value_new_float(entry.second.first));
+      fl_value_set_string_take(item, "kernels", fl_value_new_int(entry.second.second));
+      fl_value_set_string_take(result, entry.first.c_str(), item);
+    }
+    return FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+  } catch (const Ort::Exception &e) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new("ORT_ERROR", e.what(), nullptr));
   } catch (const std::exception &e) {
     return FL_METHOD_RESPONSE(fl_method_error_response_new("PLUGIN_ERROR", e.what(), nullptr));
   }
