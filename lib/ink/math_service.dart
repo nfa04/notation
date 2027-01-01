@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../llm/accelerator_plans.dart';
 import '../llm/model_files.dart';
-import '../llm/onnx_session.dart' show onnxNeedsFixedShapes, onnxPrefersFp16Files;
+import '../llm/onnx_session.dart' show onnxNeedsFixedShapes, onnxTextellerPrefersFp16;
 import '../models/brush.dart';
 import '../models/canvas_models.dart';
 import 'ink_image.dart';
@@ -37,11 +37,11 @@ enum TellerWeights {
   const TellerWeights(this.file, this.megabytes);
 
   /// What this device starts with when nobody chose: the 16-bit encoder where the accelerator in use runs it well
-  /// ([onnxPrefersFp16Files]: CoreML on Apple devices, an AMD or NVIDIA runtime pack on Linux), else the 8-bit one (the processor, a
-  /// phone, a browser). [prefersFp16] stands in for that in tests.
+  /// ([onnxTextellerPrefersFp16]: CoreML on Apple devices, or an AMD, NVIDIA, or Intel OpenVINO runtime pack on Linux), else the
+  /// 8-bit one (the processor, a phone, a browser). [prefersFp16] stands in for that in tests.
   static Future<TellerWeights> deviceDefault({Future<bool> Function()? prefersFp16}) async {
     if (kIsWeb) return standard;
-    return await (prefersFp16 ?? onnxPrefersFp16Files)() ? gpu : standard;
+    return await (prefersFp16 ?? onnxTextellerPrefersFp16)() ? gpu : standard;
   }
 }
 

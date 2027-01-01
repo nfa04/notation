@@ -85,6 +85,7 @@ import '../lookup_panel.dart';
 import '../panel_controller.dart';
 import '../plot_dialog.dart';
 import '../quotes_panel.dart';
+import '../selection_actions.dart';
 import '../selection_card_actions.dart' show SelectionHelp;
 import '../translate_dialog.dart';
 
@@ -1190,12 +1191,12 @@ class EditorReferenceCoordinator {
         );
     return [
       if (isLookupTerm(selected)) ...[
-        item('Search the web', LookupSource.web),
-        item('Wikipedia', LookupSource.wikipedia),
+        item(tr('Search the web'), LookupSource.web),
+        item(tr('Wikipedia'), LookupSource.wikipedia),
       ],
-      if (isTranslatable(selected)) item('Translate', LookupSource.translate),
+      if (isTranslatable(selected)) item(tr('Translate'), LookupSource.translate),
       // (one word: what else to say for it)
-      if (selected != null && RegExp(r'^\p{L}[\p{L}\-]{1,40}$', unicode: true).hasMatch(selected.trim())) item('Synonyms', LookupSource.synonyms),
+      if (selected != null && RegExp(r'^\p{L}[\p{L}\-]{1,40}$', unicode: true).hasMatch(selected.trim())) item(tr('Synonyms'), LookupSource.synonyms),
     ];
   }
 
@@ -1215,7 +1216,7 @@ class EditorReferenceCoordinator {
     if (ai == null || !ai.canSummarize || !hasWords(selected) || !worthSummarizing(selected)) return const [];
     return [
       ContextMenuButtonItem(
-        label: 'Summarise',
+        label: tr('Summarise'),
         onPressed: () {
           hide();
           unawaited(_host.helpWith(
@@ -1281,7 +1282,7 @@ class EditorReferenceCoordinator {
         items.insert(
           0,
           ContextMenuButtonItem(
-            label: 'Calculate',
+            label: tr('Calculate'),
             onPressed: () {
               state.hide();
               // the dialog takes the focus, which would drop the highlight
@@ -1311,16 +1312,16 @@ class EditorReferenceCoordinator {
         );
       }
       // (the synonyms come after the tools of the extensions, which are looked for here by name)
-      final synonyms = lookups.where((i) => i.label == 'Synonyms');
+      final synonyms = lookups.where((i) => i.label == tr('Synonyms'));
       items.insertAll(0, [
         ...shared,
-        ...lookups.where((i) => i.label != 'Synonyms'),
+        ...lookups.where((i) => i.label != tr('Synonyms')),
         ...summaries,
         ..._host.extensionItems(controller, selection, state.hide),
         ...synonyms,
       ]);
     }
-    final menu = AdaptiveTextSelectionToolbar.buttonItems(anchors: state.anchors, buttonItems: items);
+    final menu = selectionPillMenu(state.context, state.anchors, items);
     return state.scaled ? menuAtScreenSize(state.context, menu) : menu;
   }
 

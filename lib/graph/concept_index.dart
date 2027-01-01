@@ -116,7 +116,7 @@ Future<ConceptData> _buildApart(List<ConceptMention> mentions, List<ConceptRelat
 ConceptData buildConceptData(List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers, {bool real = true, List<ConceptWrong> wrong = const []}) {
   final like = real ? const ConceptThresholds() : ConceptThresholds.lexical;
   // (nothing is asked from here: no pair has to be found by its vectors)
-  final merged = mergeConcepts(mentions, answers: answers, thresholds: ConceptThresholds(homonymFloor: like.homonymFloor, likelyFloor: 2, containedFloor: 2));
+  final merged = mergeConcepts(mentions, answers: answers, said: relations, thresholds: ConceptThresholds(homonymFloor: like.homonymFloor, likelyFloor: 2, containedFloor: 2));
   final at = {for (final (i, c) in merged.concepts.indexed) conceptNodeId(c.key): i};
   final concepts = <IndexedConcept>[
     for (final c in merged.concepts)

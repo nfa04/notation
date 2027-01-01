@@ -8,6 +8,8 @@ import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/selection_more.dart';
+
 TextEditingValue at(String text, int offset) =>
     TextEditingValue(text: text, selection: TextSelection.collapsed(offset: offset));
 
@@ -112,7 +114,7 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Calculate'));
+    await tapSelectionMenu(tester, 'Calculate');
     await tester.pumpAndSettle();
     expect(find.text('Solution'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('add-solution')));

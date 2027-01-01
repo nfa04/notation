@@ -12,6 +12,7 @@ import 'package:notes/data/settings_repository.dart';
 import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:notes/sync/caldav_service.dart' show SecretStore;
+import 'package:notes/util/request_meter.dart';
 import 'package:notes/util/user_message.dart' show AiServiceError;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -656,6 +657,131 @@ void main() {
       expect(cancel.cutOff, isFalse);
       expect(sent, hasLength(2));
       expect(sent[1].body['max_tokens'], 2198);
+    });
+  });
+
+  group('a prompt that thinking adds nothing to', () {
+    const plain = AiPrompt(system: 'S', user: 'List.', noThinking: true);
+    String chunk(Map<String, Object?> delta, String finish) => 'data: ${jsonEncode({'choices': [{'delta': delta, 'finish_reason': finish}]})}\n\ndata: [DONE]\n\n';
+    final thought = chunk({'reasoning_content': 'Let me see...'}, 'length');
+    Stream<String> refused(String level) => Stream.error(refusal('The service answered 400: reasoning_effort "$level" is not supported by this model.', status: 400));
+    List<Object?> efforts() => [for (final s in sent) s.body['reasoning_effort']];
+
+    /// Takes the levels in [takes] and refuses the others. Told nothing, it thinks its whole answer length away unless there is room.
+    Future<OpenAiProvider> thinker([Set<String> takes = const {'none', 'low'}]) async {
+      final p = make((_, body) {
+        final request = jsonDecode(body) as Map;
+        final level = request['reasoning_effort'] as String?;
+        if (level == null) return Stream.value((request['max_tokens'] as int) < 1000 ? thought : sse(['Answer.']));
+        return takes.contains(level) ? Stream.value(sse(['Answer.'])) : refused(level);
+      });
+      await p.save(const OpenAiConfig(baseUrl: 'http://localhost:11434/v1', model: 'qwen'), '');
+      return p;
+    }
+
+    test('once the model is seen thinking it is asked for little, at once and from then on, each request counted once', () async {
+      final p = await thinker();
+      var counted = 0;
+      final cancel = AiCancel();
+      expect(await meteringRequests(() async => counted++, () => p.complete(plain, maxTokens: 100, cancel: cancel)), 'Answer.');
+      expect(cancel.cutOff, isFalse);
+      expect(efforts(), [null, 'low']);
+      expect(sent[1].body['max_tokens'], 2148);
+      expect(counted, 2);
+      expect(await meteringRequests(() async => counted++, () => p.complete(plain)), 'Answer.');
+      expect(efforts(), [null, 'low', 'low']);
+      expect(counted, 3);
+    });
+
+    test('an empty answer that was all thought, streamed or as one document, is asked for again', () async {
+      for (final first in [
+        chunk({'reasoning': 'hm'}, 'stop'),
+        jsonEncode({'choices': [{'message': {'content': ''}, 'finish_reason': 'stop'}], 'usage': {'completion_tokens_details': {'reasoning_tokens': 90}}}),
+        jsonEncode({'choices': [{'message': {'content': ''}, 'finish_reason': 'length'}]}),
+      ]) {
+        final p = make((call, _) => Stream.value(call == 1 ? first : sse(['Answer.'])));
+        await p.save(const OpenAiConfig(baseUrl: 'http://localhost:11434/v1', model: 'qwen'), '');
+        expect(await p.complete(plain), 'Answer.', reason: first);
+        expect(efforts(), [null, 'low'], reason: first);
+      }
+    });
+
+    test('a model that thinks at length in spite of "low" is asked for "none"', () async {
+      // all thought under "low": asked again
+      final p = make((call, _) => Stream.value(call < 3 ? thought : sse(['Answer.'])));
+      await p.save(const OpenAiConfig(baseUrl: 'http://localhost:11434/v1', model: 'qwen'), '');
+      expect(await p.complete(plain), 'Answer.');
+      expect(efforts(), [null, 'low', 'none']);
+      await p.complete(plain);
+      expect(efforts().skip(3), ['none']);
+      // long thinking and an answer: it is kept, and "none" asked from the next request on
+      for (final long in [
+        sse(['<think>${'x' * 7000}</think>Answer.']),
+        'data: ${jsonEncode({'choices': [{'delta': {'reasoning': 'x' * 7000}}]})}\n\n${sse(['Answer.'])}',
+      ]) {
+        final q = make((call, _) => Stream.value(call == 2 ? long : call == 1 ? thought : sse(['Answer.'])));
+        await q.save(const OpenAiConfig(baseUrl: 'http://localhost:11434/v1', model: 'qwen'), '');
+        expect(await q.complete(plain), 'Answer.');
+        expect(await q.complete(plain), 'Answer.');
+        expect(efforts(), [null, 'low', 'none']);
+        await q.save(const OpenAiConfig(baseUrl: 'http://localhost:11434/v1', model: 'qwen'), '');
+        await q.complete(prompt);
+        await q.complete(plain);
+        expect(efforts().last, isNot('none'));
+      }
+    });
+
+    test('where "none" is refused "low" stays, also for a model that thinks at length', () async {
+      final p = make((call, body) {
+        final level = (jsonDecode(body) as Map)['reasoning_effort'];
+        if (level == 'none') return refused('none');
+        return Stream.value(call == 1 ? thought : sse(['<think>${'x' * 7000}</think>Answer.']));
+      });
+      await p.save(const OpenAiConfig(baseUrl: 'http://localhost:11434/v1', model: 'qwen'), '');
+      await p.complete(plain);
+      await p.complete(plain);
+      await p.complete(plain);
+      expect(efforts(), [null, 'low', 'none', 'low', 'low']);
+    });
+
+    test('where "low" is refused "none" is asked for, and that is remembered', () async {
+      final p = await thinker(const {'none'});
+      var counted = 0;
+      expect(await meteringRequests(() async => counted++, () => p.complete(plain)), 'Answer.');
+      expect(efforts(), [null, 'low', 'none']);
+      expect(counted, 3);
+      expect(await p.complete(plain), 'Answer.');
+      expect(efforts(), [null, 'low', 'none', 'none']);
+    });
+
+    test('where both are refused nothing is sent, and that is remembered until the service is saved again', () async {
+      final p = await thinker(const {});
+      expect(await p.complete(plain), 'Answer.');
+      expect(efforts(), [null, 'low', 'none', null]);
+      expect(await p.complete(plain), 'Answer.');
+      expect(efforts(), [null, 'low', 'none', null, null]);
+      await p.save(const OpenAiConfig(baseUrl: 'http://localhost:11434/v1', model: 'qwen'), '');
+      await p.complete(plain);
+      expect(efforts().skip(5), [null, 'low', 'none', null]);
+    });
+
+    test('nothing is sent without the flag, or to a model that does not think', () async {
+      final p = await thinker();
+      await p.complete(prompt);
+      await p.complete(prompt);
+      expect(efforts(), everyElement(isNull));
+      final quiet = make((_, _) => Stream.value(sse(['Answer.'])));
+      await quiet.save(const OpenAiConfig(baseUrl: 'http://localhost:11434/v1', model: 'llama'), '');
+      await quiet.complete(plain);
+      await quiet.complete(plain);
+      expect(efforts(), [null, null]);
+    });
+
+    test('the flag stays with the prompt in its copies', () {
+      expect(plain.withImages(const []).noThinking, isTrue);
+      expect(plain.withoutImages().noThinking, isTrue);
+      expect(AiTask.conceptMerge.template.fill(const {}, noThinking: true).noThinking, isTrue);
+      expect(prompt.noThinking, isFalse);
     });
   });
 

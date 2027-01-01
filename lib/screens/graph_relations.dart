@@ -43,7 +43,7 @@ String relationWords(ConceptRelation kind) => switch (kind) {
       ConceptRelation.usedFor => tr('used for'),
       ConceptRelation.contrastsWith => tr('contrasts with'),
       ConceptRelation.exampleOf => tr('example of'),
-      ConceptRelation.relatedTo => tr('related to'),
+      ConceptRelation.relatedTo || ConceptRelation.alsoCalled => tr('related to'), // (alsoCalled is never in a graph)
     };
 
 /// The heading over the other concepts of a relation, as the chosen concept sees it ([from]: it is what the relation is said of).
@@ -55,7 +55,7 @@ String relationHeading(ConceptRelation kind, bool from) => switch (kind) {
       ConceptRelation.usedFor => from ? tr('Used for') : tr('Uses'),
       ConceptRelation.contrastsWith => tr('Contrasts with'),
       ConceptRelation.exampleOf => from ? tr('Example of') : tr('Examples'),
-      ConceptRelation.relatedTo => tr('Related to'),
+      ConceptRelation.relatedTo || ConceptRelation.alsoCalled => tr('Related to'),
     };
 
 /// What is written on a line: at most two of its relations, then how many more.

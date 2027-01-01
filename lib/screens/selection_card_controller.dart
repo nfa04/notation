@@ -302,7 +302,7 @@ class SelectionCardController extends ChangeNotifier {
     var body = prompt.user;
     if (background.trim().isNotEmpty) body = '$body\n\n${AiTexts.aboutBackground.fill()}\n$background';
     if (images.isNotEmpty) body = '$body\n\n${AiTexts.selectionPicture.fill()}';
-    return AiPrompt(system: prompt.system, user: body, images: images, history: history);
+    return AiPrompt(system: prompt.system, user: body, noThinking: prompt.noThinking, images: images, history: history);
   }
 
   /// The answer to [prompt]; without the picture where the model turns out not to take one.
@@ -311,7 +311,7 @@ class SelectionCardController extends ChangeNotifier {
       return await ai!.generate(prompt, maxTokens: ai!.answerTokens, cancel: cancel, onPartial: partial);
     } on ImagesNotSupported {
       final plain = prompt.withoutImages();
-      return ai!.generate(AiPrompt(system: plain.system, user: plain.user.replaceAll('\n\n${AiTexts.selectionPicture.fill()}', ''), history: plain.history), maxTokens: ai!.answerTokens, cancel: cancel, onPartial: partial);
+      return ai!.generate(AiPrompt(system: plain.system, user: plain.user.replaceAll('\n\n${AiTexts.selectionPicture.fill()}', ''), history: plain.history, noThinking: plain.noThinking), maxTokens: ai!.answerTokens, cancel: cancel, onPartial: partial);
     }
   }
 
@@ -463,7 +463,7 @@ class SelectionCardController extends ChangeNotifier {
         final passage = reading.quote;
         return Future.value(translationPrompt(ai!.fit(passage), translateLanguages[language] ?? 'English'));
       case SelectionHelp.quiz:
-        return _prompt(AiTask.selectionQuizQuestion).then((p) => _asked.isEmpty ? p : AiPrompt(system: p.system, user: '${p.user}\n\n${AiTexts.selectionAgain.fill({'questions': _asked.join('\n')})}', images: p.images));
+        return _prompt(AiTask.selectionQuizQuestion).then((p) => _asked.isEmpty ? p : AiPrompt(system: p.system, user: '${p.user}\n\n${AiTexts.selectionAgain.fill({'questions': _asked.join('\n')})}', noThinking: p.noThinking, images: p.images));
       case SelectionHelp.hint:
         return _prompt(AiTask.selectionHint, values: {'question': AiTexts.selectionHintLevel.fill({'n': '${a.hints.length + 1}'})}, history: [
           for (final h in a.hints) ...[const AiTurn(true, '...'), AiTurn(false, h)],
@@ -613,7 +613,7 @@ class SelectionCardController extends ChangeNotifier {
     notifyListeners();
     try {
       var prompt = await _prompt(AiTask.selectionCardQuestion);
-      if (_suggested.isNotEmpty) prompt = AiPrompt(system: prompt.system, user: '${prompt.user}\n\n${AiTexts.selectionAgain.fill({'questions': _suggested.join('\n')})}', images: prompt.images);
+      if (_suggested.isNotEmpty) prompt = AiPrompt(system: prompt.system, user: '${prompt.user}\n\n${AiTexts.selectionAgain.fill({'questions': _suggested.join('\n')})}', noThinking: prompt.noThinking, images: prompt.images);
       final q = (await _generate(prompt, cancel, (_) {})).trim();
       if (!_disposed && !cancel.cancelled && q.isNotEmpty) {
         question = q;

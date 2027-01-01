@@ -116,16 +116,44 @@ measure it. None of the numbers in this section (shares, similarity bars) is tun
 (name, kind - concept, method, theorem, person, event, term -, a one-sentence definition, a quote) or a relation (from, one of *is a*,
 *part of*, *requires*, *causes*, *used for*, *contrasts with*, *example of*, *related to*, to, a quote). A window with nothing usable is
 asked again twice.
+An answer that reaches its limit is asked for once more with twice the room, and what is half written at its end is then left out.
+
+**Runaway answers** (`RunawayWatch`). A small model often goes on listing what it has listed until it reaches the limit. The answer is
+watched as it is written (`onPartial`): after 20 lines in a row that say nothing new (a concept with a name written before, the same
+relation between the same two, the same way round, or a line the parser makes nothing of that was written before) that one request is
+ended, by a cancel of its own and not the person's. The whole lines written until then are used, and the window is not asked again for
+more room. A provider that gives no text before the end answers as without this. The 20 comes from kept answers of five runs (a 4B and
+a larger model): whole answers have at most 3 such lines in a row, apart from three that were going round in circles themselves and lose
+nothing the quote check would keep by being ended. In the 4B run it ends all 16 answers that reached the limit, saves more than half of
+all the text written and loses no relation.
+
+A third kind of line gives **another name** of a concept, when the text itself says so.
 
 **The quote check** (`QuoteFinder`, `gateConcepts`). A line counts only when its quote is found in the window it came from: at least 75 %
 of its words, in order and close together (a quote of up to three words whole), a few wrong letters in a longer word allowed (misread
 handwriting). The place found gives the page. A relation is kept between two concepts of the note; an end that was not listed as a concept
-is made, without a definition, only when the quote names it.
+is made, without a definition, only when the quote names it. Another name is kept only when both names stand in the quote and words there
+say so (*also called*, *synonym*, a translation in brackets, and the like, in the five languages of the app; `concept_names.dart`;
+*known as* without *also* or *sometimes* does not count after *a X*, and a bare *or* never does; an abbreviation counts, and its plural is the same concept; after *such as* what is listed is a kind of what stands before it; a relative clause after *a X* names it only with *also* right after the pronoun); an *is a*
+whose quote says that becomes another name, as does any other relation where the words are sure and close. A line whose words give one end as another name of something they do not name, or say that the one is not the other (*contrasts with* aside), is left out, as is one between two forms of one word, one with a single letter or a running time at an end, and *requires* where *used for* says the same of the same two. The words decide some more: "is a special case (kind, type, variant, form, instance) of" makes any specific relation *is a*; with *example of*, what the quote gives as the example (after "such as", "for example" ...) is turned round or left out; nothing *is a* mere "concept" or a whole field (it may be part of one); a bound like `Θ(…` is notation, as a running time is, and a function like `BF(t)` is an example of nothing. *Related to* needs both names in its quote and no other relation between the two, and a note
+keeps at most as many of them as it has other relations (three at least), a concept at most three.
+
+**The second look.** Every kept relation that claims a direction (all but *related to* and *contrasts with*) is put to the model again:
+its quote, then a choice of the statement as it was read (always first), the same the other way round, for *part of* "is a kind of", for
+*is a* and *example of* "two names of the same thing", and "none of these". It stays, is turned round or becomes *is a*; "two names" and
+"none" drop it; with no answer it becomes *related to*. 10 relations go in one request, more where that would take more requests than the
+note has windows, so reading a note takes at most two requests for each of its windows (which is what the dialogs say and the background
+reading counts). If the request fails or is stopped, nothing of the note is kept.
+
+**After the look**, *part of* and *example of* keep their kind only if the quote has a word that says so beside the two names (*part*,
+*consists*, *step*, *Teil-*, *besteht*, *hat* ...; *example*, *such as*, *Beispiel* ...; in the five languages, `concept_names.dart`).
+Otherwise they become *related to*: under its limits, and before the other *related to* where a limit bites (`demoteUnsaid`).
 
 **Merging** (`concept_merge.dart`, pure and repeatable). Mentions are one concept by their name, without case, accents and punctuation; a
-plural joins its singular only where the singular is written too; an abbreviation written beside a name joins it. One name with
+plural joins its singular only where the singular is written too; an abbreviation written beside a name joins it, unless it stands for the last words only (*Production of adenosine triphosphate (ATP)*); what a note calls by
+another name joins it, unless the person said no. One name with
 definitions far apart (cosine below 0.35) is two concepts (a *kernel* twice). Names that differ but whose definitions are close (0.82, or
-0.65 when one name is inside the other) are put to the model as "are these the same?": at most 3 questions per concept, 20 per request, 10
+0.65 when one name is inside the other), both with a definition and never mentioned in one same note, are put to the model as "are these the same?": at most 3 questions per concept, 20 per request, 10
 requests a run, the closest first. The answers are kept, so a pair is asked once. Without a sentence model no name is split into two, and
 only names inside one another are asked about.
 

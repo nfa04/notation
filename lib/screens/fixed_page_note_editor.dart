@@ -1540,9 +1540,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// An end of the selected connector being pulled to another item (or let go): the line, which end, and how it was.
   ({DrawingStroke stroke, bool start, StrokeLink link, List<Offset> points})? _endGrab;
 
-  /// When a box was last grown from the side of another one (see [_growBoxFrom]).
-  DateTime? get _grewBoxAt => _boxes.grewAt;
-  set _grewBoxAt(DateTime? v) => _boxes.grewAt = v;
   Offset get _shapeStart => _drawTools.shapeStart;
   set _shapeStart(Offset v) => _drawTools.shapeStart = v;
 

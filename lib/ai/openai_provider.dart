@@ -194,8 +194,11 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   final Set<String> _noVision = {};
   final Set<String> _thinking = {};
 
-  /// Models that refuse to be told how much to think (Gemma at Google AI Studio).
-  final Set<String> _noEffort = {};
+  /// Models that refuse to think "low" (Gemma at Google AI Studio takes no level at all), and those that refuse "none".
+  final Set<String> _noEffort = {}, _noNone = {};
+
+  /// Models that think at length even when asked for "low": they are asked for "none".
+  final Set<String> _longThinkers = {};
 
   static bool _isCutOffReason(Object? reason) {
     if (reason is! String) return false;
@@ -265,6 +268,8 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     _noVision.remove('${clean.baseUrl}|${clean.model}');
     _thinking.remove('${clean.baseUrl}|${clean.model}');
     _noEffort.remove('${clean.baseUrl}|${clean.model}');
+    _noNone.remove('${clean.baseUrl}|${clean.model}');
+    _longThinkers.remove('${clean.baseUrl}|${clean.model}');
     notifyListeners();
     await _persist();
     await _writeKey(id, _keys[id]!);
@@ -552,7 +557,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       try {
         return await _ask(prompt, tools, limitName, maxTokens, onPartial, cancel);
       } on _Refused catch (e) {
-        if (e.status == 400 && RegExp(r'thinking.?(level|budget)|reasoning.?effort', caseSensitive: false).hasMatch(e.message) && _noEffort.add(_modelStamp)) {
+        final asked = e.asked;
+        if (asked != null && e.status == 400 && _refusesEffort(e.message, asked.gemini)) {
+          (asked.effort == 'none' ? _noNone : _noEffort).add(asked.stamp);
           attempt--; // asked again without it: not one of the tries after a 429
           continue;
         }
@@ -565,9 +572,31 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     }
   }
 
+  /// Whether a 400 is about the thinking level that was sent. Gemini names it; other services are many and word it in their own ways.
+  static bool _refusesEffort(String message, bool gemini) => gemini
+      ? RegExp(r'thinking.?(level|budget)|reasoning.?effort', caseSensitive: false).hasMatch(message)
+      : RegExp(r'reasoning|effort|think(ing)?\b', caseSensitive: false).hasMatch(message) && !message.contains('max_completion_tokens');
+
+  // Google AI Studio: Gemini thinks before it answers (unseen, and nothing comes meanwhile), so it is asked to think little
+  bool get _gemini => config.chatUrl.host == 'generativelanguage.googleapis.com';
+
+  /// The `reasoning_effort` that goes with [prompt]; null: none is sent. Other than to Gemini, only to a model that was seen thinking,
+  /// for an answer thinking adds little to: "low", or "none" for a model that thinks at length in spite of it; the other of the two
+  /// where one is refused, and nothing where both are.
+  String? _effortFor(AiPrompt prompt) {
+    final low = _noEffort.contains(_modelStamp) ? null : 'low';
+    if (_gemini) return low;
+    if (!prompt.noThinking || !_thinking.contains(_modelStamp)) return null;
+    final none = _noNone.contains(_modelStamp) ? null : 'none';
+    return _longThinkers.contains(_modelStamp) ? none ?? low : low ?? none;
+  }
+
   /// What Gemini may think on top of the answer: its thinking counts against the
   /// limit, and without room for it answers are cut short or empty.
   static const _geminiThinking = 2048;
+
+  /// More thinking than this (characters) in spite of "low" is at length. An estimate, not measured.
+  static const _longThinking = 6000;
 
   static Map<String, Object?> _userMessage(String text, List<AiImage> images) {
     if (images.isEmpty) return {'role': 'user', 'content': text};
@@ -614,14 +643,13 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     // (whoever counts the requests is told before each one, and may stop it by throwing. Here, before anything of the service or its key
     // is read: nothing may be waited for between reading them and sending, or the key of one service could go to the address of another)
     await aiRequestSending();
-    // Google AI Studio: Gemini thinks before it answers (unseen, and nothing comes meanwhile), so it is asked to think little
-    final gemini = config.chatUrl.host == 'generativelanguage.googleapis.com';
+    final gemini = _gemini, effort = _effortFor(prompt), stamp = _modelStamp;
     final withThinkingRoom = gemini || _thinking.contains(_modelStamp);
     final body = jsonEncode({
       'model': config.model,
       'stream': true,
       limitName: withThinkingRoom ? maxTokens + _geminiThinking : maxTokens,
-      if (gemini && !_noEffort.contains(_modelStamp)) 'reasoning_effort': 'low',
+      'reasoning_effort': ?effort,
       'messages': _messages(prompt),
       if (tools.isNotEmpty)
         'tools': [
@@ -645,18 +673,20 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     final other = StringBuffer(); // an answer that is not a stream: one JSON document
     var pending = '';
     var sawThinking = false;
+    var reasoned = 0; // characters of thinking in the reasoning field
     var hitLimit = false;
     Object? streamError;
     // the calls come in pieces (a name, then the arguments bit by bit), by their place in the list
     final pieces = <int, ({String id, StringBuffer name, StringBuffer args, Object? extra})>{};
 
-    bool hasReasoningText(Map? map) {
-      if (map == null) return false;
+    // (some services send the same text under two names: the longest counts)
+    int reasoningLength(Map? map) {
+      var longest = 0;
       for (final key in const ['reasoning', 'reasoning_content', 'thought']) {
-        final v = map[key];
-        if (v is String && v.isNotEmpty) return true;
+        final v = map?[key];
+        if (v is String && v.length > longest) longest = v.length;
       }
-      return false;
+      return longest;
     }
 
     bool hasReasoningTokens(Map<String, dynamic> json) {
@@ -696,7 +726,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
           hitLimit = true;
           cancel?.cutOff = true;
         }
-        if (hasReasoningText(delta)) sawThinking = true;
+        final thought = reasoningLength(delta);
+        reasoned += thought;
+        if (thought > 0) sawThinking = true;
         final piece = delta?['content'];
         if (piece is String && piece.isNotEmpty) {
           if (piece.contains(_thoughtOpens)) sawThinking = true;
@@ -716,11 +748,14 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         pending = lines.removeLast();
         lines.map((l) => l.trimRight()).where((l) => l.isNotEmpty).forEach(line);
       }
-    } on _Refused catch (e) {
-      if (!e.badCall) rethrow;
-      streamError = e.error;
     } on DioException catch (e) {
       throw _Refused(tr('Could not reach {host}: {error}', {'host': config.chatUrl.host, 'error': e.message ?? e.error ?? e.type.name}));
+    } on _Refused catch (e) {
+      if (!e.badCall) {
+        if (effort != null) e.asked = (effort: effort, stamp: stamp, gemini: gemini);
+        rethrow;
+      }
+      streamError = e.error;
     }
     if (pending.trim().isNotEmpty) line(pending.trim());
 
@@ -735,7 +770,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
           cancel?.cutOff = true;
         }
         final message = choice['message'] as Map;
-        if (hasReasoningText(message)) sawThinking = true;
+        final thought = reasoningLength(message);
+        reasoned += thought;
+        if (thought > 0) sawThinking = true;
         final content = message['content'];
         if (content is String) {
           if (content.contains(_thoughtOpens)) sawThinking = true;
@@ -760,14 +797,25 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       // (what was written until then is kept, as an answer that can be gone on with)
       if (visible.isEmpty || tools.isNotEmpty && calls.isNotEmpty) {
         final e = streamError, status = e is Map ? int.tryParse('${e['status_code'] ?? e['status'] ?? e['code']}') ?? 500 : 500;
-        throw _Refused(_explain(status, jsonEncode({'error': e})), status: status, retryAfter: status == 429 ? _retryAfter(null, jsonEncode({'error': e})) : null);
+        throw _Refused(_explain(status, jsonEncode({'error': e})), status: status, retryAfter: status == 429 ? _retryAfter(null, jsonEncode({'error': e})) : null)
+          ..asked = effort == null ? null : (effort: effort, stamp: stamp, gemini: gemini);
       }
       cancel?.cutOff = true;
       return AiToolReply(visible);
     }
     if (hitLimit && visible.isEmpty && calls.isEmpty) sawThinking = true;
     if (sawThinking) _thinking.add(_modelStamp);
-    if (!withThinkingRoom && hitLimit && _thinking.contains(_modelStamp) && !(cancel?.cancelled ?? false)) {
+    final cancelled = cancel?.cancelled ?? false;
+    final allThought = sawThinking && visible.isEmpty && calls.isEmpty;
+    // (the <think> part of the text is what is not shown of it)
+    final thought = reasoned + text.length - _withoutThinking(text.toString()).length;
+    final little = !gemini && prompt.noThinking;
+    if (little && !cancelled && effort == 'low' && (allThought || thought > _longThinking)) _longThinkers.add(stamp);
+    // Asked again: an answer cut short before there was room for the thinking, and one that was all thinking where the model can now
+    // be asked to think less (it was not known to think when the request went out, or it thought on in spite of "low").
+    final next = _effortFor(prompt);
+    final again = little && allThought && next != null && next != effort && (effort == null || next == 'none');
+    if ((again || (!withThinkingRoom && hitLimit && _thinking.contains(_modelStamp))) && !cancelled) {
       cancel?.cutOff = false;
       return _ask(prompt, tools, limitName, maxTokens, onPartial, cancel);
     }
@@ -910,6 +958,10 @@ class _Refused implements Exception {
   /// The error as the service wrote it, when it can be read.
   final Object? error;
   bool get badCall => OpenAiProvider._isBadCall(error);
+
+  /// The `reasoning_effort` the refused request carried, and for which model and address.
+  ({String effort, String stamp, bool gemini})? asked;
+
   _Refused(this.message, {this.status, this.retryAfter, this.error});
   @override
   String toString() => message;

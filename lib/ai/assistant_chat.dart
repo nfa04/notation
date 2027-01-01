@@ -1161,6 +1161,7 @@ class AssistantChat extends ChangeNotifier {
         system: prompt.system,
         user: prompt.user,
         exact: prompt.exact,
+        noThinking: prompt.noThinking,
         history: [
           for (final t in prompt.history)
             t.images.isEmpty ? t : AiTurn(t.fromUser, t.text, calls: t.calls, resultOf: t.resultOf),
@@ -1241,6 +1242,7 @@ class AssistantChat extends ChangeNotifier {
         system: sent.system,
         history: [...sent.history, AiTurn(true, sent.user, images: sent.images), AiTurn(false, _webRead ? _webUnmarked(before) : before)],
         user: AiTexts.continueAnswer.fill(),
+        noThinking: sent.noThinking,
       );
       String more;
       try {
@@ -1258,7 +1260,7 @@ class AssistantChat extends ChangeNotifier {
       answer.text = _joined(before, _webRead ? _webRenumbered(more, answer.webNumbers) : more);
       answer.cutOff = cancel.cutOff && !cancel.cancelled && !tagged;
       // (asked again from here, the whole of it is the answer)
-      answer.prompt = AiPrompt(system: sent.system, history: sent.history, user: sent.user, images: sent.images);
+      answer.prompt = AiPrompt(system: sent.system, history: sent.history, user: sent.user, noThinking: sent.noThinking, images: sent.images);
     } catch (e) {
       answer.text = before;
       answer.cutOff = true;

@@ -21,6 +21,7 @@ import 'package:notes/style/app_theme.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/temp_dir.dart';
 import 'close_editor.dart';
+import 'support/selection_more.dart';
 
 /// A provider that answers with a fixed text, growing it word by word.
 class _FakeProvider extends ChangeNotifier implements TextModelProvider {
@@ -795,9 +796,11 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    expect(find.text('Summarise'), findsNothing);
-    expect(find.text('Explain'), findsOneWidget); // these work on any selection
-    expect(find.text('Ask about this'), findsOneWidget);
+    await openSelectionMenuMore(tester);
+    expect(selectionMenuItem('Translate'), findsOneWidget); // ("More" is open)
+    expect(selectionMenuItem('Summarise'), findsNothing);
+    expect(selectionMenuItem('Explain'), findsOneWidget); // these work on any selection
+    expect(selectionMenuItem('Ask about this'), findsOneWidget);
     field.hideToolbar();
     await tester.pumpAndSettle();
 
@@ -806,8 +809,7 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    expect(find.text('Summarise'), findsOneWidget);
-    await tester.tap(find.text('Summarise'));
+    await tapSelectionMenu(tester, 'Summarise');
     await tester.pumpAndSettle();
     expect(provider.prompts.single.user, contains('The cat sat on the mat.'));
     await tester.tap(find.byKey(const ValueKey('card-add')));
@@ -842,9 +844,11 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    expect(find.text('Summarise'), findsNothing);
-    expect(find.text('Explain'), findsNothing);
-    expect(find.text('Ask about this'), findsNothing);
+    await openSelectionMenuMore(tester);
+    expect(selectionMenuItem('Translate'), findsOneWidget); // ("More" is open)
+    expect(selectionMenuItem('Summarise'), findsNothing);
+    expect(selectionMenuItem('Explain'), findsNothing);
+    expect(selectionMenuItem('Ask about this'), findsNothing);
   });
 }
 

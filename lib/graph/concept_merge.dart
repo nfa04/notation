@@ -183,10 +183,45 @@ Map<String, Set<String>> _index(Iterable<ConceptAnswer> answers, bool same) {
 
 bool _answered(Map<String, Set<String>> index, Iterable<String> a, Set<String> b) => a.any((x) => index[x]?.any(b.contains) ?? false);
 
-/// Concepts joined by the kept "same" answers. The largest comes first and is what the others are compared with: one joins only on
+/// The concepts that a note says go by each other's names ([said], its `alsoCalled` rows), as pairs of names like those of answers.
+/// Of two concepts that share a name, the one the note mentions is meant.
+void _saidSame(List<Concept> concepts, List<ConceptRelationRow> said, Map<String, Set<String>> same) {
+  final there = <(String, String), List<(Concept, int?)>>{};
+  for (final c in concepts) {
+    for (final m in c.mentions) {
+      final short = m.acronym;
+      for (final name in {m.norm, if (short != null) conceptNorm(short)}) {
+        (there[(m.noteId, name)] ??= []).add((c, m.page));
+      }
+    }
+  }
+  Concept? meant(ConceptRelationRow row, String end) {
+    final norm = conceptNorm(splitAcronym(end).base);
+    var found = there[(row.noteId, norm)];
+    for (final s in singularCandidates(norm)) {
+      found ??= there[(row.noteId, s)];
+    }
+    return found == null ? null : (found.where((f) => f.$2 == row.page).firstOrNull ?? found.first).$1;
+  }
+
+  for (final row in said) {
+    if (row.kind != ConceptRelation.alsoCalled) continue;
+    final a = meant(row, row.from), b = meant(row, row.to);
+    if (a == null || b == null || identical(a, b)) continue;
+    for (final x in _ids(a)) {
+      for (final y in _ids(b)) {
+        (same[x] ??= {}).add(y);
+        (same[y] ??= {}).add(x);
+      }
+    }
+  }
+}
+
+/// Concepts joined by the kept "same" answers and by what a note says. The largest comes first and is what the others are compared with: one joins only on
 /// an answer about that main concept (not about something that has joined it), and never when a "different" stands between them.
-List<Concept> _join(List<Concept> concepts, List<ConceptAnswer> answers) {
+List<Concept> _join(List<Concept> concepts, List<ConceptAnswer> answers, List<ConceptRelationRow> said) {
   final same = _index(answers, true), different = _index(answers, false);
+  _saidSame(concepts, said, same);
   if (same.isEmpty) return concepts;
   final order = [...concepts]..sort((a, b) => a.mentions.length != b.mentions.length ? b.mentions.length - a.mentions.length : a.key.compareTo(b.key));
   final mains = <Concept>[];
@@ -280,8 +315,12 @@ List<ConceptPair> _questions(List<Concept> concepts, List<ConceptAnswer> answers
   final different = _index(answers, false);
   final vectors = [for (final c in concepts) _unit(c.vector)];
   final found = <int, double>{}; // i * length + j -> similarity
+  // (two names that stand in one note are two things, as two entries of a list are: only the note itself can say they are one. And a
+  // name without a definition shows nothing to decide by)
+  final notes = [for (final c in concepts) {for (final m in c.mentions) m.noteId}];
   void consider(int i, int j, double floor) {
     if (i == j) return;
+    if (concepts[i].definition.isEmpty || concepts[j].definition.isEmpty || notes[i].any(notes[j].contains)) return;
     final a = math.min(i, j), b = math.max(i, j);
     final similarity = _cosine(vectors[a], vectors[b]);
     if (similarity == null || similarity < floor) return;
@@ -327,8 +366,9 @@ List<ConceptPair> _questions(List<Concept> concepts, List<ConceptAnswer> answers
 }
 
 /// The concepts of [mentions], in the order of their keys, and the pairs the model should be asked about. [answers] are what it
-/// (or the person) said before.
-MergedConcepts mergeConcepts(List<ConceptMention> mentions, {List<ConceptAnswer> answers = const [], ConceptThresholds thresholds = const ConceptThresholds()}) {
+/// (or the person) said before. [said] are the relations of the notes: of them the `alsoCalled` ones join concepts, as a kept yes does,
+/// unless a kept no stands against it. Whoever merges gives them, or the graph and the look-up would disagree.
+MergedConcepts mergeConcepts(List<ConceptMention> mentions, {List<ConceptAnswer> answers = const [], List<ConceptRelationRow> said = const [], ConceptThresholds thresholds = const ConceptThresholds()}) {
   final byNorm = <String, List<ConceptMention>>{};
   for (final m in [...mentions]..sort(_order)) {
     if (m.norm.isNotEmpty) (byNorm[m.norm] ??= []).add(m);
@@ -368,7 +408,7 @@ MergedConcepts mergeConcepts(List<ConceptMention> mentions, {List<ConceptAnswer>
       concepts.add(_concept(e.key, g, homonym: split.length > 1));
     }
   }
-  concepts = _join(concepts, answers)..sort((a, b) => a.key.compareTo(b.key));
+  concepts = _join(concepts, answers, said)..sort((a, b) => a.key.compareTo(b.key));
   return (concepts: concepts, questions: _questions(concepts, answers, thresholds));
 }
 
@@ -378,7 +418,7 @@ String _described(Concept c) => c.definition.isNotEmpty ? '${c.name}: ${c.defini
 /// [parseConceptAnswers].
 AiPrompt conceptQuestionsPrompt(List<ConceptPair> pairs) => AiTask.conceptMerge.template.fill(
     {'pairs': [for (final (i, p) in pairs.indexed) '${i + 1}.\nA) ${_described(p.a)}\nB) ${_described(p.b)}'].join('\n\n')},
-    format: AiTexts.conceptMergeFormat.fill(), exact: true);
+    format: AiTexts.conceptMergeFormat.fill(), exact: true, noThinking: true);
 
 final _answerLine = RegExp(r'^\|?\s*(?:[-*•]\s*)?(?:\d+[.)]\s+(?=\d))?(\d+)\s*[.):]?\s*[|:\-–]?\s*(yes|no)\b', caseSensitive: false);
 
