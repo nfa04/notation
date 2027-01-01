@@ -618,7 +618,7 @@ final _uses = <_Use>[
   }),
   _Use('answer-below', ['Write the answers to the exam questions on page 3 below them.'], (w, a) async {
     final p = (await w.pages()).where((p) => p.startsWith('2:')).join();
-    return [if (!p.contains('Why does a cell burst in pure water?')) 'the questions are gone: $p', ..._says(p, [['protein'], ['osmosis', 'enters', 'flows', 'moves']]), ...await _untouched(w, but: {w.cell})];
+    return [if (!p.contains('Why does a cell burst in pure water?')) 'the questions are gone: $p', ..._says(p, [['protein'], ['osmo', 'enter', 'flow', 'moves', 'rush']]), ...await _untouched(w, but: {w.cell})];
   }),
   _Use('sum-on-top', ['Put a one-sentence summary at the very top of page 1.'], (w, a) async {
     final p = ((await w.pages()).firstOrNull ?? '').replaceFirst('0:', ''), at = p.indexOf('A cell is the smallest unit');

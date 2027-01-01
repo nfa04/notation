@@ -102,6 +102,17 @@ void main() {
     }
   });
 
+  test('how many were asked for, and which task is meant', () {
+    expect(countAsked('Add three tasks: read, print, and email.'), (count: 3, tool: 'tasks.add'));
+    expect(countAsked('Erstelle zwei Erinnerungen: eine um 8, eine um 9'), (count: 2, tool: 'reminders.add'));
+    expect(countAsked('Add a task to read 3 chapters'), isNull);
+    expect(countAsked('Add these tasks: a, b'), isNull);
+    const tasks = {'1': 'Hand in lab report', '2': 'Buy milk', '3': 'Read the lab rules'};
+    expect(titleMeant('Call the task about the lab report "Hand in lab report 2" and take its date away.', tasks), '1');
+    expect(titleMeant('Tick off the milk', tasks), isNull);
+    expect(titleMeant('Hak "Auto waschen" ab', tasks), isNull);
+  });
+
   test('words typed in a hurry', () {
     expect(mended('mkae a taks: cal the dentits tomorow'), 'make a task: cal the dentits tomorow');
     expect(mended('Put it in my calender and set a remindr'), 'Put it in my calendar and set a reminder');

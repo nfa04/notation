@@ -168,6 +168,31 @@ bool asksForDue(String request, String answer) =>
 
 final _dayNamed = RegExp('\\b(?:${_weekdays.join('|')}|today|tonight|tomorrow|next week|heute|morgen|ubermorgen|uebermorgen|aujourd hui|demain|hoy|manana|oggi|domani|dopodomani)\\b');
 
+/// How many tasks or reminders [request] says that it wants ("Add three tasks: ...") and the tool that makes one; null when it names no number.
+({int count, String tool})? countAsked(String request) {
+  const numbers = {'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'zwei': 2, 'drei': 3, 'vier': 4, 'funf': 5, 'sechs': 6, 'deux': 2, 'trois': 3, 'quatre': 4, 'cinq': 5, 'dos': 2, 'tres': 3, 'cuatro': 4, 'cinco': 5, 'due': 2, 'tre': 3, 'quattro': 4, 'cinque': 5};
+  final m = RegExp(r'\b(?:add|make|create|set|put in|erstell\w*|mach\w*|leg\w*|ajoute\w*|cree\w*|anade\w*|crea\w*|aggiung\w*) (?:me |mir |moi |up )?(?:these |those |diese )?(\d|[a-z]+) (?:new |neue |other |more )?(?:(tasks|to ?dos|aufgaben|taches|tareas|attivita)|(reminders|erinnerungen|rappels|recordatorios|promemoria))\b').firstMatch(plainWords(request));
+  final count = m == null ? null : int.tryParse(m[1]!) ?? numbers[m[1]!];
+  return count == null || count < 2 ? null : (count: count, tool: m![2] != null ? 'tasks.add' : 'reminders.add');
+}
+
+/// The one of [titles] (by id) that [request] speaks of: the only one with the most words of it, and at least two of them or all it has;
+/// null when none stands out.
+String? titleMeant(String request, Map<String, String> titles) {
+  // (small words are in every title: they tell nothing)
+  Set<String> words(String text) => plainWords(text).split(' ').where((w) => w.length > 2 && !const {'the', 'and', 'for', 'with', 'about', 'from', 'der', 'die', 'das', 'und', 'mit', 'von', 'les', 'des', 'las', 'los', 'del', 'task', 'aufgabe'}.contains(w)).toSet();
+  final said = words(request);
+  String? best;
+  var most = 0, twice = false;
+  for (final e in titles.entries) {
+    final own = words(e.value), same = own.intersection(said).length;
+    if (same == 0 || same < 2 && same < own.length) continue;
+    if (same == most) twice = true;
+    if (same > most) (best, most, twice) = (e.key, same, false);
+  }
+  return twice ? null : best;
+}
+
 /// The last day to look at in the calendar when a model looks at [from] to [to] for [request]: a month on when it takes a single day that
 /// nobody named ("When is the dentist?" and today), [to] otherwise.
 String daysToLook(String request, String from, String to) {

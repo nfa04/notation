@@ -614,6 +614,28 @@ extension _Rounds on AssistantChat {
           continue;
         }
       }
+      // (three tasks were asked for, and the answer comes after the first; or the star is off the wrong note and not on the right one)
+      if (calls.isEmpty && directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds) {
+        final asked = countAsked(request);
+        List<AgentStep> made(String tool) => [for (final s in answer.steps) if (s.tool?.name == tool && s.state == AgentStepState.done) s];
+        final stars = [for (final s in answer.steps) if (s.tool?.name == 'notes.favorite') s];
+        final done = asked == null ? const <AgentStep>[] : made(asked.tool);
+        final refused = asked != null && answer.steps.any((s) => s.tool?.name == asked.tool && s.state != AgentStepState.done);
+        final open = asked != null && !refused && done.isNotEmpty && done.length < asked.count
+            ? 'the user asked for ${asked.count}, and only ${done.length} ${done.length == 1 ? 'was' : 'were'} made (${done.map((s) => '"${s.args['title'] ?? s.args['text']}"').join(', ')}): the other ${asked.count - done.length} with ${asked.tool}; a day is not needed'
+            : stars.isNotEmpty && meansOther(request) && stars.every((s) => s.args['on'] == false)
+                ? 'the star on the note the user means now (notes.favorite with "on": true)${made('notes.favorite').isEmpty ? ', and the star off the one that got it before (notes.list shows which has one)' : ''}'
+                : '';
+        if (open.isNotEmpty) {
+          reminded = true;
+          if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+          if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+          user = AiTexts.stillOpen.fill({'what': open});
+          userImages = [];
+          answer.text = '';
+          continue;
+        }
+      }
       // (more than one thing was asked for, and one of them was forgotten)
       if (calls.isEmpty && directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && !split.text.trim().endsWith('?')) {
         final names = {for (final t in all) t.name};
@@ -1464,7 +1486,7 @@ extension _Rounds on AssistantChat {
       if (tool.changesNote) await agent.beforeChange?.call(action.summary);
       step.tried = true;
       _webTurn?.ran(tool, call.args, scoping?.here ?? openNote);
-      final String result;
+      String result;
       try {
         if (tool is MakerTool) {
           await saveOpenNote?.call();
@@ -1494,6 +1516,11 @@ extension _Rounds on AssistantChat {
       // (something that needed leave changed something: the lists on screen are to show it)
       if (permission != null && !(turn.readOnly || permission == ExtensionPermission.noteRead || permission == ExtensionPermission.notesReadAll)) onChanged?.call();
       if (tool.name == 'reminders.list') _reminders = result;
+      // (the new name of a task is taken for the one it has, and no such task is found)
+      if (tool.name == 'tasks.list' && !turn.readOnly && turn.directly) {
+        final titles = {for (final m in RegExp(r'^- id (\S+): "(.*)"', multiLine: true).allMatches(result)) m[1]!: m[2]!};
+        if (titleMeant(turn.request, titles) case final id?) result += '\n(The user speaks of "${titles[id]}", id $id. Another name they give is the one it is to have from now on.)';
+      }
       if (tool.name == 'notes.create') {
         step.madeNote = RegExp(r'\(id (.+)\)\.$').firstMatch(result)?[1];
         final made = step.madeNote;

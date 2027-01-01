@@ -306,6 +306,25 @@ void main() {
     expect(api.did, ['trash b']);
   });
 
+  test('three tasks were asked for and one was made: the others are made too, also when the answer ends with a question', () async {
+    final (chat, api, model) = _chat([
+      _c('tasks.add', {'title': 'Read chapter 4'}),
+      const AiToolReply('I added the tasks. Would you like a day for the lab sheet?'),
+      _c('tasks.add', {'title': 'Print the lab sheet'}),
+      _c('tasks.add', {'title': 'Email Mr Keller'}),
+      const AiToolReply('All three are on your list.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Add three tasks: read chapter 4, print the lab sheet, and email Mr Keller.'));
+    expect(model.prompts[2].user, allOf(contains('only 1 was made'), contains('Read chapter 4')));
+    expect(api.did, hasLength(3));
+  });
+
+  test('the task that is to get a new name is pointed out in the list', () async {
+    final (chat, _, model) = _chat([_c('tasks.list'), const AiToolReply('Which one?')]);
+    await _allowing(chat, () => chat.ask('Call the task to buy milk "Buy oat milk".'));
+    expect(model.prompts[1].history.map((t) => t.text).join() + model.prompts[1].user, contains('The user speaks of "Buy milk", id'));
+  });
+
   test('a task that is not there is not written into the note as ticked off', () async {
     final (chat, api, model) = _chat([_c('note.insertText', {'text': '- [x] Auto waschen'}), _c('tasks.list'), const AiToolReply('There is no such task; the nearest is "Buy milk".')]);
     await _allowing(chat, () => chat.ask('Hak die Aufgabe "Auto waschen" ab.'));
