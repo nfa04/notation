@@ -20,12 +20,9 @@ import '../extensions/extension_host.dart';
 import '../extensions/note_format.dart';
 import '../extensions/pdf_text.dart';
 import '../l10n/language.dart';
-import '../markdown/markdown_formatting.dart' show decideChanges;
 import '../models/authorship.dart';
 import '../models/canvas_models.dart';
-import '../models/image_item.dart';
-import '../models/page_background.dart';
-import '../models/page_format.dart';
+import 'note_writes.dart';
 
 /// The note was changed between reading and writing it.
 class _ChangedMeanwhile implements Exception {
@@ -148,7 +145,7 @@ class StoredNoteApi extends ExtensionApi {
               bottom = math.max(bottom, p.dy);
             }
           }
-          final box = TextBoxWidgetModel(id: 'mcp-${NoteRepository.newId()}', position: Offset(40, math.min(bottom + 16, 1050)), size: const Size(720, 0), initialText: text, fontSize: 14);
+          final box = TextBoxWidgetModel(id: 'mcp-${NoteRepository.newId()}', position: Offset(40, math.min(bottom + 16, 1050)), size: const Size(720, 0), initialText: text);
           await _putAiBox(page, box, text);
           return;
         }
@@ -223,14 +220,7 @@ class StoredNoteApi extends ExtensionApi {
   @override
   Future<int> resolveChanges({required bool accept}) => _changing(() async {
         final t = await _texts();
-        var settled = 0;
-        for (final text in t.texts) {
-          final edits = decideChanges(text.text, accept: accept);
-          if (edits.isEmpty) continue;
-          text.replaceRanges(edits);
-          settled += edits.length;
-        }
-        if (settled == 0) throw ExtensionError('The note has no tracked changes ({++put in++} or {--taken out--}).');
+        final settled = settleChanges(t.texts, accept: accept);
         await t.save();
         return settled;
       });
@@ -378,51 +368,16 @@ class StoredNoteApi extends ExtensionApi {
   Future<String> setupPage(Map<String, Object?> options) => _changing(() async {
         final n = await _load();
         if (n.pdfPath != null || n.pageFormat.isInfinite) throw ExtensionError('The paper of this note cannot be set up (it is a PDF or a canvas).');
-        final said = <String>[];
-        PageFormat? format;
-        bool? landscape;
-        PageBackground? background;
-        final paper = options['paper'];
-        if (paper != null) {
-          format = PageFormat.papers.where((f) => f.name == '$paper'.toLowerCase().trim()).firstOrNull ??
-              (throw ExtensionError('"paper" has to be one of: ${PageFormat.papers.map((f) => f.name).join(', ')}.'));
-        }
-        final orientation = options['orientation'];
-        if (orientation != null) {
-          if (orientation != 'portrait' && orientation != 'landscape') throw ExtensionError('"orientation" has to be portrait or landscape.');
-          landscape = orientation == 'landscape';
-        }
-        final back = options['background'];
-        if (back != null) {
-          background = PageBackground.values.where((b) => b.name == '$back'.toLowerCase().trim()).firstOrNull ??
-              (throw ExtensionError('"background" has to be one of: ${PageBackground.values.map((b) => b.name).join(', ')}.'));
-        }
-        final margins = options['margins'];
-        final units = <String, double>{};
-        if (margins != null) {
-          if (margins is! Map) throw ExtensionError('"margins" has to be {left, right, top, bottom} in millimetres.');
-          for (final entry in margins.entries) {
-            final side = entry.key, mm = entry.value;
-            if (!const ['left', 'right', 'top', 'bottom'].contains(side) || mm is! num || !mm.isFinite || mm < 0 || mm > 80) {
-              throw ExtensionError('"margins" has to be {left, right, top, bottom}, each a number of millimetres from 0 to 80.');
-            }
-            units[side as String] = mm * PageFormat.a4Units / 210;
-          }
-        }
-        if (format == null && landscape == null && background == null && units.isEmpty) throw ExtensionError('Say at least one of "paper", "orientation", "background" and "margins".');
-        if (format != null) n.pageFormat = format;
-        if (landscape != null) n.landscape = landscape;
-        if (background != null) n.background = background;
-        if (units['left'] != null) n.marginLeft = units['left']!;
-        if (units['right'] != null) n.marginRight = units['right']!;
-        if (units['top'] != null) n.marginTop = units['top']!;
-        if (units['bottom'] != null) n.marginBottom = units['bottom']!;
+        final setup = PageSetup.parse(options);
+        n.pageFormat = setup.format ?? n.pageFormat;
+        n.landscape = setup.landscape ?? n.landscape;
+        n.background = setup.background ?? n.background;
+        n.marginLeft = setup.margins['left'] ?? n.marginLeft;
+        n.marginRight = setup.margins['right'] ?? n.marginRight;
+        n.marginTop = setup.margins['top'] ?? n.marginTop;
+        n.marginBottom = setup.margins['bottom'] ?? n.marginBottom;
         await _save(n);
-        if (format != null) said.add('paper ${format.label}');
-        if (landscape != null) said.add(landscape ? 'landscape' : 'portrait');
-        if (background != null) said.add('${background.label} paper');
-        if (units.isNotEmpty) said.add('margins');
-        return said.join(', ');
+        return setup.said;
       });
 
   // ---- text boxes, pictures and drawing
@@ -450,54 +405,25 @@ class StoredNoteApi extends ExtensionApi {
     if (!n.layers.byId(baseLayerId).editable) throw ExtensionError('The layer in use is hidden or locked: nothing can be added to it.');
     final index = n.pageFormat.isInfinite && n.pdfPath == null ? 0 : _index(n, page);
     final id = 'mcp-${NoteRepository.newId()}';
-    final box = TextBoxWidgetModel(id: id, position: Offset(x ?? 40, y ?? 40), size: Size(width ?? 260, 0), initialText: text, fontSize: 14);
+    final box = TextBoxWidgetModel(id: id, position: Offset(x ?? 40, y ?? 40), size: Size(width ?? 260, 0), initialText: text);
     await _putAiBox(index, box, text);
     return id;
-  }
-
-  TextBoxWidgetModel _boxOf(NoteData n, String id) {
-    for (final boxes in n.textBoxes.values) {
-      for (final b in boxes) {
-        if (b.id == id) return b;
-      }
-    }
-    throw ExtensionError('There is no text box with the id "$id". textBoxes.list has the ids.');
   }
 
   @override
   Future<void> moveTextBox(String id, {int? page, double? x, double? y, double? width}) => _changing(() async {
         final n = await _load();
-        final box = _boxOf(n, id);
-        final to = page == null ? null : _index(n, page);
-        if (width != null) box.size = Size(width, box.size.height);
-        box.position = Offset(math.max(0, x ?? box.position.dx), math.max(0, y ?? box.position.dy));
-        if (to != null) {
-          for (final boxes in n.textBoxes.values) {
-            boxes.remove(box);
-          }
-          n.textBoxes.putIfAbsent(to, () => []).add(box);
-        }
+        final box = boxById(n.textBoxes, id);
+        placeBox(n.textBoxes, box, to: page == null ? null : _index(n, page), x: x, y: y, width: width);
         await _save(n);
       });
 
   @override
   Future<void> deleteTextBox(String id) => _changing(() async {
         final n = await _load();
-        final box = _boxOf(n, id);
-        for (final boxes in n.textBoxes.values) {
-          boxes.remove(box);
-        }
+        removeBox(n.textBoxes, boxById(n.textBoxes, id));
         await _save(n);
       });
-
-  ({int page, ImageItem image}) _imageOf(NoteData n, String id) {
-    for (final entry in n.images.entries) {
-      for (final m in entry.value) {
-        if (m.id == id) return (page: entry.key, image: m);
-      }
-    }
-    throw ExtensionError('There is no picture with the id "$id". images.list has the ids.');
-  }
 
   @override
   Future<List<Map<String, Object?>>> images() async {
@@ -512,25 +438,15 @@ class StoredNoteApi extends ExtensionApi {
   @override
   Future<void> moveImage(String id, {int? page, double? x, double? y, double? width}) => _changing(() async {
         final n = await _load();
-        final found = _imageOf(n, id);
-        final to = page == null ? null : _index(n, page);
-        final m = found.image;
-        if (width != null) {
-          final w = math.max(40.0, width);
-          m.size = Size(w, w / m.aspect);
-        }
-        m.position = Offset(math.max(0, x ?? m.position.dx), math.max(0, y ?? m.position.dy));
-        if (to != null && to != found.page) {
-          n.images[found.page]?.remove(m);
-          n.images.putIfAbsent(to, () => []).add(m);
-        }
+        final found = imageById(n.images, id);
+        placeImage(n.images, found, to: page == null ? null : _index(n, page), x: x, y: y, width: width);
         await _save(n);
       });
 
   @override
   Future<void> deleteImage(String id) => _changing(() async {
         final n = await _load();
-        final found = _imageOf(n, id);
+        final found = imageById(n.images, id);
         n.images[found.page]?.remove(found.image);
         await _save(n);
       });

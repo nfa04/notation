@@ -390,13 +390,12 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
   Future<T> _aiWrite<T>(Future<T> Function() change) async {
     final before = {for (final c in _agentTexts()) c: c.text};
     final id = NoteRepository.newId();
-    var said = '';
-    final result = await _noteSession.write(change, after: () {
-      if (!mounted) return false;
-      said = markOrigin([for (final c in _agentTexts()) (c, addedRanges(before[c] ?? '', c.text))], id);
-      return said.isNotEmpty;
-    });
+    final mark = _noteSession.begin();
+    final result = await change();
+    if (!mounted) return result;
+    final said = markOrigin([for (final c in _agentTexts()) (c, addedRanges(before[c] ?? '', c.text))], id);
     if (said.isEmpty) return result;
+    _noteSession.join(mark);
     final repository = widget.repository, noteId = widget.noteId, model = widget.ai?.provider?.id ?? '';
     unawaited(() async {
       await _saveNow();

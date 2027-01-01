@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 const _known = {
-  'lib/data/audio_repository.dart': 1, // not in a browser
   'lib/editor/canvas_arrange_ops.dart': 1, // a picture of the open note: the editor holds them loaded
   'lib/pdf/pdf_forms.dart': 1, // not in a browser
   'lib/web/web_files_web.dart': 1, // writes out a changed file, which is loaded

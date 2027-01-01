@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -279,11 +279,11 @@ class AudioRepository {
     final out = <String, RecordingTranscript>{};
     for (final a in sounds ?? await list(noteId)) {
       if (a.kind != AudioKind.recording) continue;
-      // (a few small files, most often none)
+      // (most often there is none, which is known at once; the few small files there are take their time, as in a browser they may have to
+      // be loaded first)
       final f = await _fileFor(_transcriptName(a.file));
       if (f == null || !f.existsSync()) continue;
-      // (on a disk they are read at once: a widget under test waits for ever for a read that takes a turn)
-      final t = RecordingTranscript.decode(kIsWeb ? await f.readAsBytes() : f.readAsBytesSync());
+      final t = await _readTranscript(f);
       if (t != null) out[a.id] = t;
     }
     return out;

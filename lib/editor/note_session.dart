@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import '../models/canvas_models.dart';
@@ -117,17 +116,17 @@ class NoteSession {
     return result;
   }
 
-  /// Does [change], a write that takes a while and may make several steps, and joins them into one with what [after] adds to it. When
-  /// [after] says nothing was written, the steps are left as they are.
-  Future<T> write<T>(Future<T> Function() change, {required bool Function() after}) async {
+  /// Before a write that takes a while and may make several steps: where the steps stand now, for [join].
+  int begin() {
     undo.flush();
-    final mark = undo.stack.mark;
-    final result = await change();
-    if (!after()) return result;
+    return undo.stack.mark;
+  }
+
+  /// After a write that added something: makes what was done since [mark] one step.
+  void join(int mark) {
     undo.record();
     _scheduleSave();
     undo.stack.joinSince(mark);
-    return result;
   }
 
   /// A change of the others in a live session: it is written, but not a step to take back.

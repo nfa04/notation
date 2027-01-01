@@ -50,7 +50,7 @@ class ImageItemWidget extends StatelessWidget {
   /// little bigger, does not decode it again.
   final double? pixelScale;
 
-  static const double minWidth = 40;
+  static const double minWidth = leastImageWidth;
 
   const ImageItemWidget({
     super.key,

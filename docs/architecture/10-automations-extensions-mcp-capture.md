@@ -165,6 +165,7 @@ sequenceDiagram
 - **Tools:** `mcpToolKinds` in `lib/mcp/mcp_notes.dart` sorts each into read, write or destructive; the [inventory](inventory.md#mcp-tools) lists them. `get_concept` is offered when there is concept data, `export_note` writes **only `'pdf'` and `'markdown'`**, and a tool missing from the table is treated as destructive.
 - **Resources & Prompts:** Paginated `notation://note/<id>` resources (50/page, unlocked & non-trashed only); template `notation://note/{id}`; 3 prompts (`summarise_note`, `quiz_me_on_note`, `find_related_notes`).
 - **Editor coordination:** Uses `navigation.editorOf(id)` (does not publish navigation requests). Open notes refuse `trash_note` and edit via `AgentEditable` (live undo + `VersionReason.assistantBefore/assistant`); closed notes use `StoredNoteApi` with `from: 'mcp'` origin tagging.
+- **Shared writes (`lib/mcp/note_writes.dart`):** moving and deleting text boxes and pictures (`placeBox`, `removeBox`, `placeImage`, `boxById`, `imageById`), settling tracked changes (`settleChanges`) and reading a page setup (`PageSetup.parse`) are one implementation for both.
 
 ---
 

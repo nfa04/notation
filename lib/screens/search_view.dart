@@ -796,7 +796,7 @@ class _SearchViewState extends State<SearchView> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text.verbatim(tr('Still indexing: {done} of {all} notes. Results may be missing.', {'done': indexing.done, 'all': indexing.all}),
-                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
         Reveal(open: _showFilters, child: _filterPanel()),
         if (r != null && !(r.total == 0 && _saidReading))

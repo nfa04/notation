@@ -43,7 +43,12 @@ void main() {
 
     final player = FakePlayer();
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: AudioPanel(noteId: id, audio: audio, player: player, canMakeReading: Future.value(false)))));
-    await settle();
+    // (the transcript is a file of its own, read in its own time; a spinner that turns until then never settles)
+    for (var i = 0; i < 100 && find.byKey(ValueKey('transcript-toggle-${rec.id}')).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
     expect(find.text('second line'), findsNothing);
     await tester.tap(find.byKey(ValueKey('transcript-toggle-${rec.id}')));
     await tester.pumpAndSettle();

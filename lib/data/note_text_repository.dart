@@ -332,7 +332,8 @@ class NoteTextRepository {
     final fill = _fill;
     if (fill.done) return;
     if (fill.running == null) {
-      final started = fill.started = Completer<void>();
+      // (sync: who waits goes on at once, before the first notes are written)
+      final started = fill.started = Completer<void>.sync();
       fill.running = _runFill(fill, started).whenComplete(() => fill.running = null);
     }
     await fill.started!.future;
@@ -354,10 +355,11 @@ class NoteTextRepository {
       final withRows = {for (final r in await _db.rawQuery('SELECT DISTINCT note_id FROM note_fts')) r['note_id'] as String};
       final entries = {for (final r in await _db.rawQuery('SELECT note_id, COUNT(*) AS n FROM note_search_rows GROUP BY note_id')) r['note_id'] as String: r['n'] as int};
       // (left to do: a note with no rows, and one of which a save between two batches has indexed only the places it changed, which an
-      // interrupted run would otherwise take for done. Rows without any entry are of a note indexed whole, before schema 95.)
+      // interrupted run would otherwise take for done. Rows without any entry are of a note indexed whole, before schema 95. Entries
+      // without rows are of a note without words, or of rows that were lost: it is cheap to look again.)
       final todo = [
         for (final id in live)
-          if (entries[id] != null ? entries[id]! < _indexed.length : !withRows.contains(id)) id,
+          if (!withRows.contains(id) || (entries[id] != null && entries[id]! < _indexed.length)) id,
       ];
       var next = 0;
       void tell() {
