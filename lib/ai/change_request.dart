@@ -59,6 +59,7 @@ String plainWords(String request) => _words(_plain(request)).join(' ');
 
 /// Whether [request] is the person asking to change or make something.
 bool asksForChange(String request) {
+  request = mended(request);
   // ("do it", "mach das": that goes on with something, and says nothing of its own)
   if (goesOn(request) || onlyHere(request)) return false;
   if (asksOfTheApp(request)) return true;
@@ -217,6 +218,22 @@ bool _asksMisspelt(String said) {
   final first = said.split(' ').first;
   return first.length > 3 && !const {'wheat', 'wham', 'whey', 'compared', 'comments', 'explains', 'explained'}.contains(first) && const ['what', 'which', 'where', 'when', 'explain', 'describe', 'translate', 'summarize', 'summarise', 'compare', 'warum', 'welche', 'welcher', 'welches', 'erklare', 'erklaere', 'ubersetze', 'pourquoi', 'explique', 'comment', 'explica', 'perche', 'spiega'].any((w) => w[0] == first[0] && _nearly(w, first));
 }
+
+const _appWords = ['make', 'create', 'delete', 'remove', 'task', 'tasks', 'remind', 'reminder', 'calendar', 'folder', 'aufgabe', 'aufgaben', 'erinnere', 'erinnerung', 'kalender', 'ordner', 'losche', 'rappelle', 'rappel', 'calendrier', 'dossier', 'tarea', 'recuerdame', 'calendario', 'carpeta', 'attivita', 'promemoria', 'cartella'];
+const _ownWords = {'reminded', 'folded', 'remover', 'reminds', 'removes', 'creates', 'deletes', 'tears', 'calendars', 'remainder', 'remainders', 'erinnern', 'erinnert', 'attivata'};
+
+/// [request] with the words for what the app does and has as they are written, where they were typed in a hurry ("mkae a taks"): two
+/// letters that changed places, or in a longer word one that is wrong, missing or too many.
+String mended(String request) => request.replaceAllMapped(RegExp(r'[A-Za-z\u00c0-\u024f]{4,}'), (m) {
+      final word = _plain(m[0]!).trim();
+      if (_appWords.contains(word) || _ownWords.contains(word)) return m[0]!;
+      for (final right in _appWords) {
+        if (word.startsWith(right) || right.startsWith(word) || !_nearly(word, right)) continue;
+        final swapped = word.length == right.length && (word.split('')..sort()).join() == (right.split('')..sort()).join();
+        if (swapped || right.length > 6 && word[0] == right[0]) return right;
+      }
+      return m[0]!;
+    });
 
 /// Whether [a] and [b] are the same but for one letter: another one, one too many or missing, or two that changed places.
 bool _nearly(String a, String b) {

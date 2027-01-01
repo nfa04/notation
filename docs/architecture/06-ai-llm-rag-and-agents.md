@@ -271,6 +271,7 @@ flowchart TD
 
 - `toLookUp`: a question about other notes (`asksOtherNotes`) or about plans, appointments and tasks (`asksOwnPlans`) is not answered with "not there" (`saysNotThere`) before a tool that knows it was used (`AiTexts.lookUp`). In the conversation about all notes this holds for every question. An answer that cites a passage stands unless it says outright that nothing was found ("no pencil" is then what the note says).
 - `toLookUp` also names `textBoxes.list` and `study.list` when a text box or an existing study plan is meant; a task to tick off is not written into the note as text; what was to be done for all notes (move and tag) is checked for each of them.
+- `mended`: the app's own words are understood when typed in a hurry ("mkae a taks"). `daysToLook`: a calendar question that names no day looks a month ahead when the model takes today only.
 - `notesThatFit`: a note is not put in the trash or written into while the words of the request fit the title of more than one ("my biology note"): the model is told to ask which, and its question stands.
 - `clockFor`: a request that depends on the time ("remind me in 20 minutes", "am I free now?") is given the time and the moment it means, worked out by the app, beside the next days (`daysAhead`). A time in the past is refused with the time it is now.
 - "At the start" of a page whose text is in text boxes is the start of its topmost text box (`topTextBox`), in the editor and through MCP.

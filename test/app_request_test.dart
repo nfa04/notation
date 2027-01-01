@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/app_request.dart';
+import 'package:notes/ai/change_request.dart';
 import 'package:notes/ai/note_agent.dart';
 
 void main() {
@@ -99,6 +100,23 @@ void main() {
     for (final q in ['Add a line to my note.', 'Add one line at the end of this note that says what I have to draw according to my Biology exercises note.', 'Add a line to my list: Golgi.', 'Add what my note Biology says about cells.']) {
       expect(writesIntoOther(q), isFalse, reason: q);
     }
+  });
+
+  test('words typed in a hurry', () {
+    expect(mended('mkae a taks: cal the dentits tomorow'), 'make a task: cal the dentits tomorow');
+    expect(mended('Put it in my calender and set a remindr'), 'Put it in my calendar and set a reminder');
+    for (final right in ['She reminded me of the talks', 'He deleted the folded masks', 'I made two tasks', 'Die Aufgaben im Kalender', 'the area under the curve', 'the calendars of 2026', 'The remainder is 3', 'Reverse the order', 'remote sensing', 'Ich kann mich nicht erinnern']) {
+      expect(mended(right), right);
+    }
+    expect(toolsNamedIn('mkae a taks: cal the dentits tomorow'), contains('tasks.list'), reason: 'tasks.add is at hand anyway');
+    expect(asksForChange('mkae a taks: cal the dentits tomorow'), isTrue);
+  });
+
+  test('a calendar question without a day looks at more than today', () {
+    expect(daysToLook('When is the dentist?', '2027-01-01', '2027-01-01'), '2027-01-31');
+    expect(daysToLook('What do I have today?', '2027-01-01', '2027-01-01'), '2027-01-01');
+    expect(daysToLook('What is on tomorrow?', '2027-01-02', '2027-01-02'), '2027-01-02');
+    expect(daysToLook('When is the dentist?', '2027-01-01', '2027-01-08'), '2027-01-08');
   });
 
   test('which notes a request may mean', () {

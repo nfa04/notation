@@ -1168,6 +1168,11 @@ extension _Rounds on AssistantChat {
       final wrong = movedToOtherDay(turn.request, call.args['text'], call.args['at'], _reminders, gone, DateTime.now());
       if (wrong.isNotEmpty && done.add('other day ${call.args['id'] ?? call.args['text']}')) return not(null, '${call.name}: not done. $wrong');
     }
+    // (a day nobody named: the one that was asked for may be another)
+    if (tool.name == 'calendar.events') {
+      final from = '${call.args['from']}', to = '${call.args['to']}', until = daysToLook(turn.request, from, to);
+      if (until != to) call = AgentCall(call.name, {...call.args, 'to': until}, id: call.id);
+    }
     // (a task is to be ticked off: a line in the note that says so does not do that)
     if (const {'note.insertText', 'note.replaceText', 'note.arrange'}.contains(tool.name) && aboutTaskThere(turn.request) && !namesNote(turn.request) && tools.any((t) => t.name == 'tasks.list') && done.add('task is no text')) {
       return not(null, '${call.name}: not done. The user means a task of their task list, not text in the note. Look at tasks.list and use tasks.complete or tasks.delete. When none of them is meant, change nothing, say that there is no such task, and name the ones that come nearest.');

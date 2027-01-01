@@ -4,7 +4,7 @@
 /// given to it. Nothing here allows anything: every tool keeps its own leave.
 library;
 
-import 'change_request.dart' show plainWords;
+import 'change_request.dart' show mended, plainWords;
 
 final _about = <(RegExp, List<String>)>[
   (
@@ -66,6 +66,7 @@ final _wholeNote = RegExp(r'\b(?:delet\w*|remov\w*|trash|restor\w*|bring\w*|back
 /// The tools [request] is about by its words, to be at hand without being asked for. [before]: the tools the last answer used; a short
 /// follow-up ("make that Friday") is about the same things.
 Set<String> toolsNamedIn(String request, {Iterable<String> before = const []}) {
+  request = mended(request);
   final said = plainWords(request);
   String family(String tool) => tool.substring(0, tool.indexOf('.') + 1);
   final last = {for (final b in before) if (b.contains('.')) family(b)};
@@ -166,6 +167,14 @@ bool asksForDue(String request, String answer) =>
     RegExp(r'\b(?:due|when|what day|which day|deadline|wann|fallig\w*|frist|bis wann|quand|echeance|cuando|fecha|quando|scadenza)\b').hasMatch(plainWords(answer));
 
 final _dayNamed = RegExp('\\b(?:${_weekdays.join('|')}|today|tonight|tomorrow|next week|heute|morgen|ubermorgen|uebermorgen|aujourd hui|demain|hoy|manana|oggi|domani|dopodomani)\\b');
+
+/// The last day to look at in the calendar when a model looks at [from] to [to] for [request]: a month on when it takes a single day that
+/// nobody named ("When is the dentist?" and today), [to] otherwise.
+String daysToLook(String request, String from, String to) {
+  final first = DateTime.tryParse(from);
+  if (first == null || from != to || mayMeanToday(request) || _dayNamed.hasMatch(plainWords(request))) return to;
+  return _isoDay(DateTime(first.year, first.month, first.day + 30));
+}
 
 /// Whether the day in [request] belongs to a task named before that of [title] ("read chapter 4 by tomorrow, print the lab sheet, and ...").
 bool dayOfAnother(String request, String title) {
