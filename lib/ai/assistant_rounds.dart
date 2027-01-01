@@ -400,6 +400,8 @@ extension _Rounds on AssistantChat {
     }
 
     for (var round = 0; round < rounds; round++) {
+      // (it was told to ask which note is meant: the question is its answer, and no reason to send it back to work)
+      if (done.contains('which note')) reminded = true;
       cancel.cutOff = false;
       roundImages.clear();
       status = tr('Thinking...');
@@ -772,6 +774,13 @@ extension _Rounds on AssistantChat {
           if (words.isNotEmpty && answer.steps.lastOrNull?.isNote == true) answer.steps = answer.steps.sublist(0, answer.steps.length - 1);
           return false;
         }
+        if (calls.skip(at).any((c) => const {'notes.trash', 'notes.addText', 'notes.replaceText'}.contains(c.name))) {
+          try {
+            _noteTitles = {for (final n in await agent.api.listNotes(limit: 2000)) '${n['id']}': '${n['title']}'};
+          } catch (_) {
+            _noteTitles = const {}; // (no notes to look through here)
+          }
+        }
         final turn = _Turn(tools, answer, done, readOnly: readOnly, directly: directly, openNote: !allNotes || openToo, beside: openToo, open: open, groupOf: groupOf, request: request);
         final together = _together(agent, turn, calls, at, most);
         if (together != null) {
@@ -1100,6 +1109,14 @@ extension _Rounds on AssistantChat {
     if (const {'note.moveToFolder', 'note.addTags'}.contains(tool.name) && asksOtherNotes(turn.request) && done.add('open note ${tool.name}')) {
       return not(null, '${call.name}: not done. This changes the OPEN note, and the user named another one: call ${tool.name == 'note.addTags' ? 'notes.tag' : 'notes.move'} with the id of that note. Only when the open note is the one that was meant, call this again.');
     }
+    if (const {'notes.trash', 'notes.addText', 'notes.replaceText'}.contains(tool.name) && !_justAsked) {
+      // (two notes fit what was said, and the model takes one of them, or one after the other: not before the user answered)
+      final fit = notesThatFit(turn.request, '${call.args['id']}', _noteTitles);
+      if (fit.length > 1) {
+        done.add('which note');
+        return not(null, '${call.name}: not done. More than one note fits what the user said: ${fit.take(6).map((t) => '"$t"').join(', ')}. Do not choose for them: name these notes and ask which one is meant, in the language of the user.${fit.toSet().length < fit.length ? ' Some have the same title: tell them apart by their folder and day, as notes.list gives them.' : ''}');
+      }
+    }
     if (const {'note.insertText', 'note.replaceText', 'note.deleteText', 'note.arrange'}.contains(tool.name) && turn.openNote && writesIntoOther(turn.request) && tools.any((t) => t.name == 'notes.addText')) {
       // (unless it is the open one that is named by its title)
       final open = plainWords(whereAmI?.call().title ?? '');
@@ -1139,7 +1156,7 @@ extension _Rounds on AssistantChat {
       if ('${call.args['due'] ?? ''}'.startsWith(DateTime.now().toIso8601String().substring(0, 10)) && !mayMeanToday(turn.request)) {
         // (asked for with that day once more: it is added without one, unless the person spoke of today earlier on)
         if (!done.add('due today ${call.args['title']}')) {
-          if (!messages.any((m) => m.fromUser && mayMeanToday(m.text))) call.args.remove('due');
+          if (!messages.any((m) => m.fromUser && mayMeanToday(m.text))) call = AgentCall(call.name, {...call.args}..remove('due'), id: call.id);
         } else {
           return not(null, '${call.name}: not done. The user did not say that "${call.args['title']}" is due today. Call this again without "due", or with the day they named for it.');
         }

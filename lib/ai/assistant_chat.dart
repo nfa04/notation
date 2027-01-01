@@ -1089,6 +1089,9 @@ class AssistantChat extends ChangeNotifier {
   /// What reminders.list gave last: a reminder that is moved keeps the day it has there.
   String _reminders = '';
 
+  /// The titles of the notes by their ids, as they were before the calls of a round that changes one of them.
+  Map<String, String> _noteTitles = const {};
+
   /// The names the ids have for the model in this conversation.
   final _ids = ShortIds();
 

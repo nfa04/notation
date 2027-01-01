@@ -295,6 +295,15 @@ void main() {
     expect(model.replies, isEmpty);
   });
 
+  test('two notes fit what was said: none is put in the trash before the user said which', () async {
+    final (chat, api, model) = _chat([_c('notes.trash', {'id': 'b'}), _c('notes.trash', {'id': 'a'}), const AiToolReply('Which one: Biology exercises or Cell biology?'), _c('notes.trash', {'id': 'b'}), const AiToolReply('Deleted.')]);
+    await _allowing(chat, () => chat.ask('Delete my biology note.'));
+    expect(api.did, isEmpty);
+    expect(model.prompts[1].history.map((t) => t.text).join() + model.prompts[1].user, contains('"Biology exercises", "Cell biology"'));
+    await _allowing(chat, () => chat.ask('The first one.'));
+    expect(api.did, ['trash b']);
+  });
+
   test('a day the user never gave is left out when the model insists on it, unless they spoke of today', () async {
     final today = DateTime.now().toIso8601String().substring(0, 10);
     var (chat, api, _) = _chat([_c('tasks.add', {'title': 'Print the sheet', 'due': today}), _c('tasks.add', {'title': 'Print the sheet', 'due': today}), const AiToolReply('Added.')]);

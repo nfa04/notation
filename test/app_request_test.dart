@@ -101,6 +101,17 @@ void main() {
     }
   });
 
+  test('which notes a request may mean', () {
+    const titles = {'a': 'Cell biology', 'b': 'Biology exercises', 'c': 'French Revolution', 'd': 'Cells', 'e': 'Week 3: Latin verbs', 'f': 'Week 4: Latin verbs'};
+    expect(notesThatFit('Delete my biology note.', 'b', titles), ['Biology exercises', 'Cell biology']);
+    expect(notesThatFit('Delete my note Biology exercises.', 'b', titles), ['Biology exercises']);
+    expect(notesThatFit('Delete both biology notes.', 'b', titles), isEmpty);
+    expect(notesThatFit('Delete my note about the French Revolution.', 'c', titles), ['French Revolution']);
+    expect(notesThatFit('Lösch die Notiz über Latin verbs.', 'e', titles), hasLength(2));
+    expect(notesThatFit('Delete the one of week 4 on Latin verbs.', 'f', titles), ['Week 4: Latin verbs']);
+    expect(notesThatFit('The second one.', 'a', titles), isEmpty);
+  });
+
   test('questions about other notes than the open one', () {
     for (final q in const [
       'What does my note about the French Revolution say about the king?', 'In welcher meiner Notizen steht, was ich abgeben muss?', 'Which of my notes mention a year, and which years?', 'Which note has the formula for entropy?',

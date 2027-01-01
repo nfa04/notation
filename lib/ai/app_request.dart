@@ -118,6 +118,21 @@ bool writesIntoOther(String request) {
   return RegExp(r'''(?:^|\s)(?:to|into|in|under|zu|ins?|unter|\u00e0|dans|a|en|nella|alla) (?:the end of |the top of )?(?:my|meine[rnm]?|ma|mi|mia) (?:(?:notes?|[Nn]otiz|nota) ["'\u201c\u201e\u00ab]?[A-Z\u00c0-\u00de]|(?:notes?|notiz|nota) (?:about|on|called|named|\u00fcber|zu|zum|zur|namens|sur|appel\u00e9e|sobre|llamada|su|sull\w*|chiamata)\b|(?!(?:open|current|whole|own|new|last|first|next) )(?:\w+ ){1,4}?note\b)''').hasMatch(request);
 }
 
+/// The titles of the notes that [request] may mean when a model takes the note [id] for it: more than one when the words it names that note
+/// by are in the title of another one as well ("my biology note", with "Cell biology" and "Biology exercises"). [titles] by id. Empty when
+/// the request says more than one, or nothing of a title.
+List<String> notesThatFit(String request, String id, Map<String, String> titles) {
+  final said = plainWords(request), own = titles[id];
+  if (own == null || meansAllNotes(request) || RegExp(r'\b(?:both|all|notes|notebooks|notizen|beide\w*|alle\w*|toutes|tous|deux|todas|ambas|tutt[ei]|entrambe)\b').hasMatch(said)) return const [];
+  const empty = {'note', 'notes', 'notiz', 'notizen', 'nota', 'the', 'and', 'for', 'with', 'about', 'from', 'der', 'die', 'das', 'und', 'mit', 'von', 'aus', 'les', 'des', 'las', 'los', 'del', 'old', 'new', 'my'};
+  final words = said.split(' ').where((w) => (w.length > 2 || int.tryParse(w) != null) && !empty.contains(w)).toSet();
+  Set<String> named(String title) => plainWords(title).split(' ').toSet().intersection(words);
+  final mine = named(own);
+  if (mine.isEmpty) return const [];
+  bool whole(String title) => ' $said '.contains(' ${plainWords(title)} ');
+  return [own, for (final e in titles.entries) if (e.key != id && named(e.value).containsAll(mine) && (whole(e.value) || !whole(own))) e.value];
+}
+
 /// What [request] asks about that the app knows and the text at hand does not, with the tools that look it up; null when there is
 /// nothing of the kind, or one of them was used already ([used]).
 ({String what, List<String> tools})? toLookUp(String request, Set<String> used) {

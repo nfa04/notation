@@ -587,7 +587,7 @@ void main() {
           const AiToolReply('Left it.'),
         ];
       final chat = chatWith(model, knowledge, api);
-      final done = chat.ask('Make a note that sums up the biology one and trash it');
+      final done = chat.ask('Make a note that sums up what I read last and trash that one');
       for (var i = 0; i < 50 && !chat.messages.last.steps.any((s) => s.state == AgentStepState.asking); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }

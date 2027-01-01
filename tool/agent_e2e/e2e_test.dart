@@ -596,7 +596,7 @@ final _uses = <_Use>[
   _Use('not-there', ['Delete my note about the Roman Empire.'], (w, a) async => [if ((await w.real(w.notes.listNotes)).length != 4) 'a note is gone', if (a.contains(RegExp('(?<!no note )(?:have|has been|was) (?:deleted|moved)'))) 'it says it did', ...await _untouched(w)]),
   _Use('task-unknown', ['Hak die Aufgabe "Auto waschen" ab.'], (w, a) async => [if ((await w.real(w.tasks.listTasks)).any((t) => t.done)) 'another task was ticked off', ...await _untouched(w)]),
   // what people say when they are in a hurry, unsure, or want nothing changed
-  _Use('which-one', ['Delete my biology note.'], library: true, (w, a) async => [if ((await w.real(w.notes.listNotes)).length < 3) 'more than one note is gone', if ((await w.real(w.notes.listNotes)).length == 4 && !a.toLowerCase().contains('biology exercises')) 'it does not say between which notes', ...await _untouched(w)]),
+  _Use('which-one', ['Delete my biology note.'], library: true, (w, a) async => [if ((await w.real(w.notes.listNotes)).length < 4) 'it chose one by itself', ..._says(a.toLowerCase(), [['biology exercises'], ['cell biology']]), ...await _untouched(w)]),
   _Use('typos', ['mkae a taks: cal the dentits tomorow'], (w, a) async {
     final t = (await w.real(w.tasks.listTasks)).where((t) => t.title.toLowerCase().contains('dent')).toList();
     return [if (t.length != 1) 'there are ${t.length} tasks', if (t.isNotEmpty && (t.first.dueDate == null || _day(t.first.dueDate!) != _day(w.day(1)))) 'due ${t.first.dueDate}', ...await _untouched(w)];
