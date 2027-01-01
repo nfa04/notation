@@ -40,12 +40,12 @@ void main() {
   test('time of open, objects, an edit and save', () async {
     final tester = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     globalContext.callMethod<JSAny?>('eval'.toJS, _loader.toJS);
-    // a test page gets no assets of packages: they are fetched from web/, where the CI job copies them (reading them from the bundle
-    // never ends)
+    // a test page gets no assets of packages (reading them from the bundle never ends): they are fetched from test/web/pdfium/, where
+    // the CI job copies them; the test server serves what is under test/
     final files = <String, ByteData>{};
     try {
       for (final name in ['pdfium.wasm', 'pdfium_worker.js']) {
-        files['packages/pdfrx/assets/$name'] = await _fetch('/web/$name');
+        files['packages/pdfrx/assets/$name'] = await _fetch('/web/pdfium/$name');
       }
     } catch (e) {
       // ignore: avoid_print
