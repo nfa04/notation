@@ -249,4 +249,50 @@ void main() {
       }
     }
   });
+
+  // two devices that each had a note from a third one and changed it before they ever met about it: no agreement of their own, so no
+  // base of one, but both grew from what the third gave them
+  test('without an agreement between the two, what both grew from is merged: no copy', () async {
+    final root = await Directory.systemTemp.createTemp('merge_third_');
+    final secret = SyncSecret.create(Random(4));
+    final room = (await secret.roomKeys()).room;
+    final devices = [for (final name in ['Laptop', 'Tablet', 'Phone']) await Device.create(name, root, profileId: 'aaaaaaaaaaaaaaaa')];
+    final [a, b, c] = devices;
+    addTearDown(() async {
+      for (final d in devices) {
+        await d.db.close();
+      }
+      await deleteTree(root);
+    });
+    for (final d in devices) {
+      for (final other in devices) {
+        await d.book.add(PairedDevice(id: other.identity.id, name: other.name, publicKey: other.identity.publicKey, addedAt: 1));
+      }
+    }
+    Future<void> meet(Device x, Device y) async {
+      final (c1, c2) = await pipe();
+      final r = await Future.wait([x.session(c1, secret, room).run(), y.session(c2, secret, room).run()]);
+      expect(r[0].ok && r[1].ok, isTrue, reason: '${r[0].problem} ${r[1].problem}');
+    }
+
+    Future<void> write(Device d, String id, String what, double y) async {
+      await Future<void>.delayed(const Duration(milliseconds: 3));
+      final n = (await d.repo.loadNote(id))!;
+      (n.strokes[0] ??= []).add(stroke(what, y));
+      await d.repo.saveNote(n);
+    }
+
+    final id = await c.repo.createNote(title: 'Pages');
+    await write(c, id, 'p0', 100);
+    await meet(c, a);
+    await meet(c, b);
+    await write(a, id, 'from-a', 200);
+    await write(b, id, 'from-b', 300);
+    await meet(a, b);
+    await meet(a, b);
+    for (final d in [a, b]) {
+      expect(placed((await d.repo.loadNote(id))!).keys, unorderedEquals(['p0', 'from-a', 'from-b']));
+      expect((await d.repo.listNotes()).length, 1);
+    }
+  });
 }

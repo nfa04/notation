@@ -420,6 +420,42 @@ void main() {
         check('${row['document_text']}'.endsWith('edited by $other'), 'and that edit is there');
       }
 
+      // ---- a page put into a notebook on the new side while the old one writes on the last page
+      // Only a version that aligns pages keeps the writing on its page. Which side merges is the one that changed its note first (it
+      // takes the later one): both orders, a notebook each. With the old side merging the writing ends up one page early, and nothing
+      // can do anything about that here; what has to hold is that both end with the same note and everything is in it.
+      if (mixed) {
+        Future<String> notebook(String title) async {
+          final id = await d.repo.createNote(title: title);
+          await change(id, (x) => x.strokes = {0: [line(21)], 1: [line(22)], 2: [line(23)]});
+          return id;
+        }
+
+        final mine = isA ? [await notebook('Old merges'), await notebook('New merges')] : <String>[];
+        final theirs = await swap('notebooks', mine) as List;
+        final ids = isA ? mine : theirs.cast<String>();
+        await settle('two notebooks of three pages');
+        Future<Map<int, int>> pages(String id) async =>
+            {for (final e in (await d.repo.loadNote(id))!.strokes.entries) for (final s in e.value) s.points.length: e.key};
+        Future<void> putPageIn(String id) => change(id, (x) {
+              x.strokes[3] = x.strokes[2];
+              x.strokes[2] = x.strokes.remove(1);
+            });
+        Future<void> writeOnLast(String id) => change(id, (x) => x.strokes[2].add(line(24)));
+        // first changes: the old side writes in the first notebook, the new side puts a page into the second; then the other way round
+        await (_isNew ? putPageIn(ids[1]) : writeOnLast(ids[0]));
+        await swap('notebooks changed');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await (_isNew ? putPageIn(ids[0]) : writeOnLast(ids[1]));
+        await swap('notebooks changed again');
+        await settle('a page put in and writing on the last page');
+        final early = await pages(ids[0]), right = await pages(ids[1]);
+        check(early.length == 4 && early[21] == 0 && early[22] == 2 && early[23] == 3 && early[24] == 2, 'the old side merged: all four strokes, the new one on page ${early[24]} (2)');
+        check(right.length == 4 && right[21] == 0 && right[22] == 2 && right[23] == 3 && right[24] == 3, 'the new side merged: all four strokes, the new one on the page it was written on ($right)');
+        final twice = [for (final n in await d.repo.listNotes()) if (n.title.startsWith('Old merges') || n.title.startsWith('New merges')) n.title];
+        check(twice.length == 2, 'and no copy of a notebook was made ($twice)');
+      }
+
       // ---- 5. a note both have is locked on one side
       await locks.lockEncrypted(secretNote, 'pass $role');
       await sync();

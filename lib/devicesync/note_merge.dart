@@ -3,8 +3,7 @@ import 'dart:ui';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
-import 'package:notation_content/history/document_merge.dart' show mergeDocumentData;
-import 'package:notation_content/history/box_merge.dart';
+import 'package:notation_content/history/three_way.dart';
 
 import '../collab/note_delta.dart';
 import '../collab/replica.dart';
@@ -135,49 +134,25 @@ class NoteMerge {
     final otherPage = pages == null ? null : (onLocal ? pages.theirs : pages.local);
     final renumbered = pages != null && !mapEquals(asCame, NoteDelta.digests(start.note));
 
-    final db = NoteDelta.digests(b.note), dl = NoteDelta.digests(l.note), dt = NoteDelta.digests(t.note);
-    final eb = Replica.elementsOf(b.note), el = Replica.elementsOf(l.note), et = Replica.elementsOf(t.note);
-    final fromOther = <String>{}; // the elements that are taken from [other] as they are
-    final merged = <CollabOp>[]; // the boxes (and the document) put together from both
-    var conflicts = 0;
-    for (final key in {...db.keys, ...dl.keys, ...dt.keys}) {
-      final bd = db[key], ld = dl[key], td = dt[key];
-      if (ld == td) continue;
-      // (a look is never deleted, only switched off: one that is missing on a side was left out by a version of the app that does not
-      // know looks, and is kept)
-      if (key.startsWith(Replica.keyOf(ElementKind.look, '')) && (ld == null || td == null)) {
-        if ((ld == null ? t : l) == other) fromOther.add(key);
-        continue;
-      }
-      final localChanged = ld != bd, theirsChanged = td != bd;
-      if (!localChanged || !theirsChanged) {
-        // changed on one side only: that one's change is the result
-        final change = localChanged ? 'local' : 'theirs';
-        if ((change == 'local') != onLocal) fromOther.add(key);
-        continue;
-      }
-      // changed on both, differently
-      final op = _putTogether(key, eb[key]?.data, el[key]?.data, et[key]?.data, el[key]?.kind ?? et[key]?.kind, el[key]?.id ?? et[key]?.id);
-      if (op != null) {
-        trace?.call('put together $key: base ${eb[key]?.data}, local ${el[key]?.data}, theirs ${et[key]?.data} -> ${op.data}');
-        merged.add(op);
-        continue;
-      }
-      conflicts++;
-      trace?.call('conflict on $key: base ${eb[key]?.data}, local ${el[key]?.data}, theirs ${et[key]?.data}');
-      // the newer (theirs) wins
-      if (onLocal) fromOther.add(key);
+    // The elements are put together as a merge of two branches of the history does it (see [threeWay]), onto [start]; what both changed in
+    // different ways goes the way of [theirs].
+    // (a look is never deleted, only switched off: one that is missing on a side was left out by a version of the app that does not
+    // know looks, and is kept)
+    var added = false;
+    for (final look in other.note.inkLooks.entries) {
+      if (start.note.inkLooks.containsKey(look.key)) continue;
+      start.note.inkLooks[look.key] = look.value;
+      added = true;
     }
-
-    final extra = <String, ({Uint8List bytes, String extension})>{};
-    final startDigests = onLocal ? dl : dt;
+    for (final look in start.note.inkLooks.entries) {
+      other.note.inkLooks.putIfAbsent(look.key, () => look.value);
+    }
     final pictures = _bytesByPath(other);
-    final ops = [
-      for (final op in NoteDelta.changesSince(other.note, startDigests, readImage: (path) => pictures[path]))
-        if (fromOther.contains(Replica.keyOf(op.kind, op.id))) op,
-      ...merged,
-    ];
-    trace?.call('merge: onLocal $onLocal, from other ${fromOther.toList()}, put together ${[for (final o in merged) o.id]}, conflicts $conflicts');
+    final together = threeWay(b.note, start.note, other.note, numbered: true, otherwise: onLocal ? MergeSide.theirs : MergeSide.ours, readImage: (path) => pictures[path]);
+    final ops = together.ops;
+    final conflicts = together.changes.where((c) => c.conflict).length;
+    trace?.call('merge: onLocal $onLocal, changed ${[for (final o in ops) o.id]}, on both ${[for (final c in together.changes) if (c.conflict) c.key]}');
+    final extra = <String, ({Uint8List bytes, String extension})>{};
     // the properties go key by key, the newer version of each wins (what both devices set for the same key is not a conflict)
     final properties = mergeProperties(onLocal ? l.properties : t.properties, onLocal ? t.properties : l.properties);
     final propertiesChanged = !_sameProperties(properties, start.properties);
@@ -209,7 +184,7 @@ class NoteMerge {
       }
     }
     final inkMerged = _mergeInk(startPage == null ? start.ink : inkOnPages(start.ink, startPage), otherPage == null ? other.ink : inkOnPages(other.ink, otherPage));
-    if (!renumbered && ops.isEmpty && !propertiesChanged && !aiChanged && !inkMerged.changed) return NoteMergeResult(onLocal ? local : theirs, conflicts, isTheirs: !onLocal);
+    if (!renumbered && !added && ops.isEmpty && !propertiesChanged && !aiChanged && !inkMerged.changed) return NoteMergeResult(onLocal ? local : theirs, conflicts, isTheirs: !onLocal);
     final raw = Replica('merge');
     for (final op in ops) {
       raw.apply(start.note, op,
@@ -287,23 +262,4 @@ class NoteMerge {
 
   @visibleForTesting
   static Uint8List runEncode(NoteFileParts parts) => encodeNoteFile(parts);
-
-  // ---- boxes and the document
-
-  /// The text box or written document [key] put together from what it was and what each device made of it
-  /// ([mergeBoxData] / [mergeDocumentData]), or null when conflicting changes require keeping both versions.
-  static CollabOp? _putTogether(String key, Map<String, Object?>? base, Map<String, Object?>? local, Map<String, Object?>? theirs, ElementKind? kind, String? id) {
-    // (how handwriting is shown: of two choices the later one wins, and there is nothing to keep a copy for: the strokes are not of it)
-    if (kind == ElementKind.look && local != null && theirs != null && id != null) {
-      final at = (local['at'] as num? ?? 0).compareTo(theirs['at'] as num? ?? 0);
-      return CollabOp(ElementKind.look, id, const Version(1, 'merge'), data: at > 0 ? local : theirs);
-    }
-    if (kind == ElementKind.note && id == 'doc' && base != null && local != null && theirs != null) {
-      final merged = mergeDocumentData(base, local, theirs, take: 'theirs');
-      return merged.conflict ? null : CollabOp(ElementKind.note, 'doc', const Version(1, 'merge'), data: merged.data);
-    }
-    if (kind != ElementKind.box || id == null) return null;
-    final out = mergeBoxData(base, local, theirs);
-    return out == null ? null : CollabOp(ElementKind.box, id, const Version(1, 'merge'), data: out);
-  }
 }

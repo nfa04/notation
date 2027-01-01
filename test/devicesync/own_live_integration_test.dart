@@ -133,5 +133,35 @@ void main() {
     guest.collab.sessionFor(id)!.localChanged();
     await until(() => host.onScreen.strokes[0]!.any((s) => s.id == 'from-guest'), reason: 'guest -> host');
     expect(host.onScreen.strokes[0]!.firstWhere((s) => s.id == 'from-guest').points.length, 5000);
+
+    // the session is over; one of the two then moves a stroke drawn in it. What the session ended on counts as agreed between them, so
+    // that is a change on one side only: it arrives, and no copy is made, however each saved the note at the end.
+    for (final e in ends.values) {
+      await e.device.repo.saveNote(e.onScreen);
+    }
+    await x.sync.setAuto(false);
+    await y.sync.setAuto(false);
+    host.sync.setOpenNotes({});
+    await until(() => host.collab.ownStatus(id)!.ended && guest.collab.ownStatus(id)!.ended, reason: 'the session did not end');
+    guest.sync.setOpenNotes({});
+    // (the agreement is written once the end is seen)
+    await Future<void>.delayed(const Duration(seconds: 1));
+
+    final moved = (await guest.device.repo.loadNote(id))!;
+    moved.strokes[0] = [for (final s in moved.strokes[0]!) s.id == 'from-host' ? line('from-host', 990) : s];
+    await guest.device.repo.saveNote(moved);
+    await x.sync.setAuto(true);
+    await y.sync.setAuto(true);
+    await x.sync.syncNow();
+    await y.sync.syncNow();
+    double? yOf(NoteData n) => n.strokes[0]!.where((s) => s.id == 'from-host').firstOrNull?.points.first.dy;
+    final end = DateTime.now().add(const Duration(seconds: 15));
+    while (yOf((await host.device.repo.loadNote(id))!) != 990 && DateTime.now().isBefore(end)) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    for (final e in ends.values) {
+      expect(yOf((await e.device.repo.loadNote(id))!), 990);
+      expect((await e.device.repo.listNotes()).length, 1);
+    }
   });
 }

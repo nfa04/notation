@@ -6,6 +6,7 @@ import 'package:notes/collab/replica.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_file.dart';
 import 'package:notes/devicesync/note_merge.dart';
+import 'package:notes/models/page_background.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:notes/search/search_query.dart';
 
@@ -300,5 +301,34 @@ void main() {
     )!;
     expect(result.conflicts, 1);
     expect(decodeNoteFile(result.bytes).note.documentText, theirsText);
+  });
+
+  NoteData page({PageBackground background = PageBackground.blank, bool landscape = false, InkLook? look, String title = 'T'}) {
+    final n = NoteData(id: 'setup', title: title, background: background, landscape: landscape);
+    if (look != null) n.inkLooks[look.id] = look;
+    return n;
+  }
+
+  test('settings of the pages changed on different sides are all kept, without a copy', () {
+    final result = NoteMerge.merge(
+      base: NoteMerge.slim(encodeNoteFile(NoteFileParts(page())))!,
+      local: encodeNoteFile(NoteFileParts(page(background: PageBackground.grid))),
+      theirs: encodeNoteFile(NoteFileParts(page(landscape: true))),
+    )!;
+    expect(result.conflicts, 0);
+    final got = decodeNoteFile(result.bytes).note;
+    expect((got.background, got.landscape), (PageBackground.grid, true));
+  });
+
+  test('how handwriting is shown is kept where one side does not have it', () {
+    final look = InkLook(ids: const ['s1'], print: 'p', text: 'read', at: 5);
+    final base = NoteMerge.slim(encodeNoteFile(NoteFileParts(page(look: look))))!;
+    final withIt = encodeNoteFile(NoteFileParts(page(look: look, title: 'with')));
+    final without = encodeNoteFile(NoteFileParts(page(title: 'T', landscape: true)));
+    for (final (local, theirs) in [(withIt, without), (without, withIt)]) {
+      final got = decodeNoteFile(NoteMerge.merge(base: base, local: local, theirs: theirs)!.bytes).note;
+      expect(got.inkLooks.values.single.shown, isTrue);
+      expect((got.title, got.landscape), ('with', true));
+    }
   });
 }

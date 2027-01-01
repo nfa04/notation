@@ -153,7 +153,7 @@ The devices then connect directly (WebRTC), prove who they are to each other wit
 bring their libraries together. With "Keep my devices in sync automatically" on (opt-in: it tells the signalling server that a
 device of yours is online) they do it again whenever two of them are online together; otherwise press "Sync now" on both. How
 it works, what is and is not shared, and the server side: [docs/profile-sync.md](profile-sync.md). A notebook that was changed on two devices is put
-together from both; where one of them put pages in, took pages out or moved them, what the other wrote stays on the page it wrote it on.
+together from both; where one of them put pages in, took pages out or moved them, what the other wrote stays on the page it wrote it on. Page settings changed on different devices (the paper on one, a layer on the other) are all kept.
 
 With the automatic sync on, a note that is open on two of your devices at once is worked on **live**: the two copies follow each
 other as you draw and type, like a shared session but with no link and no asking (the devices have proved who they are).
