@@ -1227,7 +1227,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     }
                   },
                   onTap: () => setState(() {
-                    if (!_justGrewBox && !_boxJustMade) _activeSelectedBox = null; // (the tap that grew a box from a side is not one on the page)
+                    if (!_boxJustMade) _activeSelectedBox = null; // (the tap that made a box, or grew one from a side, is not one on the page)
                   }),
                   child: Container(
                     width: _paperWidth,
