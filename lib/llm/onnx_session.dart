@@ -417,6 +417,16 @@ Future<bool> onnxPrefersFp16Files() async {
   return p == OrtProvider.CORE_ML || p == OrtProvider.MIGRAPHX || p == OrtProvider.CUDA;
 }
 
+/// Whether TexTeller should default to `encoder-gpu.onnx` (fp16) instead of `encoder.onnx` (dynamic int8). Same as
+/// [onnxPrefersFp16Files], plus OpenVINO: on an Intel Alder Lake-N UHD Graphics iGPU (OpenVINO 2025.4.1 / ORT 1.24.1),
+/// `encoder.onnx` fails inside OpenVINO (`Error: the graph is not acyclic.`) and falls back to CPU (`836 ms`), whereas
+/// `encoder-gpu.onnx` runs 100% on OpenVINO at `532-562 ms` (2.8-3.0x faster than CPU 4t). GLM-OCR keeps `vision.onnx`
+/// (int8) on OpenVINO because it runs at the same speed as `vision-gpu.onnx` at half the size.
+Future<bool> onnxTextellerPrefersFp16() async {
+  final p = await onnxReportedAccelerator();
+  return p == OrtProvider.CORE_ML || p == OrtProvider.MIGRAPHX || p == OrtProvider.CUDA || p == OrtProvider.OPEN_VINO;
+}
+
 Future<List<OrtProvider>> _usableAccelerators({bool force = false}) async {
   if (!onnxAccelerationEnabled && !force) return const [];
   final have = await onnxAvailableAccelerators();

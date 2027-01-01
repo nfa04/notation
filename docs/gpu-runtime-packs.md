@@ -47,6 +47,15 @@ Tested via `dlopen` of the `make_pack.sh openvino` pack (`openvino-ort-1.24.1`, 
 
 * **Notation's `accelerator_check.onnx` (`[1, 8, 32, 32]`):** `OpenVINOExecutionProvider` loaded and ran cleanly — cold compile **1176 ms**, cached reload **9.9 ms** (**119x** faster via `cache_dir` blob `219 KB`), avg 0.76 ms vs 0.11 ms CPU (tiny model is launch-overhead bound), max abs diff `0.027` (rel L2 `0.0016`) due to default FP16 GPU execution.
 * **3-layer 1024×1024 MLP (`batch=32`, 12.6 MB):** 100% `OpenVINOExecutionProvider` (21/21 profiled runs, 0 CPU fallback) — **1.73 ms** default/FP16 (**2.8x** vs 1-thread CPU `4.78 ms`, matching/beating 4-thread CPU `1.79 ms`); **2.01 ms** with `precision=FP32` (max abs diff `8.8e-10`).
+* **Real Notation models (via unmodified `ort_runtime.cc` + `session_manager.cc`, `RTLD_NOW | RTLD_LOCAL`):**
+  * **GLM-OCR `vision.onnx` (int8 `MatMulNBits`, 430 MB):** dynamic shapes `10x16` / `10x32` on one session, 100% OpenVINO — `1508 -> 597 ms` (**2.5x**), `3317 -> 984 ms` (**3.4x**), rel L2 `2.6e-2`.
+  * **GLM-OCR `vision-gpu.onnx` (fp16, 830 MB):** dynamic shapes `10x16` / `10x32` on one session, 100% OpenVINO — `1071 -> 507 ms` (**2.1x**), `2244 -> 996 ms` (**2.3x**), rel L2 `2.8e-2`. Matches `onnxPrefersFp16Files() == false` for OpenVINO (int8 runs just as fast at half the size).
+  * **TexTeller `encoder-gpu.onnx` (fp16, `1x1x448x448`):** 100% OpenVINO — `1569-1613 -> 532-562 ms` (**2.8-3.0x** vs CPU 4t, **1.5-1.6x** vs int8 on CPU `836 ms`), cold 2.7 s -> cached 0.79 s (**3.4x**), rel L2 `3.5e-2`.
+  * **TexTeller `encoder.onnx` (dynamic int8):** fails in OpenVINO (`Error: the graph is not acyclic.`); `openOnnxSession` falls back safely to CPU (`836 ms`). `onnxTextellerPrefersFp16()` now selects `encoder-gpu.onnx` by default when OpenVINO is reported, while `onnxPrefersFp16Files()` stays `false` so GLM-OCR keeps `vision.onnx`.
+  * **`u2netp.onnx` (`1x3x320x320`):** 100% OpenVINO — `360-382 -> 109 ms` (**3.3-3.5x**), cold 4.6 s -> cached 238 ms (**19x**).
+  * **PaddleOCR `det.onnx` (`1x3x640x640`):** 100% OpenVINO — `124-131 -> 91-92 ms` (**1.3-1.4x**), cold 4.9 s -> cached 97 ms (**50x**), exact match (`max_abs=0`).
+  * **PaddleOCR `rec.onnx` (`1x3x48x320`):** 100% OpenVINO — `24.3 -> 23.6 ms` (**1.03x**).
+  * **Whisper tiny encoder (`1x80x3000`):** 100% OpenVINO — `365 -> 468 ms` (0.78x vs CPU 4t).
 * **Fixes found:** `onnxruntime-openvino==1.24.1` already bundles `libopenvino*` and `libtbb*` inside `onnxruntime/capi/` (no `Requires-Dist: openvino` in `METADATA`), so `tool/gpu_runtime/make_pack.sh openvino` now copies those bundled libraries directly and only downloads a separate `openvino` wheel for older ORT releases.
 
 ## What was measured (NVIDIA Tesla T4, CUDA 13.0, ORT 1.28.3, 2026-12-31)
