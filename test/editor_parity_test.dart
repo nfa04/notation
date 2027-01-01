@@ -40,10 +40,17 @@ const knownDifferences = <String, Set<String>>{
   'addTextBox on a canvas': {'returns'},
   // the editor writes where there is room in what is in view; without one, the box goes below everything, and is wider
   'insertText on a canvas': {'boxes.width', 'boxes.x', 'boxes.y'},
+  'addTextBox on a PDF': {'returns'},
+  // the size of a PDF page is the file's: the editor has it, the database does not
+  'pages on a PDF': {'returns.height', 'returns.width'},
+  // the pages of a PDF are changed by rewriting the file, which only the editor does: the stored note is refused and stays as it was
+  'addPage on a PDF': {'error', 'notebookPages.length', 'pdfPages', 'returns', 'strokes.page'},
+  'deletePage on a PDF': {'error', 'pdfPages', 'strokes.length'},
+  'movePage on a PDF': {'boxes.page', 'error', 'images.page', 'strokes.points'},
 };
 
 /// What the note is that the call is made on.
-enum _Kind { paper, canvas, pdf }
+enum _Kind { paper, canvas, pdf, list, table }
 
 typedef _Call = Future<Object?> Function(ExtensionApi api, AgentEditable? open);
 
@@ -90,6 +97,8 @@ final _cases = <String, ({_Call call, _Kind kind})>{
   'insertText on a canvas': (call: (api, _) => api.insertText('Added to the canvas.'), kind: _Kind.canvas),
   'addTextBox on a canvas': (call: (api, _) => api.addTextBox('A new box.', x: 100, y: 200), kind: _Kind.canvas),
   'drawStrokes on a canvas': (call: (api, _) => api.drawStrokes(_line), kind: _Kind.canvas),
+  'insertText after a list': (call: (api, _) => api.insertText('- pears'), kind: _Kind.list),
+  'insertText after a table': (call: (api, _) => api.insertText('| pears | 3 |'), kind: _Kind.table),
   for (final (name, call) in <(String, _Call)>[
     ('pages', (api, _) => api.pages()),
     ('textBoxes', (api, _) => api.textBoxes()),
@@ -114,7 +123,11 @@ Future<String> _seed(NoteRepository repo, _Kind kind, String? pdf) async {
     note.pdfPath = pdf;
     note.pdfPageCount = 2;
   } else {
-    note.documentText = _document;
+    note.documentText = switch (kind) {
+      _Kind.list => 'To buy:\n\n- apples\n- plums',
+      _Kind.table => '| fruit | count |\n| --- | --- |\n| apples | 2 |',
+      _ => _document,
+    };
   }
   note.textBoxes = {
     0: [TextBoxWidgetModel(id: 'box1', position: const Offset(60, 600), size: const Size(260, 40), initialText: 'box words here')],
@@ -193,16 +206,19 @@ void main() {
       if (dir != null) addTearDown(() => deleteTree(dir!));
 
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(open), noteId: open, repository: repo)));
-      await settleEditor(tester);
+      // (a page of a PDF that is still being drawn shows a spinner, and drawing takes real time: pumpAndSettle would never end, here
+      // and after the call)
+      c.kind == _Kind.pdf ? await letRead(tester, 320) : await settleEditor(tester);
       // (a PDF is read in real time before its pages are there)
       for (var i = 0; c.kind == _Kind.pdf && i < 100 && find.byKey(const ValueKey('page-0')).evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await tester.pump(const Duration(milliseconds: 100));
       }
+      if (c.kind == _Kind.pdf) expect(find.byKey(const ValueKey('page-0')), findsOneWidget, reason: 'the PDF is not shown');
       final state = tester.state(find.byType(FixedPageNoteEditor));
       final editor = state as AgentEditable;
       final onScreen = await drive(tester, () => _outcome(() => c.call(editor.agentApi, editor), open));
-      await tester.pumpAndSettle();
+      c.kind == _Kind.pdf ? await letRead(tester, 600) : await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       await drive(tester, () => (state as NoteEditorHandle).saveNow());
       await letRead(tester, 600); // (where text came from is written after the save)
