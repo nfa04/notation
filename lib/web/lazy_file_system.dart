@@ -44,6 +44,9 @@ class LazyFileSystem extends ForwardingFileSystem {
   /// Counts the writes of each file, so that a write is seen even when it changes neither the size nor the time.
   final _generation = <String, int>{};
   final _pins = <String, int>{};
+
+  /// Announced files the store turned out not to have.
+  final _gone = <String>{};
   final _handled = <String>{};
   final _loading = <String, Future<void>>{};
 
@@ -70,12 +73,13 @@ class LazyFileSystem extends ForwardingFileSystem {
     file.parent.createSync(recursive: true);
     file.writeAsBytesSync(const []);
     _unloaded[key] = size;
+    _gone.remove(key);
     _generation[key] = (_generation[key] ?? 0) + 1;
     _drop(key);
   }
 
-  ContentNotLoadedError _fail(String key, String reason) {
-    final error = ContentNotLoadedError(key, reason);
+  ContentNotLoadedError _fail(String key, String reason, {bool gone = false}) {
+    final error = ContentNotLoadedError(key, reason, gone);
     onFailure?.call(error);
     return error;
   }
@@ -115,7 +119,11 @@ class LazyFileSystem extends ForwardingFileSystem {
     } catch (e) {
       throw _fail(key, 'reading it failed ($e)');
     }
-    if (bytes == null) throw _fail(key, 'it is not in the store');
+    if (bytes == null) {
+      _gone.add(key);
+      throw _fail(key, 'it is not in the store', gone: true);
+    }
+    _gone.remove(key);
     if (size != null && bytes.length != size) throw _fail(key, 'it has ${bytes.length} bytes, not the $size expected');
     return bytes;
   }
@@ -163,12 +171,14 @@ class LazyFileSystem extends ForwardingFileSystem {
 
   void _wrote(String key) {
     _unloaded.remove(key);
+    _gone.remove(key);
     _generation[key] = (_generation[key] ?? 0) + 1;
     _touch(key);
   }
 
   void _forget(String key) {
     _unloaded.remove(key);
+    _gone.remove(key);
     _drop(key);
     _handled.remove(key);
     _generation[key] = (_generation[key] ?? 0) + 1;
@@ -223,7 +233,8 @@ class LazyFileSystem extends ForwardingFileSystem {
       return;
     }
     unawaited(load(key).catchError((Object _) {}, test: (e) => e is ContentNotLoadedError));
-    throw _fail(key, 'it is not loaded yet');
+    // (a file the store did not have the last time is still looked for, but said to be missing)
+    throw _gone.contains(key) ? _fail(key, 'it is not in the store', gone: true) : _fail(key, 'it is not loaded yet');
   }
 
   @override

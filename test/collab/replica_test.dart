@@ -195,6 +195,20 @@ void main() {
     expect(b.take(again), isFalse, reason: 'who has it ignores it');
   });
 
+  test('a picture whose file is missing goes out without bytes, and a whole state says so', () {
+    final a = Device('a', dir);
+    a.note.images[0] = [ImageItem(id: 'img', path: '${dir.path}/gone.png', position: Offset.zero, size: const Size(5, 6))];
+    Never gone(String path) => throw ContentNotLoadedError(path, 'gone', true);
+
+    final op = a.replica.localChanges(a.note, readImage: gone).singleWhere((o) => o.kind == ElementKind.image);
+    expect(op.data['bytes'], isNull);
+    expect(a.replica.picturesHeld, isFalse);
+    expect(a.replica.localChanges(a.note, readImage: gone), isEmpty);
+    expect(a.replica.state(a.note, readImage: gone).singleWhere((o) => o.kind == ElementKind.image).data['bytes'], isNull);
+    expect(a.replica.picturesMissing, isTrue);
+    expect(a.replica.picturesHeld, isFalse);
+  });
+
   test('the files of a browser: a picture that is not loaded is held back by the reader the app uses', () async {
     final fs = LazyFileSystem(MemoryFileSystem())..reader = (path) async => Uint8List.fromList([5, 6, 7, 8]);
     fs.addUnloaded('/support/images/pic.png', 4);

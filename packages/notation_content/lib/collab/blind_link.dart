@@ -372,8 +372,9 @@ class BlindLink {
     final targetSeq = lastSeq;
     try {
       final ops = replica.state(note, readImage: hub.imageReader, includeDeleted: true);
-      if (replica.picturesHeld) {
-        hub.retryHeldPictures(); // (a snapshot takes the place of the log: none is made while a picture cannot be read)
+      // a snapshot takes the place of the log, which may still have a picture that cannot be read here: none is made then
+      if (replica.picturesHeld || replica.picturesMissing) {
+        hub.retryHeldPictures();
         return;
       }
       final pdf = await hub.pdfs.provider?.call();

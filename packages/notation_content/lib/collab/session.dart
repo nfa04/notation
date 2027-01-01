@@ -571,12 +571,25 @@ class CollabSession extends ChangeNotifier implements SessionHub {
   }
 
   Timer? _heldPictures;
+  Set<String> _heldBefore = {};
+  Duration _heldWait = _firstHeldWait;
+  static const _firstHeldWait = Duration(seconds: 1), _longestHeldWait = Duration(seconds: 60);
 
-  /// Looks again in a moment when a picture was left out of what was just sent because its file was not loaded yet.
+  /// Looks again when a picture was left out of what was just sent because its file was not loaded yet: after 1 s, then 2, 4 and so
+  /// on up to a minute; from 1 s again when one of them has gone out or another one is held.
   @override
   void retryHeldPictures() {
-    if (!replica.picturesHeld || (_heldPictures?.isActive ?? false)) return;
-    _heldPictures = Timer(const Duration(seconds: 1), flushAny);
+    final held = replica.heldPictures;
+    final other = held.length < _heldBefore.length || !_heldBefore.containsAll(held);
+    if (held.isEmpty || other) {
+      _heldPictures?.cancel();
+      _heldWait = _firstHeldWait;
+    }
+    _heldBefore = {...held};
+    if (held.isEmpty || (_heldPictures?.isActive ?? false)) return;
+    _heldPictures = Timer(_heldWait, flushAny);
+    final next = _heldWait * 2;
+    _heldWait = next > _longestHeldWait ? _longestHeldWait : next;
   }
 
   /// The host gives changes ([ops], as they are sent; from the guest [from], or made here) to the guests: to those of an older version

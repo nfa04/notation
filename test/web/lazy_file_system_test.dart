@@ -92,9 +92,30 @@ void main() {
     await expectLater(f.readAsBytes(), throwsA(isA<ContentNotLoadedError>()));
     fs.reader = (path) async => throw StateError('disk');
     await expectLater(f.readAsString(), throwsA(isA<ContentNotLoadedError>()));
+    expect([for (final e in failures) e.gone], [false, true, false], reason: 'short, not there, not readable');
     expect(f.lengthSync(), 100);
     expect(fs.isLoaded('/support/a'), isFalse);
     expect(failures, hasLength(3));
+  });
+
+  test('a file the store does not have is said to be missing also to a read that cannot wait, until it is announced again', () async {
+    final f = there('/support/a', 3);
+    store.remove('/support/a');
+    ContentNotLoadedError at() {
+      try {
+        f.readAsBytesSync();
+      } on ContentNotLoadedError catch (e) {
+        return e;
+      }
+      fail('it was read');
+    }
+
+    expect(at().gone, isFalse, reason: 'not known yet');
+    await Future<void>.delayed(Duration.zero);
+    expect(at().gone, isTrue);
+    await Future<void>.delayed(Duration.zero);
+    there('/support/a', 3);
+    expect(at().gone, isFalse);
   });
 
   test('a file written or announced anew while it is being read keeps what is newer', () async {
