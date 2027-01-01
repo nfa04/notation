@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/note_agent.dart' show PlacingApi;
@@ -11,10 +13,14 @@ import 'package:notes/models/editor_handles.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:notes/models/page_format.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'close_editor.dart';
+import 'pdf_links_fixture.dart';
+import 'support/native_libs.dart';
 import 'support/note_shape.dart';
+import 'support/temp_dir.dart';
 
 /// The same write through the open editor's API and through [StoredNoteApi] on a note that is not open: today the two do not do quite
 /// the same, and [knownDifferences] says where. The list may only get shorter: a new difference fails, and so does one that is gone and
@@ -36,6 +42,9 @@ const knownDifferences = <String, Set<String>>{
   'insertText on a canvas': {'boxes.width', 'boxes.x', 'boxes.y'},
 };
 
+/// What the note is that the call is made on.
+enum _Kind { paper, canvas, pdf }
+
 typedef _Call = Future<Object?> Function(ExtensionApi api, AgentEditable? open);
 
 /// The calls that only an editor has so far.
@@ -47,7 +56,7 @@ const _line = [
   {'points': [[100, 100], [200, 140]], 'width': 3, 'color': '#336699'},
 ];
 
-final _cases = <String, ({_Call call, bool canvas})>{
+final _cases = <String, ({_Call call, _Kind kind})>{
   for (final (name, call) in <(String, _Call)>[
     ('insertText', (api, _) => api.insertText('Added at the end.')),
     ('insertTextAt after', (api, _) => api.insertTextAt('Added after.', after: 'Alpha beta gamma.')),
@@ -77,17 +86,33 @@ final _cases = <String, ({_Call call, bool canvas})>{
     ('inspectText', (api, _) => api.inspectText('quick')),
     ('note', (api, _) => api.note()),
   ])
-    name: (call: call, canvas: false),
-  'insertText on a canvas': (call: (api, _) => api.insertText('Added to the canvas.'), canvas: true),
-  'addTextBox on a canvas': (call: (api, _) => api.addTextBox('A new box.', x: 100, y: 200), canvas: true),
-  'drawStrokes on a canvas': (call: (api, _) => api.drawStrokes(_line), canvas: true),
+    name: (call: call, kind: _Kind.paper),
+  'insertText on a canvas': (call: (api, _) => api.insertText('Added to the canvas.'), kind: _Kind.canvas),
+  'addTextBox on a canvas': (call: (api, _) => api.addTextBox('A new box.', x: 100, y: 200), kind: _Kind.canvas),
+  'drawStrokes on a canvas': (call: (api, _) => api.drawStrokes(_line), kind: _Kind.canvas),
+  for (final (name, call) in <(String, _Call)>[
+    ('pages', (api, _) => api.pages()),
+    ('textBoxes', (api, _) => api.textBoxes()),
+    ('addTextBox', (api, _) => api.addTextBox('A new box.', page: 2, x: 100, y: 200)),
+    ('moveTextBox', (api, _) => api.moveTextBox('box1', page: 2, x: 50, y: 60, width: 300)),
+    ('deleteTextBox', (api, _) => api.deleteTextBox('box1')),
+    ('addPage', (api, _) => api.addPage(at: 2)),
+    ('deletePage', (api, _) => api.deletePage(2)),
+    ('movePage', (api, _) => api.movePage(1, 2)),
+  ])
+    '$name on a PDF': (call: call, kind: _Kind.pdf),
 };
 
-Future<String> _seed(NoteRepository repo, {required bool canvas}) async {
+Future<String> _seed(NoteRepository repo, _Kind kind, String? pdf) async {
+  final canvas = kind == _Kind.canvas;
   final id = await repo.createNote(title: 'Parity');
   final note = (await repo.loadNote(id))!;
   if (canvas) {
     note.pageFormat = PageFormat.infinite;
+  } else if (pdf != null) {
+    note.pdfName = 'l.pdf';
+    note.pdfPath = pdf;
+    note.pdfPageCount = 2;
   } else {
     note.documentText = _document;
   }
@@ -145,8 +170,11 @@ void main() {
     return value;
   }
 
+  final pdfium = pdfiumLibrary();
   for (final MapEntry(key: name, value: c) in _cases.entries) {
-    testWidgets('open and stored: $name', (tester) async {
+    testWidgets('open and stored: $name', skip: c.kind == _Kind.pdf && !pdfium.existsSync(), (tester) async {
+      Directory? dir;
+      if (c.kind == _Kind.pdf) Pdfrx.pdfiumModulePath = pdfium.absolute.path;
       tester.view.physicalSize = const Size(1600, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -154,12 +182,23 @@ void main() {
       late String open, stored;
       await tester.runAsync(() async {
         repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
-        open = await _seed(repo, canvas: c.canvas);
-        stored = await _seed(repo, canvas: c.canvas);
+        String? pdf;
+        if (c.kind == _Kind.pdf) {
+          dir = await Directory.systemTemp.createTemp('parity_');
+          pdf = (await linkedPdf(dir!)).path;
+        }
+        open = await _seed(repo, c.kind, pdf);
+        stored = await _seed(repo, c.kind, pdf);
       });
+      if (dir != null) addTearDown(() => deleteTree(dir!));
 
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(open), noteId: open, repository: repo)));
       await settleEditor(tester);
+      // (a PDF is read in real time before its pages are there)
+      for (var i = 0; c.kind == _Kind.pdf && i < 100 && find.byKey(const ValueKey('page-0')).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       final state = tester.state(find.byType(FixedPageNoteEditor));
       final editor = state as AgentEditable;
       final onScreen = await drive(tester, () => _outcome(() => c.call(editor.agentApi, editor), open));
