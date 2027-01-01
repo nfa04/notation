@@ -36,7 +36,7 @@ case "$kind" in
     src=$(echo "$work"/onnxruntime-linux-x64-gpu*)
     rm -rf "$out/$name"; mkdir -p "$out/$name"
     cp -a "$src"/lib/libonnxruntime* "$out/$name/"
-    cp "$src/LICENSE" "$out/$name/" 2>/dev/null || true
+    cp "$src/LICENSE" "$src/ThirdPartyNotices.txt" "$out/$name/" 2>/dev/null || true
     ;;
   migraphx)
     # AMD's build of ONNX Runtime with the MIGraphX provider (from their wheel) and AMD's MIGraphX libraries (from their package,
@@ -53,6 +53,10 @@ case "$kind" in
     (cd "$work/m" && rpm2cpio ../m.rpm | cpio -idm 2>/dev/null)
     rm -rf "$out/$name"; mkdir -p "$out/$name/lib"
     cp -a "$work"/w/onnxruntime/capi/libonnxruntime* "$out/$name/"
+    cp "$work/w/onnxruntime/LICENSE" "$work/w/onnxruntime/ThirdPartyNotices.txt" "$out/$name/" 2>/dev/null || true
+    find "$work/m" -iname '*license*' -o -iname '*notice*' | head -5 | while read -r lf; do
+      [ -f "$lf" ] && cp "$lf" "$out/$name/LICENSE-migraphx-$(basename "$lf")" || true
+    done
     mig=$(echo "$work"/m/opt/rocm-*/lib)
     cp -a "$mig"/libmigraphx_c.so* "$out/$name/lib/"
     mkdir -p "$out/$name/lib/migraphx"
@@ -72,6 +76,7 @@ case "$kind" in
     (cd "$work/w" && unzip -q ../d/onnxruntime_openvino-*.whl)
     rm -rf "$out/$name"; mkdir -p "$out/$name"
     cp -a "$work"/w/onnxruntime/capi/libonnxruntime* "$out/$name/"
+    cp "$work/w/onnxruntime/LICENSE" "$work/w/onnxruntime/ThirdPartyNotices.txt" "$out/$name/" 2>/dev/null || true
     if ls "$work"/w/onnxruntime/capi/libopenvino* >/dev/null 2>&1; then
       cp -a "$work"/w/onnxruntime/capi/libopenvino* "$work"/w/onnxruntime/capi/libtbb* "$out/$name/" 2>/dev/null || true
     else
