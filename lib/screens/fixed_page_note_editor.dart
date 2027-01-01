@@ -2294,7 +2294,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         }
         return false;
       }
-      if (reload && (_saver.writing || (expectedSignature != null && _signature() != expectedSignature))) {
+      // (nor while something is drawn or dragged: a pen that rests has its half line saved, and the rest would go with the old content)
+      if (reload && (_handAtWork || _saver.writing || (expectedSignature != null && _signature() != expectedSignature))) {
         doc?.dispose();
         for (final d in opened.values) {
           d.dispose();
@@ -2431,6 +2432,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The tab of this note is shown again after it was out of sight: what came to the note meanwhile is taken (a newer copy from the
   /// cloud or a share, or what another device wrote into the database), unless there is something here that is not saved, or a live
   /// session is on.
+  /// Whether a pen, finger or mouse is drawing, erasing, dragging or pulling at something on a page.
+  bool get _handAtWork => _penDown || _busyWithPointer;
+
   @override
   Future<void> refreshFromStore() async {
     if (!mounted || !_loaded || _sealedAway || _live != null || _refreshingFromStore) return;
@@ -2465,7 +2469,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     }
     final before = _lastSavedSignature;
     try {
-      final taken = await pull(widget.noteId, () => mounted && _live == null && !_saver.writing && _lastSavedSignature == before && _signature() == before);
+      final taken = await pull(widget.noteId, () => mounted && _live == null && !_handAtWork && !_saver.writing && _lastSavedSignature == before && _signature() == before);
       if (!taken || !mounted || _saver.writing || _signature() != before) return;
       final reloaded = await _load(reload: true, expectedSignature: before);
       if (reloaded && mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('Updated: a newer copy of this note came from the cloud'))));
