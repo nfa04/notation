@@ -1,6 +1,5 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:io';
-import '../mcp/note_writes.dart' show leastImageWidth;
 import '../l10n/language.dart';
 
 import 'package:flutter/material.dart';
