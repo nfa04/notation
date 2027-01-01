@@ -27,7 +27,7 @@ folder and selects it for the next start. The host is the constant `onnxRuntimeP
 |---|---|---|---|
 | `cuda12`, `cuda13` | NVIDIA | Microsoft's GPU build of the same version as the app's runtime (MIT) | the driver, CUDA 12 / 13 runtime and cuDNN (NVIDIA's licence: install them from NVIDIA, they are not in the pack) |
 | `migraphx` | AMD (RDNA/CDNA with ROCm) | AMD's wheel (ORT 1.23) and MIGraphX package (MIT) | ROCm of the same version (hip, hiprtc, MIOpen, rocBLAS, hipBLASLt); `/dev/kfd` |
-| `openvino` | Intel CPU / iGPU / NPU | Intel's wheel and the OpenVINO runtime (Apache-2.0) | the Intel compute runtime / NPU driver |
+| `openvino` | Intel CPU / iGPU / NPU | Intel's wheel (bundles OpenVINO 2025.4.1 in `onnxruntime/capi/` for ORT 1.24+, Apache-2.0) | the Intel compute runtime (`intel-opencl-icd`, `libze-intel-gpu1`), `firmware-intel-graphics`, and `render` group |
 
 The app's own licence has an additional permission for these libraries (LICENSE-EXCEPTION).
 
@@ -39,7 +39,15 @@ The app's own licence has an additional permission for these libraries (LICENSE-
   (MIGraphX compiles for fixed shapes; the compiled model is kept in `~/.cache/flutter_onnxruntime/migraphx` and opens in a second
   after that). Every new number of patches compiles again, so the reader would have to pad to a few fixed sizes first.
 * Two HIP runtimes in one process break the provider ("std::get: wrong index for variant"); the pack takes the system's hip.
-* CUDA packs work end-to-end (see below); OpenVINO packs are built by the script but were not run yet.
+* CUDA and OpenVINO packs both work end-to-end (see below).
+
+## What was measured (Intel Alder Lake-N UHD Graphics `8086:46d1`, OpenVINO 2025.4.1, ORT 1.24.1, 2027-01-01)
+
+Tested via `dlopen` of the `make_pack.sh openvino` pack (`openvino-ort-1.24.1`, 215 MB) with the exact `AppendExecutionProvider("OpenVINO", {"device_type": "GPU", "cache_dir": ...})` call from `flutter_onnxruntime_plugin.cc` (Intel `compute-runtime` `26.44.40734.8`, OpenCL 3.0 NEO, 24 compute units, `i915` with `firmware-intel-graphics`):
+
+* **Notation's `accelerator_check.onnx` (`[1, 8, 32, 32]`):** `OpenVINOExecutionProvider` loaded and ran cleanly — cold compile **1176 ms**, cached reload **9.9 ms** (**119x** faster via `cache_dir` blob `219 KB`), avg 0.76 ms vs 0.11 ms CPU (tiny model is launch-overhead bound), max abs diff `0.027` (rel L2 `0.0016`) due to default FP16 GPU execution.
+* **3-layer 1024×1024 MLP (`batch=32`, 12.6 MB):** 100% `OpenVINOExecutionProvider` (21/21 profiled runs, 0 CPU fallback) — **1.73 ms** default/FP16 (**2.8x** vs 1-thread CPU `4.78 ms`, matching/beating 4-thread CPU `1.79 ms`); **2.01 ms** with `precision=FP32` (max abs diff `8.8e-10`).
+* **Fixes found:** `onnxruntime-openvino==1.24.1` already bundles `libopenvino*` and `libtbb*` inside `onnxruntime/capi/` (no `Requires-Dist: openvino` in `METADATA`), so `tool/gpu_runtime/make_pack.sh openvino` now copies those bundled libraries directly and only downloads a separate `openvino` wheel for older ORT releases.
 
 ## What was measured (NVIDIA Tesla T4, CUDA 13.0, ORT 1.28.3, 2026-12-31)
 
