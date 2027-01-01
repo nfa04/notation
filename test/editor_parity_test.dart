@@ -40,6 +40,13 @@ const knownDifferences = <String, Set<String>>{
   'addTextBox on a canvas': {'returns'},
   // the editor writes where there is room in what is in view; without one, the box goes below everything, and is wider
   'insertText on a canvas': {'boxes.width', 'boxes.x', 'boxes.y'},
+  'addTextBox on a PDF': {'returns'},
+  // the size of a PDF page is the file's: the editor has it, the database does not
+  'pages on a PDF': {'returns.height', 'returns.width'},
+  // the pages of a PDF are changed by rewriting the file, which only the editor does: the stored note is refused and stays as it was
+  'addPage on a PDF': {'error', 'notebookPages.length', 'pdfPages', 'returns', 'strokes.page'},
+  'deletePage on a PDF': {'error', 'pdfPages', 'strokes.length'},
+  'movePage on a PDF': {'boxes.page', 'error', 'images.page', 'strokes.points'},
 };
 
 /// What the note is that the call is made on.
