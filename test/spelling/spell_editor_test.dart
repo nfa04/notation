@@ -55,8 +55,8 @@ void main() {
     await tester.pump();
     tester.state<BlockEditorState>(find.byType(BlockEditor)).debugShowMenu();
     await tester.pumpAndSettle();
-    await openSelectionMenuMore(tester);
-    expect(find.descendant(of: find.byType(SelectionPill), matching: find.text('the')), findsOneWidget, reason: 'as a word, not an icon');
+    // (in words, and without pressing "More": the menu is there for them)
+    expect(find.descendant(of: find.byType(SelectionPill), matching: find.text('the')), findsOneWidget);
     expect(selectionMenuItem('Add to dictionary'), findsOneWidget);
     await tapSelectionMenu(tester, 'the');
     await tester.pumpAndSettle();

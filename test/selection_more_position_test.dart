@@ -112,4 +112,29 @@ void main() {
       expect(pill.contains(Offset(180, y)), isFalse, reason: 'the selection is not covered');
     }
   });
+
+  testWidgets('an action without an icon is there with its words, and with nothing selected "More" is open from the start', (tester) async {
+    Future<void> pump(List<String> labels) => tester.pumpWidget(MaterialApp(
+          home: Builder(
+            builder: (context) => selectionPillMenu(
+              context,
+              const TextSelectionToolbarAnchors(primaryAnchor: Offset(400, 300)),
+              [for (final l in labels) ContextMenuButtonItem(label: l, onPressed: () {})],
+              key: ValueKey(labels.join()),
+            ),
+          ),
+        ));
+    // the cursor in a misspelled word: what it may have been meant to be can be read at once
+    await pump(['the', 'ten', 'Add to dictionary']);
+    for (final l in ['the', 'ten', 'Add to dictionary']) {
+      expect(find.text(l).hitTestable(), findsOneWidget);
+    }
+
+    await pump(['Explain', 'Simplify', 'Shout: Make it loud']);
+    expect(find.text('Shout: Make it loud'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('selection-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Shout: Make it loud').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Simplify').hitTestable(), findsOneWidget);
+  });
 }

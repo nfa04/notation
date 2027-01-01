@@ -808,7 +808,8 @@ note/page/web link of handwriting, and for text it copies a Markdown link. On ha
 (compact buttons), then a 1 px rule, then the kind's own (handwriting: convert, correct, maths, neaten, style, transform; the rarely used ones -
 diagram, table, vocabulary, tape, label, edit points, stamp - are behind *More*). The menu of selected
 text (document, PDF, text box fields) is the same pill (`selectionPillMenu`): the shared actions, the rule, cut/copy/paste, and the rest behind *More*,
-which opens in the pill itself. What has no icon there (spelling suggestions, look-ups, the tools of extensions) is shown as its words, and a pill that is
+which opens in the pill itself. What has no icon there (spelling suggestions, look-ups, the tools of extensions) is shown as its words; with nothing selected
+(the cursor in a misspelled word) *More* is open from the start, and a pill that is
 too wide for the screen goes on in further rows. On a phone (narrower than 600) the pill is one button that opens a bottom sheet (`showSelectionSheet`): the reading as its header, 44 dp rows
 for the shared actions, a rule and *More for handwriting* / *More for text*. *Show as text* is a hook (`SharedHandlers.showAsText`) that stays hidden
 until it has a handler.

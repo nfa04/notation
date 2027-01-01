@@ -77,17 +77,22 @@ class SelectionPill extends StatefulWidget {
   /// Actions shown with their words, first (where there is no room for words, as icons with tooltips).
   final List<SelectionItem> words;
 
-  const SelectionPill({super.key, required this.shared, this.own = const [], this.more = const []})
+  /// Whether what is behind "More" is there from the start.
+  final bool moreOpen;
+
+  const SelectionPill({super.key, required this.shared, this.own = const [], this.more = const [], this.moreOpen = false})
       : bare = null,
         words = const [];
 
   const SelectionPill.words({super.key, required this.words, this.own = const [], this.more = const []})
       : shared = const [],
+        moreOpen = false,
         bare = null;
 
   const SelectionPill.bare(List<Widget> this.bare, {super.key})
       : shared = const [],
         words = const [],
+        moreOpen = false,
         own = const [],
         more = const [];
 
@@ -96,7 +101,7 @@ class SelectionPill extends StatefulWidget {
 }
 
 class _SelectionPillState extends State<SelectionPill> {
-  bool _moreOpen = false;
+  late bool _moreOpen = widget.moreOpen;
 
   /// Whether the words fit beside the other buttons in [width].
   bool _roomForWords(BuildContext context, double width) {
@@ -118,14 +123,18 @@ class _SelectionPillState extends State<SelectionPill> {
       color: scheme.surface,
       shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(Radius.circular(Paper.radiusPage)), side: BorderSide(color: scheme.outlineVariant)),
       clipBehavior: Clip.antiAlias,
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.centerLeft,
-        clipBehavior: Clip.antiAlias,
-        child: LayoutBuilder(builder: (context, box) {
-          final spelled = widget.words.isNotEmpty && _roomForWords(context, box.maxWidth);
-          return Wrap(
+      child: LayoutBuilder(builder: (context, box) {
+        final spelled = widget.words.isNotEmpty && _roomForWords(context, box.maxWidth);
+        // only "More" unfolds smoothly: with any other change (something else is selected, a narrower window) the pill has its new size at
+        // once (a new key), or its last buttons would be cut off, and not to be pressed, while it grows
+        final holds = [for (final (a, _) in widget.shared) a.name, for (final i in widget.words) i.label, widget.own.length, widget.bare?.length, for (final i in widget.more) i.label].join('|');
+        return AnimatedSize(
+          key: ValueKey((box.maxWidth, spelled, holds)),
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.centerLeft,
+          clipBehavior: Clip.antiAlias,
+          child: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ...?widget.bare,
@@ -164,9 +173,9 @@ class _SelectionPillState extends State<SelectionPill> {
                   onToggle: () => setState(() => _moreOpen = !_moreOpen),
                 ),
             ],
-          );
-        }),
-      ),
+          ),
+        );
+      }),
     );
   }
 }
@@ -232,6 +241,7 @@ class SelectionMoreButton extends StatelessWidget {
 /// Renders a text selection context menu using the same compact [SelectionPill] visual design
 /// as selected vectors: icon buttons with tooltips for primary/edit actions, a 1 px divider,
 /// and "More" for secondary actions (lookups, summaries, extensions, etc.): an icon where there is one for the action, else its words.
+/// Where nothing is selected (the cursor in a misspelled word) "More" is open from the start: what it holds is what the menu is for.
 Widget selectionPillMenu(
   BuildContext context,
   TextSelectionToolbarAnchors anchors,
@@ -298,6 +308,7 @@ Widget selectionPillMenu(
     shared: primaryActions,
     own: editActions,
     more: moreItems,
+    moreOpen: primaryActions.isEmpty,
   );
 
   // (not Flutter's TextSelectionToolbar: it holds its buttons to one row of 44, and would cut off the pill's second row)
