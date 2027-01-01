@@ -205,10 +205,12 @@ void main() {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await tester.pump(const Duration(milliseconds: 100));
       }
+      if (c.kind == _Kind.pdf) expect(find.byKey(const ValueKey('page-0')), findsOneWidget, reason: 'the PDF is not shown');
       final state = tester.state(find.byType(FixedPageNoteEditor));
       final editor = state as AgentEditable;
       final onScreen = await drive(tester, () => _outcome(() => c.call(editor.agentApi, editor), open));
-      await tester.pumpAndSettle();
+      // (a page of a PDF that is still being drawn shows a spinner, and drawing takes real time: pumpAndSettle would never end)
+      c.kind == _Kind.pdf ? await letRead(tester, 600) : await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       await drive(tester, () => (state as NoteEditorHandle).saveNow());
       await letRead(tester, 600); // (where text came from is written after the save)
