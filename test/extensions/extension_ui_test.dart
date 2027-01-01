@@ -11,6 +11,7 @@ import 'package:notes/extensions/script_engine.dart';
 import 'package:notes/screens/extension_settings.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../support/selection_more.dart';
 import '../support/temp_dir.dart';
 
 const manifest = '''{
@@ -214,8 +215,7 @@ void main() {
       });
       final c = await open(tester, service);
       await showMenu(tester, c, 4, 7);
-      expect(find.text('Shout: Make it loud'), findsOneWidget);
-      await tester.tap(find.text('Shout: Make it loud'));
+      await pressInSelectionMenu(tester, 'Shout: Make it loud');
       await settle(tester);
       expect(c.text, 'the CAT! sat down');
       await tester.pumpWidget(const SizedBox());
@@ -230,7 +230,7 @@ void main() {
       });
       final c = await open(tester, service);
       await showMenu(tester, c, 0, 7);
-      await tester.tap(find.text('Shout: Count the words'));
+      await pressInSelectionMenu(tester, 'Shout: Count the words');
       await settle(tester);
       expect(find.text('2 words'), findsOneWidget);
       expect(c.text, 'the cat sat down', reason: 'a message changes nothing');

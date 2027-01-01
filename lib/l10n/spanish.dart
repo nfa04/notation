@@ -621,6 +621,7 @@ const spanishTexts = <String, String>{
   'Here are your recent study notes:': 'Estas son tus notas de estudio recientes:',
   'New note': 'Nueva nota',
   'More': 'Más',
+  'Less': 'Menos',
   '# Title\n\nStart writing Markdown...': '# Título\n\nEmpieza a escribir en Markdown...',
   'Empty document - switch to Edit to start writing.': 'Documento vacío: cambia a Editar para empezar a escribir.',
   'Title': 'Título',

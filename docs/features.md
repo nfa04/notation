@@ -806,8 +806,10 @@ in the question's bubble (`ChatMessage.quote`). Where there is no assistant the 
 explanation under the selection; *Make cards* is the picture card for handwriting and a question-and-answer card for text; *Link to...* is the
 note/page/web link of handwriting, and for text it copies a Markdown link. On handwriting and text boxes the shared actions stand in the pill
 (compact buttons), then a 1 px rule, then the kind's own (handwriting: convert, correct, maths, neaten, style, transform; the rarely used ones -
-diagram, table, vocabulary, tape, label, edit points, stamp - are behind *More*). On text menus (document, PDF, text box fields) they come first in
-the menu. On a phone (narrower than 600) the pill is one button that opens a bottom sheet (`showSelectionSheet`): the reading as its header, 44 dp rows
+diagram, table, vocabulary, tape, label, edit points, stamp - are behind *More*). Text (document, PDF,
+text box fields) has the same pill (`selectionPillMenu`): the shared actions, then cut, copy, paste and select all, and the rest (highlight, comment,
+look up, calculate, summarise) behind *More*, which unfolds to the side. What has no icon of its own (a spelling suggestion, the tool of an
+extension) is there with its words, and with nothing selected (the cursor in a misspelled word) *More* is open from the start. On a phone (narrower than 600) the pill is one button that opens a bottom sheet (`showSelectionSheet`): the reading as its header, 44 dp rows
 for the shared actions, a rule and *More for handwriting* / *More for text*. *Show as text* is a hook (`SharedHandlers.showAsText`) that stays hidden
 until it has a handler.
 

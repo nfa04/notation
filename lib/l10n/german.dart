@@ -683,6 +683,7 @@ const germanTexts = <String, String>{
   'Here are your recent study notes:': 'Hier sind deine letzten Lernnotizen:',
   'New note': 'Neue Notiz',
   'More': 'Mehr',
+  'Less': 'Weniger',
   '# Title\n\nStart writing Markdown...': '# Titel\n\nSchreibe in Markdown...',
   'Empty document - switch to Edit to start writing.': 'Leeres Dokument - wechsle zu Bearbeiten, um zu schreiben.',
   'Title': 'Titel',

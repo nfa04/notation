@@ -11,6 +11,7 @@ import 'package:notes/spelling/hunspell.dart';
 import 'package:notes/spelling/spell_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/selection_more.dart';
 import 'hunspell_test.dart' show english, englishWords;
 
 void main() {
@@ -53,9 +54,10 @@ void main() {
     await tester.pump();
     tester.state<BlockEditorState>(find.byType(BlockEditor)).debugShowMenu();
     await tester.pumpAndSettle();
-    expect(find.text('the'), findsWidgets);
-    expect(find.text('Add to dictionary'), findsOneWidget);
-    await tester.tap(find.text('the').last);
+    // (in words and without "More": the menu is there for them)
+    expect(selectionMenuButton('the'), findsOneWidget);
+    expect(selectionMenuButton('Add to dictionary'), findsOneWidget);
+    await tester.tap(selectionMenuButton('the'));
     await tester.pumpAndSettle();
     expect(controller.text, 'the cat and the dog');
     await tester.pumpWidget(const SizedBox()); // (the editor goes: so does the timer of a text that was just changed)

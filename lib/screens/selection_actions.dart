@@ -38,7 +38,10 @@ class SelectionItem {
   /// For the pill: tucked into "More".
   final bool more;
 
-  const SelectionItem({this.key, required this.icon, required this.label, required this.onPressed, this.more = false});
+  /// Shown with its words behind "More": it has no icon of its own (a spelling suggestion, the tool of an extension).
+  final bool spelled;
+
+  const SelectionItem({this.key, required this.icon, required this.label, required this.onPressed, this.more = false, this.spelled = false});
 }
 
 /// The shared actions of [reading] that [h] has a handler for, in their fixed order.
@@ -72,17 +75,22 @@ class SelectionPill extends StatefulWidget {
   /// Actions shown with their words, first (where there is no room for words, as icons with tooltips).
   final List<SelectionItem> words;
 
-  const SelectionPill({super.key, required this.shared, this.own = const [], this.more = const []})
+  /// Whether what is behind "More" is there from the start.
+  final bool moreOpen;
+
+  const SelectionPill({super.key, required this.shared, this.own = const [], this.more = const [], this.moreOpen = false})
       : bare = null,
         words = const [];
 
   const SelectionPill.words({super.key, required this.words, this.own = const [], this.more = const []})
       : shared = const [],
+        moreOpen = false,
         bare = null;
 
   const SelectionPill.bare(List<Widget> this.bare, {super.key})
       : shared = const [],
         words = const [],
+        moreOpen = false,
         own = const [],
         more = const [];
 
@@ -91,7 +99,7 @@ class SelectionPill extends StatefulWidget {
 }
 
 class _SelectionPillState extends State<SelectionPill> {
-  bool _moreOpen = false;
+  late bool _moreOpen = widget.moreOpen;
 
   /// Whether the words fit beside the other buttons in [width].
   bool _roomForWords(BuildContext context, double width) {
@@ -113,14 +121,18 @@ class _SelectionPillState extends State<SelectionPill> {
       color: scheme.surface,
       shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(Radius.circular(Paper.radiusPage)), side: BorderSide(color: scheme.outlineVariant)),
       clipBehavior: Clip.antiAlias,
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.centerLeft,
-        clipBehavior: Clip.antiAlias,
-        child: LayoutBuilder(builder: (context, box) {
-          final spelled = widget.words.isNotEmpty && _roomForWords(context, box.maxWidth);
-          return Wrap(
+      child: LayoutBuilder(builder: (context, box) {
+        final spelled = widget.words.isNotEmpty && _roomForWords(context, box.maxWidth);
+        // only "More" unfolds smoothly: with any other change (something else is selected, a narrower window) the pill has its new size at
+        // once (a new key), or its last buttons would be cut off, and not to be pressed, while it grows
+        final holds = [for (final (a, _) in widget.shared) a.name, for (final i in widget.words) i.label, widget.own.length, widget.bare?.length, for (final i in widget.more) i.label].join('|');
+        return AnimatedSize(
+          key: ValueKey((box.maxWidth, spelled, holds)),
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.centerLeft,
+          clipBehavior: Clip.antiAlias,
+          child: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ...?widget.bare,
@@ -143,13 +155,21 @@ class _SelectionPillState extends State<SelectionPill> {
               if (hasMore && _moreOpen)
                 for (final i in widget.more)
                   if (i.onPressed != null)
-                    IconButton(
-                      key: i.key,
-                      icon: i.icon,
-                      tooltip: i.label,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: i.onPressed,
-                    ),
+                    if (i.spelled)
+                      TextButton(
+                        key: i.key,
+                        style: TextButton.styleFrom(foregroundColor: scheme.onSurface, padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(40, 40), textStyle: Theme.of(context).textTheme.labelLarge),
+                        onPressed: i.onPressed,
+                        child: Text.verbatim(i.label),
+                      )
+                    else
+                      IconButton(
+                        key: i.key,
+                        icon: i.icon,
+                        tooltip: i.label,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: i.onPressed,
+                      ),
               if (hasMore)
                 SelectionMoreButton(
                   items: widget.more,
@@ -157,9 +177,9 @@ class _SelectionPillState extends State<SelectionPill> {
                   onToggle: () => setState(() => _moreOpen = !_moreOpen),
                 ),
             ],
-          );
-        }),
-      ),
+          ),
+        );
+      }),
     );
   }
 }
@@ -225,6 +245,8 @@ class SelectionMoreButton extends StatelessWidget {
 /// Renders a text selection context menu using the same compact [SelectionPill] visual design
 /// as selected vectors: icon buttons with tooltips for primary/edit actions, a 1 px divider,
 /// and an overflow "More" menu for secondary actions (lookups, summaries, extensions, etc.).
+/// An action without an icon of its own (a spelling suggestion, the tool of an extension) is there with its words, and where
+/// nothing is selected (the cursor in a misspelled word) "More" is open from the start: what it holds is what the menu is for.
 Widget selectionPillMenu(
   BuildContext context,
   TextSelectionToolbarAnchors anchors,
@@ -235,7 +257,7 @@ Widget selectionPillMenu(
   final primaryActions = <(SharedAction, SelectionItem)>[];
   final moreItems = <SelectionItem>[];
 
-  IconData iconFor(ContextMenuButtonItem item) {
+  IconData? iconFor(ContextMenuButtonItem item) {
     if (item.type == ContextMenuButtonType.cut) return Symbols.content_cut;
     if (item.type == ContextMenuButtonType.copy) return Symbols.content_copy;
     if (item.type == ContextMenuButtonType.paste) return Symbols.content_paste;
@@ -249,12 +271,12 @@ Widget selectionPillMenu(
     if (label == tr('Simplify')) return Symbols.short_text;
     if (label == tr('Quiz me')) return Symbols.quiz;
     if (label == tr('Hide as a card')) return Symbols.visibility_off;
-    if (label == tr('Highlight') || label == tr('Highlight selection')) return Symbols.border_color;
+    if (label == 'Highlight' || label == tr('Highlight')) return Symbols.border_color;
     if (label == tr('Underline')) return Symbols.format_underlined;
     if (label == tr('Strikethrough')) return Symbols.format_strikethrough;
     if (label == 'Calculate' || label == tr('Calculate')) return Symbols.calculate;
     if (label == 'Synonyms' || label == tr('Synonyms')) return Symbols.menu_book;
-    return Symbols.more_horiz;
+    return null;
   }
 
   for (final item in items) {
@@ -281,7 +303,8 @@ Widget selectionPillMenu(
     } else if (item.label == tr('Copy as text') || item.label == tr('Copy as LaTeX')) {
       primaryActions.add((SharedAction.copy, SelectionItem(key: const ValueKey('selection-copy'), icon: const Icon(Symbols.content_copy), label: label, onPressed: onPressed)));
     } else {
-      moreItems.add(SelectionItem(icon: Icon(iconFor(item)), label: label, onPressed: onPressed));
+      final icon = iconFor(item);
+      moreItems.add(SelectionItem(icon: Icon(icon ?? Symbols.more_horiz), label: label, onPressed: onPressed, spelled: icon == null));
     }
   }
 
@@ -289,6 +312,7 @@ Widget selectionPillMenu(
     shared: primaryActions,
     own: editActions,
     more: moreItems,
+    moreOpen: primaryActions.isEmpty,
   );
 
   return TextSelectionToolbar(

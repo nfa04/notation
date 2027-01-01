@@ -16,6 +16,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:notes/pdf/pdf_text_layer.dart';
 import 'pdf_words.dart';
 import 'support/native_libs.dart';
+import 'support/selection_more.dart';
 import 'support/temp_dir.dart';
 
 void main() {
@@ -72,7 +73,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       // (the menu at the selection: the top bar has no buttons for it, they changed its height while the finger was selecting)
       expect(find.byIcon(Icons.highlight), findsNothing);
-      await tester.tap(find.text('Highlight').first);
+      await pressInSelectionMenu(tester, 'Highlight');
       await tester.pump(const Duration(milliseconds: 600)); // (a page still being read shows a spinner, which never settles)
       final now = marks();
       expect(now.length, before + 1, reason: 'one word, one mark (copy at $at)');
@@ -141,15 +142,8 @@ void main() {
       }
       await tester.longPressAt(pdfWords(tester, 'beta').single.center);
       await tester.pump(const Duration(milliseconds: 400));
-      // the button in the menu at the selection (a narrow one puts the last buttons behind its "more" button)
-      // (the toolbar lays out the buttons behind "more" too, unseen: only a button that can be pressed counts)
-      if (find.text('Comment').hitTestable().evaluate().isEmpty) {
-        await tester.tap(find.byIcon(Icons.more_vert).hitTestable().last);
-        for (var i = 0; i < 5; i++) {
-          await tester.pump(const Duration(milliseconds: 100)); // (the overflow menu opens animated)
-        }
-      }
-      await tester.tap(find.text('Comment').hitTestable().first);
+      // the button in the menu at the selection (behind its "More")
+      await pressInSelectionMenu(tester, 'Comment');
       for (var i = 0; i < 6; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await tester.pump(const Duration(milliseconds: 100));
@@ -217,13 +211,7 @@ void main() {
     }
 
     Future<void> press(String label) async {
-      if (find.text(label).hitTestable().evaluate().isEmpty) {
-        await tester.tap(find.byIcon(Icons.more_vert).hitTestable().last);
-        for (var i = 0; i < 5; i++) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-      }
-      await tester.tap(find.text(label).hitTestable().first);
+      await pressInSelectionMenu(tester, label);
       for (var i = 0; i < 6; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pump(const Duration(milliseconds: 100));
@@ -234,7 +222,9 @@ void main() {
     await openMenuOn('beta');
     expect(tester.getTopLeft(find.byKey(const ValueKey('page-0'))).dy, pageTop, reason: 'the bar does not grow with a selection');
     expect(find.byIcon(Icons.highlight), findsNothing, reason: 'no selection buttons in the top bar');
-    expect(find.text('Remove highlight').hitTestable(), findsNothing, reason: 'nothing to take away yet');
+    await unfoldSelectionMenu(tester);
+    expect(selectionMenuButton('Highlight'), findsOneWidget);
+    expect(selectionMenuButton('Remove highlight'), findsNothing, reason: 'nothing to take away yet');
 
     await press('Highlight colour');
     await tester.tap(find.byKey(const ValueKey('highlight-colour-Green')));

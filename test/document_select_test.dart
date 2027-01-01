@@ -10,6 +10,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'long_document_test.dart' show longDocument;
 import 'pdf_words.dart';
+import 'support/selection_more.dart';
 import 'package:notes/pdf/pdf_text_layer.dart';
 
 void main() {
@@ -52,13 +53,7 @@ void main() {
 
   /// Presses a button of the selection's menu (it may be behind its "more").
   Future<void> press(WidgetTester tester, String label) async {
-    if (find.text(label).hitTestable().evaluate().isEmpty) {
-      await tester.tap(find.byIcon(Icons.more_vert).hitTestable().last);
-      for (var i = 0; i < 5; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-    }
-    await tester.tap(find.text(label).hitTestable().first);
+    await pressInSelectionMenu(tester, label);
     for (var i = 0; i < 6; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump(const Duration(milliseconds: 100));
@@ -72,7 +67,9 @@ void main() {
     expect(pdfWords(tester, 'bold'), hasLength(1), reason: 'a word in bold is a word, the marks around it are not');
 
     await select(tester, 'brown');
-    expect(find.text('Remove highlight').hitTestable(), findsNothing, reason: 'nothing to take away yet');
+    await unfoldSelectionMenu(tester);
+    expect(selectionMenuButton('Highlight'), findsOneWidget);
+    expect(selectionMenuButton('Remove highlight'), findsNothing, reason: 'nothing to take away yet');
     await press(tester, 'Highlight');
     expect(marked(tester), ['brown']);
 

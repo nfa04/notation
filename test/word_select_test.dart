@@ -13,6 +13,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'pdf_words.dart';
 import 'support/native_libs.dart';
+import 'support/selection_more.dart';
 import 'support/temp_dir.dart';
 
 void main() {
@@ -63,8 +64,7 @@ void main() {
 
     // the word is selected, and its menu opened by itself when the mouse let go: its highlight button marks exactly the word
     expect(find.byKey(const ValueKey('mouse-selection-menu')), findsOneWidget);
-    expect(find.text('Highlight'), findsWidgets);
-    await tester.tap(find.text('Highlight').first);
+    await pressInSelectionMenu(tester, 'Highlight');
     await tester.pump(const Duration(milliseconds: 600)); // (a page still being read shows a spinner, which never settles)
     final paint = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is HighlightsPainter);
     final marks = [for (final p in paint.evaluate()) ...((p.widget as CustomPaint).painter as HighlightsPainter).highlights.map((h) => h.rect)];

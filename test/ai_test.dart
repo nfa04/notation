@@ -19,6 +19,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/selection_more.dart';
 import 'support/temp_dir.dart';
 import 'close_editor.dart';
 
@@ -790,9 +791,10 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    expect(find.text('Summarise'), findsNothing);
-    expect(find.text('Explain'), findsOneWidget); // these work on any selection
-    expect(find.text('Ask about this'), findsOneWidget);
+    await unfoldSelectionMenu(tester);
+    expect(selectionMenuButton('Summarise'), findsNothing);
+    expect(selectionMenuButton('Explain'), findsOneWidget); // these work on any selection
+    expect(selectionMenuButton('Ask about this'), findsOneWidget);
     field.hideToolbar();
     await tester.pumpAndSettle();
 
@@ -801,8 +803,7 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    expect(find.text('Summarise'), findsOneWidget);
-    await tester.tap(find.text('Summarise'));
+    await pressInSelectionMenu(tester, 'Summarise');
     await tester.pumpAndSettle();
     expect(provider.prompts.single.user, contains('The cat sat on the mat.'));
     await tester.tap(find.byKey(const ValueKey('card-add')));
