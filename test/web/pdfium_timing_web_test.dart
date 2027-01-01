@@ -8,7 +8,6 @@ import 'dart:js_interop_unsafe';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/pdf/pdf_content_editor.dart';
-import 'package:notes/pdf/pdf_edit_types.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 /// What web/pdfium_sync.js defines (index.html loads it; a test page does not).
