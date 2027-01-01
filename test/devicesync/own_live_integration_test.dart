@@ -89,7 +89,10 @@ void main() {
     // the same note on both (a big one: the welcome of the session is large), and an editor each
     final id = await x.device.repo.createNote(title: 'Shared');
     await y.device.db.insert('notes', {'id': id, 'title': 'Shared', 'created_at': 1, 'updated_at': 1});
+    // an editor holds the note on each from here on, and the app tells the sync so (`SyncLibrary.busy`): a sync that runs by itself
+    // meanwhile leaves the note to the editor, and the live session brings what the two have together
     for (final e in ends.values) {
+      e.device.busy = {id};
       e.onScreen = (await e.device.repo.loadNote(id))!;
       e.onScreen.strokes = {0: [for (var i = 0; i < 400; i++) line('${e.device.name}-$i', 10.0 + i, points: 60)]};
       await e.device.repo.saveNote(e.onScreen);
@@ -124,6 +127,9 @@ void main() {
 
     // everything each had is on both
     await until(() => host.onScreen.strokes[0]!.length == 800 && guest.onScreen.strokes[0]!.length == 800, ms: 15000, reason: 'the notes did not come together: ${host.onScreen.strokes[0]!.length} / ${guest.onScreen.strokes[0]!.length}');
+    for (final e in ends.values) {
+      expect((await e.device.repo.listNotes()).length, 1);
+    }
 
     // and what is drawn afterwards shows on the other, in both directions
     host.onScreen.strokes[0]!.add(line('from-host', 900));
@@ -142,8 +148,10 @@ void main() {
     await x.sync.setAuto(false);
     await y.sync.setAuto(false);
     host.sync.setOpenNotes({});
+    host.device.busy = {}; // (its editor is closed)
     await until(() => host.collab.ownStatus(id)!.ended && guest.collab.ownStatus(id)!.ended, reason: 'the session did not end');
     guest.sync.setOpenNotes({});
+    guest.device.busy = {};
     // (the agreement is written once the end is seen)
     await Future<void>.delayed(const Duration(seconds: 1));
 
