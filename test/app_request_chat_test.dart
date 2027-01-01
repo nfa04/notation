@@ -295,6 +295,18 @@ void main() {
     expect(model.replies, isEmpty);
   });
 
+  test('a day the user never gave is left out when the model insists on it, unless they spoke of today', () async {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    var (chat, api, _) = _chat([_c('tasks.add', {'title': 'Print the sheet', 'due': today}), _c('tasks.add', {'title': 'Print the sheet', 'due': today}), const AiToolReply('Added.')]);
+    await _allowing(chat, () => chat.ask('Add a task: print the lab sheet.'));
+    Object? due() => chat.messages.last.steps.lastWhere((s) => s.tool?.name == 'tasks.add' && s.state == AgentStepState.done).args['due'];
+    expect((api.did.length, due()), (1, null));
+    (chat, api, _) = _chat([const AiToolReply('Fine.'), _c('tasks.add', {'title': 'Print the sheet', 'due': today}), _c('tasks.add', {'title': 'Print the sheet', 'due': today}), const AiToolReply('Added.')]);
+    await _allowing(chat, () => chat.ask('I want to get some things done today.'));
+    await _allowing(chat, () => chat.ask('Add a task: print the lab sheet.'));
+    expect((api.did.length, due()), (1, today));
+  });
+
   test('wanted back right after it was deleted: the model is told which note', () async {
     final (chat, api, model) = _chat([_c('notes.trash', {'id': 'id-old'}), const AiToolReply('Deleted.'), _c('notes.restore', {'id': 'id-old'}), const AiToolReply('It is back.')]);
     await _allowing(chat, () => chat.ask('Delete my note called Old draft.'));

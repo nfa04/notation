@@ -1136,8 +1136,13 @@ extension _Rounds on AssistantChat {
         return not(null, '${call.name}: not done. The user did not ask for a new task: "${call.args['title']}" was to be there already. Look at tasks.list. When none of them is meant, change nothing, say that there is no such task, and name the ones that come nearest.');
       }
       // (a day the user did not give: a task that is overdue tomorrow for no reason)
-      if ('${call.args['due'] ?? ''}'.startsWith(DateTime.now().toIso8601String().substring(0, 10)) && !mayMeanToday(turn.request) && done.add('due today ${call.args['title']}')) {
-        return not(null, '${call.name}: not done. The user did not say that "${call.args['title']}" is due today. Call this again without "due", or with the day they named for it.');
+      if ('${call.args['due'] ?? ''}'.startsWith(DateTime.now().toIso8601String().substring(0, 10)) && !mayMeanToday(turn.request)) {
+        // (asked for with that day once more: it is added without one, unless the person spoke of today earlier on)
+        if (!done.add('due today ${call.args['title']}')) {
+          if (!messages.any((m) => m.fromUser && mayMeanToday(m.text))) call.args.remove('due');
+        } else {
+          return not(null, '${call.name}: not done. The user did not say that "${call.args['title']}" is due today. Call this again without "due", or with the day they named for it.');
+        }
       }
       if (longPast(call.args['due']) case final why when why.isNotEmpty && done.add('past ${call.args['due']}')) return not(null, '${call.name}: not done. $why');
     }
