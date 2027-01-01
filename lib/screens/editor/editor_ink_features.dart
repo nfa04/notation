@@ -417,7 +417,7 @@ class EditorInkFeatures {
       context: host.context,
       builder: (context) => PlatformAlertDialog(
         title: Text(tr('Edit text')),
-        content: SizedBox(width: 420, child: TextField(key: const ValueKey('ink-look-field'), controller: field, autofocus: true, minLines: 1, maxLines: 8)),
+        content: SizedBox(width: 420, child: TextField(key: const ValueKey('ink-look-field'), enableIMEPersonalizedLearning: !host.repository.locks.unlocked.contains(host.noteId), controller: field, autofocus: true, minLines: 1, maxLines: 8)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
           FilledButton(key: const ValueKey('ink-look-save'), onPressed: () => Navigator.pop(context, field.text), child: Text(tr('Save'))),
@@ -756,7 +756,7 @@ class EditorInkFeatures {
     if (prefetcher == null || now == null || !host.mounted) return;
     final said = await showDialog<String>(
       context: host.context,
-      builder: (context) => _CorrectReadingDialog(initialText: now.text, focusWord: focusWord),
+      builder: (context) => _CorrectReadingDialog(initialText: now.text, focusWord: focusWord, learns: !host.repository.locks.unlocked.contains(host.noteId)),
     );
     if (said == null || !host.mounted) return;
     if (said.trim() == now.text.trim() && prefetcher.isCorrectedText(key)) return; // (nothing new to keep)
@@ -1184,7 +1184,10 @@ class _CorrectReadingDialog extends StatefulWidget {
   final String initialText;
   final String? focusWord;
 
-  const _CorrectReadingDialog({required this.initialText, this.focusWord});
+  const _CorrectReadingDialog({required this.initialText, this.focusWord, required this.learns});
+
+  /// Whether the keyboard may learn from what is typed (not for a locked note).
+  final bool learns;
 
   @override
   State<_CorrectReadingDialog> createState() => _CorrectReadingDialogState();
@@ -1222,7 +1225,7 @@ class _CorrectReadingDialogState extends State<_CorrectReadingDialog> {
             children: [
               Text(tr('Type what you wrote. Search and spell check use it from now on, and the reader learns from it.'), style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 12),
-              TextField(key: const ValueKey('ink-correct-field'), controller: _field, autofocus: true, minLines: 1, maxLines: 6, onSubmitted: (v) => Navigator.pop(context, v)),
+              TextField(key: const ValueKey('ink-correct-field'), enableIMEPersonalizedLearning: widget.learns, controller: _field, autofocus: true, minLines: 1, maxLines: 6, onSubmitted: (v) => Navigator.pop(context, v)),
             ],
           ),
         ),

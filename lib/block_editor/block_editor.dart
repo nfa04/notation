@@ -50,6 +50,9 @@ class BlockEditor extends StatefulWidget {
   final TextStyle style;
   final double width;
   final bool autofocus;
+
+  /// Whether the keyboard may learn from what is typed.
+  final bool keyboardLearns;
   final String? hint;
 
   /// Pastes what is on the clipboard (formatted text is more than this editor knows of).
@@ -92,6 +95,7 @@ class BlockEditor extends StatefulWidget {
     required this.style,
     required this.width,
     this.autofocus = false,
+    this.keyboardLearns = true,
     this.hint,
     this.onPaste,
     this.menuBuilder,
@@ -989,6 +993,7 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
         inputType: TextInputType.multiline,
         inputAction: TextInputAction.newline,
         readOnly: !_editable,
+        enableIMEPersonalizedLearning: widget.keyboardLearns,
         enableDeltaModel: true,
         allowedMimeTypes: widget.onContent == null ? const [] : blockContentTypes,
         keyboardAppearance: Theme.of(context).brightness,

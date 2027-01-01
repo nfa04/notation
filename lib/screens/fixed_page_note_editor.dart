@@ -2185,6 +2185,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   late final BoardController _boardCards = BoardController(widget.repository);
   LockMode _lockMode = LockMode.none;
 
+  /// Whether the keyboard may learn from what is typed in this note: not from a locked one.
+  bool get _keyboardLearns => !widget.repository.locks.unlocked.contains(widget.noteId);
+
   /// Comments beside the page: whether the settled ones are shown, the one a reply is being written under, and the reply.
   bool _showResolved = false;
   String? _replyingTo;
@@ -3083,6 +3086,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         titleSpacing: phone ? 4 : 16,
         title: _focusGroup(1, Row(children: [
          _titleBox(phone, titleWidth, TextField(
+            enableIMEPersonalizedLearning: _keyboardLearns,
             controller: _titleController,
             onChanged: (_) {
               _scheduleSave();

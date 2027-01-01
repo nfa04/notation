@@ -77,6 +77,16 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+        // whether an open locked note is on screen (lib/lock/screen_privacy.dart): then Android 13+ takes no picture of the window for the
+        // list of recent apps. The person's own screenshots work as ever (unlike with FLAG_SECURE)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notation/privacy").setMethodCallHandler { call, result ->
+            if (call.method == "private") {
+                if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(call.argument<Boolean>("on") != true)
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
         // today's to-dos for the home-screen widgets (lib/home_widgets/widget_data.dart)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notation/widgets").setMethodCallHandler { call, result ->
             if (call.method == "publish") {

@@ -295,6 +295,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
     return Stack(
       children: [
         _refs.quoteTarget(DocumentSheet(
+          keyboardLearns: _keyboardLearns,
           controller: _documentController,
           width: _paperWidth,
           minHeight: basePageHeight,

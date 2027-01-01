@@ -10,6 +10,10 @@ import WidgetKit
   private var metered: Bool?
   private var fastInk: FastInkOverlay?
   private var pencilHandler: PencilInteractionHandler?
+  // an open locked note is on screen: the window is covered while the app is not in front, which is when its picture for the app switcher
+  // is taken (lib/lock/screen_privacy.dart)
+  private var privateScreen = false
+  private var cover: UIView?
 
   override func application(
     _ application: UIApplication,
@@ -22,10 +26,41 @@ import WidgetKit
       UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
     }
     answerDeviceBudget()
+    coverPrivateScreens()
     shareTasksWithWidgets()
     let launched = super.application(application, didFinishLaunchingWithOptions: launchOptions)
     installPenSupport()
     return launched
+  }
+
+  private func coverPrivateScreens() {
+    guard let registrar = self.registrar(forPlugin: "NotationPrivacy") else { return }
+    let channel = FlutterMethodChannel(name: "notation/privacy", binaryMessenger: registrar.messenger())
+    watchForegroundForCover()
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "private", let args = call.arguments as? [String: Any] else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self?.privateScreen = args["on"] as? Bool ?? false
+      result(nil)
+    }
+  }
+
+  // (heard as notifications: they come with and without scenes, and nothing of FlutterAppDelegate has to be overridden)
+  private func watchForegroundForCover() {
+    NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+      guard let self = self, self.privateScreen, self.cover == nil, let window = self.window else { return }
+      let view = UIView(frame: window.bounds)
+      view.backgroundColor = UIColor.systemBackground
+      view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      window.addSubview(view)
+      self.cover = view
+    }
+    NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+      self?.cover?.removeFromSuperview()
+      self?.cover = nil
+    }
   }
 
   // swaps the storyboard UIWindow for NotationWindow so plugins and FastInk see it consistently
