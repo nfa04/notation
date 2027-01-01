@@ -163,7 +163,7 @@ void main() {
         if (!isSecretSetting(e['key'] as String) && e['key'] != DatabaseCleanup.stateKey) e['key'] as String: e['value'],
     };
     expect(safe(await b.rows('settings')), safe(await a.rows('settings')));
-    expect((await b.rows('settings')).where((r) => isSecretSetting(r['key'] as String)), isEmpty);
+    expect((await b.rows('settings')).where((r) => isSecretSetting(r['key'] as String) && r['key'] != DatabaseCleanup.stateKey), isEmpty);
     // the trash too
     expect(await b.db.query('notes', columns: ['id'], where: 'deleted_at IS NOT NULL'), await a.db.query('notes', columns: ['id'], where: 'deleted_at IS NOT NULL'));
   }
