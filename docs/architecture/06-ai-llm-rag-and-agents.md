@@ -246,7 +246,7 @@ sequenceDiagram
   - Extensions: `ext_<extId>_<toolId>` (blocked if extension requests `network`).
   - Assistant extras: `web.search`, `web.read`, `job.plan` (2–8 step multi-maker plans), `MakerTool`s.
 - **Tools at hand:** `agentCoreTools` are given from the start; the rest is in `agentToolGroups` (`format`, `study`, `pdf`, `library`, `layout`, `planner`) and is opened by `tools.more`, by calling a tool by its name, or from the first round when the words of the request name it (`toolsNamedIn` in `lib/ai/app_request.dart`). `agentGroupsWhenReading` stay at hand in a turn that only answers.
-- **Study plans** (`study.list`, `study.replan`) work through the mixin `StudyPlansApi` (`lib/ai/study_plans_api.dart`), beside a note (`_EditorAgentApi`) and for all notes (`NotesAgentApi`) alike.
+- **Study plans** (`study.list`, `study.replan`, which also takes a new day for the exam) work through the mixin `StudyPlansApi` (`lib/ai/study_plans_api.dart`), beside a note (`_EditorAgentApi`) and for all notes (`NotesAgentApi`) alike.
 - **Writing into another note** (`notes.addText`, `notes.replaceText`): the work of `note.insertText` and `note.replaceText` done through `ExtensionApi.changeOtherNote` (`ManageNotesApi`), on `StoredNoteApi` or, when a tab has the note open, through its editor (`AgentEditable`). A version is kept before and after. Each asks first, and no extension can call it. A request that names another note (`writesIntoOther`) is not carried out in the open one.
 - **Names on cards:** `namedAction` puts the name of a note, task, reminder, study plan or text box in the place of its id before the person is asked ("Delete the task "Buy milk"").
 
@@ -273,6 +273,7 @@ flowchart TD
 - `toLookUp` also names `textBoxes.list` and `study.list` when a text box or an existing study plan is meant; a task to tick off is not written into the note as text; what was to be done for all notes (move and tag) is checked for each of them.
 - `mended`: the app's own words are understood when typed in a hurry ("mkae a taks"). `daysToLook`: a calendar question that names no day looks a month ahead when the model takes today only.
 - `countAsked`: "Add three tasks" is not done after the first. `titleMeant`: the task list says which task the user speaks of, so that its new name is not searched for.
+- `busyThen`: an event that runs at the time of day a question asks about is pointed out with the result of `calendar.events`.
 - Errors inside a stream (`OpenAiProvider._ask`): a call the service refused (`tool_use_failed`, Groq) is passed on as it was meant; any other error is shown, or ends the answer as one that was cut off when text was there already.
 - `notesThatFit`: a note is not put in the trash or written into while the words of the request fit the title of more than one ("my biology note"): the model is told to ask which, and its question stands.
 - `clockFor`: a request that depends on the time ("remind me in 20 minutes", "am I free now?") is given the time and the moment it means, worked out by the app, beside the next days (`daysAhead`). A time in the past is refused with the time it is now.

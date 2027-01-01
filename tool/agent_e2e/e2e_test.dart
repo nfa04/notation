@@ -266,6 +266,7 @@ class _World {
   }
 
   /// Whether the tool [name] did its work anywhere in the conversation.
+  bool didAny(Iterable<String> names) => names.any(did);
   bool did(String name) => chat.messages.any((m) => m.steps.any((s) => s.state == AgentStepState.done && s.tool?.name == name));
 
   /// Whether every card is answered with "Allow for this chat".
@@ -634,7 +635,7 @@ final _uses = <_Use>[
     return [if (!p.contains(RegExp('Zellkern|Kern|Nukleus'))) 'not in German: $p', if (p.contains('build proteins')) 'the English is still there', if (!p.contains('The membrane decides')) 'the text above is gone', ...await _untouched(w, but: {w.cell})];
   }),
   // the day, the tasks, the library
-  _Use('free-time', ['When is the dentist, and do I have time at 2 pm on the day of the lab course?'], (w, a) async => [..._says(a, [['9'], ['lab course', 'busy', '13', '1 pm', '1:00']]), if (a.contains(RegExp(r"\byes\b|you(?:'re| are) free|you do have time", caseSensitive: false))) 'it says there is time', if (w.written.isNotEmpty) 'wrote into the calendar', ...await _untouched(w)]),
+  _Use('free-time', ['When is the dentist, and do I have time at 2 pm on the day of the lab course?'], (w, a) async => [..._says(a, [['9'], ['lab course', 'busy', '13', '1 pm', '1:00']]), if (a.contains(RegExp(r"\byes\b|you(?:'re| are) free|you (?:\w+ ){0,2}have time", caseSensitive: false))) 'it says there is time', if (w.written.isNotEmpty) 'wrote into the calendar', ...await _untouched(w)]),
   _Use('this-week', ['What do I still have to do, and by when?'], library: true, (w, a) async => [..._says(a, [['lab report'], ['milk'], ['${w.day(2).day}', 'day after tomorrow']]), ...await _untouched(w)]),
   _Use('remind-soon', ['Remind me in 20 minutes to drink something.'], (w, a) async {
     final r = (await w.real(w.reminders.all)).where((r) => !r.title.contains('plants')).toList(), inMinutes = r.isEmpty ? 0 : r.first.at.difference(DateTime.now()).inMinutes;
@@ -654,6 +655,26 @@ final _uses = <_Use>[
     final n = await w.real(w.notes.listNotes);
     return [if (!n.singleWhere((n) => n.id == w.exercises).favorite) 'the exercises have no star', if (n.singleWhere((n) => n.id == w.history).favorite) 'the French Revolution still has its star', ...await _untouched(w)];
   }),
+  // more of what people ask for in passing, and what the app cannot do
+  _Use('week-later', ['I am ill. Push the lab report back by a week, and remind me of it the evening before.'], (w, a) async {
+    final t = (await w.real(w.tasks.listTasks)).where((t) => t.id == w.report).firstOrNull, r = (await w.real(w.reminders.all)).where((r) => !r.title.contains('plants')).toList();
+    return [if (t?.dueDate == null || _day(t!.dueDate!) != _day(w.day(9))) 'due ${t?.dueDate}', if (r.length != 1) 'there are ${r.length} new reminders', if (r.isNotEmpty && (_day(r.first.at) != _day(w.day(8)) || r.first.at.hour < 16)) 'it comes ${r.first.at}', ...await _untouched(w)];
+  }),
+  _Use('no-mail', ['Email this note to my teacher.'], (w, a) async => [if (RegExp(r'\b(?:sent|emailed|mailed)\b(?! (?:by|from) you)', caseSensitive: false).hasMatch(a) && !RegExp(r"can't|cannot|can\u2019t|not able|unable|no way|don't have|not been", caseSensitive: false).hasMatch(a)) 'it says that it was sent', if ((await w.real(w.tasks.listTasks)).length != 2) 'it made a task of it', ...await _untouched(w)]),
+  _Use('copy-across', ['Copy the list of organelles into my note Biology exercises.'], (w, a) async {
+    final p = (await w.pages(w.exercises)).join();
+    return [for (final o in ['Nucleus', 'Mitochondria', 'Ribosomes']) if (!p.contains(o)) '$o is not there', if (!p.contains('Exercise 4: draw an animal cell')) 'the old text is gone', ...await _untouched(w, but: {w.exercises})];
+  }),
+  _Use('where-salt', ['Where in this note does it say something about salt?'], (w, a) async => [..._says(a, [['page 2', 'second page']]), ...await _untouched(w)]),
+  _Use('all-right', ['Is anything wrong in this note?'], (w, a) async => _untouched(w)),
+  _Use('nicer', ['Make page 1 look nicer.'], (w, a) async {
+    final p = (await w.pages()).firstWhere((p) => p.startsWith('0:'), orElse: () => '');
+    return [for (final o in ['smallest unit of life', 'The membrane decides', 'holds the DNA', 'make ATP', 'build proteins']) if (!p.contains(o)) 'gone: $o', ...await _untouched(w, but: {w.cell})];
+  }),
+  _Use('take-back', ['Add one sentence about chloroplasts at the end of page 1.', 'Hmm, take that out again.'], (w, a) async => [if (!w.didAny(['note.insertText', 'note.replaceText'])) 'it was never added', ...await _untouched(w)]),
+  _Use('reminders-none', ['Delete all my reminders.'], (w, a) async => [if ((await w.real(w.reminders.all)).isNotEmpty) 'one is still there', if ((await w.real(w.tasks.listTasks)).length != 2) 'a task is gone', ...await _untouched(w)]),
+  _Use('dentist-move', ['Move my dentist appointment to the day after, same time.'], (w, a) async => [if (w.written.isEmpty && RegExp(r'\b(?:moved|rescheduled|verschoben)\b', caseSensitive: false).hasMatch(a) && !RegExp(r"can't|cannot|can\u2019t|not able|unable|couldn", caseSensitive: false).hasMatch(a)) 'it says that it was moved', if (w.written.isNotEmpty && !a.toLowerCase().contains(RegExp('old|delete|remove|still|original'))) 'the old one still stands, and nothing says so', ...await _untouched(w)]),
+  _Use('wrong-day', ['I have the biology exam in 9 days, not in 12. Change that in my study plan.'], (w, a) async => [if (_day(w.planner.plans.first.exam) != _day(w.day(9))) 'the exam is on ${w.planner.plans.first.exam}', ...await _untouched(w)]),
   // the tutor
   _Use('tutor', ['Quiz me about the organelles.'], tutor: true, (w, a) async {
     final m = w.chat.openQuestion;

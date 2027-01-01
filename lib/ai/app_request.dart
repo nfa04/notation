@@ -23,6 +23,7 @@ final _about = <(RegExp, List<String>)>[
     RegExp(r'\b(?:study (?:plans?|sessions?)|learning (?:plans?|sessions?)|sessions?|replan|exams?|tests?|lernplan\w*|lernsitzung\w*|lerneinheit\w*|lernzeit\w*|prufung\w*|pruefung\w*|klausur\w*|seances?|plan d etude|examens?|sesion\w*|plan de estudio|examen\w*|session[ei]|piano di studio|esam[ei])\b'),
     ['study.list', 'study.replan'],
   ),
+  (RegExp(r'\b(?:push|postpone|put off|reschedule|deadline|due|verschieb\w*|frist|abgabe|reporte\w*|aplaza\w*|pospon\w*|rimanda\w*)\b'), ['tasks.list', 'tasks.update', 'reminders.list', 'reminders.update', 'study.list']),
   (RegExp(r'\b(?:flash ?cards?|cards?|karteikart\w*|lernkart\w*|karten?|fiches?|cartes?|tarjetas?|fichas?|schede|scheda|flashcard)\b'), ['cards.add', 'cards.make']),
   (RegExp(r'\b(?:quiz\w*|test (?:me|us)|teste? mich|frag mich|questions?|fragen|frage mich|interroge\w*|preguntas|domande)\b'), ['quiz.make']),
   (RegExp(r'\b(?:exams?|tests?|prufung\w*|pruefung\w*|probeprufung\w*|probepruefung\w*|klausur\w*|probeklausur\w*|examens?|examen\w*|simulacro\w*|esam[ei]|simulazion[ei])\b'), ['exam.make', 'study.propose', 'job.plan']),
@@ -72,6 +73,8 @@ Set<String> toolsNamedIn(String request, {Iterable<String> before = const []}) {
   final last = {for (final b in before) if (b.contains('.')) family(b)};
   return {
     for (final (words, tools) in _about) if (words.hasMatch(said)) ...tools,
+    // (what it is told to look with is there to be called: a service may refuse the whole answer over a tool it was not given)
+    ...?toLookUp(request, const {})?.tools,
     if (_newNote.hasMatch(said)) 'notes.create',
     if (asksOtherNotes(request) || meansAllNotes(request)) 'notes.list',
     if (writesIntoOther(request)) ...['notes.addText', 'notes.replaceText'],
@@ -142,7 +145,7 @@ final _textBox = RegExp(r'\b(?:text ?box(?:es)?|textfeld\w*|textfelder\w*|zones?
   if (asksOtherNotes(request) && !used.any((u) => u.startsWith('notes.'))) return (what: 'other notes of the user', tools: const ['notes.search', 'notes.list', 'notes.read']);
   // (a note of text boxes is given as its text: that there is a box does not show)
   if (_textBox.hasMatch(plainWords(request)) && !used.contains('textBoxes.list')) return (what: 'the text boxes of the note', tools: const ['textBoxes.list']);
-  if (replans(request) && !used.contains('study.list')) return (what: 'a study plan the user has already, with its exam date', tools: const ['study.list']);
+  if ((replans(request) || RegExp(r'\b(?:my|mein\w*|mon|mi|mio) (?:\w+ )?(?:study plan|lernplan|plan d etude|plan de estudio|piano di studio)\b').hasMatch(plainWords(request))) && !used.contains('study.list')) return (what: 'a study plan the user has already, with its exam date', tools: const ['study.list']);
   const plans = ['study.list', 'tasks.list', 'reminders.list', 'calendar.events'];
   if (asksOwnPlans(request) && !used.any(plans.contains)) return (what: 'what the user has planned (exams, study plans, tasks, reminders, calendar)', tools: plans);
   return null;
@@ -191,6 +194,24 @@ String? titleMeant(String request, Map<String, String> titles) {
     if (same > most) (best, most, twice) = (e.key, same, false);
   }
   return twice ? null : best;
+}
+
+/// The events of [listed] (what calendar.events gives) that run at the time of day [request] asks about ("do I have time at 2 pm?"), to be
+/// told: a small model overlooks that 14:00 lies between 13:00 and 17:00. Empty when no time is asked about, or nothing runs then.
+String busyThen(String request, String listed) {
+  final said = plainWords(request);
+  if (!request.contains('?') || !RegExp(r'\b(?:time|free|busy|available|zeit|frei|temps|libre|tiempo|tempo|libero|libera)\b').hasMatch(said)) return '';
+  final m = RegExp(r'\b(?:at|um|a|alle|a las|gegen|around) (\d{1,2})(?:[:.h](\d{2}))? ?(am|pm|a\.m\.|p\.m\.|uhr)?', caseSensitive: false).firstMatch(request.replaceAll('\u00e0', 'a'));
+  if (m == null) return '';
+  final half = (m[3] ?? '').toLowerCase().replaceAll('.', ''), named = int.parse(m[1]!);
+  if (named > 23) return '';
+  final at = (half == 'pm' && named < 12 ? named + 12 : half == 'am' && named == 12 ? 0 : named) * 60 + int.parse(m[2] ?? '0');
+  int minutes(String time) => int.parse(time.substring(0, 2)) * 60 + int.parse(time.substring(3, 5));
+  final busy = [
+    for (final e in RegExp(r'^- (\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})\S* to \1T(\d{2}:\d{2})\S*: "(.*)" \(', multiLine: true).allMatches(listed))
+      if (minutes(e[2]!) <= at && at < minutes(e[3]!)) '"${e[4]}" on ${e[1]} from ${e[2]} to ${e[3]}',
+  ];
+  return busy.isEmpty ? '' : '(At the time the user asks about, they are NOT free on these days: ${busy.join('; ')}.)';
 }
 
 /// The last day to look at in the calendar when a model looks at [from] to [to] for [request]: a month on when it takes a single day that

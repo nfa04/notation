@@ -22,8 +22,10 @@ bool _asksOfTheApp(String request) {
   final remind = RegExp(r'\b(?:remind me|erinner\w* mich|rappell?e moi|recuerdame|ricordami|avvisami|avisame|previens moi)\b(.*)|\bmich\b(.*)\berinnern\b').firstMatch(said);
   if (remind != null) {
     final rest = (remind[1] ?? remind[2] ?? '').trim();
-    if (RegExp(r'^(?:(?:again|nochmals?|noch|mal|once more|encore|please|bitte|kurz) )*(?:what|how|who|why|when|which|where|whether|if|of|was|wie|wer|warum|wann|wo|welche\w*|ob|ce qu\w*|comment|qui|pourquoi|quand|quel\w*|que es|como|quien|por que|cuando|cosa|come|chi|perche|quando|qual\w*)\b').hasMatch(rest)) return false;
-    return RegExp('\\b(?:$_dayWords|$_hoursBefore)\\b|^to \\w').hasMatch(rest);
+    if (RegExp(r'^(?:(?:again|nochmals?|noch|mal|once more|encore|please|bitte|kurz) )*(?:what|how|who|why|when|which|where|whether|if|of(?! (?:it|this|that|them)\b)|was|wie|wer|warum|wann|wo|welche\w*|ob|ce qu\w*|comment|qui|pourquoi|quand|quel\w*|que es|como|quien|por que|cuando|cosa|come|chi|perche|quando|qual\w*)\b').hasMatch(rest)) return false;
+    if (RegExp('\\b(?:$_dayWords|$_hoursBefore)\\b|^to \\w|\\b(?:evening|night|day|morning) before\\b|\\b(?:abend|tag|morgen) (?:vorher|davor|zuvor)\\b|\\bvorabend\\b|\\bla veille\\b').hasMatch(rest)) return true;
+    // (what stands before it may be for the app all the same: "Push the report back a week and remind me of it.")
+    if (remind.start < 12) return false;
   }
   if (request.contains('?')) return false;
   // ("I do not need the milk task any more, delete it.", "Look in my note for what to hand in and make a task of it.")

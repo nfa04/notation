@@ -12,7 +12,7 @@ This volume catalogs Notation's developer tools (`tool/`), automated test suite 
 | Directory | Purpose |
 | --- | --- |
 | `tool/assistant_bench/` | Evaluates `AssistantChat` + `OpenAiProvider` across 44 questions and edits. |
-| `tool/agent_e2e/` | 122 uses of the assistant (ten messages in a row, a library of 300 notes, edits beside a PDF, unclear and misspelt requests and a note with planted instructions among them) from start to end in the real editor with a live model, checked by what the note, tasks, calendar, cards and reminders are afterwards. |
+| `tool/agent_e2e/` | 132 uses of the assistant (ten messages in a row, a library of 300 notes, edits beside a PDF, unclear and misspelt requests and a note with planted instructions among them) from start to end in the real editor with a live model, checked by what the note, tasks, calendar, cards and reminders are afterwards. |
 | `tool/chat_focus/` | Interactive live-model follow-through harness (Groq/OpenRouter/OpenAI/Ollama/Gemini/custom). |
 | `tool/concept_bench/` | Scores `ConceptExtractor`, `mergeConcepts`, and quote verification. |
 | `tool/coreml_probe/` | Python probes validating CoreML `vision-gpu.onnx` execution, FP32 islands, and fixed widths (`32/64/128`). |

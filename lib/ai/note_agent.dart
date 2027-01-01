@@ -2552,11 +2552,11 @@ final agentTools = <AgentTool>[
   ),
   AgentTool(
     name: 'study.replan',
-    usage: 'study.replan {"id"} : plans the sessions of a study plan again from what is done and the calendar, and updates its calendar events and to-dos; the id is from study.list.',
-    parameters: _schema({'id': _string('The id of the study plan.')}, required: ['id']),
+    usage: 'study.replan {"id", "exam"?} : plans the sessions of a study plan again from what is done and the calendar, and updates its calendar events and to-dos; the id is from study.list. "exam" is the day of the exam when it is another one now (like 2026-12-24).',
+    parameters: _schema({'id': _string('The id of the study plan.'), 'exam': _string('The new day of the exam, like 2026-12-24. Only when it changed.')}, required: ['id']),
     permission: ExtensionPermission.tasksManage,
     describe: (args) => AgentAction(tr('Plan the sessions of a study plan again, and update its calendar events and to-dos')),
-    run: (api, args) async => await api.replanStudyPlan(_text(args, 'id', max: 200, lone: true)),
+    run: (api, args) async => await api.replanStudyPlan(_text(args, 'id', max: 200), exam: '${args['exam'] ?? ''}'.trim().isEmpty ? null : '${args['exam']}'.trim()),
   ),
   AgentTool(
     name: 'tasks.complete',

@@ -180,7 +180,7 @@ abstract class ExtensionApi {
 
   /// Plans the sessions of the study plan [id] again from what is done and the calendars, puts them in the calendar and the to-dos
   /// and returns what changed.
-  Future<String> replanStudyPlan(String id) async => throw ExtensionError('Study plans cannot be changed here.');
+  Future<String> replanStudyPlan(String id, {String? exam}) async => throw ExtensionError('Study plans cannot be changed here.');
 
   /// Ticks the task [id] off ([done]), or opens it again.
   Future<void> completeTask(String id, {bool done = true}) async => throw ExtensionError('Tasks cannot be changed here.');

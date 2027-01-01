@@ -113,6 +113,24 @@ void main() {
     expect(titleMeant('Hak "Auto waschen" ab', tasks), isNull);
   });
 
+  test('an event that runs at the time asked about is pointed out', () {
+    const events = '- 2027-01-04T09:00 to 2027-01-04T10:00: "Dentist" (Home)\n- 2027-01-06T13:00 to 2027-01-06T17:00: "Lab course" (Home)';
+    expect(busyThen('When is the dentist, and do I have time at 2 pm on the day of the lab course?', events), allOf(contains('"Lab course" on 2027-01-06'), isNot(contains('Dentist'))));
+    expect(busyThen('Habe ich am Mittwoch um 14 Uhr Zeit?', events), contains('Lab course'));
+    expect(busyThen('Do I have time at 5 pm?', events), isEmpty);
+    expect(busyThen('What is on at the dentist?', events), isEmpty);
+  });
+
+  test('an appointment that moves, with a reminder of it', () {
+    const ill = 'I am ill. Push the lab report back by a week, and remind me of it the evening before.';
+    expect(asksForChange(ill), isTrue);
+    expect(toolsNamedIn(ill), containsAll(['tasks.update', 'reminders.add']));
+    expect(asksForChange('Remind me of it the evening before.'), isTrue);
+    expect(asksForChange('Remind me of the three laws.'), isFalse);
+    expect(asksForChange('Remind me what osmosis is.'), isFalse);
+    expect(toLookUp('I have the exam in 9 days. Change that in my study plan.', {})?.tools, ['study.list']);
+  });
+
   test('words typed in a hurry', () {
     expect(mended('mkae a taks: cal the dentits tomorow'), 'make a task: cal the dentits tomorow');
     expect(mended('Put it in my calender and set a remindr'), 'Put it in my calendar and set a reminder');
@@ -124,6 +142,7 @@ void main() {
   });
 
   test('a calendar question without a day looks at more than today', () {
+    expect(toolsNamedIn('When is the dentist?'), containsAll(['calendar.events', 'tasks.list', 'study.list', 'reminders.list']));
     expect(daysToLook('When is the dentist?', '2027-01-01', '2027-01-01'), '2027-01-31');
     expect(daysToLook('What do I have today?', '2027-01-01', '2027-01-01'), '2027-01-01');
     expect(daysToLook('What is on tomorrow?', '2027-01-02', '2027-01-02'), '2027-01-02');

@@ -697,7 +697,7 @@ extension _Rounds on AssistantChat {
       }
       // (it is asked about other notes, or about what is planned, and answers that it cannot see that, without having looked)
       // (or asks the person what another note says, which was named)
-      if (calls.isEmpty && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && (!directly && saysNotThere(split.text) || directly && (asksOtherNotes(request) || replans(request)) && _nothingTried(answer) && (split.text.trim().endsWith('?') || split.text.contains('?') && saysNotThere(split.text)))) {
+      if (calls.isEmpty && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && (!directly && saysNotThere(split.text) || directly && (asksOtherNotes(request) || toLookUp(request, const {})?.tools.first == 'study.list') && _nothingTried(answer) && (split.text.trim().endsWith('?') || split.text.contains('?') && saysNotThere(split.text)))) {
         final used = {for (final s in answer.steps) if (s.tool != null) s.tool!.name};
         // (a question to all notes: the passages given with it are only the closest, in the words it was asked in)
         final about = toLookUp(request, used) ?? (allNotes && request.contains('?') && !used.any((t) => t.startsWith('notes.') || t.startsWith('pdf.')) ? (what: 'the notes of the user', tools: const ['notes.search', 'notes.list', 'notes.read']) : null);
@@ -1517,6 +1517,7 @@ extension _Rounds on AssistantChat {
       // (something that needed leave changed something: the lists on screen are to show it)
       if (permission != null && !(turn.readOnly || permission == ExtensionPermission.noteRead || permission == ExtensionPermission.notesReadAll)) onChanged?.call();
       if (tool.name == 'reminders.list') _reminders = result;
+      if (tool.name == 'calendar.events') result = [result, busyThen(turn.request, result)].where((t) => t.isNotEmpty).join('\n');
       // (the new name of a task is taken for the one it has, and no such task is found)
       if (tool.name == 'tasks.list' && !turn.readOnly && turn.directly) {
         final titles = {for (final m in RegExp(r'^- id (\S+): "(.*)"', multiLine: true).allMatches(result)) m[1]!: m[2]!};
