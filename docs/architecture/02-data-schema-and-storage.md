@@ -256,6 +256,11 @@ erDiagram
         int page
         string text
     }
+    note_search_rows {
+        string note_id PK
+        string place PK
+        string ids
+    }
     note_links {
         string source_id FK
         string target_id
@@ -548,12 +553,26 @@ The full list, generated from the schema, is in the [inventory](inventory.md#dat
 
 - **Core & canvas:** `folders`, `notes` (CHECK `background IN ('blank','grid','lines')`, CHECK `(pdf_path IS NULL) = (pdf_name IS NULL)`, 8 partial/covering indexes), `strokes` (packed LE float32 `points`, 1 byte/pt `pressure`, indexes on `(note_id,page_index)`, `ink_link`, `(note_id,uid)`), `text_boxes`, `highlights`, `images`, `note_tags`, `note_properties`, `page_bookmarks`, `note_audio`, `audio_marks`, `note_locks`, `templates`, `settings`, `styles`, `page_moves` (no FK — may arrive before note).
 - **Tasks, reminders & calendars:** `tasks`, `reminders`, `ics_calendars`, `event_cache`, `task_events`, `local_calendars`, `local_events`.
-- **Text extraction, search & links:** `pdf_text`, `ink_text`, `ink_reads`, `note_fts` (**FTS5 virtual table**: `note_id UNINDEXED, place UNINDEXED, page UNINDEXED, text, tokenize='unicode61 remove_diacritics 2'`), `note_links` (no PK; 3 partial indexes).
+- **Text extraction, search & links:** `pdf_text`, `ink_text`, `ink_reads`, `note_fts` (**FTS5 virtual table**: `note_id UNINDEXED, place UNINDEXED, page UNINDEXED, text, tokenize='unicode61 remove_diacritics 2'`), `note_search_rows` (see below), `note_links` (no PK; 3 partial indexes).
 - **AI, embeddings, facts, concepts & graphs:** `note_embeddings`, `note_chunks`, `note_chunk_state`, `note_ai`, `facts`, `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `saved_graphs` (UNIQUE `uid`), `graph_versions`.
 - **History / VCS:** `note_versions`, `note_branches`, `note_refs`.
 - **Learning, flashcards & citations:** `review_cards`, `review_log`, `card_pictures`, `card_meta`, `learning_items`, `mastery_log`, `locked_study`, `cited_places`.
 - **Sync & sharing:** `sync_tombstones`, `sync_marks`, `sync_bases`, `sync_lineage`, `sync_peers`, `sync_told`, `sync_digest`, `sync_stubs`, `native_shares`, `native_share_items`.
 - Legacy tables only created in old steps: `graph_snapshots` replaced by `saved_graphs` at v50; `citation_sources` at v34 migrated to settings by `CitationRepository.adoptLegacy`.
+
+### Finding a note's rows in the full-text index
+FTS5 finds rows by `note_id` only by reading all of them, which made every save of a written document grow with the library (about 30 ms at 1,000 notes and 90 ms at 5,000 in the measurements of [record 0015](../decisions/0015-one-database-file-stays.md), against under 1 ms by rowid). `note_search_rows` keeps, per note and place, the rowids of its rows (`ids`, comma-separated; empty: the place has none), written in the same transaction as the rows (`NoteTextRepository._reindexNoteFts`).
+
+- It is a shortcut for ordinary saves only. A place is deleted by rowid when it has an entry and every row the entry names exists and has this `note_id` and `place`; otherwise the place is deleted by `note_id`. So a missing or wrong entry costs time and never leaves old text or removes another note's row.
+- What removes text for good does not ask it: lock (`purgeNoteFts`), trash and deletion (`deleteNoteFts`), the copies made for a backup or before an upgrade (both purge), and a restore that replaces a note (`reindexNoteFts(scan: true)`) delete by `note_id` over the whole index.
+- Every writer of `note_fts` must go through `NoteTextRepository`: an entry that says a place is empty is believed.
+
+### Filling the index for notes from before
+The notes that were there before the index are read once, before the first search (`NoteTextRepository.ensureFtsPopulated`, flag `fts_indexed`). A transaction takes notes for about 40 ms, then whatever waits for the database gets its turn, so a long library does not hold up saves.
+
+- What a transaction wrote stays. The next run goes on with the notes that have no rows, or fewer than all their entries in `note_search_rows` (a save between two batches indexes only the places it changed).
+- A note locked or trashed meanwhile is not indexed: each note is read again inside the transaction that writes it.
+- The search does not wait (`searchFts(wait: false)`). While `indexing` is not null the search page says how far it is, takes titles from the list of notes, and reads the text itself when the index finds nothing.
 
 ### Triggers
 - **HLC Triggers (`_createHlcTriggers`):**
@@ -577,6 +596,7 @@ The number in brackets is the step `migrations[v]`, which leads from schema `v` 
 - **Steps 60–79:** `attendees` (60), FSRS + `review_log` + `card_pictures` + `base` (61–62), `note_locks.wrapped_key` (63), `trashed_at` on tasks/reminders (64), `tasks.synced_copy` (65), **HLC migration** + `sync_bases` + HLC triggers (66), `sync_peers`/`sync_told` (67), **ContentStore** `data_sha`/`png_sha` (68), `note_properties` (69), `form_values` (70), text box chains (71), `mastery_log` (72), `note_audio` HLC cols (73), `document_page` (74), `learning_items`+`card_meta` (75), `locked_study` (76), `ink_link` (77), hot-path indexes (78), **`note_fts` (FTS5) + `note_links`** (79).
 - **Steps 80–92:** `note_locks.kdf` Argon2id/PBKDF2 (80), `ink_text` corrections (81, 84), `strokes.synthetic` (82), `reader` model tag (83), `cited_places` (85), `ink_looks` (86), **commit graph** (`note_versions` DAG + `note_refs`) (87), `notes_hlc_tick` random jitter + `sync_peers.got_hlc = 0` (88), `page_moves` (89), v90 indexes (90), concept tables (91), `aad_version`/`aad_note_id`/`aad_origin_ver` for `SealedLock` v3 (92, the step to schema 93; read, not yet written for new locks).
 - **Step 93** (to schema 94): `note_chunks.terms`, `audio_id`, `at_ms` and `note_chunk_state.dirty` for the search over all notes, and the `passages_*` triggers. It only adds columns and triggers; rows from before are marked as behind (`dirty = 1`) and filled by the background a few notes at a time.
+- **Step 94** (to schema 95): the table `note_search_rows`, created empty. The upgrade reads no note: an entry is made the first time its note and place are indexed, and until then that save finds the old rows the slow way.
 
 **Passages behind their note.** `note_chunk_state.dirty` is 0 while the kept passages are those of the note as it is, 1 after a change and 2 while they are being made. The `passages_*` triggers set 1 when something the passages are made of changes: the note's title, PDF, written document and typed-over handwriting, text boxes, PDF text, readings of handwriting and formulas, recordings, and a removed stroke where text was typed over handwriting. A pen stroke that is added sets nothing. Keeping passages writes to none of these tables. Transcripts are files, so `AudioRepository` marks the note itself.
 

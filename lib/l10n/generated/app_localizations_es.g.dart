@@ -5005,6 +5005,7 @@ const Map<String, String> generatedSpanishTexts = <String, String>{
   'Step {step} of {total}, pass {pass} of {passes}': 'Paso {step} de {total}, pasada {pass} de {passes}',
   'Sticker': 'Pegatina',
   'Still being read, so found by their words only: {n}': 'Aún se están leyendo, así que solo se han buscado por sus palabras: {n}',
+  'Still indexing: {done} of {all} notes. Results may be missing.': 'Aún indexando: {done} de {all} notas. Pueden faltar resultados.',
   'Still open': 'Sigue abierto',
   'Still relevant?': '¿Sigue siendo relevante?',
   'Still relevant? ({n} notes)': '¿Sigue siendo relevante? ({n} notas)',

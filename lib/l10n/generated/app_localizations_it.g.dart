@@ -5005,6 +5005,7 @@ const Map<String, String> generatedItalianTexts = <String, String>{
   'Step {step} of {total}, pass {pass} of {passes}': 'Passo {step} di {total}, passata {pass} di {passes}',
   'Sticker': 'Adesivo',
   'Still being read, so found by their words only: {n}': 'Ancora in lettura, quindi trovate solo per le loro parole: {n}',
+  'Still indexing: {done} of {all} notes. Results may be missing.': 'Indicizzazione in corso: {done} di {all} note. Potrebbero mancare dei risultati.',
   'Still open': 'Ancora aperto',
   'Still relevant?': 'Ancora rilevante?',
   'Still relevant? ({n} notes)': 'Ancora rilevante? ({n} note)',
