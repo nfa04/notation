@@ -91,14 +91,420 @@ void main() {
     expect(asksToCalculate('Rechne die kinetische Energie des Balls aus.'), isTrue);
     expect(asksToCalculate('Add the solution'), isFalse);
     expect(saysItChanged('Ich werde das doppelt aufgeführte Beispiel entfernen.'), isTrue);
+    for (final m in ['Those two as well.', 'And that one too', 'Die beiden auch bitte', 'Ces deux aussi', 'Esos dos también', 'Anche quelle due']) {
+      expect(correctsChange(m), isTrue, reason: m);
+    }
+    expect(saysItChanged('I turned “Reading log” and “To look up” into headings.'), isTrue);
+    expect(saysItChanged('I turned to the sources first.'), isFalse);
+    for (final m in ['Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', 'Responde en la nota a la pregunta.', 'Answer the question right below.', 'Réponds à la question juste en dessous.', 'Rispondi nella nota alla domanda.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    expect(saysItChanged('Ich habe den Zeitplan angepasst – das Forum Romanum steht jetzt am Dienstag um 15 Uhr.'), isTrue);
+    expect(saysItChanged('Ich habe keine Angabe dazu gefunden.'), isFalse);
+    expect(asksForChange('Smallest interval first, please.') && asksForOrder('Smallest interval first, please.'), isTrue);
+    expect(asksForChange('Die neuesten zuerst bitte'), isTrue);
+    expect(asksForChange('I would like the note to have a one-sentence summary at the very top.'), isTrue);
+    expect(saysItChanged('Understood. Initiating edit.'), isTrue);
+    expect(asksForChange('Which interval comes first?'), isFalse);
+    expect(asksToCheck('Is my example right? Fix what is wrong.') && asksToCheck('Check my numbers') && asksToCheck('Stimmt das?'), isTrue);
+    expect(asksToCheck('Add a line about checkpoints'), isFalse);
+    expect(saysMixedUp('Something in the pH section is the wrong way round.') && saysMixedUp('Die beiden sind vertauscht'), isTrue);
+    expect(namesException('Make every line a bullet point except the first one.') && namesException('Alle fett ausser der letzten'), isTrue);
+    expect(namesException('Add an exception to the list'), isFalse);
+    for (final m in ['Method belongs to the main part, at the end.', 'The definition of force should go under the second heading.', 'Methode gehört in den Hauptteil.', 'La méthode va dans la partie principale.', 'El método va en la parte principal.', 'Il metodo va nella parte principale.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Steps 2 and 3 are in the wrong order.', 'Jo und Alex tauschen ihre Aufgaben.', 'The exam info should be at the very top.', 'Die Prüfungsinfos sollten ganz nach oben.', 'Die Schritte sind in der falschen Reihenfolge.', 'Les étapes sont dans le mauvais ordre.', 'Los pasos están en el orden equivocado.', 'I passi sono nel posto sbagliato.', 'Échange lundi et mardi.', 'Alphabetical sources, please.', 'The example is missing the push at the end.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Which steps are in the wrong order?', 'Are the steps in the wrong order?', 'What should be at the top?', 'Why do Jo and Alex swap their tasks?', 'Welche Schritte sind in der falschen Reihenfolge?']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    for (final m in ['Add an example with a while loop to the right section.', 'Schreib das dorthin, wo es hingehört.', 'Ajoute un exemple dans la bonne section.', 'Añade un ejemplo en la sección correcta.', 'Aggiungi un esempio nella sezione giusta.']) {
+      expect(leavesSection(m), isTrue, reason: m);
+    }
+    expect(leavesSection('Is the right side of the equation correct?'), isFalse);
+    for (final m in ['Make it for 8 people.', 'Double the recipe.', 'Rechne das auf für 6 Personen um.', 'Mets la recette pour 8 personnes.', 'Raddoppia le dosi.']) {
+      expect(rescales(m), isTrue, reason: m);
+    }
+    expect(rescales('Add a note for people who are late.'), isFalse);
+    const jobs = '## Aufgaben\n- [ ] Jo: Glühbirnen kaufen\n- [ ] Kim: Vermieter anrufen\n- [x] Alex: Putzplan drucken';
+    expect(taskReported('Kim hat den Vermieter angerufen.', jobs), '- [ ] Kim: Vermieter anrufen');
+    for (final m in ['Rends le dernier argument plus convaincant.', 'Mach den Schluss überzeugender.', 'Haz el final más corto.', 'Beantworte die offene Frage kurz, direkt darunter in der Notiz.', 'Answer the open question right below it in my note.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    expect(openResult('Work out n for the lab.', 'Measured: v = 2\nn = '), 'n =');
+    expect(openResult('Work out n for the lab.', 'n = 1.5'), isNull);
+    expect(openResult('Why is n so large?', 'n = '), isNull);
+    for (final m in ['Non, celles de lundi et de jeudi.', 'Nein, die vom Montag.', 'No, the ones on Friday.', 'No, los de la segunda lista.']) {
+      expect(meansOther(m), isTrue, reason: m);
+    }
+    expect(meansOther('No, thanks.'), isFalse);
+    for (final m in ['No, keep the kilometres, just add the miles beside them.', 'Nein, behalte die Kilometer.', 'Non, garde les kilomètres.', 'No, deja los kilómetros.', 'No, tieni i chilometri.']) {
+      expect(keepsOld(m), isTrue, reason: m);
+    }
+    for (final m in ['Keep it like that.', 'No, keep the new title.', 'No, leave it.', 'Keep the list short.', 'No, thanks.']) {
+      expect(keepsOld(m), isFalse, reason: m);
+    }
+    for (final m in ['Mach aus den ersten beiden Sätzen eine Tabelle mit Form und Lava.', 'Turn this paragraph into a list.', 'Make a table out of these lines.', 'Mets ces phrases en tableau.', 'Convierte las frases en una tabla.', 'Trasforma le frasi in una tabella.']) {
+      expect(turnsInto(m), isTrue, reason: m);
+    }
+    for (final m in ['Add a table of the planets.', 'Make a list of the kings.', 'Put milk on the list.', 'Schreib eine Liste.']) {
+      expect(turnsInto(m), isFalse, reason: m);
+    }
+    const sheet = '- [ ] exercise 12\n- [ ] exercise 13\n- [x] exercise 11';
+    expect(taskReported('Done with 12.', sheet), '- [ ] exercise 12');
+    expect(taskReported('It is 12 now.', '- [ ] exercise 12\n- [ ] page 12'), isNull);
+    for (final m in ['Dana joined the club.', 'Chidi is the captain from now on.', 'Mir fehlt bei den Ursachen noch die Aufklärung.', 'Falta la columna de él.', 'Round 3: we lost 1 to 3.']) {
+      expect(tellsFact(m), isTrue, reason: m);
+    }
+    for (final m in ['Thank you, that helped.', 'That is a great answer.', 'Erklär mir den zweiten Punkt.', 'Ich verstehe den Satz nicht.', 'Quiz me on the second part.', 'Dis moi ce que c’est.', 'Shorter, and without the room.', 'how many are there in total', 'I am not sure about this one.']) {
+      expect(tellsFact(m), isFalse, reason: m);
+    }
+    for (final m in ['I also spent 45 on books.', 'Rent went up to 780.', 'Mercredi je fais de la physique.', 'Ich habe am Freitag noch Sport.', 'I will run 10 instead of 5 on Mondays.', 'Da ist ein Beispiel falsch zugeordnet.', 'There is a mistake in the second line.']) {
+      expect(tellsFact(m), isTrue, reason: m);
+    }
+    for (final m in ['I do not understand the second part.', 'What did I spend?', 'I think that is right.', 'Thank you so much for that', 'Explain my second point again.', 'Add my name at the top.', 'No, I meant the first line.']) {
+      expect(tellsFact(m), isFalse, reason: m);
+    }
+    expect(saysItChanged('Got it \u2013 I\u2019ll add a Books line for 45 CHF to the budget.'), isTrue);
+    expect(asksForOtherForm('A bit friendlier, and mention the maps.'), isTrue);
+    expect(mayReportTask('go on then'), isFalse);
+    expect(taskReported('Kim muss den Vermieter noch anrufen.', jobs), isNull);
+    expect(taskReported('Ich habe die Glühbirnen gekauft.', '- [ ] Glühbirnen kaufen'), '- [ ] Glühbirnen kaufen');
+    for (final m in ['Sorry, B21.', 'B21, not B22.', 'Oops, 3 March.']) {
+      expect(correctsChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Oh, great.', 'I do not know.', 'Thanks!', 'Sorry, what does that mean?']) {
+      expect(correctsChange(m), isFalse, reason: m);
+    }
+    expect(saysItChanged('Room updated to B21.'), isTrue);
+    expect(saysItChanged('The capital was changed to Bonn in 1949, when the west of the country became a state of its own.'), isFalse);
+    expect(taskReported('Hat Kim den Vermieter angerufen?', jobs), isNull);
+    expect(taskReported('Alex hat den Putzplan gedruckt.', jobs), isNull);
+    expect(taskReported('Erzähl mir etwas über Kim.', jobs), isNull);
+    for (final m in ['The room changed to B22.', 'The exam has been moved to Friday.', 'Die Prüfung wurde auf den 3. Mai verschoben.', 'Der Termin ist jetzt am Freitag.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Has the room changed to B22?', 'When was the exam moved to Friday?', 'The empire moved.']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    const words = '[Document]\nVocabulaire\nla maison = house';
+    expect(exceptedLine('Make every line a bullet point except the first one.', words), 'Vocabulaire');
+    expect(exceptedLine('Make every section shorter except the first.', words), isNull);
+    expect(exceptedLine('Make every line bold', words), isNull);
+    for (final m in ['Check my numbers and correct the note if one is wrong.', 'Prüf die Daten und korrigiere falsche.', 'Vérifie les dates et corrige la note.', 'I want the section Spread before the example.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    expect(saysItChanged('I will edit the note to place the "Spread" section before the "Example" section.'), isTrue);
+    for (final m in ['I want the definition of a join.', 'Explain how to find and fix a bug.', 'Check my answer and correct me']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    for (final m in ['Das Forum Romanum machen wir doch erst am Dienstag, um 15 Uhr.', 'We are doing the museum on Tuesday instead.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Was machen wir am Montag um neun?', 'Machen wir das doch erst am Dienstag?', 'Ich habe am Dienstag eine Prüfung.', 'We are learning about Rome in class.', 'Does Method belong to the main part?', 'Which line belongs to the introduction?', 'The whale belongs to the mammals.', 'I think it belongs to physics.', 'Der Wal gehört zu den Säugetieren.']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    for (final m in ['Beantworte die Frage in der Notiz', 'Explain the line below', 'Erkläre den Satz darunter', 'Answer the question']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    for (final m in ["Non, remets l'ancien titre.", 'Put the old title back', 'Stell das bitte wieder her', 'Undo that', 'Oh no, please put it back.']) {
+      expect(wantsBack(m), isTrue, reason: m);
+    }
+    for (final m in ['Put it under Keys', 'Shorter please', 'And the same for joins']) {
+      expect(wantsBack(m), isFalse, reason: m);
+    }
     expect(asksForOtherForm('Shorter please, one sentence is enough.'), isTrue);
     expect(asksForOtherForm('Under keys please'), isFalse);
+    for (final m in ['Another one please, with a word.', 'And another example?', 'Noch eins, bitte.', 'Encore un exemple', 'Otro ejemplo, por favor']) {
+      expect(wantsAnother(m), isTrue, reason: m);
+      expect(tellsFact(m), isFalse, reason: m);
+    }
+    for (final m in ['Another row for iron', 'One more section about joins', 'Noch eine Zeile für Eisen', 'I have another exam in May']) {
+      expect(wantsAnother(m), isFalse, reason: m);
+    }
+    expect(asksForChange('I have read up to page 27, update the homework.'), isTrue);
+    expect(asksForChange('I have an exam tomorrow, explain the joins.'), isFalse);
+    expect(saysItChanged('Homework updated.'), isTrue);
+    expect(saysItChanged('The plan was last updated in May, says the note.'), isFalse);
+    expect(wantsSameFor('And the same for joins.'), isTrue);
+    expect(wantsSameFor('Und dasselbe für 70 °C, das waren 2,9 s.'), isTrue);
+    expect(wantsSameFor('Are these the same?'), isFalse);
+    expect(restOfRange('I have read up to page 27, update the homework.', '- [ ] read pages 20 to 34', '- [ ] read pages 20 to 27'), contains('28 to 34'));
+    expect(restOfRange('Ich habe bis Seite 27 gelesen.', 'Seiten 20-34 lesen', 'Seiten 20-27 lesen'), contains('28 to 34'));
+    expect(restOfRange('We only have to read up to page 27.', 'pages 20 to 34', 'pages 28 to 34'), isEmpty);
+    for (final m in ['whats teh diffrence betwen climat and wether', 'waht does it mean', 'wat is a join', 'explane the last part to me', 'wich one is bigger here']) {
+      expect(tellsFact(m), isFalse, reason: m);
+    }
+    for (final m in ['Wheat is missing in the table', 'Chen plays Claudius.', 'Whales are mammals too']) {
+      expect(tellsFact(m), isTrue, reason: m);
+    }
+    expect(asksForChange('Una de las fórmulas está mal, corrígela.'), isTrue);
+    for (final a in ['La fórmula del círculo se ha corregido a r^2.', 'He añadido la línea.', 'Botticelli è stato aggiunto alla lista degli artisti.', 'Berthe Morisot a été ajoutée à la liste.']) {
+      expect(saysItChanged(a), isTrue, reason: a);
+    }
+    for (final a in ['He is the author.', 'La guerra empieza en 1936.', 'La note ne mentionne pas son œuvre.']) {
+      expect(saysItChanged(a), isFalse, reason: a);
+    }
+    for (final m in ['Answer the question at the end and move the numbers to the top.', 'Explain the first line and delete the second.', 'Erkläre den Satz und lösche die Überschrift.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['How do I select a row and delete the others', 'Explain how to add and remove a row', 'What does it mean to add a row and delete the old one?']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    expect(saysItChanged('Methane is stronger. The list of CO2 concentrations has been moved to the top of the note.'), isTrue);
+    expect(saysItChanged('El valor es 9.\n\nHe actualizado la línea del ejercicio.'), isTrue);
+    const plants = '# Photosynthese\n## Lichtreaktion\n- macht ATP\n\n## Calvin-Zyklus\n- macht Zucker';
+    expect(onlyInAnswer('# Photosynthese\n## Lichtreaktion\n- macht ATP\n## Calvin-Zyklus\n- macht Zucker\n- Ort: Stroma', plants), ['- Ort: Stroma']);
+    expect(onlyInAnswer(plants, plants), isEmpty);
+    expect(onlyInAnswer('## Lichtreaktion\nSie braucht Licht.', plants), isEmpty);
+    for (final m in ['Those two as well.', 'Die beiden auch.', 'Both, please.', 'Ces deux aussi']) {
+      expect(wantsBoth(m), isTrue, reason: m);
+    }
+    for (final m in ['Which of the two is right?', 'Two minutes are enough', 'Add two examples']) {
+      expect(wantsBoth(m), isFalse, reason: m);
+    }
+    expect(copiesContext('The note is called "Notes".\nToday is Wednesday, 2026-12-30.'), isTrue);
+    expect(copiesContext('Today is a good day.'), isFalse);
+    const quiz = 'Which office was in charge of the money?';
+    for (final m in ['The praetor.', 'The consul?', 'Der Konsul?', 'quaestor']) {
+      expect(answersIt(m, quiz), isTrue, reason: m);
+    }
+    for (final m in ['What is a consul?', 'Why?', 'And the consul?', 'waht is that?', 'Delete the first line.']) {
+      expect(answersIt(m, quiz), isFalse, reason: m);
+    }
+    expect(answersIt('The consul?', 'Do you want to know more?'), isFalse);
+    expect(asksForChange('Mach aus dem, was noch beiliegen muss, Aufgaben.'), isTrue);
+    expect(wantsBack('Nein, die Liste war besser.'), isTrue);
+    expect(wantsBack('The old list was better?'), isFalse);
+    expect(wantsBack('My exam was better than I thought'), isFalse);
+    expect(saysItChanged('**Note wurde aktualisiert.**'), isTrue);
+    expect(wrongShift('The paper is due a week later.', 'Due: 14 February', 'Due: 6 January 2027')?.now, '21.2.');
+    expect(wrongShift('The paper is due a week later.', 'Due: 14 February', 'Due: 21 February'), isNull);
+    expect(wrongShift('Die Prüfung wurde um zwei Wochen verschoben.', 'Prüfung am 14. Januar', 'Prüfung am 21. Januar')?.now, '28.1.');
+    expect(wrongShift('L’examen est une semaine plus tôt.', 'Jeudi 8 janvier', 'Jeudi 1 janvier'), isNull);
+    expect(wrongShift('The paper is due on 6 January.', 'Due: 14 February', 'Due: 6 January'), isNull);
+    const offer = 'Shall I add that to your note?';
+    for (final m in ['yes please', 'Sure!', 'ja gerne', 'ok, do it']) {
+      expect(acceptsChange(m, offer), isTrue, reason: m);
+    }
+    for (final m in ['no thanks', 'yes, but later', 'The consul', 'yes?']) {
+      expect(acceptsChange(m, offer), isFalse, reason: m);
+    }
+    expect(acceptsChange('Ja bitte', 'Soll ich das in deine Notiz schreiben?'), isTrue);
+    expect(acceptsChange('yes', 'Do you want to know more?'), isFalse);
+    expect(acceptsChange('yes', 'Does the left ventricle add pressure?'), isFalse);
+    for (final m in ['Next one.', 'Nächste Frage bitte', 'Weiter', 'next question please', 'Suivante']) {
+      expect(wantsNext(m), isTrue, reason: m);
+    }
+    for (final m in ['Next week is the exam', 'The next line is wrong', 'Another example']) {
+      expect(wantsNext(m), isFalse, reason: m);
+    }
+    expect(wantsHint('Can I have a hint?'), isTrue);
+    expect(wantsHint('Add a hint to the note.'), isFalse);
+    expect(saysItChanged('Added to the note:\n\n# Deflation'), isTrue);
+    expect(saysItChanged('Ich füge die fehlende Zeile hinzu: voir'), isTrue);
+    expect(turnsInto('Mach aus dem, was noch beiliegen muss, Aufgaben.'), isTrue);
+    expect(turnsInto('Make three tasks for the exam.'), isFalse);
+    const plan = '1. Les causes\n2. Les grandes dates\n3. Bonaparte';
+    for (final m in ['Le deuxième point est trop long.', 'Make the answer shorter.', 'Shorten the second point.', 'Der zweite Punkt ist zu lang.']) {
+      expect(aboutLastAnswer(m, plan), isTrue, reason: m);
+    }
+    for (final m in ['The second paragraph is too long.', 'Make the note shorter.', 'Delete the second point.', 'Shorten the fourth point.', 'My essay is too long']) {
+      expect(aboutLastAnswer(m, plan), isFalse, reason: m);
+    }
+    expect(aboutLastAnswer('Shorten the second point.', 'It has two causes.'), isFalse);
+    expect(plainMarks('About 7 items\u3010[Document]\u3011. More <source: [Page 2]>'), 'About 7 items[Document]. More [Page 2]');
+    expect(asksIfStillTrue('Is the 7 still what people believe today?'), isTrue);
+    expect(asksIfStillTrue('What is still to do today?'), isFalse);
+    expect(letsGo('Nach dem Füllen muss man noch das Volumen ablesen.'), isFalse);
+    expect(letsGo('I do not need the part about joins.'), isTrue);
+    for (final m in ['Put the first one in the critique, but in your own words shorter.', 'Bitte ergänze einen Punkt bei den Terminen.', 'Ajoute un exemple au conditionnel.']) {
+      expect(onlyPutsIn(m), isTrue, reason: m);
+    }
+    for (final m in ['Put a better word in place of this one.', 'Add the sums and delete the old ones.', 'Schreib den Satz um.', 'Tidy up the list.', 'Put only the first one there.']) {
+      expect(onlyPutsIn(m), isFalse, reason: m);
+    }
+    expect(resemblesOne('- too strict (the murderer at the door)', ['- ignores outcomes, even horrible.']), isFalse);
+    expect(resemblesOne('2. Dracula (Stoker)', ['1. Dracula']), isTrue);
+    for (final m in ['voir fehlt noch', 'recessive is missing in the terms', 'J’ai oublié le beurre dans la liste.', 'Falta la columna de él.']) {
+      expect(saysMissing(m), isTrue, reason: m);
+    }
+    expect(saysMissing('A line is missing, remove the old one instead.'), isFalse);
+    expect(saysMissing('What is missing?'), isFalse);
+    const periods = '| cm | s |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |';
+    expect(rowBefore(periods, '| 75 | 1.7 |', '| 100 | 2.0 |'), '| 50 | 1.4 |');
+    expect(rowBefore(periods, '| 75 | 1.7 |', '| 50 | 1.4 |'), isNull);
+    expect(rowBefore(periods, '| 125 | 2.2 |', '| 100 | 2.0 |'), isNull);
+    for (final m in ['No, directly below the line about ribosomes.', 'Nein, unter die Überschrift Keys.', 'Rather under causes.', 'no, at the top', 'Non, après la première ligne']) {
+      expect(namesOtherPlace(m), isTrue, reason: m);
+    }
+    for (final m in ['No, I meant the second title', 'Under causes there is a typo', 'No, keep the kilometres', 'No, after all it was right?']) {
+      expect(namesOtherPlace(m), isFalse, reason: m);
+    }
+    for (final m in ['One argument is on both sides. Leave it only where it speaks for phones.', 'Ein Beispiel steht doppelt da, nimm eines weg.', 'Remove the duplicate']) {
+      expect(speaksOfDouble(m), isTrue, reason: m);
+    }
+    for (final m in ['It is there twice, delete both of them.', 'Delete the first line.']) {
+      expect(speaksOfDouble(m), isFalse, reason: m);
+    }
+    expect(saysItChanged('Added the idea to the note.'), isTrue);
+    expect(saysItChanged('I have added the July entry to the Calendar.'), isTrue);
+    for (final m in ['When is the final exam?', 'Wann ist die Prüfung?', 'Quand est-ce que je dois rendre le travail ?', 'What room is the seminar in?']) {
+      expect(asksOwnDate(m), isTrue, reason: m);
+    }
+    for (final m in ['When did the revolution begin?', 'Wo liegt Rom?', 'What is on the exam?']) {
+      expect(asksOwnDate(m), isFalse, reason: m);
+    }
+    expect(asksWhy('Pourquoi la faim ?'), isTrue);
+    expect(asksWhy('Tell me why.'), isFalse);
+    for (final m in ['too complicated', 'Das ist mir zu lang', 'Mit Uhrzeit bitte.', "That's still too long"]) {
+      expect(aboutLastAnswer(m, 'We invite you to the party.'), m != 'Das ist mir zu lang', reason: m);
+    }
+    for (final m in ['as a table please', 'Als Tabelle bitte', 'In einem Satz.', 'en una tabla, por favor']) {
+      expect(aboutLastAnswer(m, 'G major: G A B C D E F#'), isTrue, reason: m);
+    }
+    expect(aboutLastAnswer('The vocabulary as a table please', 'G major: G A B C D E F#'), isFalse);
+    expect(aboutLastAnswer('Too much sugar in the cake', 'It is a cake.'), isFalse);
+    for (final m in ['I do not agree.', "I don't think so", 'Das sehe ich anders.', 'Je ne suis pas d’accord']) {
+      expect(disagrees(m), isTrue, reason: m);
+      expect(tellsFact(m), isFalse, reason: m);
+    }
+    expect(disagrees('I do not agree with the second line, delete it and write that lying can be right.'), isFalse);
+    for (final m in ['Noch ein Fehler: der Faden dehnt sich.', 'One more reason: it is cheaper.', 'Encore une date : 1804, Napoléon empereur']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Noch eine Frage: warum ist das so', 'One more thing: thank you', 'Another example', 'Noch ein Fehler: ist das wahr?']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    for (final m in ['dont get it', 'I still don’t understand that', 'Das verstehe ich nicht.', 'Je ne comprends pas', 'No lo entiendo', 'Non ho capito']) {
+      expect(notUnderstood(m), isTrue, reason: m);
+    }
+    for (final m in ['I do not understand the second line, write it simpler', 'Mark what I did not understand']) {
+      expect(notUnderstood(m), isFalse, reason: m);
+    }
+    for (final m in ['Eso ya lo hice el año pasado.', 'I already know that one', 'Das kenne ich schon', 'Je l’ai déjà vu']) {
+      expect(hadThat(m), isTrue, reason: m);
+    }
+    for (final m in ['I already did the chapter on joins', 'Ya tengo el cargador.', 'Did I already do that?']) {
+      expect(hadThat(m), isFalse, reason: m);
+    }
+    expect(tellsFact('After greeting the patient you also have to explain what you do.'), isTrue);
+    expect(tellsFact('You have to explain that to me.'), isFalse);
+    expect(tellsFact('What do you have to do after greeting?'), isFalse);
+    expect(addedOnceMore(['- blood pressure: 120/80'], 'Pulse 112, breathing 24', 'Pulse 112, breathing 24, blood pressure 140/90'), 'blood pressure');
+    expect(addedOnceMore(['- blood pressure'], '- blood pressure', '- blood pressure: 120/80'), isNull);
+    expect(addedOnceMore(['- voir: j’ai vu'], '', '- partir: je suis parti'), isNull);
+    for (final m in ['Write an invitation to our next meeting for new members. Just here, not in the note.', 'Fais-moi un plan pour cet exposé, ici dans le chat.', 'Schreib mir eine kurze Einladung, nur hier.', 'Write a poem about it, not in the note']) {
+      expect(onlyHere(m), isTrue, reason: m);
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    for (final m in ['Not in the note under causes, but under effects.', 'Put that in the note.', 'Delete only here the last word']) {
+      expect(onlyHere(m), isFalse, reason: m);
+    }
+    expect(asksWeb('Add more info about Greek history. Look it up on the web.'), isTrue);
+    expect(asksWeb('Suche das im Internet'), isTrue);
+    expect(asksWeb('Add a line about the spider web'), isFalse);
+    expect(deniedIn('Je le fais avec Hugo, pas avec Léa.', '10 minutes, avec Léa', '10 minutes, avec Hugo, pas avec Léa'), 'pas avec Léa');
+    expect(deniedIn('Je le fais avec Hugo, pas avec Léa.', '10 minutes, avec Léa', '10 minutes, avec Hugo'), isNull);
+    const due = 'Put the to-dos in the order of their due dates, leave everything else.';
+    expect(daysOutOfOrder(due, '## To do\n- [ ] lab (Tuesday)\n- [ ] maths (Friday)\n- [x] read (Wednesday)'), contains('"- [x] read (Wednesday)" comes before "- [ ] maths (Friday)"'));
+    expect(daysOutOfOrder(due, '- [ ] lab (Tuesday)\n- [x] read (Wednesday)\n- [ ] maths (Friday)'), isEmpty);
+    expect(daysOutOfOrder('Sort the list by name.', '- b (Friday)\n- a (Monday)'), isEmpty);
+    expect(rowBefore('| a | b |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |', '75 | 1.7', '100'), '| 50 | 1.4 |');
+    const lengths = '| a | b |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |';
+    expect(rowBefore(lengths, '75 | 1.7 |', '100 | 2.0 |'), '| 50 | 1.4 |');
+    expect(asRow(lengths, '75 | 1.7 |'), '| 75 | 1.7 |');
+    expect(asRow(lengths, '| 75 | 1.7'), '| 75 | 1.7 |');
+    expect(asRow(lengths, 'a | b | c'), 'a | b | c');
+    expect(asRow('no table', '75 | 1.7'), '75 | 1.7');
+    const rules = '## Regeln\n- Musik bis 22 Uhr\nz. B. leise.\n\nVermieter kommt am 8. Januar um 10 Uhr';
+    expect(withoutAddedStop(rules, 'Vermieter kommt am 8. Januar um 10 Uhr.'), 'Vermieter kommt am 8. Januar um 10 Uhr');
+    expect(withoutAddedStop(rules, 'Musik bis 22 Uhr.'), 'Musik bis 22 Uhr');
+    expect(withoutAddedStop(rules, 'z. B. leise.'), 'z. B. leise.');
+    expect(withoutAddedStop(rules, 'Vermieter kommt.'), 'Vermieter kommt.', reason: 'only a part of the line');
+    expect(isTheQuestion('what is a kernel, one line under the dim line', 'what is a kernel'), isTrue);
+    expect(isTheQuestion('what is a kernel, one line under the dim line', 'kernel: all that is sent to 0'), isFalse);
+    expect(isTheQuestion('Add "what is a kernel" to the questions', 'what is a kernel'), isFalse);
+    expect(newNotIn('sheet 5 done, sheet 6 is new', '- [x] sheet 5'), contains('"sheet 6"'));
+    expect(newNotIn('sheet 5 done, sheet 6 is new', '- [x] sheet 5\n- [ ] Sheet 6'), '');
+    expect(newNotIn('Blatt 5 fertig und Blatt 6 ist neu', '- [x] Blatt 5\n- [ ] Blatt 60'), contains('"Blatt 6"'));
+    expect(newNotIn('Is chapter 6 new?', ''), '');
+    expect(saysItChanged('Die Zeile „Vermieter kommt um 10 Uhr“ wurde durch\n„Vermieter kommt später“ ersetzt.'), isTrue);
+    expect(saysItChanged('Die Regel steht im Abschnitt Regeln.'), isFalse);
+    const poem = '- métaphore : « l’océan des âges »\n« Ô temps, suspends ton vol ! »';
+    expect(misquoted(poem, '- personnification : « Le temps qui s’enfuit, suspend son vol »'), contains('Ô temps, suspends ton vol !'));
+    expect(misquoted(poem, '- personnification : « Ô temps, suspends ton vol ! »'), '');
+    expect(misquoted(poem, '« Ô temps, suspends ton vol »'), '');
+    expect(misquoted(poem, '« Un seul être vous manque, et tout est dépeuplé »'), '');
+    expect(swallowsStep('Il faut graisser la poêle avant de cuire.', '4. Cuire', '4. Graisser la poêle avant de cuire'), isTrue);
+    expect(swallowsStep('You have to grease the pan before frying.', '- Frying', '- Grease the pan before frying'), isTrue);
+    expect(swallowsStep('Il faut graisser la poêle avant de cuire.', '4. Cuire', '4. Cuire 2 minutes'), isFalse);
+    expect(swallowsStep('Write step 4 out.', '4. Cuire', '4. Graisser la poêle avant de cuire'), isFalse);
+    const weekend = 'Ja, aber nur am Wochenende bis 23 Uhr.';
+    expect(losesRule(weekend, 'Musik bis 22 Uhr.', 'Musik bis 23 Uhr, nur am Wochenende.'), isTrue);
+    expect(losesRule(weekend, 'Musik bis 22 Uhr.', 'Musik bis 22 Uhr, am Wochenende bis 23 Uhr.'), isFalse);
+    expect(losesRule('Ja, aber bis 23 Uhr.', 'Musik bis 22 Uhr.', 'Musik bis 23 Uhr.'), isFalse);
+    const cell = 'Mitochondrien: ATP, Kraftwerk';
+    expect(saidAlready(['Mitochondrien haben eine Doppelmembran.'], cell, '$cell, Doppelmembran'), isNotNull);
+    expect(saidAlready(['Mitochondrien haben eine Doppelmembran.'], cell, '$cell, eigene DNA'), isNull);
+    expect(saidAlready(['Ribosomen: Doppelmembran'], cell, '$cell, Doppelmembran'), isNull);
+    const figures = '- métaphore : « l’océan des âges »\n- personnification :\n- « Ô temps »\n\n## Citation';
+    expect(stillEmpty('Complète la personnification avec un exemple.', figures, '- « Ô temps »'), contains('"- personnification :"'));
+    expect(stillEmpty('Ajoute un exemple.', figures, '- « Ô temps »'), '');
+    expect(stillEmpty('Complète la personnification.', figures.replaceFirst(':\n- « Ô', ': « Ô'), '« Ô temps »'), '');
+    const shopping = '- mascarpone\n- uova\n- caffè', posters = '1. Our Town: a play about all of us\n2. Come and see Our Town';
+    expect(aboutLastAnswer('Senza il caffè, ce l’ho già.', shopping), isTrue);
+    expect(aboutLastAnswer('Senza il cacao, non mi piace per niente.', shopping), isFalse);
+    expect(aboutLastAnswer('Senza il caffè nella ricetta, per favore.', shopping), isFalse);
+    expect(aboutLastAnswer('The second one, but with the date.', posters), isTrue);
+    expect(aboutLastAnswer('The second one, but with the date.', 'It is on Monday.'), isFalse);
+    expect(aboutLastAnswer('Take the second and add it to the examples.', posters), isFalse);
+    for (final r in ['Siamo in 8.', 'We are eight people now.', 'Wir sind jetzt zu 6.', 'On est 10.']) {
+      expect(rescales(r), isTrue, reason: r);
+    }
+    for (final r in ['We are 8 minutes late.', 'We are in room 8.', 'Siamo in ritardo.']) {
+      expect(rescales(r), isFalse, reason: r);
+    }
+    const steps = '3. Reposer\n4. Il faut graisser avant de cuire.\n5. Cuire';
+    expect(withItsNumber(steps, '4. Cuire'), '5. Cuire');
+    expect(withItsNumber(steps, '5. Cuire'), '5. Cuire');
+    expect(withItsNumber(steps, '4. Servir'), '4. Servir');
+    expect(withoutYes('Ja: die Zusammenarbeit zu fördern.', '- Ja: die Zusammenarbeit zu fördern.'), '- die Zusammenarbeit zu fördern.');
+    expect(withoutYes('Ja: die Zusammenarbeit.', '- die Zusammenarbeit'), isNull);
+    expect(withoutYes('Die Zusammenarbeit.', '- Ja: 5 Stimmen'), isNull);
+    expect(namesOtherPlace('That belongs at the very top.'), isTrue);
+    expect(namesOtherPlace('That goes well with the text.'), isFalse);
+    expect(saysItChanged('Yes, a line under Causes is right. I will add “- wages rise” under Causes.'), isTrue);
+    expect(acceptsChange('yes but shorter', 'It means this. Should I add that to your note?'), isTrue);
+    expect(acceptsChange('Ja, aber nur am Wochenende bis 23 Uhr.', 'Soll ich die Regel für euch anpassen?'), isTrue);
+    expect(acceptsChange('Ja, aber später', 'Soll ich die Regel für euch anpassen?'), isFalse);
+    expect(acceptsChange('Yes, but why?', 'Should I add that to your note?'), isFalse);
+    expect(asksForChange('what is a kernel, one line under the dim line'), isTrue);
+    expect(asksForChange('What is a kernel, in one line?'), isFalse);
+    expect(aboutLastAnswer('Trop long pour un oral de 5 minutes.', '1. Lamartine\n2. Le temps'), isTrue);
+    expect(goesFurther('Und im Plural?'), isTrue);
+    expect(goesFurther('Is it the same in the plural?'), isFalse);
+    expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
+    expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
+    expect(asksForChange('Answer the question in the note'), isFalse);
     for (final a in ['Note updated.', 'I’ve added the line `total = sum(xs)` to the note.', 'Ich habe die Zeile in der Notiz ergänzt.']) {
       expect(saysItChanged(a), isTrue, reason: a);
     }
     for (final a in ['The note says that joins are fast.', 'I would add it to the note under Keys.', 'Note that a join is fast.']) {
       expect(saysItChanged(a), isFalse, reason: a);
     }
+    expect(asksToAdd('Write an opening for my part and put it there.'), isTrue);
+    expect(asksToAdd('Rewrite the opening of my part.'), isFalse);
+    expect(asksToAdd('Schreib den Satz um.'), isFalse);
+    expect(wipesLine('I open the debate. Two minutes.', 'Good morning, everyone. Phones belong in schools.'), isTrue);
+    expect(wipesLine('I open the debate. Two minutes.', 'I open the debate. Two minutes.\nGood morning.'), isFalse);
+    expect(wipesLine('I open the debate. Two minutes.', 'Good morning, I would like to open the debate on phones.'), isTrue);
+    expect(wipesLine('- 1789: storming of the Bastille', '- 1789: storming of the Bastille on 14 July'), isFalse);
+    expect(wipesLine('My opening goes here:', 'Good morning, everyone.'), isFalse);
+    expect(asksForChange('Group the plants by how often they need water.'), isTrue);
+    expect(asksForChange('Group theory in one sentence'), isFalse);
     expect(asksForSpelling('Fix the spelling mistakes in my note'), isTrue);
     expect(asksForSpelling('Korrigiere die Rechtschreibung'), isTrue);
     expect(asksForSpelling('What is a spell checker made of a trie?'), isFalse);
@@ -609,5 +1015,36 @@ void main() {
     ];
     expect([for (final r in requests) if (!asksForChange(r)) r], isEmpty, reason: 'these ask for a change');
     expect([for (final q in questions) if (asksForChange(q)) q], isEmpty, reason: 'these do not');
+  });
+
+  test('another time or day corrects what was just done', () {
+    for (final r in const ['Actually make that the day after tomorrow.', 'Nein, lieber übermorgen.', 'No, on Friday instead.', 'Finalement, à 10 h.', 'Mejor el viernes.', 'Anzi, venerdì.', 'Wait, Thursday.', 'Warte, lieber am Montag.']) {
+      expect(correctsChange(r), isTrue, reason: r);
+    }
+    expect(correctsChange('Wait, explain that again.'), isFalse);
+  });
+
+  test('what is wanted of the app beside the text of the note', () {
+    for (final r in const [
+      'Remind me tomorrow at 8 in the morning to bring my lab coat.', 'remind me about the exam on friday', 'Can you remind me to call Sam?', 'Erinnere mich morgen um 8 an den Laborkittel.',
+      'Kannst du mich morgen an die Prüfung erinnern?', 'Rappelle-moi demain à 8 h de prendre ma blouse.', 'Recuérdame mañana a las 8 llevar la bata.', 'Ricordami domani alle 8 di portare il camice.',
+      'Cancel the reminder about the plants.', 'Favorisiere diese Notiz', 'Gib der Notiz den Tag Prüfung', 'Plan my learning for the exam', 'Plan learning sessions for this note until next Friday, 30 minutes a day.', 'Plane drei Lerneinheiten für Biologie', 'Block two hours for biology on Monday', 'Mach mir Karteikarten',
+      'Hazme tarjetas de esta nota', 'Fammi delle flashcard', 'Get me ready for the exam', 'Bereite mich auf die Prüfung vor', 'Prépare-moi à l’examen', 'Summarise this note in a new note', 'Neue Seite bitte',
+      'Copy the formula to the clipboard', 'Hol die gelöschte Notiz zurück', 'I need to buy pens, put it on my to-do list', 'Setz Stifte kaufen auf meine To-do-Liste', 'Mach Seite 2 kariert', 'Empty the trash',
+      'Duplicate this page', 'Bookmark this page', 'Note to self: call grandma',
+      'Accept all the changes in this note.', 'Reject the tracked changes.', 'Verwirf die Änderungen in dieser Notiz.', 'Nimm alle Änderungen an.', 'Accepte toutes les modifications.', 'Accetta tutte le modifiche.',
+      'I missed the last sessions. Plan the sessions of my biology study plan again.', 'Replan my study sessions.', 'Plane meine Lernsitzungen neu.', 'Postpone the lab report until Monday.', 'Push the lab report back by a week.',
+      'Remind me 30 minutes before that.', 'Erinnere mich eine Stunde vorher daran.', 'Rappelle-moi une heure avant.', 'Pin this note.', 'Give the note lined paper.', 'Empty page at the end please.',
+      'I do not need the milk task any more, delete it.', 'Die Aufgabe mit der Milch brauche ich nicht mehr, lösch sie bitte.', 'Look in my note Biology exercises for what I have to hand in and make a task of it.',
+    ]) {
+      expect(asksForChange(r), isTrue, reason: r);
+    }
+    for (final r in const [
+      'Remind me what osmosis is', 'Remind me how mitosis works', 'Erinnere mich nochmal: was ist Osmose?', 'Rappelle-moi ce qu’est l’osmose', 'Remind me of the difference.', 'What reminders do I have?',
+      'What is in my calendar tomorrow?', 'When is my exam?', 'Give me a summary.', 'Gib mir eine Zusammenfassung', 'How do I make flashcards?', 'What does the plan for the week say?',
+      'Pin down the difference between mitosis and meiosis.', 'Keep the changes in mind and explain osmosis.', 'Accept that I am slow. Explain it again.', 'The changes in the climate are fast.', 'Explain the plan again', 'Empty set: what is it?', 'He wanted to look at it and make the task easier.', 'How do I open a note and make a task of it',
+    ]) {
+      expect(asksForChange(r), isFalse, reason: r);
+    }
   });
 }

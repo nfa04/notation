@@ -113,6 +113,8 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, UndoApi, Plac
   Future<void> favoriteNote(String id, bool on) async => inner.favoriteNote(_check(id), on);
 
   @override
+  Future<String?> noteName(String id) async => scope.contains(id) ? inner.noteName(id) : null;
+  @override
   Future<void> trashNote(String id) async => inner.trashNote(_check(id));
 
   @override

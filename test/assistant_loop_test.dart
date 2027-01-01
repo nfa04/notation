@@ -219,6 +219,76 @@ void main() {
     expect(said['5'], contains(AiTexts.repeatedTool.standard), reason: 'the change itself is not made twice');
   });
 
+  test('lines that are to become a table are not deleted first', () async {
+    final done = <String>[];
+    final model = _Model(answer: _script([
+      const AiToolReply('', [AiToolCall('1', 'note_deleteText', {'text': 'Granite is grey.'})]),
+      const AiToolReply('', [AiToolCall('2', 'note_replaceText', {'find': 'Granite is grey.', 'replacement': '| Granite | grey |'})]),
+      const AiToolReply('', [AiToolCall('3', 'note_deleteText', {'text': 'Granite is grey.'})]),
+      const AiToolReply('Done.'),
+    ]));
+    final chat = _chat(model, granted: const {ExtensionPermission.noteWrite}, tools: [
+      for (final name in ['note.deleteText', 'note.replaceText']) _tool(name, (a) async { done.add(name); return 'Done.'; }, permission: ExtensionPermission.noteWrite),
+    ]);
+    await chat.ask('Turn this sentence into a table.');
+    expect(done, ['note.replaceText', 'note.deleteText']);
+  });
+
+  test('both of two are changed, also when the model stops after the first', () async {
+    final said = <String>[], changed = <String>[];
+    AiToolReply heading(String line) => AiToolReply('', [AiToolCall(line, 'note_replaceText', {'find': line, 'replacement': '# $line'})]);
+    final replies = [heading('Log'), const AiToolReply('Done.'), heading('To look up'), const AiToolReply('Both are headings now.')];
+    final model = _Model(answer: (prompt, _, _) async {
+      said.add(prompt.user);
+      return replies.removeAt(0);
+    });
+    final chat = _chat(model, granted: const {ExtensionPermission.noteWrite}, tools: [
+      _tool('note.replaceText', (a) async {
+        changed.add('${a['find']}');
+        return 'Done: replaced in 1 place.';
+      }, permission: ExtensionPermission.noteWrite),
+    ]);
+    await chat.ask('Make those two a heading.');
+    expect(changed, ['Log', 'To look up']);
+    expect(chat.messages.last.text, 'Both are headings now.');
+    expect(said.any((s) => s.contains('changed only one')), isTrue);
+  });
+
+  test('a change that failed and nothing said after it is not "Done"', () async {
+    var asked = 0;
+    final model = _Model(answer: (prompt, _, _) async => asked++ == 0 ? const AiToolReply('', [AiToolCall('1', 'note_replaceText', {'find': 'x', 'replacement': 'y'})]) : const AiToolReply(''));
+    final chat = _chat(model, granted: const {ExtensionPermission.noteWrite}, tools: [
+      _tool('note.replaceText', (a) async => throw ExtensionError('This text is not in the note.'), permission: ExtensionPermission.noteWrite),
+    ]);
+    await chat.ask('Replace x by y in the note.');
+    expect(chat.messages.last.text, '(Nothing was changed.)');
+    expect(chat.messages.last.failed, isTrue);
+  });
+
+  test('a model that asks for the same again and again gets no tools any more, and answers', () async {
+    var n = 0;
+    final model = _Model(answer: (prompt, _, _) async => prompt.user.contains(AiTexts.inCircles.standard) ? const AiToolReply('Here is what I know.') : AiToolReply('', [_c('${n++}', 'note.get', 'a')]));
+    final chat = _chat(model, tools: [_tool('note.get', (a) async => 'nothing there')]);
+    await chat.ask('What does it say?');
+    expect(model.withTools, [true, true, true, true, false]);
+    expect(chat.messages.last.text, 'Here is what I know.');
+    expect(chat.messages.last.unfinished, isFalse);
+
+    // (nothing but another call comes even then: asked once more, without a trace of the calls)
+    final stubborn = _Model(answer: (prompt, _, _) async => !prompt.user.contains(AiTexts.inCircles.standard) ? AiToolReply('', [_c('${n++}', 'note.get', 'a')]) : AiToolReply(prompt.user.contains('found so far') ? 'It says nothing.' : ''));
+    final again = _chat(stubborn, tools: [_tool('note.get', (a) async => 'nothing there')]);
+    await again.ask('What does it say?');
+    expect(again.messages.last.text, 'It says nothing.');
+    expect(again.messages.last.failed, isFalse);
+    expect(stubborn.prompts.last.user, allOf(contains('What does it say?'), contains('nothing there')));
+
+    // (it says that it changed the note, and did not)
+    final claims = _Model(answer: (prompt, _, _) async => !prompt.user.contains(AiTexts.inCircles.standard) ? AiToolReply('', [_c('${n++}', 'note.get', 'a')]) : AiToolReply(prompt.user.contains(AiTexts.onlySaid.standard) ? 'Greece had three periods.' : 'I added a new section to the note with an overview.'));
+    final third = _chat(claims, tools: [_tool('note.get', (a) async => 'nothing there')]);
+    await third.ask('What does it say?');
+    expect(third.messages.last.text, 'Greece had three periods.');
+  });
+
   test('the same text is not added a second time at another place, but may be tried again when it did not work', () async {
     final wrote = <String>[];
     final model = _Model(answer: _script([

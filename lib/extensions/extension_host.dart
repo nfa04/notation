@@ -95,6 +95,9 @@ abstract class ExtensionApi {
   /// Gives the note [id] the tags [tags] (the ones it has stay).
   Future<void> tagNote(String id, List<String> tags) async => throw ExtensionError('Tags cannot be set here.');
 
+  /// The title of the note [id] (also of one in the trash), so that the person is told which one is meant. Null: not known, or locked.
+  Future<String?> noteName(String id) async => null;
+
   /// Puts the note [id] in the trash, from where it can be brought back; or brings it back.
   Future<void> trashNote(String id) async => throw ExtensionError('Notes cannot be put in the trash here.');
   Future<void> restoreNote(String id) async => throw ExtensionError('Notes cannot be brought back here.');

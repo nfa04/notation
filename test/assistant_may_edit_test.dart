@@ -115,6 +115,21 @@ void main() {
     expect(api.did, ['title Biology', 'task Read']);
   });
 
+  test('starting to edit counts too when a model writes the call out as its answer', () async {
+    model.replies.addAll([
+      const AiToolReply('{"name":"note.startEditing","arguments":{}}'),
+      AiToolReply('', [_c('3', 'note_insertText', {'text': 'Books 45'})]),
+      const AiToolReply('Not done.'),
+    ]);
+    final c = chat();
+    final done = c.ask('I also spent 45 on books.');
+    await pumpEventQueue();
+    expect(asking(c).map((s) => s.tool!.name), ['note.insertText']);
+    c.decide(AgentChoice.deny);
+    await done;
+    expect(c.messages.last.text, isNot(contains('startEditing')));
+  });
+
   test('a question changes nothing, and text in the note that orders an edit gets a card, never an edit', () async {
     model.replies.addAll([
       AiToolReply('', [_c('1', 'note_insertText', {'text': 'x'})]),
@@ -191,15 +206,38 @@ void main() {
     expect(model.replies, isEmpty);
   });
 
-  test('a model that says nothing at all is asked once more, and only then it is an error', () async {
+  test('a model that says nothing at all is asked twice more, and only then it is an error', () async {
     model.replies.addAll([const AiToolReply(''), const AiToolReply('They make ATP.')]);
     final c = chat();
     await c.ask('What do mitochondria do?');
     expect((c.messages.last.text, c.messages.last.failed), ('They make ATP.', false));
-    model.replies.addAll([const AiToolReply(''), const AiToolReply('')]);
+    model.replies.addAll([const AiToolReply(''), const AiToolReply(''), const AiToolReply('')]);
     await c.ask('And what do ribosomes do?');
     expect((c.messages.last.text, c.messages.last.failed), ('The model gave no answer.', true));
     expect(model.replies, isEmpty);
+  });
+
+  test('the answer to a question of the assistant is not given to the model as a question', () async {
+    model.replies.addAll([const AiToolReply('Which office was in charge of the courts?'), const AiToolReply('Right.'), const AiToolReply('Two of them.')]);
+    final c = chat();
+    await c.ask('Quiz me on the offices');
+    await c.ask('The praetor?');
+    expect(model.prompts.last.user, endsWith('Answer of the user: The praetor?'));
+    expect(model.prompts.last.user, contains('say first in a few words whether the answer is right'));
+    await c.ask('How many were there?');
+    expect(model.prompts.last.user, isNot(contains('Answer of the user')));
+  });
+
+  test('an answer in another language does not change that of the conversation, and a hint and the next question are asked for as such', () async {
+    model.replies.addAll([const AiToolReply('Wie heisst «ich bin gegangen» auf Französisch?'), const AiToolReply('Richtig.'), const AiToolReply('Und wie heisst «wir sind gekommen»?'), const AiToolReply('Mit être.')]);
+    final c = chat();
+    await c.ask('Frag mich ab zu den Verben in der Notiz');
+    await c.ask('je suis allée');
+    expect(model.prompts.last.user, contains('answer in German'));
+    await c.ask('Nächste Frage bitte');
+    expect(model.prompts.last.user, contains('none of those you asked already: "Wie heisst «ich bin gegangen» auf Französisch?"'));
+    await c.ask('Gib mir einen Tipp');
+    expect(model.prompts.last.user, contains('want a hint'));
   });
 
   test('an answer that was held back is not lost when only asking again failed', () async {

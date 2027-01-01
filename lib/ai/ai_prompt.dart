@@ -743,7 +743,7 @@ enum AiTask {
   /// Saying a selection in easier words.
   selectionSimplify(
     'Simplify',
-    'You help a student with a passage they selected in their notes. Say it again in plain, short sentences that someone new to the subject understands. Keep every fact and add none. Answer in the language of the passage.',
+    'You help a student with a passage they selected in their notes. Say it again in plain, short sentences that someone new to the subject understands. Put everyday words in the place of technical terms; a term they have to know stays, with what it means in a few words in brackets after it. Keep every fact and add no other. Answer in the language of the passage.',
     'Passage:\n{text}',
     'ai_selection_simplify_config',
     group: AiTaskGroup.selection,

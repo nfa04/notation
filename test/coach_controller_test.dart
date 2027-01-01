@@ -56,7 +56,13 @@ void main() {
         range: range,
       );
 
-  Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 200));
+  // (then a few questions to the database, one after the other: what is still being kept goes in between them, however slow the machine)
+  Future<void> settle() async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    for (var i = 0; i < 25; i++) {
+      await db.rawQuery('SELECT 1');
+    }
+  }
 
   test('teaches the page in front and the next one, and goes on where it was', () async {
     final first = coach([_cells, _dna, 'Questions?']);

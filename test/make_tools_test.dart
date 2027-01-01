@@ -11,12 +11,16 @@ import 'package:notes/ai/study_makers.dart';
 import 'package:notes/ai/text_provider.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/extension_manifest.dart';
+import 'package:notes/util/user_message.dart';
 
 /// Makes the calls of [calls], one a request, then answers.
 class _Model extends ChangeNotifier implements TextModelProvider, ContextSized, ToolCalling {
   _Model(this.calls);
   final List<AiToolCall> calls;
   final prompts = <AiPrompt>[];
+
+  /// What the service answers to a request instead, by its number (from 0).
+  final refuses = <int, AiServiceError>{};
 
   @override
   int get contextChars => 48000;
@@ -37,6 +41,7 @@ class _Model extends ChangeNotifier implements TextModelProvider, ContextSized, 
   @override
   Future<AiToolReply> completeWithTools(AiPrompt prompt, List<AiToolSpec> tools, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
     prompts.add(prompt);
+    if (refuses[prompts.length - 1] case final e?) throw e;
     return calls.isEmpty ? const AiToolReply('Done.') : AiToolReply('', [calls.removeAt(0)]);
   }
 }
@@ -49,6 +54,7 @@ class _Makers implements StudyMakers {
   @override
   Future<Made> make(MakerCall call, {AiCancel? cancel, void Function(String progress)? onProgress}) async {
     calls.add(call);
+    if (call.kind == MakerKind.sessions) return Made(kind: MadeKind.sessions, title: 'Exam', count: 4, noteIds: call.noteIds, madeIds: const ['day:2026-12-24'], text: 'A proposal is ready.');
     return Made(kind: MadeKind.quiz, id: 'q', title: 'Quiz', count: 3, noteIds: call.noteIds, madeIds: const ['r@1'], text: 'Done: a quiz was made.');
   }
 
@@ -137,6 +143,47 @@ void main() {
     await chat.ask('Make a quiz with 500 questions');
     expect(makers.calls, isEmpty);
     expect(_results(model).single, contains('count'));
+  });
+
+  test('proposed study sessions are there to be looked at and approved', () async {
+    final (chat, _, _) = _chat([_c('study.propose', {'day': '2026-12-24'})]);
+    await chat.ask('Plan my learning until the exam');
+    expect(chat.messages.last.made.single.made.kind, MadeKind.sessions);
+  });
+
+  group('a service that fails', () {
+    setUp(() => AssistantChat.busyPauses = const [Duration(milliseconds: 1), Duration(milliseconds: 1)]);
+    final busy = AiServiceError('overloaded', status: 503), limit = AiServiceError('limit', status: 429);
+
+    test('because it is busy is asked again, and nothing is done twice', () async {
+      final (chat, makers, model) = _chat([_c('quiz.make', {'count': 3})]);
+      model.refuses.addAll({0: busy, 1: busy});
+      await chat.ask('Make a quiz');
+      expect(makers.calls, hasLength(1));
+      expect(chat.messages.last.failed, isFalse);
+      expect(chat.messages.last.text, 'Done.');
+    });
+
+    test('after the work was done does not hide it', () async {
+      final (chat, makers, model) = _chat([_c('quiz.make', {'count': 3})]);
+      model.refuses[1] = limit;
+      await chat.ask('Make a quiz');
+      expect(makers.calls, hasLength(1));
+      expect(model.prompts, hasLength(2), reason: 'a limit is not asked again');
+      expect(chat.messages.last.failed, isFalse);
+      expect(chat.messages.last.unfinished, isTrue);
+      expect(chat.messages.last.text, contains('was done'));
+      expect(chat.messages.last.made, hasLength(1));
+    });
+
+    test('before anything was done says only that', () async {
+      final (chat, _, model) = _chat([_c('quiz.make', {'count': 3})]);
+      model.refuses.addAll({0: busy, 1: busy, 2: busy});
+      await chat.ask('Make a quiz');
+      expect(model.prompts, hasLength(3));
+      expect(chat.messages.last.failed, isTrue);
+      expect(chat.messages.last.text, isNot(contains('was done')));
+    });
   });
 
   test('study.weak and study.propose write nothing and need no card permission', () {

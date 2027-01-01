@@ -231,7 +231,7 @@ extension AssistantTutor on AssistantChat {
   /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was, and
   /// in which language to answer (said last, since a model tends to take that of the note it has just read).
   /// [note] is the text of the note that may be written into: its language is named too when it is another one.
-  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, if (asksToCalculate(messages.where((m) => m.fromUser).lastOrNull?.text ?? '')) AiTexts.rightFormula.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
+  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, ?_aboutMyQuestion, if (_ofChatOnly && !onlyHere(messages.where((m) => m.fromUser).lastOrNull?.text ?? '') && !disagrees(messages.where((m) => m.fromUser).lastOrNull?.text ?? '') && !notUnderstood(messages.where((m) => m.fromUser).lastOrNull?.text ?? '') && !hadThat(messages.where((m) => m.fromUser).lastOrNull?.text ?? '')) AiTexts.otherFormHere.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when _followsChat && !_tutoring && notUnderstood(said)) AiTexts.notClear.fill(), if ((messages.where((m) => m.fromUser).lastOrNull?.text, _lastQuestion) case (final said?, final asked?) when yesBut(said) && acceptsChange(said, asked)) AiTexts.yesBut.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when _followsChat && !_lastChangedNote && hadThat(said)) AiTexts.hadThat.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when _followsChat && _aboutMyQuestion == null && goesFurther(said) && !asksOwnDate(said)) AiTexts.askedFurther.fill(), if (asksIfStillTrue(messages.where((m) => m.fromUser).lastOrNull?.text ?? '')) AiTexts.beyondNote.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when _followsChat && !_lastChangedNote && disagrees(said)) AiTexts.disagreed.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when asksOwnDate(said)) AiTexts.ownDate.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when !_tutoring && asksWhy(said)) AiTexts.theReason.fill(), if (note.isEmpty && mayEdit && !_tutoring && !_justAsked && !_ofChatOnly && tellsFact(messages.where((m) => m.fromUser).lastOrNull?.text ?? '')) AiTexts.toldFact.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when asksToCalculate(said) || asksToCheck(said)) AiTexts.rightFormula.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), ..._aboutApp, _answerIn, ?_writeIn(note)].join('\n\n');
 
   /// How the answer before this request begins, when the request points back to it ("write that down"): after a change of subject a model
   /// may take an older one. Null when there is none, or none that may be shown.
@@ -246,6 +246,19 @@ extension AssistantTutor on AssistantChat {
     return text.length < 20 ? null : AiTexts.latestAnswer.fill({'answer': text.length > 160 ? '${text.substring(0, 160)}...' : text});
   }
 
+  /// Which tool knows what is asked for, where models answer without it.
+  List<String> get _aboutApp {
+    final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    if (agent == null || !ai.canCallTools || _textCalls) return const [];
+    return [
+      if (makers != null && asksOwnWeakness(said)) AiTexts.ownWeak.fill(),
+      // (only in a turn that has these tools)
+      if (_reading == null && !_tutoring && messages.last.edit != null)
+        if (toLookUp(said, const {}) case final about?) AiTexts.lookUp.fill({'what': about.what, 'tools': about.tools.join(', ')}),
+      if (openNote != null && _reading == null && asksToCheckWork(said)) AiTexts.checkOwnWork.fill(),
+    ];
+  }
+
   /// What this very request needs to be done right, where models go wrong without it. Only about a note that may be written into ([note]).
   List<String> _aboutRequest(String note) {
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
@@ -255,15 +268,89 @@ extension AssistantTutor on AssistantChat {
       if (_lastChangedNote && asksForOtherForm(said)) AiTexts.otherForm.fill(),
       if (namesBetween(said)) AiTexts.betweenTwo.fill(),
       if (asksForSpelling(said)) AiTexts.everyWord.fill(),
+      if (saysMixedUp(said)) AiTexts.bothWays.fill(),
+      if (rescales(said)) AiTexts.rescale.fill(),
+      if (openResult(said, note) case final line?) AiTexts.openResult.fill({'line': line}),
+      if (tellsFact(said) && taskReported(said, note) == null) AiTexts.asItsLines.fill(),
+      if (taskReported(said, note) case final task?) AiTexts.taskDone.fill({'task': task}),
+      if (leavesSection(said)) if (_headingsOf(note) case final headings when headings.length > 1) AiTexts.rightSection.fill({'headings': headings.take(30).map((h) => '"$h"').join(', ')}),
+      if (exceptedLine(said, note) case final line?) AiTexts.exceptionLine.fill({'line': line.length > 120 ? line.substring(0, 120) : line}) else if (namesException(said)) AiTexts.exception.fill(),
       if (note.contains(handwritingMark.trim()) && namesHandwriting(said)) AiTexts.inkStays.fill(),
     ];
   }
+
+  static List<String> _headingsOf(String note) => [for (final m in RegExp(r'^#{2,6} +(.+)$', multiLine: true).allMatches(note)) m[1]!.trim()];
 
   /// What is to be done about the change the last answer made, when the person says that it was not wanted or meant for something else.
   String? get _aboutLastChange {
     if (!_lastChangedNote) return null;
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
-    return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : null);
+    if (_toMove(said) case final text?) return AiTexts.placeMeant.fill({'text': text});
+    return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : keepsOld(said) && !_lastTookBack ? AiTexts.keepOld.fill() : (wantsBack(said) ? (_lastTookBack ? AiTexts.putBackMore : AiTexts.putBack).fill() : null));
+  }
+
+  /// Whether the answer before ended with a question: what the person says now answers it, and is no news for the note.
+  bool get _justAsked => _lastQuestion != null;
+
+  /// The question that the answer before ended with, null when it ended with none.
+  String? get _lastQuestion {
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    if (answers.length < 2 || answers[answers.length - 2].failed || answers[answers.length - 2].hidden != null) return null;
+    final text = answers[answers.length - 2].text.trimRight();
+    if (!RegExp(r'\?\W*$').hasMatch(text)) return null;
+    final question = text.split(RegExp(r'\n|(?<=[.!?:]) +(?=\S)')).lastWhere((s) => s.contains('?'), orElse: () => text).trim();
+    return question.length > 300 ? question.substring(question.length - 300) : question;
+  }
+
+  /// What is said to a message that answers the assistant's own question, and asks or orders nothing itself.
+  String? get _aboutMyQuestion {
+    final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    if (!_followsChat || _tutoring) return null;
+    if (wantsNext(said)) {
+      final asked = [for (final m in messages) if (!m.fromUser && !m.failed && m.hidden == null) for (final part in m.text.split(RegExp(r'\n|(?<=[.!?:]) +(?=\S)'))) if (part.trim().endsWith('?')) '"${part.trim()}"'];
+      return asked.isEmpty ? null : AiTexts.quizNext.fill({'asked': asked.reversed.take(12).toList().reversed.join(', ')});
+    }
+    if (_lastQuestion case final question? when wantsHint(said)) return AiTexts.quizHint.fill({'question': question});
+    return switch (_lastQuestion) { final question? when answersIt(said, question) => AiTexts.answersYou.fill({'question': question}), _ => null };
+  }
+
+  /// [user] with [request] at its end called what it is when it answers the assistant's own question: a model explains what is called a
+  /// question, and does not say whether it is right.
+  String _asAnswer(String user, String request) {
+    if (_aboutMyQuestion == null || wantsNext(request) || wantsHint(request)) return user;
+    for (final label in const ['Question: ', 'Request: ']) {
+      if (user.endsWith('$label$request')) return '${user.substring(0, user.length - label.length - request.length)}Answer of the user: $request';
+    }
+    return user;
+  }
+
+  AiPrompt _named(AiPrompt p, String request) => AiPrompt(system: p.system, user: _asAnswer(p.user, request), history: p.history, exact: p.exact, images: p.images);
+
+  /// Whether another form ("a bit friendlier") or one more ("another example") is wanted of an answer that stands in the conversation only.
+  bool get _ofChatOnly {
+    final answers = [for (final m in messages) if (!m.fromUser) m], said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    if (onlyHere(said)) return true;
+    if (_lastQuestion case final asked? when acceptsChange(said, asked)) return false;
+    if (answers.length > 1 && !_lastChangedNote && (disagrees(said) || notUnderstood(said) || hadThat(said))) return true;
+    if (answers.length > 1 && !answers[answers.length - 2].acted && !answers[answers.length - 2].failed && !_lastChangedNote && aboutLastAnswer(said, answers[answers.length - 2].text)) return true;
+    return answers.length > 1 && !answers[answers.length - 2].acted && !_lastChangedNote && !said.contains('?') && !asksForChange(said) && (asksForOtherForm(said) || wantsAnother(said));
+  }
+
+  /// Whether the open note has an open task that [said] reports as done, or a line left open for what [said] wants worked out.
+  Future<bool> _hasTask(NoteAgent agent, String said) async {
+    try {
+      final note = '${(await agent.api.note())['text']}';
+      return taskReported(said, note) != null || openResult(said, note) != null;
+    } on ExtensionError {
+      return false; // (no note is open)
+    }
+  }
+
+  /// Whether all that the answer before did to the note was to take a request back.
+  bool get _lastTookBack {
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    final did = answers.length < 2 ? const <AgentStep>[] : [for (final s in answers[answers.length - 2].steps) if (s.state == AgentStepState.done && (s.tool?.changesNote ?? false)) s];
+    return did.isNotEmpty && did.every((s) => s.tool!.name == 'note.undo');
   }
 
   /// Whether the answer before the one that is being written changed the open note.
@@ -272,12 +359,44 @@ extension AssistantTutor on AssistantChat {
     return answers.length > 1 && answers[answers.length - 2].steps.any((s) => s.state == AgentStepState.done && (s.tool?.changesNote ?? false));
   }
 
+  /// What the answer before changed in the note, call by call.
+  List<(String, Map<String, Object?>)> get _lastCalls {
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    return answers.length < 2 ? const [] : [for (final s in answers[answers.length - 2].steps) if (s.state == AgentStepState.done && (s.tool?.changesNote ?? false)) (s.tool!.name, s.args)];
+  }
+
+  /// The one text the answer before added to the note, when [said] names another place for it. Null when it did more than that, or none.
+  String? _toMove(String said) {
+    if (!namesOtherPlace(said)) return null;
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    if (answers.length < 2) return null;
+    final did = [for (final s in answers[answers.length - 2].steps) if (s.state == AgentStepState.done && (s.tool?.changesNote ?? false)) s];
+    final text = did.length == 1 && did.single.tool!.name == 'note.insertText' ? '${did.single.args['text'] ?? ''}'.trim() : '';
+    return text.isEmpty || text.length > 1500 ? null : text;
+  }
+
+  /// What the answer before put into the note.
+  List<String> get _lastAdded {
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    if (answers.length < 2) return const [];
+    return [for (final s in answers[answers.length - 2].steps) if (s.state == AgentStepState.done && (s.tool?.changesNote ?? false)) for (final k in const ['text', 'replacement']) if (s.tool!.name != 'note.deleteText' && s.args[k] is String) s.args[k] as String];
+  }
+
   String? _writeIn(String note) {
     final language = noteLanguage(note.length > 6000 ? note.substring(0, 6000) : note);
     return language == null || language == _messageLanguage ? null : AiTexts.writeIn.fill({'language': language});
   }
 
-  String? get _messageLanguage => requestLanguage([for (final m in messages.reversed) if (m.fromUser) m.text].take(4));
+  String? get _messageLanguage {
+    final mine = [for (final m in messages.reversed) if (m.fromUser) m.text];
+    // (the answer to a question about another language is in that one, the conversation is not)
+    if (mine.isNotEmpty && _aboutMyQuestion != null && mine.first.split(RegExp(r'\s+')).length <= 6) {
+      if (requestLanguage([...mine.skip(1).take(4), ?_lastQuestion]) case final language?) return language;
+    }
+    return _languageOfMessages;
+  }
+
+  String? get _languageOfMessages => requestLanguage([for (final m in messages.reversed) if (m.fromUser) m.text].take(4));
 
   String get _answerIn {
     final language = _messageLanguage;

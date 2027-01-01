@@ -603,7 +603,7 @@ class AppStudyMakers implements StudyMakers {
       count: proposal.sessions.length,
       noteIds: about,
       madeIds: plan != null ? const [] : ['day:$day', if (call.minutes != null) 'minutes:${call.minutes}'],
-      text: 'A proposal of ${proposal.sessions.length} study sessions until the exam on $day is ready. Nothing is written: the person looks at it and approves it first.',
+      text: 'A proposal of ${proposal.sessions.length} study sessions until the exam on $day is ready. Nothing is written: the person looks at it and approves it first. They see the sessions with their days on a card below your answer: say in a sentence or two that they can look at it there, and write no plan of your own.',
     );
   }
 

@@ -149,9 +149,15 @@ void main() {
     expect(find.byKey(const ValueKey('shape-tool')), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 1));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
-    final saved = (await tester.runAsync(() => repo.loadNote(id)))!;
-    final image = saved.images.values.expand((l) => l).single;
+    // (saving takes as long as it takes on a slow machine)
+    final image = (await tester.runAsync(() async {
+      for (var i = 0; i < 100; i++) {
+        final there = (await repo.loadNote(id))!.images.values.expand((l) => l).toList();
+        if (there.isNotEmpty) return there.single;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      fail('The plot was not saved.');
+    }))!;
     expect(File(image.path).existsSync(), isTrue);
     expect(image.size.width / image.size.height, closeTo(480 / 360, 0.01));
   });
