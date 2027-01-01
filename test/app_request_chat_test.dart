@@ -330,6 +330,20 @@ void main() {
     expect(told, contains('notes.favorite {"id":"a"}'));
   });
 
+  test('what was made in this answer is not made twice, and something put off is not added anew', () async {
+    final (chat, api, _) = _chat([
+      _c('tasks.add', {'title': 'Buy pens', 'due': '2030-01-02'}),
+      _c('tasks.add', {'due': '2030-01-02', 'title': 'buy pens'}),
+      const AiToolReply('It is on your list.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Add a task to buy pens on 2 January 2030.'));
+    expect(api.did, ['task Buy pens']);
+    final (ill, other, model) = _chat([_c('tasks.add', {'title': 'Milk', 'due': '2030-01-02'}), _c('tasks.list'), const AiToolReply('Done.'), const AiToolReply('Done.')]);
+    await _allowing(ill, () => ill.ask('Push the milk back by a week.'));
+    expect(other.did, isEmpty);
+    expect(model.prompts[1].user + model.prompts[1].history.map((t) => t.text).join(), contains('there already'));
+  });
+
   test('the task that is to get a new name is pointed out in the list', () async {
     final (chat, _, model) = _chat([_c('tasks.list'), const AiToolReply('Which one?')]);
     await _allowing(chat, () => chat.ask('Call the task to buy milk "Buy oat milk".'));

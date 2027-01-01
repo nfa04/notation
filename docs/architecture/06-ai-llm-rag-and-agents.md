@@ -275,6 +275,7 @@ flowchart TD
 - `countAsked`: "Add three tasks" is not done after the first. `titleMeant`: the task list says which task the user speaks of, so that its new name is not searched for.
 - `busyThen`: an event that runs at the time of day a question asks about is pointed out with the result of `calendar.events`.
 - Errors inside a stream (`OpenAiProvider._ask`): a call the service refused (`tool_use_failed`, Groq) is passed on as it was meant; any other error is shown, or ends the answer as one that was cut off when text was there already.
+- What was made in an answer (a task, a reminder, an event, cards) is not made a second time in it. `putsOff`: a task there already gets its new day instead of a second one. `onlyLooks`: a request about the looks keeps every word.
 - `notesThatFit`: a note is not put in the trash or written into while the words of the request fit the title of more than one ("my biology note"): the model is told to ask which, and its question stands.
 - `clockFor`: a request that depends on the time ("remind me in 20 minutes", "am I free now?") is given the time and the moment it means, worked out by the app, beside the next days (`daysAhead`). A time in the past is refused with the time it is now.
 - "At the start" of a page whose text is in text boxes is the start of its topmost text box (`topTextBox`), in the editor and through MCP.

@@ -147,6 +147,7 @@ final _textBox = RegExp(r'\b(?:text ?box(?:es)?|textfeld\w*|textfelder\w*|zones?
   if (_textBox.hasMatch(plainWords(request)) && !used.contains('textBoxes.list')) return (what: 'the text boxes of the note', tools: const ['textBoxes.list']);
   if ((replans(request) || RegExp(r'\b(?:my|mein\w*|mon|mi|mio) (?:\w+ )?(?:study plan|lernplan|plan d etude|plan de estudio|piano di studio)\b').hasMatch(plainWords(request))) && !used.contains('study.list')) return (what: 'a study plan the user has already, with its exam date', tools: const ['study.list']);
   const plans = ['study.list', 'tasks.list', 'reminders.list', 'calendar.events'];
+  if (aboutTaskThere(request) && !used.contains('tasks.list')) return (what: 'a task on their task list', tools: const ['tasks.list']);
   if (asksOwnPlans(request) && !used.any(plans.contains)) return (what: 'what the user has planned (exams, study plans, tasks, reminders, calendar)', tools: plans);
   return null;
 }
@@ -170,6 +171,13 @@ bool asksForDue(String request, String answer) =>
     RegExp(r'\b(?:due|when|what day|which day|deadline|wann|fallig\w*|frist|bis wann|quand|echeance|cuando|fecha|quando|scadenza)\b').hasMatch(plainWords(answer));
 
 final _dayNamed = RegExp('\\b(?:${_weekdays.join('|')}|today|tonight|tomorrow|next week|heute|morgen|ubermorgen|uebermorgen|aujourd hui|demain|hoy|manana|oggi|domani|dopodomani)\\b');
+
+/// Whether [request] puts something off that is there already ("Push the lab report back by a week").
+bool putsOff(String request) => RegExp(r'\b(?:postpone|put off|(?:push|move|put) (?:\w+ ){1,6}?back|verschieb\w*|reporte\w*|aplaza\w*|pospon\w*|rimanda\w*)\b').hasMatch(plainWords(request));
+
+/// Whether [request] is only about how something looks ("Make page 1 look nicer"): its words are to stay.
+bool onlyLooks(String request) => RegExp(r'\b(?:look|looks) (?:\w+ )?(?:nicer|better|good|nice|prettier|cleaner|tidier|neater)\b|\b(?:make|mach\w*) (?:\w+ ){1,5}?(?:prettier|nicer|pretty|neater|schoner|schoener|hubscher|huebscher|ubersichtlicher|uebersichtlicher)\b|\bplus (?:joli\w*|lisible)\b|\bmas (?:bonit\w*|legible)\b|\bpiu (?:bell\w*|leggibile)\b')
+    .hasMatch(plainWords(request));
 
 /// How many tasks or reminders [request] says that it wants ("Add three tasks: ...") and the tool that makes one; null when it names no number.
 ({int count, String tool})? countAsked(String request) {
@@ -265,7 +273,7 @@ final _foundNothing = RegExp(r'\b(?:(?:not|cannot|can t|couldn t|don t|didn t|do
 /// Whether [request] is only about a task there is already (to tick it off, to take it away): none is to be added for it.
 bool aboutTaskThere(String request) {
   final said = plainWords(request);
-  return RegExp(r'\b(?:tick|untick|check) (?:\w+ )*?off\b|\bmark (?:\w+ )*(?:done|finished|complete\w*)\b|\bhak\w* (?:\w+ )*ab\b|\babhaken\b|\b(?:coche|marca|spunta|segna)\b|\b(?:delete|remove|losch\w*|loesch\w*|supprime|borra|elimina|cancella) (?:\w+ )*(?:task|to ?do|aufgabe|tache|tarea|attivita)\b').hasMatch(said) &&
+  return RegExp(r'\b(?:tick|untick|check) (?:\w+ )*?off\b|\bmark (?:\w+ )*(?:done|finished|complete\w*)\b|\bhak\w* (?:\w+ )*ab\b|\babhaken\b|\b(?:coche|marca|spunta|segna)\b|\b(?:delete|remove|losch\w*|loesch\w*|supprime|borra|elimina|cancella) (?:\w+ )*(?:task|to ?do|aufgabe|tache|tarea|attivita)\b|\b(?:task|to ?do|aufgabe|tache|tarea|attivita)\b (?:\w+ )*(?:delete|remove|losch\w*|loesch\w*|entfern\w*|streich\w*|supprime|borra|elimina|cancella) (?:it|that|this|sie|diese|la|le|l)\b').hasMatch(said) &&
       !RegExp(r'\b(?:add|adds|create|new|another|instead|make|neue\w*|erstell\w*|hinzu\w*|stattdessen|dafur|ajoute|cree|nouvelle|anade|crea|nueva|aggiungi|nuova)\b').hasMatch(said);
 }
 

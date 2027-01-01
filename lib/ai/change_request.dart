@@ -592,7 +592,8 @@ String stillEmpty(String request, String note, Object? put) {
 bool isTheQuestion(String request, Object? text) {
   final put = _words(_plain('${text ?? ''}')).join(' '), said = _words(_plain(request)).join(' ');
   return put.split(' ').length > 2 &&
-      '$said '.startsWith('$put ') &&
+      // ("Add a line to my notes: which temperature is best, according to the slides?")
+      ('$said '.startsWith('$put ') || request.contains(':') && '${_words(_plain(request.substring(request.indexOf(':') + 1))).join(' ')} '.startsWith('$put ')) &&
       RegExp(r'^(?:what|why|how|who|when|where|which|was|warum|wieso|wie|wer|wann|wo|welche[rs]?|qu est ce|que|quoi|pourquoi|comment|qui|quand|quel(?:le)?s?|cual|como|quien|cuando|por que|che cos|cosa|cos|perche|come|chi|quando|quale) ').hasMatch(put);
 }
 

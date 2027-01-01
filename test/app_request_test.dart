@@ -131,6 +131,21 @@ void main() {
     expect(toLookUp('I have the exam in 9 days. Change that in my study plan.', {})?.tools, ['study.list']);
   });
 
+  test('a task that is there, something put off, and only the looks', () {
+    expect(aboutTaskThere('I do not need the milk task any more, delete it.'), isTrue);
+    expect(aboutTaskThere('Delete the heading and add a task to buy milk'), isFalse);
+    expect(toLookUp('I do not need the milk task any more, delete it.', {})?.tools, ['tasks.list']);
+    expect(putsOff('I am ill. Push the lab report back by a week.'), isTrue);
+    expect(putsOff('Put the sentence about DNA back'), isTrue, reason: 'only asked when a task is added');
+    expect(putsOff('Add a task to buy milk'), isFalse);
+    expect(onlyLooks('Make page 1 look nicer.'), isTrue);
+    expect(onlyLooks('Mach die Seite schöner'), isTrue);
+    expect(onlyLooks('Make the sentence shorter'), isFalse);
+    const slides = 'Add a line to my notes: which temperature is best for most human enzymes, according to the slides?';
+    expect(isTheQuestion(slides, 'Which temperature is best for most human enzymes, according to the slides?'), isTrue);
+    expect(isTheQuestion(slides, 'Most human enzymes work best at 37 °C.'), isFalse);
+  });
+
   test('words typed in a hurry', () {
     expect(mended('mkae a taks: cal the dentits tomorow'), 'make a task: cal the dentits tomorow');
     expect(mended('Put it in my calender and set a remindr'), 'Put it in my calendar and set a reminder');

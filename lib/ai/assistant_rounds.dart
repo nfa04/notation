@@ -1196,6 +1196,28 @@ extension _Rounds on AssistantChat {
       final from = '${call.args['from']}', to = '${call.args['to']}', until = daysToLook(turn.request, from, to);
       if (until != to) call = AgentCall(call.name, {...call.args, 'to': until}, id: call.id);
     }
+    // (it is made twice, with its arguments written another way: once is what was asked for)
+    if (const {'tasks.add', 'reminders.add', 'calendar.addEvent'}.contains(tool.name)) {
+      String what(Map<String, Object?> a) => [for (final k in const ['title', 'text', 'due', 'at', 'start']) plainWords('${a[k] ?? ''}')].join('|');
+      if (turn.answer.steps.any((s) => s.tool?.name == tool.name && s.state == AgentStepState.done && what(s.args) == what(call.args))) {
+        return not(null, '${call.name}: this was done already in this answer, and it is there. Do not do it again: go on with what is left, or tell the user what was done.');
+      }
+    }
+    // (as many cards as were asked for are there, and the same are made once more in another language)
+    if (tool.name == 'cards.add' && turn.answer.steps.any((s) => s.tool?.name == 'cards.add' && s.state == AgentStepState.done) && done.add('cards once')) {
+      return not(null, '${call.name}: not done. Flashcards were made already in this answer, and the user has them. Only when they asked for more than that, call this again with the ones that are missing. Otherwise answer now.');
+    }
+    // (something there already is put off: a new task beside the old one is not that)
+    if (tool.name == 'tasks.add' && putsOff(turn.request) && !turn.answer.steps.any((s) => s.tool?.name == 'tasks.list') && tools.any((t) => t.name == 'tasks.list') && done.add('puts off')) {
+      return not(null, '${call.name}: not done. The user speaks of something that is there already. Look at tasks.list, and give the task its new day with tasks.update: the days are counted from the one it has. Only when it is not there, add it.');
+    }
+    // (only the looks were meant: its words stay)
+    if (tool.name == 'note.replaceText' && onlyLooks(turn.request)) {
+      final kept = plainWords('${call.args['replacement']}').split(' ').toSet(), lost = {for (final w in plainWords('${call.args['find']}').split(' ')) if (w.isNotEmpty && !kept.contains(w)) w};
+      if (lost.isNotEmpty && (done.add('only looks') || done.add('only looks 2'))) {
+        return not(null, '${call.name}: not done. The user wants it to look better, not to say something else: ${lost.take(6).map((w) => '"$w"').join(', ')} would be gone. Keep every word, and change only headings, lists and formatting.');
+      }
+    }
     // (a task is to be ticked off: a line in the note that says so does not do that)
     if (const {'note.insertText', 'note.replaceText', 'note.arrange'}.contains(tool.name) && aboutTaskThere(turn.request) && !namesNote(turn.request) && tools.any((t) => t.name == 'tasks.list') && done.add('task is no text')) {
       return not(null, '${call.name}: not done. The user means a task of their task list, not text in the note. Look at tasks.list and use tasks.complete or tasks.delete. When none of them is meant, change nothing, say that there is no such task, and name the ones that come nearest.');
@@ -1250,7 +1272,7 @@ extension _Rounds on AssistantChat {
       }
     }
     // (what the last answer did was not what was meant: it was taken back, and is not done once more)
-    if (tool.changesNote && tool.name != 'note.undo' && (meansOther(turn.request) || !_lastTookBack && (wantsBack(turn.request) || rejectsChange(turn.request)))) {
+    if (tool.changesNote && tool.name != 'note.undo' && (meansOther(turn.request) || !_lastTookBack && (wantsBack(turn.request) || rejectsChange(turn.request) || turn.answer.steps.any((s) => s.tool?.name == 'note.undo' && s.state == AgentStepState.done)))) {
       String what(Map<String, Object?> a) => [for (final k in const ['text', 'find', 'replacement', 'after', 'before']) '${a[k] ?? ''}'.trim()].join('\u0000');
       if (_lastCalls.any((c) => c.$1 == tool.name && what(c.$2) == what(call.args)) && (done.add('once more') || done.add('once more 2'))) {
         return not(null, '${call.name}: not done. That is exactly what your last answer did, and the user did not want that ("${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}"). ${meansOther(turn.request) ? 'Look which text or place they name now, and change that one.' : 'The note is to be as it was before. If you took it back already, it is: say so.'}');
