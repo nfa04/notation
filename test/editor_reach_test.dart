@@ -13,6 +13,6 @@ void main() {
 
   test('the lists are of what is there: a comment or a string does not count, what is put into a string does', () {
     expect(code('a(); // _x\n/* _y */ b(\'_z \$_kept \${_also + 1}\');'), allOf(isNot(contains('_x')), isNot(contains('_y')), isNot(contains('_z')), contains('_kept'), contains('_also')));
-    expect(editorReach()['field'], containsAll(['_strokesPerPage', '_undoStack', '_tools', '_penDownNote', '_currentActiveStroke']));
+    expect(editorReach()['field'], containsAll(['_doc', '_undo', '_saver', '_tools', '_penDownNote', '_currentActiveStroke']));
   });
 }
