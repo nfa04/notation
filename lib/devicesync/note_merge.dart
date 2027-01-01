@@ -12,6 +12,7 @@ import '../data/note_file.dart';
 import '../data/safe_zip.dart';
 import '../models/canvas_models.dart';
 import '../properties/note_property.dart';
+import 'merge_pages.dart';
 
 /// What came of merging a note three ways: the note file to put in, and how many things were changed on both devices in different ways (and
 /// went the way of the other device's, the newer: the caller keeps what was here as a copy).
@@ -42,6 +43,10 @@ class NoteMerge {
   /// Where a merge says what it did (a test listens).
   @visibleForTesting
   static void Function(String message)? trace;
+
+  /// Pages are aligned before a merge (see [alignPages]). A test sets it off to play a device that merges by the numbers alone.
+  @visibleForTesting
+  static bool alignsPages = true;
 
   static bool _isAttachment(String name) => name == 'source.pdf' || name.startsWith('pdfs/') || name.startsWith('media/');
 
@@ -123,6 +128,13 @@ class NoteMerge {
     final onLocal = localRest && !theirsRest;
     final start = onLocal ? l : t, other = onLocal ? t : l;
 
+    // pages that one side put in, took out or moved: all three are brought to the numbers of the merged note first
+    final asCame = NoteDelta.digests(start.note);
+    final pages = alignsPages ? alignPages(b.note, l.note, t.note) : null;
+    final startPage = pages == null ? null : (onLocal ? pages.local : pages.theirs);
+    final otherPage = pages == null ? null : (onLocal ? pages.theirs : pages.local);
+    final renumbered = pages != null && !mapEquals(asCame, NoteDelta.digests(start.note));
+
     final db = NoteDelta.digests(b.note), dl = NoteDelta.digests(l.note), dt = NoteDelta.digests(t.note);
     final eb = Replica.elementsOf(b.note), el = Replica.elementsOf(l.note), et = Replica.elementsOf(t.note);
     final fromOther = <String>{}; // the elements that are taken from [other] as they are
@@ -170,11 +182,13 @@ class NoteMerge {
     final properties = mergeProperties(onLocal ? l.properties : t.properties, onLocal ? t.properties : l.properties);
     final propertiesChanged = !_sameProperties(properties, start.properties);
     // what the AI made goes one by one, the newer of each wins; items added on either side are kept symmetrically
-    final ai = {for (final r in start.ai) (r.kind, r.key): r};
+    final startAi = startPage == null ? start.ai : aiOnPages(start.ai, start.note.id, startPage);
+    final otherAi = otherPage == null ? other.ai : aiOnPages(other.ai, start.note.id, otherPage);
+    final ai = {for (final r in startAi) (r.kind, r.key): r};
     final baseAi = {for (final r in b.ai) (r.kind, r.key): r};
-    final otherAiKeys = {for (final r in other.ai) (r.kind, r.key)};
+    final otherAiKeys = {for (final r in otherAi) (r.kind, r.key)};
     var aiChanged = false;
-    for (final r in other.ai) {
+    for (final r in otherAi) {
       final key = (r.kind, r.key);
       final there = ai[key];
       if (there != null) {
@@ -194,8 +208,8 @@ class NoteMerge {
         aiChanged = true;
       }
     }
-    final inkMerged = _mergeInk(start.ink, other.ink);
-    if (ops.isEmpty && !propertiesChanged && !aiChanged && !inkMerged.changed) return NoteMergeResult(onLocal ? local : theirs, conflicts, isTheirs: !onLocal);
+    final inkMerged = _mergeInk(startPage == null ? start.ink : inkOnPages(start.ink, startPage), otherPage == null ? other.ink : inkOnPages(other.ink, otherPage));
+    if (!renumbered && ops.isEmpty && !propertiesChanged && !aiChanged && !inkMerged.changed) return NoteMergeResult(onLocal ? local : theirs, conflicts, isTheirs: !onLocal);
     final raw = Replica('merge');
     for (final op in ops) {
       raw.apply(start.note, op,
@@ -233,7 +247,7 @@ class NoteMerge {
       documentImages: {...other.documentImages, ...start.documentImages},
       ai: [...ai.values],
       ink: inkMerged.ink,
-      audio: start.audio,
+      audio: startPage == null ? start.audio : audioOnPages(start.audio, startPage),
       properties: properties,
     );
     return NoteMergeResult(runEncode(parts), conflicts);
