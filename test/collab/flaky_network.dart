@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:notation_content/util/not_loaded.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/collab/replica.dart';
@@ -186,6 +187,9 @@ class Screen {
   final Directory dir;
   int redraws = 0;
   late final CollabBinding binding;
+
+  /// Set when the pictures of this device are missing (in a browser: announced, and then not in the store).
+  bool picturesGone = false;
   Screen(this.dir) {
     binding = CollabBinding(
       note: () => note,
@@ -196,6 +200,7 @@ class Screen {
       makeBox: (id) => TextBoxWidgetModel(id: id, position: Offset.zero),
       saveImage: (id, bytes, ext) => (File('${dir.path}/$id.$ext')..writeAsBytesSync(bytes)).path,
       onNoteField: (f, d) => Replica.applyNoteField(note, f, d),
+      readImage: (path) => picturesGone ? throw ContentNotLoadedError(path, 'gone', true) : Replica.imageBytes(path),
     );
   }
 

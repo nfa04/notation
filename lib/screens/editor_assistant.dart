@@ -306,13 +306,14 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       for (final m in _imagesPerPage[0] ?? const <ImageItem>[]) m.position & m.size,
     ];
     final view = _viewCorner & Size(_viewportW / _pageScale, _viewportH / _pageScale);
+    final near = [for (final r in taken) if (r.overlaps(view)) r];
     final left = view.left + 40;
     // the top left of what is in view, then under and beside what stands there
-    final places = [view.topLeft + const Offset(40, 40), for (final r in taken) ...[Offset(left, r.bottom + gap), Offset(r.right + gap, r.top)]]
+    final places = [view.topLeft + const Offset(40, 40), for (final r in near) ...[Offset(left, r.bottom + gap), Offset(r.right + gap, r.top)]]
       ..sort((a, b) => a.dy != b.dy ? a.dy.compareTo(b.dy) : a.dx.compareTo(b.dx));
     for (final place in places) {
       final r = place & size;
-      if (r.left >= view.left && r.top >= view.top && r.right <= view.right && r.bottom <= view.bottom && !taken.any(r.overlaps)) return place;
+      if (r.left >= view.left && r.top >= view.top && r.right <= view.right && r.bottom <= view.bottom && !near.any(r.overlaps)) return place;
     }
     return Offset(left, taken.fold(view.top + 40, (y, r) => math.max(y, r.bottom + gap)));
   }

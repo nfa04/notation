@@ -76,6 +76,7 @@ void main() {
           // older one whole, which is kept as a copy)
           for (final d in [a, b]) {
             expect(await d.db.update('sync_marks', {'base': null}, where: "kind = 'note'"), greaterThan(0));
+            await d.db.update('sync_digest', {'base': null});
           }
         }
 

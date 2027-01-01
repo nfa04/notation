@@ -2,6 +2,9 @@ import 'package:notation_content/ui_types.dart';
 
 import 'canvas_models.dart' show baseLayerId, noGroup;
 
+/// The least width a picture is given, pulled smaller by hand or set by the assistant.
+const double leastImageWidth = 40;
+
 /// A picture placed on a page. The file is a copy in the app's storage.
 class ImageItem {
   final String id;

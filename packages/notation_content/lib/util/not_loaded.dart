@@ -3,7 +3,10 @@
 class ContentNotLoadedError extends Error {
   final String path;
   final String reason;
-  ContentNotLoadedError(this.path, [this.reason = 'it is not loaded']);
+
+  /// The store does not have the file at all: it is missing, not late. Waiting does not help.
+  final bool gone;
+  ContentNotLoadedError(this.path, [this.reason = 'it is not loaded', this.gone = false]);
 
   @override
   String toString() => 'The file $path cannot be read: $reason';

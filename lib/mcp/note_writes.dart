@@ -12,9 +12,6 @@ import '../models/page_format.dart';
 /// The writes of the extension API that are the same on the note an editor has open and on one that is not ([StoredNoteApi]): they work
 /// on the collections of the note. Writing them to the database, or the step that takes them back, is the caller's.
 
-/// The least width a picture is given, as when it is pulled smaller by hand.
-const double leastImageWidth = 40;
-
 /// The text box with [id] among [boxes] that [shown] lets through.
 TextBoxWidgetModel boxById(Map<int, List<TextBoxWidgetModel>> boxes, String id, {bool Function(TextBoxWidgetModel box)? shown}) {
   for (final list in boxes.values) {

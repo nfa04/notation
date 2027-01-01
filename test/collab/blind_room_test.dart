@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ import 'package:notes/collab/session.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/models/canvas_models.dart';
+import 'package:notes/models/image_item.dart';
 import 'package:notes/sync/caldav_service.dart' show SecretStore;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -177,6 +179,28 @@ void main() {
       b.wake();
       await waitUntil(() => b.state == SessionState.live && sb.strokeIds.containsAll(expected), 'Bob caught up post-prune');
       expect(sb.strokeIds, expected);
+    });
+
+    test('no snapshot takes the place of the log while a picture of the note is missing on the device that would make it', () async {
+      final (a, sa, _) = await joinPeer('Alice');
+      addTearDown(() async {
+        await a.end();
+        a.dispose();
+      });
+      sa.picturesGone = true;
+      final file = File('${dir.path}/pic.png')..writeAsBytesSync([1, 2, 3]);
+      sa.note.images[0] = [ImageItem(id: 'img', path: file.path, position: Offset.zero, size: const Size(5, 5))];
+      for (var i = 0; i < 6; i++) {
+        sa.draw('Alice', 0, y: 30.0 + i * 5);
+        a.localChanged();
+        await Future<void>.delayed(const Duration(milliseconds: 140));
+      }
+      await a.blindLink.uploadSnapshot();
+      expect(server.snapshotSeq, 0);
+
+      sa.picturesGone = false;
+      await a.blindLink.uploadSnapshot();
+      await waitUntil(() => server.snapshotSeq > 0, 'snapshot once the picture is there');
     });
 
     test('watermark-driven text CRDT collection frees deleted tombstones across all peers', () async {
