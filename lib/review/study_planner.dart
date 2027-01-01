@@ -688,7 +688,7 @@ class StudyPlanner extends ChangeNotifier {
   String _device = '';
   StreamSubscription<String>? _syncSub;
 
-  StudyPlanner(this._settings, this._cards, this._tasks, {this.calendar, this.readNote, DateTime Function()? now}) : _now = now ?? DateTime.now;
+  StudyPlanner(this._settings, this._cards, this._tasks, {this.calendar, this.readNote, this.lockedNotes, this.noteRepository, this.focusMinutes, DateTime Function()? now}) : _now = now ?? DateTime.now;
 
   List<StudyPlanEntry> get plans => List.unmodifiable(_plans);
 
@@ -725,7 +725,7 @@ class StudyPlanner extends ChangeNotifier {
     _deletedStrays.clear();
     _gapsAtApproval.clear();
     try {
-      for (final r in (await _settings.allWhere((k) => k.startsWith(gapsSeenPrefix))).entries) {
+      for (final r in (await _settings.under(gapsSeenPrefix)).entries) {
         final j = _decode(r.value.value);
         if (j is List) _gapsAtApproval[r.key.substring(gapsSeenPrefix.length)] = {...j.whereType<String>()};
       }
@@ -733,7 +733,7 @@ class StudyPlanner extends ChangeNotifier {
       debugPrint('reading the gaps seen by the study plans failed: $err');
     }
     try {
-      final rows = await _settings.allWhere((k) => k.startsWith(planPrefix));
+      final rows = await _settings.under(planPrefix);
       for (final r in rows.entries) {
         _keptJson[r.key.substring(planPrefix.length)] = r.value.value;
         final j = _decode(r.value.value);

@@ -17,6 +17,8 @@ import '../data/app_secure_storage.dart';
 /// downloads such a link without a sign-in through its "shares" address, so this service fetches its own links.
 /// Work and school accounts often forbid anonymous links; the person is told when that is so.
 class OneDriveStorage extends OAuthShareStorage {
+  static const capabilities = CloudCapabilities.basic;
+
   static const keepDays = 30;
   static const _chunk = 327680 * 10; // upload parts must be multiples of 320 KiB
 

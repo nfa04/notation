@@ -45,6 +45,8 @@ class ReminderService extends ChangeNotifier {
     required Future<String?> Function(String key) read,
     required Future<void> Function(String key, String value) write,
     DateTime Function()? clock,
+    this.studyStart,
+    this.eventAlarms,
   })  : _read = read,
         _write = write,
         _now = clock ?? DateTime.now;

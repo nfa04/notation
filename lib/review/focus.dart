@@ -120,7 +120,7 @@ class FocusRepository extends ChangeNotifier {
   List<FocusEntry> get entries => _entries;
 
   Future<void> load() async {
-    final all = await settings.allWhere((k) => k.startsWith(keyPrefix));
+    final all = await settings.under(keyPrefix);
     final out = <FocusEntry>[];
     for (final e in all.entries) {
       try {

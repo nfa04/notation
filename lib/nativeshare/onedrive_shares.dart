@@ -28,6 +28,9 @@ class OneDriveShares extends NativeShareProvider {
   String get label => 'OneDrive';
 
   @override
+  CloudCapabilities get capabilities => OneDriveStorage.capabilities;
+
+  @override
   bool get available => _storage.available;
 
   @override
@@ -326,7 +329,7 @@ class _OneDriveItemFolder implements CloudFolder {
   @override
   Future<void> write(String path, Uint8List bytes) async {
     try {
-      await _storage.putAt(_storage.http, await _storage.authHeaders(), _at(path), bytes, 'replace');
+      await _storage.putAt(_storage.http, await _storage.authHeaders(), _at(path), bytes, 'replace', withStatus: true);
     } on StateError catch (e) {
       throw CloudFolderException(userMessage(e));
     }

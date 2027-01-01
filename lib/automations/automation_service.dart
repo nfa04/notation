@@ -374,6 +374,31 @@ class AutomationService extends ChangeNotifier implements AutomationHub {
 
   // The rules, and what was acted on.
 
+  /// Announces that a note is being closed ([event]: `noteClosed`, with its editor). The caller waits, so that the rules find the editor
+  /// still there. Right after the start the rules are not listening yet (see [EventBus.hold]) and closing must not wait for them: then the
+  /// event is kept without its editor and delivered later, unless a rule is going to read from that editor.
+  Future<void> noteClosing(AppEvent event) async {
+    if (bus.holding && !await _closingReadsEditor(event.folderId)) {
+      final id = event.noteId;
+      if (id != null) bus.forgetEditor(id); // (also what was said when it was opened)
+      unawaited(bus.emit(event.withoutEditor()));
+      return;
+    }
+    await bus.emit(event);
+  }
+
+  /// Whether a rule for closing a note reads from its editor: filing it by what it says takes the words of its PDF from there. Read from
+  /// the settings, since the rules may not be loaded yet.
+  Future<bool> _closingReadsEditor(String? folderId) async {
+    var rules = [for (final r in (await _store.all()).values) ...Automation.decodeAll('[$r]')];
+    if (rules.isEmpty) rules = Automation.decodeAll(await _settings.get(AutomationRules.listKey)); // (not yet taken over)
+    return rules.any((a) =>
+        a.enabled &&
+        a.event == AutomationEvent.noteClosed &&
+        (a.folderId == null || a.folderId == folderId) &&
+        (a.action == AutomationAction.sortIntoFolder || a.then.any((s) => s.action == AutomationAction.sortIntoFolder)));
+  }
+
   void _onSetting(String key) {
     // (what a list changes in the rules is announced rule by rule)
     if (key == AutomationRules.listKey) unawaited(_store.takeStored());

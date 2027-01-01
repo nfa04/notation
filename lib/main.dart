@@ -187,7 +187,7 @@ IntroSmart? _introSmart(AppServices services) {
   final aiSwitch = services.aiSwitch;
   if (aiSwitch == null) return null;
   final chat = services.ai?.providers.whereType<OnnxChatProvider>().firstOrNull;
-  return IntroSmart(aiSwitch: aiSwitch, onMobileData: _onMobileData, models: [
+  return IntroSmart(aiSwitch: aiSwitch, onMobileData: _onMobileData, part: services.loads?.editor, models: [
     if (services.handwriting != null)
       IntroModel(
         id: 'handwriting',

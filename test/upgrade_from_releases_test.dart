@@ -26,7 +26,7 @@ void main() {
       int.parse(RegExp(r'schema_(\d+)\.json$').firstMatch(f.path)!.group(1)!): f,
   };
 
-  test('there is a schema for every release', () => expect(schemas.keys, containsAll([78, 87, 88, 89])));
+  test('there is a schema for every release', () => expect(schemas.keys, containsAll([53, 57, 63, 72, 75, 78, 88, 89])));
 
   for (final version in schemas.keys.toList()..sort()) {
     test('a database of schema $version upgrades with everything in it', () async {
@@ -53,6 +53,8 @@ void main() {
       expect((await db.query('notes')).single['title'], 'Kept');
       // (moves of pages are kept since schema 90: an earlier version has made none)
       expect(await db.query('page_moves'), isEmpty);
+      // (and where the text of a note stands in the full-text index since schema 95: filled as notes are indexed, not by the upgrade)
+      expect(await db.query('note_search_rows'), isEmpty);
       if (hadHistory) expect((await db.query('note_versions')).single['label'], 'mine');
 
       // the other devices are asked once for all they have: a version before schema 89 may have left out what it could not read
@@ -78,6 +80,7 @@ void main() {
       final history = NoteHistory(db, notes, supportDirectory: () async => dir);
       addTearDown(history.dispose);
       await notes.saveNote((await notes.loadNote('n1'))!..title = 'Changed');
+      expect((await db.query('note_search_rows', where: "note_id = 'n1' AND place = 'title'")).single['ids'], isNotEmpty);
       final made = (await history.snapshot('n1'))!;
       expect((await history.read(made)).note.title, 'Changed');
     });

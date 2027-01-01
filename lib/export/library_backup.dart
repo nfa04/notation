@@ -20,6 +20,7 @@ import '../data/lock_repository.dart';
 import '../data/note_file.dart' show noteFileExtension;
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
+import '../data/note_text_repository.dart';
 import '../data/open_notes_copy.dart';
 import '../data/repo_changes.dart';
 import '../core/hlc.dart';
@@ -107,7 +108,7 @@ class _Table {
 /// LEFT OUT, and why:
 ///  - `note_locks` is not a table of its own here: a locked note is its sealed record (see above), never its content.
 ///  - what is made from the notes and made again by the app: `note_chunks`, `note_chunk_state`, `note_embeddings`, `pdf_text`, `facts`,
-///    `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `graph_versions`, `ink_text`/`ink_reads`/`note_ai` (these travel inside each note's file), `event_cache`.
+///    `fact_state`, `note_search_rows`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `graph_versions`, `ink_text`/`ink_reads`/`note_ai` (these travel inside each note's file), `event_cache`.
 ///  - what belongs to this device: `sync_*` (the state of the device sync: marks, lineage, digests, tombstones, stubs), `native_shares`
 ///    and `native_share_items`, `task_events` (where a task was put on a calendar of this device), `graph_snapshots`.
 ///  - `note_versions`, `note_branches` and `note_refs` are not dumped as raw table JSONL: unlocked notes' histories travel via
@@ -895,6 +896,8 @@ class LibraryBackup {
         },
         where: 'id = ?',
         whereArgs: [id]);
+    // (what the replaced note said goes out of the full-text index whatever `note_search_rows` knows of it)
+    if (replace) await db.transaction((txn) => NoteTextRepository.reindexNoteFts(txn, id, scan: true));
     await _comeBack(id, m, over: here);
   }
 

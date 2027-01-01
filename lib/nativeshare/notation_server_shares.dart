@@ -30,6 +30,9 @@ class NotationServerShares extends NativeShareProvider {
   String get label => tr('Notation server');
 
   @override
+  CloudCapabilities get capabilities => NotationServerStorage.capabilities;
+
+  @override
   bool get available => _storage.available;
 
   @override

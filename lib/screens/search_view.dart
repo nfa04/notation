@@ -151,6 +151,7 @@ class _SearchViewState extends State<SearchView> {
   bool _sourcesStale = true;
   final List<StreamSubscription<String>> _changeSubs = [];
   StreamSubscription<void>? _soundSub;
+  StreamSubscription<void>? _indexSub;
 
   Future<List<SearchSource>> _allSources() async {
     final text = widget.repository.text;
@@ -236,6 +237,12 @@ class _SearchViewState extends State<SearchView> {
         _dropSaid();
       }));
     }
+    // (the count of notes indexed is shown while the index is filled, and the search is made again when it is whole)
+    _indexSub = widget.repository.text.indexingChanges.listen((_) {
+      if (_gone) return;
+      setState(() {});
+      if (widget.repository.text.indexing == null && !_meaning && !_query.isEmpty) _search();
+    });
     if (AudioRepository.of(widget.repository.database) case final audio?) _soundSub = audio.changes.listen((_) => _dropSaid());
     _load();
   }
@@ -364,11 +371,22 @@ class _SearchViewState extends State<SearchView> {
         sinceMs: _filter.age.span == null ? null : DateTime.now().subtract(_filter.age.span!).millisecondsSinceEpoch,
         places: _filter.places.length == SearchPlace.values.length ? null : _filter.places,
         tags: _filter.tags.isEmpty ? null : _filter.tags,
+        wait: false,
       );
       if (_gone || turn != _searchTurn) return;
-      if (fts != null && fts.isNotEmpty) {
-        // (what was said is not in that index: it is looked through as it is)
-        final ftsSources = _filter.apply([...fts, ..._spokenSources()], _notes, _folders, tagsOfNotes: _tagsOfNotes);
+      final filling = widget.repository.text.indexing != null;
+      if (fts != null && (fts.isNotEmpty || filling)) {
+        // (while the index is filled the titles are taken from the list of notes, so that every one of them is found at once; what
+        // was said is not in that index: it is looked through as it is)
+        final found = !filling
+            ? fts
+            : [
+                for (final s in fts)
+                  if (s.place != SearchPlace.title) s,
+                for (final n in _notes.values)
+                  if (n.title.isNotEmpty) SearchSource(n.id, SearchPlace.title, n.title),
+              ];
+        final ftsSources = _filter.apply([...found, ..._spokenSources()], _notes, _folders, tagsOfNotes: _tagsOfNotes);
         if (ftsSources.isNotEmpty) {
           final run = RunningSearch.start(query, ftsSources);
           _running = run;
@@ -420,6 +438,7 @@ class _SearchViewState extends State<SearchView> {
     _running?.cancel();
     _text.dispose();
     _soundSub?.cancel();
+    _indexSub?.cancel();
     super.dispose();
   }
 
@@ -773,6 +792,12 @@ class _SearchViewState extends State<SearchView> {
             if (_reading != null) Text.verbatim(_reading!, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ])),
         ),
+        if (widget.repository.text.indexing case final indexing? when !_meaning)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text.verbatim(tr('Still indexing: {done} of {all} notes. Results may be missing.', {'done': indexing.done, 'all': indexing.all}),
+                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ),
         Reveal(open: _showFilters, child: _filterPanel()),
         if (r != null && !(r.total == 0 && _saidReading))
           Padding(

@@ -16,6 +16,7 @@ void main() {
     final path = '${dir.path}/n.db';
     final old = await databaseFactory.openDatabase(path, options: OpenDatabaseOptions(version: 50, onCreate: (db, _) async {
       await createCommonOldTables(db, savedGraphs: false); // (every database has them; later steps alter them)
+      await createOldTextTables(db);
       await db.execute('CREATE TABLE sync_tombstones (kind TEXT NOT NULL, id TEXT NOT NULL, deleted_at INTEGER NOT NULL, PRIMARY KEY (kind, id))');
       await db.execute('CREATE TABLE text_boxes (id TEXT PRIMARY KEY)'); // (every real database has it: the step to version 72 adds columns to it)
       await db.execute('CREATE TABLE strokes (id INTEGER PRIMARY KEY)'); // (every real database has it: the step to version 78 adds a column to it)
@@ -52,6 +53,7 @@ void main() {
     final path = '${dir.path}/n.db';
     final old = await databaseFactory.openDatabase(path, options: OpenDatabaseOptions(version: 51, onCreate: (db, _) async {
       await createCommonOldTables(db, savedGraphs: false); // (every database has them; later steps alter them)
+      await createOldTextTables(db);
       await db.execute('CREATE TABLE sync_tombstones (kind TEXT NOT NULL, id TEXT NOT NULL, deleted_at INTEGER NOT NULL, PRIMARY KEY (kind, id))');
       await db.execute('CREATE TABLE text_boxes (id TEXT PRIMARY KEY)'); // (every real database has it: the step to version 72 adds columns to it)
       await db.execute('CREATE TABLE strokes (id INTEGER PRIMARY KEY)'); // (every real database has it: the step to version 78 adds a column to it)

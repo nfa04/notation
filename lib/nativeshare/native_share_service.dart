@@ -105,6 +105,8 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
     Duration liveHeartbeat = const Duration(seconds: 45),
     Duration liveOfflineAfter = const Duration(seconds: 130),
     Duration liveRollCall = const Duration(seconds: 5),
+    LiveNotes? live,
+    this.onReceived,
   })  : _db = db,
         _identity = identity ?? (() => null),
         _serverOf = serverOf ?? (() => null),
@@ -123,6 +125,7 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
     _changesSub = changes?.listen((id) {
       if (!_library.isApplying(id)) _localChanged(id);
     });
+    if (live != null) this.live = live;
   }
 
   StreamSubscription<String>? _changesSub;
@@ -775,14 +778,15 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
     return bytes;
   }
 
-  /// Whether there is at least one active writable Notation Server share.
-  bool get hasWritableServerShare =>
-      _shares.any((s) => s.providerId == 'notation-server' && s.state == ShareState.active && s.writes);
+  bool _liveRooms(NativeShare share) => providerOf(share.providerId)?.capabilities.liveRooms ?? false;
+
+  /// Whether there is at least one active writable share of a service with live rooms (the Notation server).
+  bool get hasWritableServerShare => _shares.any((s) => _liveRooms(s) && s.state == ShareState.active && s.writes);
 
   /// Returns the active writable Notation Server share and relative room path for [noteId], or null.
   Future<({NativeShare share, String relPath})?> serverShareForNote(String noteId) async {
     for (final s in _shares) {
-      if (s.providerId != 'notation-server' || s.state != ShareState.active || !s.writes) continue;
+      if (!_liveRooms(s) || s.state != ShareState.active || !s.writes) continue;
       final inMembers = _membersOf[s.id]?.contains(noteId) ?? false;
       final isRoot = s.kind == ShareKind.note && s.rootId == noteId;
       if (!inMembers && !isRoot) continue;

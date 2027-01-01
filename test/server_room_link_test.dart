@@ -16,7 +16,7 @@ Map<String, String> published({String mode = 'plain@notation-server/Notation Syn
     };
 
 Future<String?> path(Map<String, String> m, {String? provider = 'notation-server', bool encrypted = false, bool rooms = true, String id = 'a'}) =>
-    serverPathOfNote(id, providerId: provider, encrypted: encrypted, folder: 'Notation Sync', roomsPossible: rooms, get: settings(m));
+    serverPathOfNote(id, providerId: provider, liveRooms: provider == notationServerProviderId, encrypted: encrypted, folder: 'Notation Sync', roomsPossible: rooms, get: settings(m));
 
 void main() {
   setUpAll(AppDatabase.initFfi);

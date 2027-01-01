@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier, kIsWeb, listEquals, visibleForTesting;
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier, TargetPlatform, defaultTargetPlatform, kIsWeb, listEquals, visibleForTesting;
 
 import '../automations/note_sorter.dart';
 import '../citations/citation_service.dart';
@@ -246,9 +246,14 @@ class NoteKnowledge {
   final bool conceptBoost;
 
   NoteKnowledge(this._notes, this._embedder, this._sorter,
-      {required this.ready, this.citations, this.maxCachedNotes = defaultMaxCachedNotes, this.maxPassages = kIsWeb ? 150000 : 400000, this.maxVectors = kIsWeb ? 40000 : 100000, this.conceptBoost = conceptBoostOn}) {
+      {required this.ready, this.citations, this.maxCachedNotes = defaultMaxCachedNotes, int? maxPassages, int? maxVectors, this.conceptBoost = conceptBoostOn})
+      : maxPassages = maxPassages ?? (_little ? 150000 : 400000),
+        maxVectors = maxVectors ?? (_little ? 40000 : 100000) {
     _listen(this);
   }
+
+  /// Whether an app may hold little memory here: in a browser, and on a phone or tablet.
+  static bool get _little => kIsWeb || defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
   /// The instances that hold something of notes: weakly, so that one made for a single look goes with it.
   static final List<WeakReference<NoteKnowledge>> _all = [];

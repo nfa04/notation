@@ -25,6 +25,9 @@ class DropboxShares extends NativeShareProvider {
   String get label => 'Dropbox';
 
   @override
+  CloudCapabilities get capabilities => DropboxStorage.capabilities;
+
+  @override
   bool get available => _storage.available;
 
   @override

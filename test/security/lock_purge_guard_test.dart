@@ -46,6 +46,7 @@ void main() {
     'note_refs': {'note_id': id},
     'note_links': {'source_id': id},
     'note_fts': {'note_id': id, 'place': 'document', 'page': 0, 'text': 'words'},
+    'note_search_rows': {'note_id': id, 'place': 'document', 'ids': '1'},
     'cited_places': {'note_id': id},
     'note_tags': {'note_id': id},
     'page_bookmarks': {'note_id': id},

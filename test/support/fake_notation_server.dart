@@ -22,6 +22,8 @@ class FakeNotationServer implements HttpClientAdapter {
   int? forceStatus; // answers every store request with it
   String? forceRetryAfter;
   int maxFile = 1 << 20;
+  /// share id -> the folder of the store that `/api/store/shared/<id>` leads into
+  final Map<String, String> shares = {};
   int _n = 0;
 
   static String etagOf(List<int> b) => hash.sha256.convert(b).toString();
@@ -128,8 +130,18 @@ class FakeNotationServer implements HttpClientAdapter {
     }
     // (the files of one account: the fake has one namespace per test)
     final q = o.uri.queryParameters;
-    if (api == '/store/list' || api == '/store/stamps') {
-      final dir = q['dir'] ?? '';
+    var store = api;
+    var root = ''; // what every path of the request is below
+    final shared = RegExp(r'^/store/shared/([^/]+)(/.*)$').firstMatch(api);
+    if (shared != null) {
+      final place = shares[shared.group(1)];
+      if (place == null) return _err(404, 'not_found');
+      root = '$place/';
+      store = '/store${shared.group(2)}';
+    }
+    if (store == '/store/list' || store == '/store/stamps') {
+      final asked = q['dir'] ?? '';
+      final dir = asked.isEmpty && root.isNotEmpty ? root.substring(0, root.length - 1) : '$root$asked';
       final prefix = dir.isEmpty ? '' : '$dir/';
       final entries = <String, Map<String, dynamic>>{};
       for (final k in files.keys.where((k) => k.startsWith(prefix))) {
@@ -143,14 +155,15 @@ class FakeNotationServer implements HttpClientAdapter {
         }
       }
       final sorted = entries.keys.toList()..sort();
-      if (api == '/store/list') return _json(200, {'dir': dir, 'entries': [for (final n in sorted) entries[n]]});
+      if (store == '/store/list') return _json(200, {'dir': dir, 'entries': [for (final n in sorted) entries[n]]});
       return _json(200, {'stamps': {if (entries.isNotEmpty) '': _dirEtag(dir), for (final n in sorted) n: entries[n]!['etag']}});
     }
-    if (api == '/store/move') {
+    if (store == '/store/move') {
       final j = jsonBody();
-      final from = j['from'] as String, to = j['to'] as String;
+      final from = '$root${j['from']}', to = '$root${j['to']}';
       if (to.startsWith('$from/') || from.startsWith('$to/')) return _err(400, 'move_into_itself');
       final moved = {for (final k in files.keys.where((k) => k == from || k.startsWith('$from/'))) k: files[k]!};
+      if (moved.isEmpty) return ResponseBody.fromString('', 204); // (nothing is there: nothing happens)
       for (final k in moved.keys) {
         files.remove(k);
       }
@@ -160,7 +173,7 @@ class FakeNotationServer implements HttpClientAdapter {
       moved.forEach((k, v) => files['$to${k.substring(from.length)}'] = v);
       return ResponseBody.fromString('', 204);
     }
-    final key = api.substring('/store/file/'.length);
+    final key = '$root${store.substring('/store/file/'.length)}';
     final ifMatch = (o.headers['If-Match'] as String?)?.replaceAll('"', '');
     final ifNone = o.headers['If-None-Match'] as String?;
     switch (o.method) {

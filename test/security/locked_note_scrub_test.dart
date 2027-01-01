@@ -184,8 +184,8 @@ void main() {
       for (final f in [File(p.join(dir.path, 'notes.db')), File(p.join(dir.path, 'notes.db-wal'))]) {
         if (await f.exists()) bytes.write(latin1.decode(await f.readAsBytes(), allowInvalid: true));
       }
-      final all = bytes.toString();
-      return [for (final w in words) if (all.contains(w)) w];
+      // (one pass: to look for each of the 6000 words takes longer than a test may)
+      return [for (final m in RegExp(r'[a-j]qzx\d').allMatches(bytes.toString())) m.group(0)!];
     }
 
     Future<List<String>> indexData() async =>

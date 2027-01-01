@@ -22,6 +22,7 @@ This volume documents Notation's complete persistence layer: the SQLite schema (
 - **Cutting off the log (`ScrubCheckpoint`, `lib/data/scrub_checkpoint.dart`):** `PRAGMA wal_checkpoint(TRUNCATE)` does not throw while another connection reads, it answers with `busy = 1` and changes nothing. Every place that takes content out (`purgeContent`, `HiddenText.startup`, `DatabaseCleanup`, the pre-upgrade copy) goes through this class, which reads that row. On busy the setting `db_checkpoint_pending` stays (neither synced nor in backups), it is tried again every 10 s, and `NoteLockService.startup` does what is still owed.
 - **Integrity check (IO):** `PRAGMA quick_check(1)` reads the whole database, so `AppDatabase.open` runs it before it returns (throws `StateError` if `!= 'ok'`) only when `uncleanExit` is set (from `ErrorLog.lastRunClosedProperly`; also when that cannot be told; on Android and iOS a run that was stopped while out of sight counts as ended properly), an upgrade ran, or the last check failed. Otherwise a check that is due (`checkEvery = 7 days`) runs `checkDelay` after opening through `compute` on a connection of its own (`checkApart`), and a failure goes to `onDamaged`. It reads table by table (`checkTables`), so that it lets go of the database between them; it does not start while a locked note is open or being put away, and stops when `ScrubCheckpoint` asks through `notes.db.give-way`. The time of the last passed check, or `failed`, is in `notes.db.checked` beside the database.
 - **Idempotent migration runner (`migration_runner.dart`):** `runMigrationStatement` checks `PRAGMA table_info(<table>)` to skip duplicate `ALTER TABLE ... ADD COLUMN` statements. `_shouldRunIndexMigration` skips `CREATE INDEX IF NOT EXISTS` on partial test DBs lacking the target table/column.
+- **Frozen steps:** the steps up to `migrations[66]` are older than what releases since need to change; `test/migrations_frozen_test.dart` holds a digest of the source of each (with the constants only old steps use). Upgrades are tested from the schema of every release (`test/upgrade_from_releases_test.dart`, `test/support/schemas/`), and each new release adds its `schema_<version>.json`.
 - **`AppDatabase.fileVersion(path)`:** Reads SQLite header offset 60 (big-endian uint32), or opens read-only to query `PRAGMA user_version` if `-wal` exists.
 
 ---
@@ -254,6 +255,11 @@ erDiagram
         string place
         int page
         string text
+    }
+    note_search_rows {
+        string note_id PK
+        string place PK
+        string ids
     }
     note_links {
         string source_id FK
@@ -547,12 +553,35 @@ The full list, generated from the schema, is in the [inventory](inventory.md#dat
 
 - **Core & canvas:** `folders`, `notes` (CHECK `background IN ('blank','grid','lines')`, CHECK `(pdf_path IS NULL) = (pdf_name IS NULL)`, 8 partial/covering indexes), `strokes` (packed LE float32 `points`, 1 byte/pt `pressure`, indexes on `(note_id,page_index)`, `ink_link`, `(note_id,uid)`), `text_boxes`, `highlights`, `images`, `note_tags`, `note_properties`, `page_bookmarks`, `note_audio`, `audio_marks`, `note_locks`, `templates`, `settings`, `styles`, `page_moves` (no FK — may arrive before note).
 - **Tasks, reminders & calendars:** `tasks`, `reminders`, `ics_calendars`, `event_cache`, `task_events`, `local_calendars`, `local_events`.
-- **Text extraction, search & links:** `pdf_text`, `ink_text`, `ink_reads`, `note_fts` (**FTS5 virtual table**: `note_id UNINDEXED, place UNINDEXED, page UNINDEXED, text, tokenize='unicode61 remove_diacritics 2'`), `note_links` (no PK; 3 partial indexes).
+- **Text extraction, search & links:** `pdf_text`, `ink_text`, `ink_reads`, `note_fts` (**FTS5 virtual table**: `note_id UNINDEXED, place UNINDEXED, page UNINDEXED, text, tokenize='unicode61 remove_diacritics 2'`), `note_search_rows` (see below), `note_links` (no PK; 3 partial indexes).
 - **AI, embeddings, facts, concepts & graphs:** `note_embeddings`, `note_chunks`, `note_chunk_state`, `note_ai`, `facts`, `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `saved_graphs` (UNIQUE `uid`), `graph_versions`.
 - **History / VCS:** `note_versions`, `note_branches`, `note_refs`.
 - **Learning, flashcards & citations:** `review_cards`, `review_log`, `card_pictures`, `card_meta`, `learning_items`, `mastery_log`, `locked_study`, `cited_places`.
 - **Sync & sharing:** `sync_tombstones`, `sync_marks`, `sync_bases`, `sync_lineage`, `sync_peers`, `sync_told`, `sync_digest`, `sync_stubs`, `native_shares`, `native_share_items`.
 - Legacy tables only created in old steps: `graph_snapshots` replaced by `saved_graphs` at v50; `citation_sources` at v34 migrated to settings by `CitationRepository.adoptLegacy`.
+
+### Finding a note's rows in the full-text index
+FTS5 finds rows by `note_id` only by reading all of them, which made every save of a written document grow with the library (about 30 ms at 1,000 notes and 90 ms at 5,000 in the measurements of [record 0015](../decisions/0015-one-database-file-stays.md), against under 1 ms by rowid). `note_search_rows` keeps, per note and place, the rowids of its rows (`ids`, comma-separated; empty: the place has none), written in the same transaction as the rows (`NoteTextRepository._reindexNoteFts`).
+
+- It is a shortcut for ordinary saves only. A place is deleted by rowid when it has an entry and every row the entry names exists and has this `note_id` and `place`; otherwise the place is deleted by `note_id`. So a missing or wrong entry costs time and never leaves old text or removes another note's row.
+- What removes text for good does not ask it: lock (`purgeNoteFts`), trash and deletion (`deleteNoteFts`), the copies made for a backup or before an upgrade (both purge), and a restore that replaces a note (`reindexNoteFts(scan: true)`) delete by `note_id` over the whole index.
+- Every writer of `note_fts` must go through `NoteTextRepository`: an entry that says a place is empty is believed.
+
+### Filling the index for notes from before
+The notes that were there before the index are read once, before the first search (`NoteTextRepository.ensureFtsPopulated`, flag `fts_indexed`). A transaction takes notes for about 40 ms, then whatever waits for the database gets its turn, so a long library does not hold up saves.
+
+- What a transaction wrote stays. The next run goes on with the notes that have no rows, or fewer than all their entries in `note_search_rows` (a save between two batches indexes only the places it changed).
+- A note locked or trashed meanwhile is not indexed: each note is read again inside the transaction that writes it.
+- The search does not wait (`searchFts(wait: false)`). While `indexing` is not null the search page says how far it is, takes titles from the list of notes, and reads the text itself when the index finds nothing.
+
+### A damaged search index
+When the check before opening fails, one case is repaired instead of refused (`AppDatabase.repairSearchIndex`): a check of the whole database finds nothing but `malformed inverted index for FTS5 table main.note_fts`. Every table has then passed, and only the index, which is made again from the notes, is wrong.
+
+1. The file is copied to `notes.db.damaged` (cleaned of open locked notes like the copy before an upgrade). It is removed after a week, or as soon as a note is locked for the first time (`LockRepository.dropDamagedCopy`).
+2. In one transaction the index and `note_search_rows` are emptied, `fts_indexed` is reset, and the whole database is checked again. Unless that says `ok`, the transaction is rolled back.
+3. The index is filled again at the first search.
+
+Anything else, damaged pages of the index included, is refused as before. Damage is not neatly inside one table, so no table is dropped and recreated.
 
 ### Triggers
 - **HLC Triggers (`_createHlcTriggers`):**
@@ -576,6 +605,7 @@ The number in brackets is the step `migrations[v]`, which leads from schema `v` 
 - **Steps 60–79:** `attendees` (60), FSRS + `review_log` + `card_pictures` + `base` (61–62), `note_locks.wrapped_key` (63), `trashed_at` on tasks/reminders (64), `tasks.synced_copy` (65), **HLC migration** + `sync_bases` + HLC triggers (66), `sync_peers`/`sync_told` (67), **ContentStore** `data_sha`/`png_sha` (68), `note_properties` (69), `form_values` (70), text box chains (71), `mastery_log` (72), `note_audio` HLC cols (73), `document_page` (74), `learning_items`+`card_meta` (75), `locked_study` (76), `ink_link` (77), hot-path indexes (78), **`note_fts` (FTS5) + `note_links`** (79).
 - **Steps 80–92:** `note_locks.kdf` Argon2id/PBKDF2 (80), `ink_text` corrections (81, 84), `strokes.synthetic` (82), `reader` model tag (83), `cited_places` (85), `ink_looks` (86), **commit graph** (`note_versions` DAG + `note_refs`) (87), `notes_hlc_tick` random jitter + `sync_peers.got_hlc = 0` (88), `page_moves` (89), v90 indexes (90), concept tables (91), `aad_version`/`aad_note_id`/`aad_origin_ver` for `SealedLock` v3 (92, the step to schema 93; read, not yet written for new locks).
 - **Step 93** (to schema 94): `note_chunks.terms`, `audio_id`, `at_ms` and `note_chunk_state.dirty` for the search over all notes, and the `passages_*` triggers. It only adds columns and triggers; rows from before are marked as behind (`dirty = 1`) and filled by the background a few notes at a time.
+- **Step 94** (to schema 95): the table `note_search_rows`, created empty. The upgrade reads no note: an entry is made the first time its note and place are indexed, and until then that save finds the old rows the slow way.
 
 **Passages behind their note.** `note_chunk_state.dirty` is 0 while the kept passages are those of the note as it is, 1 after a change and 2 while they are being made. The `passages_*` triggers set 1 when something the passages are made of changes: the note's title, PDF, written document and typed-over handwriting, text boxes, PDF text, readings of handwriting and formulas, recordings, and a removed stroke where text was typed over handwriting. A pen stroke that is added sets nothing. Keeping passages writes to none of these tables. Transcripts are files, so `AudioRepository` marks the note itself.
 
@@ -718,6 +748,37 @@ sequenceDiagram
 - `db.tellWritten((changes) ...)` tells at once what was written otherwise (several steps, a write of another component). `test/announce_guard_test.dart` lists every such place and every bare `announce`.
 
 ---
+
+### Documents in `settings` (`documentKinds`)
+
+What a person made and is kept as JSON under a prefix of `settings` is a *document*. Each kind is declared once in `documentKinds` (`lib/core/setting_registry.dart`): prefix, `synced`, `DocumentRemoval`, `DocumentMerge`, the member naming its form, `namesPictures`, and what it `holds` of notes, which is required:
+
+| `Holds` | Meaning | Who goes by it |
+| --- | --- | --- |
+| `HoldsNothing` | no words and no picture of a note | |
+| `KeyedByNote(ofNotes)` | the whole value is words of one note | `LockedOutgoing.setting` leaves it out |
+| `Embeds(exam or plan)` | parts of the value are of notes | `LockedOutgoing` strips and keeps them, `open_notes_copy`, `referencedPictures` |
+| `SealedOnDevice` | stays here, encrypted by `HiddenText` when it drew on a locked note | `HiddenText` |
+
+**Reading them.** `SettingsRepository.under(prefix)` and `withPrefix` ask for a range of keys (`afterPrefix`), so that only those rows are read; `versioned(key)` reads one. `allWhere(include)` reads the whole table and is for what goes through all of it. `readAhead` leaves out the kinds marked `large`: they are read when asked for.
+
+**Merging field by field (`lib/core/field_merge.dart`).** For a kind with `DocumentMerge.fields` two versions of one document are put together, not replaced. Its `DocumentShape` names the collections whose items are fields of their own (`lists` of objects with an `id`, `sets`, `maps`) and the `writeOnce` numbers; a list whose items have no id is one field.
+
+- The clocks travel inside the value as `_c`: `b` the version of every field not listed, `f` the fields that differ from it (a listed field that is not there was removed), `o` when each list item was added, `h` a hash of the content. `SettingsRepository.set` writes them by comparing with what was there.
+- A version of the app without `_c` relays the string as it is. One that edits writes the value without it, or with a hash that no longer fits: then every field and every absence is as of the version of the value.
+- `mergeDocuments` is a join: the later field wins, a field that is there beats an absence of the same time, and the order of arrival does not matter. Both devices come to the same text and version.
+- A value that says the document was removed is not merged: the later one is taken as a whole. So a document brought back after a removal can lack a field edit that was made at the same time on a third device.
+- At most `maxRemovals` (200) removed fields are noted in a value; an older removal can be undone by a copy that still has the thing.
+- A new list item goes by when it was added, so lists are in that order after a merge.
+
+Merged kinds: courses (parts, plans), timetables (slots, kept in the order of the week) and practice exams (`q`, `answers`, `pics`, `marks` by question; `flags`, `made`; `start` and `end` are set once and the earlier stays, so a hand-in is never undone; an answer given on a device that had not yet heard of the hand-in is kept).
+
+- A writer that stays open while its document can be merged passes what it had (`save(..., since:)`): only its own edits are written. The exam screen saves through `MockExamSaves`, one save after the other, and `since` moves on only after a write, so what a failed save did not keep goes with the next.
+- `SyncLibrary.applySetting` writes with `SettingsRepository.setFromSyncOver`, which writes only if value and version are still those it was merged with, and merges again otherwise. What is not merged is left alone when it was saved here with a later version meanwhile.
+- A device that takes a value and keeps the text it had takes on the later of the two versions; only one that takes something in gets a new version. So what one side keeps back from the other (entries of locked notes) does not make the versions count up.
+- A lock takes parts out and brings them back with `setWithoutStamp` / `rewriteDocument`, so this is noted neither as a removal nor as an edit. `LockedOutgoing` drops the clocks of what it strips, and `keepLocal` does not bring back what the incoming value says was removed. A shared place does not merge: what a shared course carries is taken as a whole, without clocks (`ScopedSyncLibrary.mergesDocuments`).
+
+The reasons against a table of their own are in [decision 0010](../decisions/0010-documents-stay-in-settings.md).
 
 ## 4. `.notation` Archive Format, `ContentStore`, `FileGc` & Library Backup
 

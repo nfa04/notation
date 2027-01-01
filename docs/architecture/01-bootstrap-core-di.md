@@ -13,6 +13,7 @@ This volume covers Notation's startup lifecycle, service container (`AppServices
 - `storage_init.dart`: `BootstrapStorage` and `openStorageAndCoreSettings()` (Phase B + Wave 1).
 - `deferred_start.dart`: `runDeferredStart()`, the order of what loads after the first frame.
 - `service_wiring.dart`: `WiredApp` and `wireAppServices()` (Phases D/E/F, including lifted `UserActivity`, `GraphService`, `MasteryService`, `StudentContextSource`, and `NoteKnowledge`).
+- `modules/`: one class per part of the app, which makes its services from what it is handed (see Phase D).
 
 Millisecond offsets from process start are recorded in the global `startupMarks` map (re-exported by `lib/main.dart`). `PROFILE_ONLY=startup` in `tool/profile_app.dart` prints each mark as `PERF start: <step>`.
 
@@ -87,8 +88,8 @@ Synchronous setup between Phase B and Wave 1:
 - `CustomBrushes.keeper = BrushLibrary(settings).keep` and `CustomBrushes.extensionKeeper = BrushLibrary(settings).keepExtensionBrush`.
 - `AppLanguage.instance = AppLanguage(settings)` (sets `contentTranslator = tr` and `contentLog = debugPrint`).
 - `FirstWeekday.instance = FirstWeekday(settings)`.
-- `NoteRepository(db)`, `NoteHistory(db, repository)..start()`, `NoteFileService(repository)`.
-- `AudioRepository(db, root: <supportDir>/audio)` wired to `noteFiles.audio`; `noteFiles.history = history`; `unawaited(audio.purgeOrphans().catchError((_) => 0))`.
+- `NoteRepository(db)`, `NoteHistory(db, repository)..start()`.
+- `AudioRepository(db, root: <supportDir>/audio)`, then `NoteFileService(repository, audio:, history:)`; `unawaited(audio.purgeOrphans().catchError((_) => 0))`.
 - `NoteLockService(repository, noteFiles, onSealed: ...)` — sealing callback runs `history.forgetNote(id, wipe: true)`, `audio.removeAllFor(id, wipe: true)`, `NotePreviews.forget(...)`.
 - `unawaited(applyRefreshRate(settings.get))` (Android `MethodChannel('notation/display')` only).
 
@@ -102,15 +103,15 @@ Executed in parallel via `Future.wait` so localized strings and runtime flags ar
 6. `locks.startup().catchError(...)` (sweeps temp files, purges open locked notes left by crash, restores lockout state; it runs before anything else can read the settings or sync)
 
 ### Phase D — Synchronous Service Graph Wiring
-Constructs all services without awaiting, after `settings.readAhead()` (only two fire-and-forget reads):
+Constructs all services without awaiting, after `settings.readAhead()` (only two fire-and-forget reads). A part of the app brings a module (`lib/bootstrap/modules/`): a class whose factory is handed what it depends on as named parameters, so the compiler checks the order, and makes its services; the wiring takes them out with an object pattern. There is no module interface and no registry: which part loads in which wave, and what is disposed, stays listed in one place (`service_wiring.dart`), because both interleave the parts. `main.dart` never calls `WiredApp.dispose`: what it lists does not run in the app. Modules: `CalendarModule`, `LookModule`, `PersonModule`, `InkModule`, `AiModule`, `ModelsModule`, `ExtensionsModule`, `LibraryModule`, `BackgroundModule`, `AutomationModule`, `SharingModule` (sharing and syncing together: what one of them gets after it was built is a cycle), `StudyModule`, `AgentModule`.
 - Calendars/speech/UI: `CalDavService`, `DeviceCalendarService.forPlatform`, `IcsCalendarService`, `SpeechToText`, `AppTheme`, `AccessibilitySettings`, `StylusSettings`, `ShortcutService`, `StyleService`, `MathService`.
 - Identity/features/docs: `Authorship`, `UserProfile`, `FeatureSettings` (listener sets `chemistryChecking = features.chemistry`), `SpellService`, `CitationService`.
-- OCR/ink: `OcrService`, `HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), ...)`, `AdapterAutoTraining..start()`, first `HardwareKeyboard` handler calling `AppActivity.touch()`, `followDictionaries()` + `handwriting.glm.waitForPrompt()` + `spell.addListener(followDictionaries)` + `personalWords`/`wordCheck` callbacks.
+- OCR/ink: `OcrService`, `HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(personalWords:, wordCheck:), autoTraining:)` (which makes and starts `AdapterAutoTraining`), first `HardwareKeyboard` handler calling `AppActivity.touch()`, `followDictionaries()` + `handwriting.glm.waitForPrompt()` + `spell.addListener(followDictionaries)`.
 - Fire-and-forget reads: `settings.get(HandProfile.settingsKey)` -> `currentHandProfile.value`; `AiRoleRepository(settings)..load()`.
 - Automation/extensions: `SubjectService`, `EventBus`, `ExtensionService`.
 - Cloud/collab storage: `S3Storage`, `NotationServerStorage` (`ReconnectingSocket.tokenFor = notationServer.tokenFor`), `DropboxStorage`, `OneDriveStorage`, `GoogleDriveStorage`, `IceSettings`.
 - AI & memory coordination: `LlmService`, `EmbeddingService`, `OnnxChatProvider` (`summaryModel`), `ModelMemoryCoordinator` registering 7 models (`summaryModel` `'chat model'`, `llm` `'title model'`, `embeddings` `'sentence model'`, `speech` `'speech model'`, `math` `'formula model'`, `handwriting.glm` `'handwriting model'`, `subject` `'subject model'`), `OpenAiProvider` (`cloudModel`), `AiSwitch`.
-- Study: `CardRepository`, `MasteryRepository`, `CourseRepository`, `AiRoleRepository`, `FocusService`, `TimetableRepository`, `StudyPlanner` (`locks.addListener(() => unawaited(planner.hideLocked()))`), `TaskCalendarMirror` (`..keepOff = planner.ownsTask`).
+- Study: `CardRepository`, `MasteryRepository`, `CourseRepository`, `AiRoleRepository`, `FocusService`, `TimetableRepository`, `StudyPlanner(lockedNotes:, noteRepository:, focusMinutes:)` (`locks.addListener(() => unawaited(planner.hideLocked()))`), `TaskCalendarMirror(keepOff: planner.ownsTask)`.
 - Sync/share: `NextcloudStorage`, `CollabService`, `CloudShare` (+ `LiveMarkers`), `DeviceSyncService` (with `onSettingsChanged` reloading `profile`, `appTheme`, `accessibility`, `stylus`, `AppLanguage.instance`, `features`, `citations`, `cloudSync`, `nativeSharesRef`), `ServerDeviceDirectory`, `CloudSyncService`, `NativeShareService` (`NextcloudShares`, `OneDriveShares`, `DropboxShares`, `NotationServerShares`), `collab.serverRoom` (`ServerRoomLink`), `CollabLiveNotes`.
 - Remaining: `TagRepository`, `CaptureService` (`onCaptured` emits `AutomationEvent.captureReceived`), `EventRepository`, `ReminderService` (reconciles on `eventRepository.changes`, `timetable`, `planner`), `AiService(providers: [summaryModel, cloudModel])`, `aiSwitch` listener unloading `llm`/`summaryModel`/`embeddings` when disabled, `NoteExportService`, `AutomationService`, `BookmarkRepository`, `McpNotes`/`McpService` (only if `mcpSupported`), `UpdateCheck.instance` (only if `updateCheckExists()`, i.e. `!storeBuild && !kIsWeb`).
 
@@ -128,7 +129,7 @@ Event sources & background workers started before `runApp`:
 - `MinuteSource(automations.bus).start()`
 - `TickSource(automations.bus).start()`
 
-Finally, `runApp(NotationApp(services: AppServices(...)))` inline-constructs `NotePublisher`, `PaperReader(db)`, `LinkRepository(db)`, and `WeeklyReviewService`. A post-frame callback logs `startupMarks['first-frame']` and fires `unawaited(startLate())`.
+Finally, `runApp(NotationApp(services: AppServices(...)))` inline-constructs `NotePublisher` and `LinkRepository(db)`. A post-frame callback logs `startupMarks['first-frame']` and fires `unawaited(startLate())`.
 
 ### Phase F — Post-First-Frame `startLate()` (`startupMarks['late']`)
 `startLate` calls `runDeferredStart` (`lib/bootstrap/deferred_start.dart`). Every load is wrapped in `step(part, body)` (catches, logs, records `ErrorLog(context: 'start: $part')`); keystore loads also wait for `warmUpSecureStorage()` and are wrapped in `withKeystore`, so a missing keyring disables only that part.
@@ -140,9 +141,11 @@ Finally, `runApp(NotationApp(services: AppServices(...)))` inline-constructs `No
 | `keystore` | `s3`, `notationServer`, the three OAuth storages, `ice`, `cloudModel`, `mcp` | the settings page, the sharing and sync step, the OAuth redirect |
 | `automations` | `automations.load`, after the three above (the keystore for 10 s at most), then `events.release()` | the automations and extensions pages, the date scan, the triggers |
 
-A page that waits is wrapped in `WhenLoaded` (`lib/widgets/when_loaded.dart`): a spinner until its parts are there, so that a service never looks off or empty while it is only not read; after 8 s it opens all the same with a notice. `AppServices.loads` is null in tests, where everything is there.
+A page that waits is wrapped in `WhenLoaded` (`lib/widgets/when_loaded.dart`): a spinner until its parts are there, so that a service never looks off or empty while it is only not read; after 8 s it opens all the same with a notice. `AppServices.loads` is null in tests, where everything is there. The intro starts a model download only once `loads.editor` is done (`IntroSmart.loaded`): before that a model that is on the device still says it is not.
 
-`EventBus.hold()` (at construction) keeps what is announced before the rules listen (a shared or clipped page, `appStarted`); `release()` delivers it in order, and `emit` completes only then.
+A screen that would say something is missing asks first whether it is only not read yet: `Availability` (`lib/util/availability.dart`) is `Ready`, `Loading` or `Unavailable(because)`, and `AvailabilityBuilder` (`when_loaded.dart`) shows a `LoadingLine` meanwhile, for at most 8 s. The assistant panel (`AppServices.loadingOf`: the keystore for a model in the cloud, the editor group for one on the device), making cards in the learning hub (which waits, then decides) and the two sharing panels (`loads.keystore`) do. The model step of the intro does not say loading: it shows every model with its size and box as usual and draws itself again once `IntroSmart.part` (the editor group, where all three of its models load) is done; the download waits for that, skips what is installed, and skips a model that turns out bigger than it was shown (nothing is fetched that was not on screen). Without `AppServices.loads` (tests) nothing is ever loading.
+
+`EventBus.hold()` (at construction) keeps what is announced before the rules listen (a shared or clipped page, `appStarted`); `release()` delivers it in order, and `emit` completes only then. Closing a note does not wait for that (`AutomationService.noteClosing`): the event is kept with its title and folder but without the editor (`forgetEditor`), unless an enabled rule for closing reads from the editor (`sortIntoFolder`).
 
 Beside the loads run the late steps:
 1. Parallel: `citations.load`, `courses.load`, `focus.load`, `timetable.load`.
@@ -158,7 +161,7 @@ Wraps the app in `AppScope(services: services)` and a `ListenableBuilder` over `
 
 ## 2. Dependency Injection & `AppServices` (`lib/app_services.dart`)
 
-Notation uses **no service locator** and **no Riverpod/provider**. Services are constructed once in `main()`, grouped into six immutable bundles inside `AppServices`, and exposed through `AppScope` (an `InheritedWidget`). Both `AppServices.grouped(...)` and the flat `AppServices(...)` constructor (used in tests with fakes) exist; flat getters forward into the bundles. A `null` optional service hides the corresponding feature across the UI.
+`AppServices` is a **service locator** ([record 0014](../decisions/0014-app-services-is-a-service-locator.md)); there is **no Riverpod/provider**. Services are constructed once in `main()`, grouped into six immutable bundles inside `AppServices`, and exposed through `AppScope` (an `InheritedWidget`). Both `AppServices.grouped(...)` and the flat `AppServices(...)` constructor (used in tests with fakes) exist; flat getters forward into the bundles. A `null` optional service hides the corresponding feature across the UI. In a built app only `mcp` can be `null` (phones, web); the others are left out only by tests. A feature that is off is said by its switch, not by a missing service.
 
 ```mermaid
 classDiagram
@@ -321,14 +324,15 @@ A jump is the note (put on screen by the shell) and, when there is a place in it
 | `spaced_repetition.dart` | `Recall { again(1), hard(2), good(3), easy(4) }`, `CardSchedule` (startingEase 2.5, minEase 1.3, learning step 10m / hardStep 15m, JSON `i/e/r/l/due/s/d/last`, auto-upgrades legacy SM-2 schedules to FSRS on next review). |
 | `cloze.dart` | `clozePattern` (`{{c1::answer::hint}}`), `hasCloze`, `clozeNumbers`, `clozeSides`, `clozeFaces`, `hideAsCloze`, `clozeAround`. |
 | `card_stats.dart` | `CardStats { unseen, seen, due, weak, total }`. |
-| `lock_crypto.dart` | `LockKdf` (`pbkdf2` or `argon2id`, `standardArgon2id`: 19456 KiB / 2 passes / 1 lane), `randomBytes`, `deriveKey`, `deriveKeyWithKdf`, `passcodeVerifier` (`'verify:$passcode'`), AES-256-GCM `encrypt`/`decrypt` with `aad`, constant-time `sameBytes`. Runs via `runApart` unless `platformPbkdf2On` or `platformCryptoOn && len <= 4 MiB`. |
+| `lock_crypto.dart` | `LockKdf` (`pbkdf2` or `argon2id`, `strongArgon2id`: 47104 KiB / 2 passes / 1 lane, `standardArgon2id`: 19456 KiB in a browser; computed by libsodium, `argon2_native_io.dart`, else in Dart), `randomBytes`, `deriveKey`, `deriveKeyWithKdf`, `passcodeVerifier` (`'verify:$passcode'`), AES-256-GCM `encrypt`/`decrypt` with `aad`, constant-time `sameBytes`. Runs via `runApart` unless `platformPbkdf2On` or `platformCryptoOn && len <= 4 MiB`. |
 | `native_crypto.dart` | `platformCryptoOn`, `platformPbkdf2On` (Android only, `platformCryptoMostBytes = 4 MiB`). |
 | `pbkdf2_native_{io,web}.dart` | Linux OpenSSL FFI (`libcrypto.so.3/1.1/.so`: `PKCS5_PBKDF2_HMAC` + `EVP_sha256`); web stub returns `false`/`null`. |
+| `argon2_native_{io,web}.dart` | Argon2id by libsodium (`crypto_pwhash`); null where the Dart code has to do it, always in a browser. |
 | `page_moves.dart` | `PageMove`, `PageMoves` (`sameLiveMove = 10 min`), `pageMapBetween`, `pageMapOf` — maps historical page references across insertions/deletions/reorders. |
 | `new_id.dart` | `newTimedId()` — base36 timestamp + 64 random bits hex. |
 | `data_plot_blocks.dart` | `withoutDataPlots(String)` blanks `dataplot` fenced blocks preserving byte offsets/newlines. |
 | `quote_keys.dart` | `quoteHeadingsPrefix` (`'quote_headings:'`), `quoteTextPrefix` (`'quote_text:'`), `quoteContentNote(key)`. |
-| `setting_registry.dart` | `settingKeys`: every `settings` key or prefix declared once as a `SettingKey` (`synced`, `SettingBackup` `kept` / `never` / `keptUnlessSecretName`, one line of what it is); `settingKeyFor(key)`. A new key must be added here (`test/core/setting_registry_test.dart` searches `lib/`). |
+| `setting_registry.dart` | `settingKeys`: every `settings` key or prefix declared once as a `SettingKey` (`synced`, `SettingBackup` `kept` / `never` / `keptUnlessSecretName`, one line of what it is); `settingKeyFor(key)`. What a person made is a `DocumentKind` in `documentKinds` (see [volume 02](02-data-schema-and-storage.md)). A new key must be added here (`test/core/setting_registry_test.dart` searches `lib/`). |
 | `setting_policy.dart` | `SettingPolicy` & `SettingScope` (`synced`, `local`, `secret`) — answers `syncedSetting()` and `isSecretSetting()` from the registry. An undeclared key never syncs and is not written into a backup. |
 | `content_text.dart` | 1-line re-export of `packages/notation_content/lib/core/content_text.dart` (`contentTr`, `contentTranslator`, `contentLog`). |
 

@@ -175,7 +175,7 @@ class DeckShare {
   /// What the owner chose to publish: deck group -> folder.
   Future<Map<String, String>> chosen() async {
     final out = <String, String>{};
-    for (final e in (await settings.allWhere((k) => k.startsWith(publishPrefix))).entries) {
+    for (final e in (await settings.under(publishPrefix)).entries) {
       try {
         final j = jsonDecode(e.value.value);
         if (j is Map && j['group'] is String && j['folder'] is String) out[j['group'] as String] = j['folder'] as String;
@@ -309,7 +309,7 @@ class DeckShare {
   /// The decks that came from people, by deck id.
   Future<Map<String, FollowedDeck>> followed() async {
     final out = <String, FollowedDeck>{};
-    for (final e in (await settings.allWhere((k) => k.startsWith(followPrefix))).entries) {
+    for (final e in (await settings.under(followPrefix)).entries) {
       try {
         final j = jsonDecode(e.value.value);
         if (j is! Map) continue;

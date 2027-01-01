@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:notation_content/util/apart.dart';
+import 'argon2_native_io.dart' if (dart.library.js_interop) 'argon2_native_web.dart';
 import 'native_crypto.dart';
 import 'pbkdf2_native_io.dart' if (dart.library.js_interop) 'pbkdf2_native_web.dart';
 import 'dart:convert';
@@ -25,8 +27,16 @@ class LockKdf {
     required this.parallelism,
   }) : isArgon2id = true;
 
-  /// Default Argon2id parameters for newly created locks (OWASP 19 MiB, 2 passes, 1 lane).
+  /// Argon2id with the OWASP baseline (19 MiB, 2 passes, 1 lane): the locks of 0.3.x, and those made in a browser.
   static const standardArgon2id = LockKdf.argon2id(memoryKiB: 19456, iterations: 2, parallelism: 1);
+
+  /// Argon2id of locks made and opened by an app that is not in a browser (46 MiB, 2 passes, 1 lane).
+  static const strongArgon2id = LockKdf.argon2id(memoryKiB: 47104, iterations: 2, parallelism: 1);
+
+  /// What a new lock gets, and a weaker one is raised to when its secret is entered. Fixed, not measured per device: a lock has to
+  /// open on every device it reaches. A browser does the work in Dart alone and so stays at the baseline; it raises nothing, and
+  /// opens the stronger locks of the other devices.
+  static LockKdf forNewLocks({required bool web}) => web ? standardArgon2id : strongArgon2id;
 
   /// Encodes this KDF configuration for database storage and sync.
   String encode() => isArgon2id ? 'argon2id:$memoryKiB:$iterations:$parallelism' : 'pbkdf2';
@@ -108,15 +118,17 @@ Future<Uint8List> _deriveArgon2idApart(
   int iterations,
   int parallelism,
 ) =>
-    runApart(() async {
-      final key = await Argon2id(
-        memory: memoryKiB,
-        parallelism: parallelism,
-        iterations: iterations,
-        hashLength: 32,
-      ).deriveKey(secretKey: SecretKey(utf8.encode(passphrase)), nonce: salt);
-      return Uint8List.fromList(await key.extractBytes());
-    });
+    runApart(() async =>
+        await argon2idNative(passphrase, salt, memoryKiB: memoryKiB, iterations: iterations, parallelism: parallelism) ??
+        await argon2idDart(passphrase, salt, LockKdf.argon2id(memoryKiB: memoryKiB, iterations: iterations, parallelism: parallelism)));
+
+/// Argon2id in Dart, on the calling isolate: what runs where libsodium does not. The tests hold both to the same bytes.
+@visibleForTesting
+Future<Uint8List> argon2idDart(String passphrase, Uint8List salt, LockKdf kdf) async {
+  final key = await Argon2id(memory: kdf.memoryKiB, parallelism: kdf.parallelism, iterations: kdf.iterations, hashLength: 32)
+      .deriveKey(secretKey: SecretKey(utf8.encode(passphrase)), nonce: salt);
+  return Uint8List.fromList(await key.extractBytes());
+}
 
 /// Derives a 32-byte key from [passphrase] and [salt] using [kdf], worked out away from the screen.
 Future<Uint8List> deriveKeyWithKdf(String passphrase, Uint8List salt, LockKdf kdf) {

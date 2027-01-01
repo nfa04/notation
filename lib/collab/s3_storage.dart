@@ -155,6 +155,8 @@ class S3Config {
 /// with one signed request; the link is an address signed for 7 days, which is a plain download. Copies that
 /// are past their time are removed from the bucket the next time something is shared.
 class S3Storage extends ShareStorage {
+  static const capabilities = CloudCapabilities.basic;
+
   static const _kEndpoint = 's3_endpoint';
   static const _kRegion = 's3_region';
   static const _kBucket = 's3_bucket';

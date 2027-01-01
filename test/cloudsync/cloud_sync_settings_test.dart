@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/cloudsync/cloud_folder.dart';
 import 'package:notes/cloudsync/cloud_sync_service.dart';
 import 'package:notes/cloudsync/outside_changes.dart';
 import 'package:notes/data/app_database.dart';
@@ -52,7 +53,7 @@ void main() {
       cloud = CloudSyncService(
         a.settings,
         service,
-        [CloudProvider(id: 'memory', label: 'Memory', available: () => true, folderFor: (_) => folder, changes: ValueNotifier(0), seesFolderChanges: seesFolderChanges)],
+        [CloudProvider(id: 'memory', label: 'Memory', available: () => true, folderFor: (_) => folder, changes: ValueNotifier(0), capabilities: CloudCapabilities(changeStamps: seesFolderChanges))],
         retryDelays: const [],
       );
       service.cloud = cloud;

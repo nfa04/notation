@@ -6,11 +6,11 @@ Generated from the code by `dart tool/docs_inventory.dart`; CI fails when it is 
 
 ## Database
 
-Schema version **94** (`schemaVersion` in `lib/data/database_schema.dart`). A new database has 62 tables and 27 triggers.
+Schema version **95** (`schemaVersion` in `lib/data/database_schema.dart`). A new database has 63 tables and 27 triggers.
 
 ### Tables
 
-`audio_marks`, `card_meta`, `card_pictures`, `cited_places`, `concept_mentions`, `concept_relations`, `concept_same`, `concept_state`, `concept_wrong`, `event_cache`, `fact_state`, `facts`, `folders`, `graph_versions`, `highlights`, `ics_calendars`, `images`, `ink_reads`, `ink_text`, `learning_items`, `local_calendars`, `local_events`, `locked_study`, `mastery_log`, `native_share_items`, `native_shares`, `note_ai`, `note_audio`, `note_branches`, `note_chunk_state`, `note_chunks`, `note_embeddings`, `note_fts` (virtual), `note_links`, `note_locks`, `note_properties`, `note_refs`, `note_tags`, `note_versions`, `notes`, `page_bookmarks`, `page_moves`, `pdf_text`, `reminders`, `review_cards`, `review_log`, `saved_graphs`, `settings`, `strokes`, `styles`, `sync_bases`, `sync_digest`, `sync_lineage`, `sync_marks`, `sync_peers`, `sync_stubs`, `sync_told`, `sync_tombstones`, `task_events`, `tasks`, `templates`, `text_boxes`
+`audio_marks`, `card_meta`, `card_pictures`, `cited_places`, `concept_mentions`, `concept_relations`, `concept_same`, `concept_state`, `concept_wrong`, `event_cache`, `fact_state`, `facts`, `folders`, `graph_versions`, `highlights`, `ics_calendars`, `images`, `ink_reads`, `ink_text`, `learning_items`, `local_calendars`, `local_events`, `locked_study`, `mastery_log`, `native_share_items`, `native_shares`, `note_ai`, `note_audio`, `note_branches`, `note_chunk_state`, `note_chunks`, `note_embeddings`, `note_fts` (virtual), `note_links`, `note_locks`, `note_properties`, `note_refs`, `note_search_rows`, `note_tags`, `note_versions`, `notes`, `page_bookmarks`, `page_moves`, `pdf_text`, `reminders`, `review_cards`, `review_log`, `saved_graphs`, `settings`, `strokes`, `styles`, `sync_bases`, `sync_digest`, `sync_lineage`, `sync_marks`, `sync_peers`, `sync_stubs`, `sync_told`, `sync_tombstones`, `task_events`, `tasks`, `templates`, `text_boxes`
 
 ### Triggers
 

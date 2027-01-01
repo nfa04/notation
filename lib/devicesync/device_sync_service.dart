@@ -152,6 +152,7 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
     List<Map<String, Object>> Function()? iceServers,
     this.onSettingsChanged,
     this.accounts,
+    LiveNotes? live,
     this.heartbeat = const Duration(seconds: 45),
     this.offlineAfter = const Duration(seconds: 130),
     this.resync = const Duration(minutes: 5),
@@ -182,6 +183,7 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
       if (!_library.isApplying(id)) run.localChanged();
     });
     _historySub = history?.edits.listen((_) => run.localChanged());
+    if (live != null) this.live = live;
   }
   StreamSubscription<String>? _changesSub, _historySub;
 

@@ -400,6 +400,9 @@ class MockExamScreen extends StatefulWidget {
 
 class _MockExamScreenState extends State<MockExamScreen> {
   late MockExam _exam = widget.exam;
+  late final _saves = MockExamSaves(widget.exams, widget.exam);
+
+  Future<void> _save() => _saves.save(_exam);
   Map<String, ReviewCard> _byId = const {};
   int _at = 0;
   Timer? _tick;
@@ -471,7 +474,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
     // (an exam that was made for the person without being started: the clock runs from when it is first opened)
     if (!_exam.finished && !_exam.started) {
       _exam = _exam.copyWith(startedAt: _now());
-      unawaited(widget.exams.save(_exam));
+      unawaited(_save());
     }
     _left.value = _exam.remaining(_now());
     if (!_exam.finished) {
@@ -510,7 +513,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
   Future<void> _go(int to) async {
     if (to < 0 || to >= _exam.cardIds.length) return;
     if (_keepWritten() case final kept?) await kept;
-    await widget.exams.save(_exam);
+    await _save();
     if (!mounted) return; // (left while it was being saved)
     setState(() {
       _at = to;
@@ -525,7 +528,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
       _at = 0;
     });
     if (_keepWritten() case final kept?) await kept;
-    await widget.exams.save(_exam);
+    await _save();
     if (mounted) setState(() {});
   }
 
@@ -533,7 +536,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
     if (_keeping case final kept?) await kept;
     final marks = {..._exam.marks, _id: m};
     setState(() => _exam = _exam.copyWith(marks: marks));
-    await widget.exams.save(_exam);
+    await _save();
     if (_exam.marked) {
       await _apply();
     } else if (mounted) {

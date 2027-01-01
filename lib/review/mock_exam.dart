@@ -380,6 +380,27 @@ Future<MockExam> saveMockExam(CardRepository cards, MockExamRepository exams,
   return exam;
 }
 
+/// The saves of one open exam, one after the other. Each says what was edited since the last one that was written (a sync may have
+/// brought answers of another device meanwhile, which stay), so what a failed save did not keep is written by the next.
+class MockExamSaves {
+  final MockExamRepository exams;
+  MockExam _written;
+  Future<void>? _last;
+
+  MockExamSaves(this.exams, this._written);
+
+  Future<void> save(MockExam e) {
+    Future<void> write() async {
+      await exams.save(e, since: _written);
+      _written = e;
+    }
+
+    final done = _last?.then((_) => write()) ?? write();
+    _last = done.then((_) {}, onError: (_) {}); // (who asked is told; the next save runs all the same)
+    return done;
+  }
+}
+
 /// The mock exams, kept in the settings.
 class MockExamRepository {
   static const keyPrefix = 'mock_exam:';
@@ -387,7 +408,8 @@ class MockExamRepository {
 
   MockExamRepository(this.settings);
 
-  Future<void> save(MockExam e) => settings.set('$keyPrefix${e.id}', jsonEncode(e.toJson()));
+  /// Keeps [e]. [since], when given, is the exam as whoever saves it last had it: what changed elsewhere meanwhile then stays.
+  Future<void> save(MockExam e, {MockExam? since}) => settings.set('$keyPrefix${e.id}', jsonEncode(e.toJson()), since: since == null ? null : jsonEncode(since.toJson()));
 
   /// Leaves a line that says the exam is gone, so that the other devices learn of it (older versions read it as no exam).
   Future<void> markRemoved(String id) => settings.set('$keyPrefix$id', jsonEncode({'id': id, 'removed': true}));
@@ -404,7 +426,7 @@ class MockExamRepository {
 
   /// All of them, the latest first; those of [courseId] when given.
   Future<List<MockExam>> all({String? courseId}) async {
-    final rows = await settings.allWhere((k) => k.startsWith(keyPrefix));
+    final rows = await settings.under(keyPrefix);
     final out = <MockExam>[];
     for (final v in rows.values) {
       try {

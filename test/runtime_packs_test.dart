@@ -169,7 +169,8 @@ void main() {
 
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    expect(onnxRuntimePacksSupported, isTrue);
+    // (the packs are for x64 processors: on a computer with an arm64 one there are none)
+    expect(onnxRuntimePacksSupported, !Platform.version.contains('arm64'));
     expect(onnxPlatformAccelerators(), const [OrtProvider.DIRECT_ML, OrtProvider.CPU]);
   });
 }

@@ -120,6 +120,10 @@ class ScopedSyncLibrary extends SyncLibrary {
     return plan;
   }
 
+  /// What a shared course carries is the sharer's: the later version is taken as a whole.
+  @override
+  bool get mergesDocuments => false;
+
   bool _mayTakeNote(String id) => scope.hasNote(id) || _mayNotes.contains(id);
 
   @override

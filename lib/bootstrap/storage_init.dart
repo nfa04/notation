@@ -75,11 +75,10 @@ Future<BootstrapStorage> openStorageAndCoreSettings({required void Function(Stri
   FirstWeekday.instance = FirstWeekday(settings);
   final repository = NoteRepository(db);
   final history = NoteHistory(db, repository)..start();
-  final noteFiles = NoteFileService(repository);
+  late final NoteFileService noteFiles;
   // sound kept with notes lives beside the pictures; it travels in a note's file, and an encrypted note leaves none of it lying about
   final audio = AudioRepository(db, root: () async => Directory(p.join((await noteFiles.supportDirectory()).path, 'audio')));
-  noteFiles.audio = audio;
-  noteFiles.history = history;
+  noteFiles = NoteFileService(repository, audio: audio, history: history);
   unawaited(audio.purgeOrphans().catchError((Object _) => 0));
   final locks = NoteLockService(repository, noteFiles, onSealed: (id) async {
     await history.forgetNote(id, wipe: true);

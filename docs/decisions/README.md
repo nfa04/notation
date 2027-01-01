@@ -15,3 +15,9 @@ A record is not edited to say something else: a choice that is replaced gets a n
 | [0007](0007-no-state-management-framework.md) | No state-management framework |
 | [0008](0008-block-editor.md) | The written document has its own block editor |
 | [0009](0009-incremental-pdf-overlay.md) | PDF export appends to the original file |
+| [0010](0010-documents-stay-in-settings.md) | What a person made stays in the settings table, declared by kind |
+| [0011](0011-passcode-strength.md) | A passcode lock is protected by the secret alone, which has a minimum length |
+| [0012](0012-no-platform-audio-decoders.md) | No platform audio decoders; limits on what a file may claim |
+| [0013](0013-aead.md) | New formats use XChaCha20-Poly1305; AES-GCM stays for the formats that exist |
+| [0014](0014-app-services-is-a-service-locator.md) | `AppServices` is a service locator, and stays one |
+| [0015](0015-one-database-file-stays.md) | The index and sync tables stay in the one database file |

@@ -144,7 +144,7 @@ void main() {
       await repo.load();
       expect(repo.of('f1')!.remind, isFalse, reason: 'the personal key wins over the old flag');
       await repo.save(repo.of('f1')!.copyWith(remind: true, remindMinutes: 10));
-      expect(await settings.get('timetable:f1'), isNot(contains('remind')));
+      expect(jsonDecode((await settings.get('timetable:f1'))!), isNot(contains('remind')));
     });
 
     test('two devices end up with the same timetable', () async {

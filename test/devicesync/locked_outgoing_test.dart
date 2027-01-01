@@ -83,7 +83,7 @@ void main() {
     final cards = CardRepository(a.db), learning = LearningRepository(a.db), quizzes = QuizRepository(learning);
     final png = Uint8List.fromList(utf8.encode('SECRETPICTURE'));
     final picture = await cards.putPicture(png, width: 2, height: 2);
-    await cards.insertNew(note, [Flashcard('SECRETFRONT', 'SECRETBACK', media: {'picture': picture})], now: DateTime(2026));
+    final card = (await cards.insertNew(note, [Flashcard('SECRETFRONT', 'SECRETBACK', media: {'picture': picture})], now: DateTime(2026))).single;
     final other = (await cards.insertNew('graph', [const Flashcard('open front', 'open back')], now: DateTime(2026))).single;
     await a.repo.cited.put('card', other, [CitedPlace(note, page: 0)]);
     final own = await quizzes.create(name: 'SECRETNAME', questions: [QuizItem(type: QuizType.free, prompt: 'SECRETPROMPT', answer: 'SECRETANSWER', noteId: note)]);
@@ -111,7 +111,7 @@ void main() {
     await a.db.insert('mastery_log', {'id': 'm1', 'note_id': note, 'page': 0, 'at': 1, 'score': 1.0, 'kind': 'quiz', 'ref': 'SECRETREF'});
     await a.settings.set('quote_headings:$note', jsonEncode({'m1': 'SECRETHEADING'}));
     await a.settings.set('quote_text:$note/m1', 'SECRETQUOTE');
-    await a.settings.set('mock_exam:e1', jsonEncode({'id': 'e1', 'title': 'Exam', 'min': 10, 'cards': ['x1'], 'answers': {'x1': 'SECRETEXAMANSWER'}, 'q': {'x1': {'src': note, 'f': 'SECRETEXAM', 'b': 'b', 'k': 'basic'}}}));
+    await a.settings.set('mock_exam:e1', jsonEncode({'id': 'e1', 'title': 'Exam', 'min': 10, 'cards': ['x1', card], 'answers': {'x1': 'SECRETEXAMANSWER', card: 'SECRETBAREANSWER'}, 'q': {'x1': {'src': note, 'f': 'SECRETEXAM', 'b': 'b', 'k': 'basic'}}}));
     await a.settings.set('study_plan:p', jsonEncode({
       'v': 2,
       'id': 'p',
@@ -211,6 +211,59 @@ void main() {
     });
   }
 
+  test('an exam of which one device keeps a part back settles: its versions do not count up at every sync', () async {
+    final note = await a.repo.createNote(title: 'N');
+    const key = 'mock_exam:r';
+    final first = jsonEncode({'id': 'r', 'cards': ['c0', 'c1', 'c2'], 'q': {'c0': {'src': note}, 'c1': {'src': 'open'}, 'c2': {'src': 'open'}}});
+    for (final d in [a, b]) {
+      await d.settings.set(key, first);
+    }
+    // the tablet had the exam with everything before the note was locked on the laptop
+    await a.db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [note]);
+    Future<void> take(Device to, Device from) async => to.library.applySetting((await from.library.settingValue(key))!);
+    Future<List<int>> versions() async => [for (final d in [a, b]) (await d.settings.versioned(key))!.hlc];
+    Future<void> rounds() async {
+      for (var i = 0; i < 3; i++) {
+        await take(a, b);
+        await take(b, a);
+      }
+    }
+
+    final random = Random(7);
+    for (var run = 0; run < 20; run++) {
+      for (var step = 0; step < 8; step++) {
+        final d = random.nextBool() ? a : b;
+        if (random.nextInt(3) == 0) {
+          await take(d, d == a ? b : a);
+          continue;
+        }
+        final exam = (jsonDecode((await d.settings.get(key))!) as Map).cast<String, Object?>()..remove('_c');
+        final answers = {...?(exam['answers'] as Map?)};
+        final card = 'c${random.nextInt(3)}';
+        switch (random.nextInt(3)) {
+          case 0:
+            answers[card] = 'v$run.$step';
+          case 1:
+            answers.remove(card);
+          default:
+            exam['title'] = 't$run.$step';
+        }
+        answers.isEmpty ? exam.remove('answers') : exam['answers'] = answers;
+        await d.settings.set(key, jsonEncode(exam));
+      }
+      await rounds();
+      final settled = await versions();
+      await rounds();
+      expect(await versions(), settled, reason: 'run $run');
+      // what both give each other is the same on both
+      final kept = [for (final d in [a, b]) jsonDecode((await d.settings.get(key))!) as Map];
+      expect(kept[0]['title'], kept[1]['title'], reason: 'run $run');
+      for (final card in ['c1', 'c2']) {
+        expect((kept[0]['answers'] as Map?)?[card], (kept[1]['answers'] as Map?)?[card], reason: 'run $run, $card');
+      }
+    }
+  });
+
   test('the content reaches the other device in the lock, also what is made while the note is open', () async {
     final m = await make();
     await la.lockWithPasscode(m.note, '1234');
@@ -240,13 +293,16 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 5));
     await b.settings.set('mock_exam:e1', jsonEncode(exam));
     await meet();
-    expect(await a.settings.get('mock_exam:e1'), allOf(contains('Exam again'), contains('SECRETEXAM'), contains('SECRETEXAMANSWER')));
+    expect(await a.settings.get('mock_exam:e1'), allOf(contains('Exam again'), contains('SECRETEXAM'), contains('SECRETEXAMANSWER'), contains('SECRETBAREANSWER')));
 
     // and nothing is left to take, on either side
     await meet();
     for (final (from, to) in [(a, b), (b, a)]) {
       final plan = await to.library.plan(from.identity.id, to.identity.id, await from.library.manifest());
-      expect((plan.notes, plan.cardDecks, plan.settings, plan.learnGroups), (isEmpty, isEmpty, isEmpty, isEmpty));
+      // (one by one: inside a record a matcher is only a value, which nothing equals)
+      for (final left in <Iterable<Object?>>[plan.notes.keys, plan.cardDecks, plan.settings, plan.learnGroups]) {
+        expect(left, isEmpty);
+      }
     }
   });
 }
