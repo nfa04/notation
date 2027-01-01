@@ -145,7 +145,7 @@ class StoredNoteApi extends ExtensionApi {
               bottom = math.max(bottom, p.dy);
             }
           }
-          final box = TextBoxWidgetModel(id: 'mcp-${NoteRepository.newId()}', position: Offset(40, math.min(bottom + 16, 1050)), size: const Size(720, 0), initialText: text, fontSize: 14);
+          final box = TextBoxWidgetModel(id: 'mcp-${NoteRepository.newId()}', position: Offset(40, math.min(bottom + 16, 1050)), size: const Size(720, 0), initialText: text);
           await _putAiBox(page, box, text);
           return;
         }
@@ -405,7 +405,7 @@ class StoredNoteApi extends ExtensionApi {
     if (!n.layers.byId(baseLayerId).editable) throw ExtensionError('The layer in use is hidden or locked: nothing can be added to it.');
     final index = n.pageFormat.isInfinite && n.pdfPath == null ? 0 : _index(n, page);
     final id = 'mcp-${NoteRepository.newId()}';
-    final box = TextBoxWidgetModel(id: id, position: Offset(x ?? 40, y ?? 40), size: Size(width ?? 260, 0), initialText: text, fontSize: 14);
+    final box = TextBoxWidgetModel(id: id, position: Offset(x ?? 40, y ?? 40), size: Size(width ?? 260, 0), initialText: text);
     await _putAiBox(index, box, text);
     return id;
   }

@@ -28,12 +28,12 @@ const knownDifferences = <String, Set<String>>{
   // a note that is not open offers no moving of text (MCP has no such tool either)
   'moveText': {'document', 'error', 'returns'},
   'arrangeText': {'document', 'error', 'returns'},
-  // a new box has size 16 in the editor (as one added by hand) and 14 without it, and its id is made differently
-  'addTextBox': {'boxes.size', 'returns'},
-  'addTextBox without a place': {'boxes.size', 'returns'},
-  'addTextBox on a canvas': {'boxes.size', 'returns'},
+  // the ids of new boxes are made differently
+  'addTextBox': {'returns'},
+  'addTextBox without a place': {'returns'},
+  'addTextBox on a canvas': {'returns'},
   // the editor writes at the top of what is in view; without one, the box goes below everything, and is wider
-  'insertText on a canvas': {'boxes.size', 'boxes.width', 'boxes.x', 'boxes.y'},
+  'insertText on a canvas': {'boxes.width', 'boxes.x', 'boxes.y'},
 };
 
 typedef _Call = Future<Object?> Function(ExtensionApi api, AgentEditable? open);
