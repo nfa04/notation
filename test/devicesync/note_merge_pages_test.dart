@@ -21,8 +21,6 @@ import '../cloudsync/memory_cloud_folder.dart';
 import '../support/temp_dir.dart';
 import 'harness.dart';
 
-/// A notebook whose pages were put in, taken out or moved on one device while another wrote on it: what is merged lies on the page it
-/// was written on.
 /// A library whose editor saves the note just as the sync reads it.
 class _SavedWhileRead extends SyncLibrary {
   Future<void> Function()? save;
@@ -38,6 +36,8 @@ class _SavedWhileRead extends SyncLibrary {
   }
 }
 
+/// A notebook whose pages were put in, taken out or moved on one device while another wrote on it: what is merged lies on the page it
+/// was written on.
 void main() {
   setUpAll(AppDatabase.initFfi);
 
