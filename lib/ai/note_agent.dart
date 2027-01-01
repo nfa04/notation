@@ -1846,12 +1846,15 @@ final agentTools = <AgentTool>[
     describe: (args) => AgentAction(tr('Search your notes for "{text}"', {'text': _shortened(_text(args, 'query', max: 200, lone: true))})),
     run: (api, args) async {
       final limit = args['limit'];
-      final found = await api.searchNotes(_text(args, 'query', max: 200, lone: true), limit: limit is num ? limit.toInt().clamp(1, 20) : 6);
-      if (found.isEmpty) return 'Nothing in the notes fits this. Try other words, or answer without the notes.';
+      final query = _text(args, 'query', max: 200, lone: true);
+      final found = await api.searchNotes(query, limit: limit is num ? limit.toInt().clamp(1, 20) : 6);
+      if (found.isEmpty) return 'Nothing in the notes fits this. ${await _otherWords(api)}';
+      final missing = _notIn(query, found);
+      final hint = missing.isEmpty ? '' : '\n\n(None of these has: ${missing.join(', ')}. If they do not answer the question: ${await _otherWords(api)})';
       // (each passage under its mark, as the answer is to cite it)
       // (a search by the words alone has no pages: the notes, as it always gave them)
-      if (found.first['label'] == null) return found.map((n) => '- id ${n['id']}: "${n['title']}" ... ${n['snippet']}').join('\n');
-      return found.map((n) => '[${n['name'] ?? n['title']} - ${n['label']}]\n${n['snippet']}\n(note id ${n['id']}, score ${n['score']})').join('\n\n');
+      if (found.first['label'] == null) return '${found.map((n) => '- id ${n['id']}: "${n['title']}" ... ${n['snippet']}').join('\n')}$hint';
+      return '${found.map((n) => '[${n['name'] ?? n['title']} - ${n['label']}]\n${n['snippet']}\n(note id ${n['id']}, score ${n['score']})').join('\n\n')}$hint';
     },
   ),
   AgentTool(
@@ -2626,6 +2629,29 @@ class NoteAgent {
   final Future<void> Function(String summary)? beforeChange, afterChange;
 
   NoteAgent({required this.api, List<AgentTool>? tools, this.more, this.selected, this.copies, this.beforeChange, this.afterChange}) : tools = tools ?? agentTools;
+}
+
+/// The words of [query] that none of the passages [found] has, the first few: what a search by meaning, or by the other words, leaves open.
+List<String> _notIn(String query, List<Map<String, Object?>> found) {
+  final all = [for (final n in found) '${n['title']} ${n['name']} ${n['snippet']}'].join(' ').toLowerCase();
+  return {
+    for (final m in RegExp(r'\p{L}{4,}', unicode: true).allMatches(query.toLowerCase()))
+      // (a word may have another ending there)
+      if (!all.contains(m[0]!.length > 5 ? m[0]!.substring(0, m[0]!.length - 2) : m[0]!.substring(0, m[0]!.length - 1))) m[0]!,
+  }.take(5).toList();
+}
+
+/// What to do when a search found nothing that fits. A note in another language shares no word with the question: some titles show which
+/// languages there are.
+Future<String> _otherWords(ExtensionApi api) async {
+  var titles = '';
+  try {
+    final some = [for (final n in await api.listNotes(limit: 12)) if ('${n['name'] ?? n['title'] ?? ''}'.trim() case final t when t.isNotEmpty) '"${_shortened(t)}"'];
+    if (some.isNotEmpty) titles = ' Some of the notes: ${some.join(', ')}.';
+  } on ExtensionError {
+    // (they cannot be listed there)
+  }
+  return 'Search once more with the words translated into the other languages the notes are in, then say what you did not find.$titles';
 }
 
 enum AgentChoice { once, always, deny }

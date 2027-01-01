@@ -218,6 +218,15 @@ void main() {
     expect(chat.messages.last.text, 'Both notes are tagged.');
     expect(model.prompts[2].user, contains('notes.list'));
   });
+
+  test('a search tells which words no note has, and to try the language of the notes', () async {
+    final (chat, _, model) = _chat([
+      _c('notes.search', {'query': 'French bees'}),
+      const AiToolReply('Nothing about bees.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Which of my notes is about French bees?'));
+    expect('${model.prompts[1].history.map((t) => t.text)} ${model.prompts[1].user}', allOf(contains('None of these has: bees.'), contains('"Cell biology"')));
+  });
 }
 
 /// Does [what] and allows every card on the way.
