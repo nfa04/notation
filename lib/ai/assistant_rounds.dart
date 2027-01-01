@@ -1100,6 +1100,13 @@ extension _Rounds on AssistantChat {
     if (const {'note.moveToFolder', 'note.addTags'}.contains(tool.name) && asksOtherNotes(turn.request) && done.add('open note ${tool.name}')) {
       return not(null, '${call.name}: not done. This changes the OPEN note, and the user named another one: call ${tool.name == 'note.addTags' ? 'notes.tag' : 'notes.move'} with the id of that note. Only when the open note is the one that was meant, call this again.');
     }
+    if (const {'note.insertText', 'note.replaceText', 'note.deleteText', 'note.arrange'}.contains(tool.name) && turn.openNote && writesIntoOther(turn.request) && tools.any((t) => t.name == 'notes.addText')) {
+      // (unless it is the open one that is named by its title)
+      final open = plainWords(whereAmI?.call().title ?? '');
+      if ((open.isEmpty || !plainWords(turn.request).contains(open)) && done.add('writes into other')) {
+        return not(null, '${call.name}: not done. This changes the OPEN note, and the user named another one. Find its id (notes.search or notes.list) and call ${tool.name == 'note.insertText' ? 'notes.addText' : 'notes.replaceText'} with it. Only when the open note is the one that was meant, call this again.');
+      }
+    }
     if (const {'tasks.add', 'reminders.add'}.contains(tool.name)) {
       final title = '${call.args['title'] ?? call.args['text'] ?? ''}'.trim();
       // ("Add a task to learn that": read tomorrow, nobody knows what "that" was)

@@ -195,7 +195,7 @@ mixin NotesReadApi on ExtensionApi implements ConceptApi {
     String two(int n) => n.toString().padLeft(2, '0');
     return [
       for (final n in (await repo.listNotes()).where((n) => (only == null || n.folderId == only) && _inScope(n.id)).take(limit))
-        {'id': n.id, 'title': n.locked ? 'Locked note' : n.title, 'folder': folders[n.folderId], 'updated': '${n.updatedAt.year.toString().padLeft(4, '0')}-${two(n.updatedAt.month)}-${two(n.updatedAt.day)}'},
+        {'id': n.id, 'title': n.locked ? 'Locked note' : n.title, 'folder': folders[n.folderId], 'updated': '${n.updatedAt.year.toString().padLeft(4, '0')}-${two(n.updatedAt.month)}-${two(n.updatedAt.day)}', 'starred': n.favorite},
     ];
   }
 }

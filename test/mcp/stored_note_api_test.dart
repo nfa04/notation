@@ -255,6 +255,15 @@ void main() {
       expect({for (final b in (await repo.loadNote(id))!.textBoxes[0]!) b.controller.text}, {'below', 'on top\nfirst'});
     });
 
+    test('text for the end goes under what stands on the page, not over it as a written document', () async {
+      await api.addTextBox('first', x: 10, y: 20);
+      await api.addTextBox('- last', x: 10, y: 400);
+      await api.insertText('- new');
+      final note = (await repo.loadNote(id))!;
+      expect(note.documentText, isEmpty);
+      expect({for (final b in note.textBoxes[0]!) b.controller.text}, {'first', '- last\n- new'});
+    });
+
     test('a long text is cut in the list, not in the note', () async {
       await api.addTextBox('w' * 500);
       expect((await api.textBoxes()).single['text'], hasLength(203));

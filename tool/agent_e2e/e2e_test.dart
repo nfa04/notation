@@ -251,7 +251,7 @@ class _World {
       scoping: ScopeSource(notes, knowledge, const ScopeItem(ScopeKind.all)),
       makers: app.makers,
       settings: notes.settings,
-      agent: NoteAgent(api: CommandApi(notes, tasks: tasks, tags: tags, reminders: app.reminders, calendar: calendar, planner: planner, isOpen: (id) => id == cell, links: app.links, cards: cards, ai: app.ai)),
+      agent: NoteAgent(api: CommandApi(notes, tasks: tasks, tags: tags, reminders: app.reminders, calendar: calendar, planner: planner, isOpen: (id) => id == cell, history: app.history, links: app.links, cards: cards, ai: app.ai)),
       granted: const {ExtensionPermission.notesReadAll},
     )..jobs = app.jobs;
     await wait(10);

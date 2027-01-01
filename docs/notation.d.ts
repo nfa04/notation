@@ -80,7 +80,7 @@ interface Notation {
     search(query: string, options?: { limit?: number }): Promise<{ id: string; title: string; snippet: string }[]>;
     read(id: string, options?: { page?: number }): Promise<{ id: string; title: string; text: string; pages?: number; page?: number }>;
     create(title: string, text: string, options?: { folder?: string }): Promise<{ id: string }>;
-    list(options?: { folder?: string | null; limit?: number }): Promise<{ id: string; title: string; folder: string | null; updated: Day }[]>;
+    list(options?: { folder?: string | null; limit?: number }): Promise<{ id: string; title: string; folder: string | null; updated: Day; starred: boolean }[]>;
     favorite(id: string, on?: boolean): Promise<void>;
     move(id: string, folder: string | null): Promise<void>;
     tag(id: string, tags: string[]): Promise<void>;

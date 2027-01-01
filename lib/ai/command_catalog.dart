@@ -80,6 +80,8 @@ class CommandCatalog {
     CommandSpec(id: 'images.move', risk: CommandRisk.write, agentTool: 'images.move', mcpTool: 'move_image', extensionCall: 'images.move', extensionPermission: ExtensionPermission.noteWrite),
     CommandSpec(id: 'draw.shape', risk: CommandRisk.write, agentTool: 'draw.shape', mcpTool: 'draw_shape', extensionCall: 'draw.shape', extensionPermission: ExtensionPermission.drawPage),
     CommandSpec(id: 'draw.strokes', risk: CommandRisk.write, agentTool: 'draw.strokes', mcpTool: 'draw_strokes', extensionCall: 'draw.strokes', extensionPermission: ExtensionPermission.drawPage),
+    CommandSpec(id: 'notes.addText', risk: CommandRisk.write, agentTool: 'notes.addText', extensionPermission: ExtensionPermission.notesManage),
+    CommandSpec(id: 'notes.replaceText', risk: CommandRisk.write, agentTool: 'notes.replaceText', extensionPermission: ExtensionPermission.notesManage),
     CommandSpec(id: 'notes.move', risk: CommandRisk.write, agentTool: 'notes.move', mcpTool: 'move_note', extensionCall: 'notes.move', extensionPermission: ExtensionPermission.notesManage),
     CommandSpec(id: 'notes.tag', risk: CommandRisk.write, agentTool: 'notes.tag', mcpTool: 'set_note_tags', extensionCall: 'notes.tag', extensionPermission: ExtensionPermission.notesManage),
     CommandSpec(id: 'notes.favorite', risk: CommandRisk.write, agentTool: 'notes.favorite', mcpTool: 'set_note_favorite', extensionCall: 'notes.favorite', extensionPermission: ExtensionPermission.notesManage),

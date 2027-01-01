@@ -91,6 +91,16 @@ void main() {
     }
   });
 
+  test('what is to be written into another note', () {
+    for (final q in ['Add a line to my note Biology exercises: Exercise 5: label a plant cell.', 'Schreib in meine Notiz Biologie: Abgabe am Freitag.', 'Put that into my Biology exercises note.', 'Ajoute une ligne à ma note Chimie.', 'Add the definition to my note about osmosis.']) {
+      expect(writesIntoOther(q), isTrue, reason: q);
+      expect(toolsNamedIn(q), contains('notes.addText'), reason: q);
+    }
+    for (final q in ['Add a line to my note.', 'Add one line at the end of this note that says what I have to draw according to my Biology exercises note.', 'Add a line to my list: Golgi.', 'Add what my note Biology says about cells.']) {
+      expect(writesIntoOther(q), isFalse, reason: q);
+    }
+  });
+
   test('questions about other notes than the open one', () {
     for (final q in const [
       'What does my note about the French Revolution say about the king?', 'In welcher meiner Notizen steht, was ich abgeben muss?', 'Which of my notes mention a year, and which years?', 'Which note has the formula for entropy?',

@@ -722,7 +722,14 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
   TagRepository? get managedTags => _editor.widget.tags;
 
   @override
-  bool isOpenNote(String id) => id == _editor.widget.noteId;
+  bool isOpenNote(String id) => id == _editor.widget.noteId || managedEditor(id) != null;
+
+  @override
+  NoteHistory? get managedHistory => _editor.widget.history;
+
+  @override
+  NoteEditorHandle? managedEditor(String id) =>
+      id == _editor.widget.noteId || !_editor.mounted ? null : _editor.context.getInheritedWidgetOfExactType<AppScope>()?.services.navigation.editorOf(id);
 
   @override
   NoteRepository get notesRepository => _editor.widget.repository;

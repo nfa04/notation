@@ -92,6 +92,10 @@ abstract class ExtensionApi {
   /// Moves the note [id] into the folder called [folder] (null: out of all folders).
   Future<void> moveNoteTo(String id, String? folder) async => throw ExtensionError('Notes cannot be moved here.');
 
+  /// Does [change] to the text of another note than the open one, which [change] is given to work on; [what] is what the version kept
+  /// before it is called. Only for the assistant: no call of an extension reaches it.
+  Future<T> changeOtherNote<T>(String id, String what, Future<T> Function(ExtensionApi note) change) async => throw ExtensionError('Other notes cannot be changed here.');
+
   /// Gives the note [id] the tags [tags] (the ones it has stay).
   Future<void> tagNote(String id, List<String> tags) async => throw ExtensionError('Tags cannot be set here.');
 

@@ -1383,6 +1383,32 @@ bool _hasInk(String note, String heading) {
   return (after: after, before: before, start: at == 'start', end: at == 'end');
 }
 
+/// Does the work of [tool], one for the open note, in the note of the "id" of [args]. What it says of other tools for the open note is
+/// left out or said with those for other notes.
+Future<String> _inOtherNote(ExtensionApi api, Map<String, Object?> args, String tool) async {
+  final id = _text(args, 'id', max: 200, lone: true);
+  String said(String s) => s
+      .split('\n')
+      .where((l) => !RegExp(r'note\.(?:moveText|arrange|deleteText|format|undo|get)\b').hasMatch(l))
+      .join('\n')
+      .replaceAll('note.insertText', 'notes.addText')
+      .replaceAll('note.replaceText', 'notes.replaceText');
+  Object? open;
+  try {
+    open = (await api.note())['id'];
+  } on ExtensionError {
+    // (none is open)
+  }
+  if (open == id) throw ToldError(tr('That is the open note'), 'Nothing was changed: that is the OPEN note. Call $tool for it, without an id.');
+  try {
+    final title = await api.noteName(id);
+    final out = await api.changeOtherNote(id, tool == 'note.insertText' ? tr('Add text to the note') : tr('Change text'), (note) => agentTools.firstWhere((t) => t.name == tool).run(note, {...args}..remove('id')));
+    return 'In the note "${title ?? id}". ${said(out)}';
+  } on ToldError catch (e) {
+    throw ToldError(e.message, said(e.forModel));
+  }
+}
+
 /// What the assistant can do with a note. Writing to the network, keeping data and drawing are left out on purpose: the text of a note
 /// is what the model reads, and text that was put in a note (a PDF, a page copied from somewhere) must not be able to send it elsewhere.
 final agentTools = <AgentTool>[
@@ -1993,6 +2019,14 @@ final agentTools = <AgentTool>[
     permission: ExtensionPermission.notesManage,
     describe: (args) => AgentAction(args['on'] == false ? tr('Take the star off the note {id}', {'id': _text(args, 'id', max: 200, lone: true)}) : tr('Star the note {id}', {'id': _text(args, 'id', max: 200, lone: true)})),
     run: (api, args) async {
+      if (args['on'] == false) {
+        // (a model that takes the id of the line beside the right one)
+        final all = await api.listNotes(limit: 50), own = all.where((n) => n['id'] == args['id']).firstOrNull;
+        if (own != null && own['starred'] == false) {
+          final starred = [for (final n in all) if (n['starred'] == true) '"${n['title']}" (id ${n['id']})'];
+          throw ToldError(tr('"{text}" has no star', {'text': own['title']}), 'Nothing was changed: "${own['title']}" has no star. ${starred.isEmpty ? 'None of the last notes has one.' : 'With a star: ${starred.join(', ')}.'}');
+        }
+      }
       await api.favoriteNote(_text(args, 'id', max: 200), args['on'] != false);
       return 'Done: the note was changed.';
     },
@@ -2041,8 +2075,36 @@ final agentTools = <AgentTool>[
       final folder = args['folder'], limit = _int(args, 'limit');
       final notes = await api.listNotes(folder: folder is String && folder.trim().isNotEmpty ? folder : null, limit: (limit ?? 20).clamp(1, 50));
       if (notes.isEmpty) return 'There are no such notes.';
-      return notes.map((n) => '- id ${n['id']}: "${n['title']}"${n['folder'] == null ? '' : ' in "${n['folder']}"'}, ${n['updated']}').join('\n');
+      return notes.map((n) => '- id ${n['id']}: "${n['title']}"${n['folder'] == null ? '' : ' in "${n['folder']}"'}, ${n['updated']}${n['starred'] == true ? ', starred' : ''}').join('\n');
     },
+  ),
+  AgentTool(
+    name: 'notes.addText',
+    usage: 'notes.addText {"id", "text", "after"?, "before"?, "at"?} : adds text to a note that is NOT open (by the id notes.search or notes.list gave), by default at its end. '
+        '"after" and "before" are a few words copied from a line of that note (read it with notes.read first); "at": "start" puts it at the start. For the open note use note.insertText. Markdown works.',
+    parameters: _schema({
+      'id': _string('The id of the note.'),
+      'text': _string('The text to add.'),
+      'after': _string('A few words of the line it goes after, copied from that note.'),
+      'before': _string('A few words of the line it goes before, copied from that note.'),
+      'at': _string('Where else: the start of the note (the end is the default).', values: ['start', 'end']),
+    }, required: ['id', 'text']),
+    permission: ExtensionPermission.notesManage,
+    describe: (args) => AgentAction(tr('Add text to the note {id}', {'id': _text(args, 'id', max: 200, lone: true)}), _text(args, 'text')),
+    run: (api, args) => _inOtherNote(api, args, 'note.insertText'),
+  ),
+  AgentTool(
+    name: 'notes.replaceText',
+    usage: 'notes.replaceText {"id", "find", "replacement", "all"?} : replaces text of a note that is NOT open (by its id). "find" is copied exactly from that note (read it with notes.read first); "all": true replaces it everywhere. For the open note use note.replaceText.',
+    parameters: _schema({
+      'id': _string('The id of the note.'),
+      'find': _string('The text to replace, copied exactly from that note.'),
+      'replacement': _string('What to put there instead.'),
+      'all': _flag('Replace it everywhere, not only the first place.'),
+    }, required: ['id', 'find', 'replacement']),
+    permission: ExtensionPermission.notesManage,
+    describe: (args) => AgentAction(tr('Change text in the note {id}', {'id': _text(args, 'id', max: 200, lone: true)}), '- ${_typedOf(_text(args, 'find')).text}\n+ ${_replacementOf(args)}'),
+    run: (api, args) => _inOtherNote(api, args, 'note.replaceText'),
   ),
   AgentTool(
     name: 'notes.move',
@@ -2925,8 +2987,8 @@ const agentToolGroups = <String, (String, List<String>)>{
     'cards.make', 'quiz.make', 'exam.make', 'note.make', 'study.weak', 'study.propose', 'job.plan', //
   ]),
   'pdf': ('the PDF or slides of a note, page by page', ['pdf.read', 'pdf.search']),
-  'library': ('the user\'s notes and folders: list, create, move, tag, favorite, trash, restore', [
-    'notes.list', 'notes.create', 'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'note.addTags', 'note.moveToFolder', //
+  'library': ('the user\'s notes and folders: list, create, write into a note that is not open, move, tag, favorite, trash, restore', [
+    'notes.list', 'notes.create', 'notes.addText', 'notes.replaceText', 'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'note.addTags', 'note.moveToFolder', //
     'folders.list', 'folders.create', 'folders.rename',
   ]),
   'layout': ('the pages of this note and what is on them: pages, paper, text boxes, pictures, drawn shapes and strokes, tracked changes', [
@@ -3009,14 +3071,14 @@ String agentResults(List<String> results) => 'Results:\n${results.join('\n')}\n\
 
 /// The tools of the assistant of all notes ("Ask your notes"): no note is open, so none of those that work inside one.
 const notesAgentTools = {
-  'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'tasks.add', //
+  'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'notes.addText', 'notes.replaceText', 'pdf.read', 'pdf.search', 'tasks.add', //
   'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'folders.list', 'folders.create', 'folders.rename',
   'tasks.list', 'tasks.complete', 'tasks.update', 'tasks.remove', 'study.list', 'study.replan', 'reminders.add', 'reminders.list', 'reminders.update', 'reminders.remove',
   'calendar.events', 'calendar.addEvent', 'clipboard.write',
 };
 
 /// Of those, the ones at hand from the start; the others come in their groups (see [agentToolGroups]).
-const notesAgentCore = {'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'tasks.add'};
+const notesAgentCore = {'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'notes.addText', 'pdf.read', 'pdf.search', 'tasks.add'};
 
 /// The standing instructions of the assistant of all notes when it may act ([tools] when the calls are written as text, [more] is
 /// [agentMoreTools]). [hidden]: a note is open beside the conversation that is locked or not one of its sources.

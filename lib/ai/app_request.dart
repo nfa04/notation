@@ -73,6 +73,7 @@ Set<String> toolsNamedIn(String request, {Iterable<String> before = const []}) {
     for (final (words, tools) in _about) if (words.hasMatch(said)) ...tools,
     if (_newNote.hasMatch(said)) 'notes.create',
     if (asksOtherNotes(request) || meansAllNotes(request)) 'notes.list',
+    if (writesIntoOther(request)) ...['notes.addText', 'notes.replaceText'],
     if (_wholeNote.hasMatch(said)) ...['notes.list', 'notes.trash', 'notes.restore'],
     // (a task that was added is changed by the id its list gives)
     for (final (_, tools) in _about) if (tools.any((t) => !const {'note.', 'notes.'}.contains(family(t)) && last.contains(family(t)))) ...tools,
@@ -109,6 +110,12 @@ bool asksOtherNotes(String request) {
       RegExp(r'''\b(?:[Mm]y|[Mm]eine[rm]?|[Mm]a|[Mm]i|[Mm]ia) (?:notes?|[Nn]otiz|nota) ["'\u201c\u201e\u00ab]?[A-Z\u00c0-\u00de]''').hasMatch(request) ||
       // ("according to my Biology exercises note")
       RegExp('\\b(?:my|meiner|meine|ma|mi|mia) (?!(?:open|current|whole|own|new|last|first|next|offene\\w*|aktuelle\\w*|ganze\\w*|neue\\w*|letzte\\w*) )(?:\\w+ ){1,4}?note\\b').hasMatch(said);
+}
+
+/// Whether something is to be written into a note that [request] names, not into the open one ("add a line to my note Biology").
+bool writesIntoOther(String request) {
+  if (RegExp(r'\b(?:this|the open|the current|dieser|diese|der offenen|cette|esta|questa) (?:note|notiz|nota)\b').hasMatch(plainWords(request))) return false;
+  return RegExp(r'''(?:^|\s)(?:to|into|in|under|zu|ins?|unter|\u00e0|dans|a|en|nella|alla) (?:the end of |the top of )?(?:my|meine[rnm]?|ma|mi|mia) (?:(?:notes?|[Nn]otiz|nota) ["'\u201c\u201e\u00ab]?[A-Z\u00c0-\u00de]|(?:notes?|notiz|nota) (?:about|on|called|named|\u00fcber|zu|zum|zur|namens|sur|appel\u00e9e|sobre|llamada|su|sull\w*|chiamata)\b|(?!(?:open|current|whole|own|new|last|first|next) )(?:\w+ ){1,4}?note\b)''').hasMatch(request);
 }
 
 /// What [request] asks about that the app knows and the text at hand does not, with the tools that look it up; null when there is
