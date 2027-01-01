@@ -1086,6 +1086,9 @@ class AssistantChat extends ChangeNotifier {
   /// Set once the service has refused tools: the rest of the conversation writes its calls as text.
   bool _textCalls = false;
 
+  /// What reminders.list gave last: a reminder that is moved keeps the day it has there.
+  String _reminders = '';
+
   /// The names the ids have for the model in this conversation.
   final _ids = ShortIds();
 

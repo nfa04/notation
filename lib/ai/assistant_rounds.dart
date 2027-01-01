@@ -1119,9 +1119,8 @@ extension _Rounds on AssistantChat {
       return not(null, '${call.name}: not done. The user did not ask to be rid of this reminder. To move or change it, call reminders.update with its id and the new time (and the day it has, unless another was named).');
     }
     if (tool.name == 'reminders.add' || tool.name == 'reminders.update') {
-      final listed = [for (final s in turn.answer.steps) if (s.tool?.name == 'reminders.list') s.result].join('\n');
       final gone = {for (final s in turn.answer.steps) if (s.tool?.name == 'reminders.remove') '${s.args['id']}', if (tool.name == 'reminders.update') '${call.args['id']}'};
-      final wrong = movedToOtherDay(turn.request, call.args['text'], call.args['at'], listed, gone, DateTime.now());
+      final wrong = movedToOtherDay(turn.request, call.args['text'], call.args['at'], _reminders, gone, DateTime.now());
       if (wrong.isNotEmpty && done.add('other day ${call.args['id'] ?? call.args['text']}')) return not(null, '${call.name}: not done. $wrong');
     }
     if (tool.name == 'tasks.add') {
@@ -1435,6 +1434,7 @@ extension _Rounds on AssistantChat {
       if (!tool.onlyReads) turn.done.removeWhere((k) => turn.tools.any((t) => t.onlyReads && k.startsWith('[${jsonEncode(t.name)},')));
       // (something that needed leave changed something: the lists on screen are to show it)
       if (permission != null && !(turn.readOnly || permission == ExtensionPermission.noteRead || permission == ExtensionPermission.notesReadAll)) onChanged?.call();
+      if (tool.name == 'reminders.list') _reminders = result;
       if (tool.name == 'notes.create') {
         step.madeNote = RegExp(r'\(id (.+)\)\.$').firstMatch(result)?[1];
         final made = step.madeNote;

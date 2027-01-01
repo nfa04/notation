@@ -46,6 +46,8 @@ class _Api extends ExtensionApi {
   @override
   Future<Map<String, Object?>> note() async => {'title': 'Cells', 'text': 'A cell is small.'};
   @override
+  Future<List<Map<String, Object?>>> listReminders() async => [{'id': 'r1', 'text': 'Water the plants', 'at': '2030-01-02T18:00', 'repeat': 'once'}];
+  @override
   Future<void> updateReminder(String id, {String? text, String? at, String? repeat}) async => did.add('move $id $at');
   @override
   Future<void> removeReminder(String id) async => did.add('unremind $id');
@@ -279,6 +281,18 @@ void main() {
     expect(api.did, ['move r1 2030-01-02T20:00']);
     await _allowing(chat, () => chat.ask('Cancel the reminder about the milk.'));
     expect(api.did.last, 'unremind r2');
+  });
+
+  test('a reminder that is moved to another hour keeps its day', () async {
+    final (chat, api, model) = _chat([
+      _c('reminders.list'),
+      _c('reminders.update', {'id': 'r1', 'at': '2030-01-01T20:00'}),
+      _c('reminders.update', {'id': 'r1', 'at': '2030-01-02T20:00'}),
+      const AiToolReply('Moved.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Move the reminder about the plants to 8 pm.'));
+    expect(api.did, ['move r1 2030-01-02T20:00']);
+    expect(model.replies, isEmpty);
   });
 
   test('wanted back right after it was deleted: the model is told which note', () async {
