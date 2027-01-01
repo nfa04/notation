@@ -21,6 +21,7 @@ import '../widgets/bounded_image.dart';
 import '../widgets/save_state_label.dart';
 import '../pdf/open_pdf.dart';
 import '../web/picked_file.dart';
+import '../web/web_files.dart';
 import '../ink/apple_pencil.dart';
 import '../ink/palm.dart';
 import 'dart:async';
@@ -2370,6 +2371,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           }
         });
       }
+      if (kIsWeb) await _holdPictures(); // (a live session and a copy of a picture read them at once)
+      if (!mounted) return false;
       _warnMissingExtensionBrushes();
       if (reload) return true;
       if (widget.collab != null) _bindLive();
@@ -2402,6 +2405,16 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       if (!_looked.isCompleted) _looked.complete();
       return false;
     }
+  }
+
+  void Function()? _releasePictures;
+
+  /// Keeps the note's pictures loaded while it is open (in a browser, files are loaded when they are wanted).
+  Future<void> _holdPictures() async {
+    final release = await holdWebFiles([for (final list in _imagesPerPage.values) for (final m in list) m.path]);
+    if (!mounted) return release();
+    _releasePictures?.call();
+    _releasePictures = release;
   }
 
   /// The tab of this note is shown again after it was out of sight: what came to the note meanwhile is taken (a newer copy from the
@@ -2823,6 +2836,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   void dispose() {
+    _releasePictures?.call();
     _endFastInk(cancel: true);
     _inkCheckTimer?.cancel();
     _pencilSub?.cancel();
