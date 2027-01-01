@@ -159,7 +159,10 @@ class SummaryConfig {
   /// selected is never left out.
   AiPrompt promptFor(String text) {
     final clipped = text.trim().length > maxTextLength ? '${text.trim().substring(0, maxTextLength)}...' : text.trim();
-    var user = instruction.replaceAll('{length}', length.phrase);
+    // (of a few lines "a short paragraph" comes out longer than they are)
+    final words = RegExp(r'\S+').allMatches(clipped).length;
+    final most = words >= 20 && words < 120 ? ' of at most ${words ~/ 2} words' : '';
+    var user = instruction.replaceAll('{length}', '${length.phrase}$most');
     user = user.contains('{text}') ? user.replaceAll('{text}', clipped) : '$user\n\n$clipped';
     return AiPrompt(system: system, user: user);
   }

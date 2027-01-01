@@ -36,11 +36,15 @@ class WikipediaSearch implements WebSearchByLanguage {
   /// the seconds left of that minute; with one ([_agent]) 30 in ten seconds were no trouble. One question can take more than that, so a short wait is waited for; a long one is said.
   static const _retries = 2, _longestWait = Duration(seconds: 20);
 
+  static final _busy = RegExp(r'"code"\s*:\s*"(?:cirrussearch-too-busy-error|ratelimited|maxlag|readonly)"');
+
   Future<WebReply> _patiently(Uri url, AiCancel? cancel) async {
     for (var attempt = 0;; attempt++) {
       final reply = await _get(url, headers: {..._agent, 'Accept': 'application/json'}, maxBytes: maxWebBytes, cancel: cancel);
-      if (reply.status != 429) return reply;
-      final wait = reply.retryAfter ?? const Duration(seconds: 5);
+      // (its search says that it is busy with the status of a good answer, seen 2027-01-01 one time in ten; a moment later it answers)
+      final busy = reply.status == 200 && reply.text.length < 2000 && _busy.hasMatch(reply.text);
+      if (reply.status != 429 && !busy) return reply;
+      final wait = reply.retryAfter ?? Duration(seconds: busy ? 1 + attempt * 3 : 5);
       if (attempt >= _retries || wait > _longestWait) throw StateError(tr('Wikipedia was asked too often. Try again in a minute.'));
       // (a second more: the wait is given in whole seconds)
       for (var left = wait.inSeconds + 1; left > 0; left--) {

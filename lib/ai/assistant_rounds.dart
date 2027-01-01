@@ -1069,6 +1069,12 @@ extension _Rounds on AssistantChat {
       final wrong = wrongWeekday(turn.request, call.args['at'] ?? call.args['due'] ?? call.args['start'], DateTime.now());
       if (wrong.isNotEmpty && done.add('weekday ${call.args['title'] ?? call.args['text']}')) return not(null, '${call.name}: not done. $wrong');
     }
+    if (tool.name == 'reminders.add') {
+      final listed = [for (final s in turn.answer.steps) if (s.tool?.name == 'reminders.list') s.result].join('\n');
+      final gone = {for (final s in turn.answer.steps) if (s.tool?.name == 'reminders.remove') '${s.args['id']}'};
+      final wrong = movedToOtherDay(turn.request, call.args['text'], call.args['at'], listed, gone, DateTime.now());
+      if (wrong.isNotEmpty && done.add('other day ${call.args['text']}')) return not(null, '${call.name}: not done. $wrong');
+    }
     if (tool.name == 'tasks.add') {
       // (the task that is to be ticked off is not there: adding one to tick that off is not what was meant)
       if (aboutTaskThere(turn.request) && done.add('no such task')) {

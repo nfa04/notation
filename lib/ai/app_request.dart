@@ -168,6 +168,17 @@ String daysAhead(String request, DateTime now) {
   return 'The next days: ${[for (final (i, d) in days.indexed) '${names[d.weekday - 1]} ${_isoDay(d)}${const {0: ' (tomorrow)', 1: ' (the day after tomorrow)', 6: ' (in a week)'}[i] ?? ''}'].join(', ')}.';
 }
 
+/// What is wrong with a reminder for [text] at [at] that stands for one that was there, when [request] names no day: only the time was to
+/// be another. [listed] is what reminders.list gave, [removed] the ids of those taken away. Empty when nothing is.
+String movedToOtherDay(String request, Object? text, Object? at, String listed, Set<String> removed, DateTime now) {
+  if (at is! String || at.length < 10 || mayMeanToday(request) || daysAhead(request, now).isNotEmpty) return '';
+  for (final m in RegExp(r'^- id (\S+): "(.*)" at (\d{4}-\d{2}-\d{2})', multiLine: true).allMatches(listed)) {
+    if (!removed.contains(m[1]) && m[2]!.trim().toLowerCase() != '${text ?? ''}'.trim().toLowerCase()) continue;
+    return at.startsWith(m[3]!) ? '' : 'That reminder was for ${m[3]}, and the user named no other day: only the time changes.';
+  }
+  return '';
+}
+
 /// What is wrong with [at] (a day or a time a tool is given) when [request] names one day of the week and no other day, and this is
 /// another one; empty when nothing is.
 String wrongWeekday(String request, Object? at, DateTime now) {

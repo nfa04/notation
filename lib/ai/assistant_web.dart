@@ -217,7 +217,8 @@ extension _Web on AssistantChat {
           turn
             ..refused = true
             ..endFree();
-          return AiTexts.webSaidNo.fill();
+          // (the person gave up on a search that did not work: that is not a search they did not want)
+          return problem != null ? AiTexts.webFailed.fill() : nothing ? AiTexts.webNothing.fill() : AiTexts.webSaidNo.fill();
         }
         sent = said.words;
         if (said.freely) {

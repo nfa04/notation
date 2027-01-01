@@ -141,6 +141,11 @@ void main() {
       expect(SummaryConfig.defaults.copyWith(length: SummaryLength.brief).promptFor('x y z').user, contains('one or two sentences'));
     });
 
+    test('of a few lines it is to be half as long as they are', () {
+      expect(SummaryConfig.defaults.promptFor('word ' * 50).user, startsWith('Summarize the following text in a short paragraph of at most 25 words.'));
+      expect(SummaryConfig.defaults.promptFor('word ' * 200).user, startsWith('Summarize the following text in a short paragraph.\n'));
+    });
+
     test('a request of the person\'s own, with the text where they put it', () {
       const c = SummaryConfig(system: 'Be terse.', instruction: 'Text: «{text}» -> {length}');
       final p = c.promptFor('abc def ghi');

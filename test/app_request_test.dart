@@ -155,4 +155,16 @@ void main() {
       expect(asksOtherWay(q), isFalse, reason: q);
     }
   });
+
+  test('a reminder that is moved to another time stays on its day', () {
+    final now = DateTime(2027, 1, 1, 15);
+    const listed = '- id r1: "Water the plants" at 2027-01-02T18:00';
+    expect(movedToOtherDay('Move the reminder about the plants to 8 pm.', 'Water the plants', '2027-01-01T20:00', listed, const {}, now), contains('2027-01-02'));
+    expect(movedToOtherDay('Move the reminder about the plants to 8 pm.', 'Plants', '2027-01-01T20:00', listed, const {'r1'}, now), contains('2027-01-02'));
+    expect(movedToOtherDay('Move the reminder about the plants to 8 pm.', 'Water the plants', '2027-01-02T20:00', listed, const {}, now), isEmpty);
+    for (final q in const ['Move the plants reminder to today at 8 pm.', 'Move it to Monday at 8.', 'Put it on the day after tomorrow.', 'Move it to 5 March.']) {
+      expect(movedToOtherDay(q, 'Water the plants', '2027-03-05T20:00', listed, const {}, now), isEmpty, reason: q);
+    }
+    expect(movedToOtherDay('Remind me at 8 pm to call Anna.', 'Call Anna', '2027-01-01T20:00', listed, const {}, now), isEmpty);
+  });
 }

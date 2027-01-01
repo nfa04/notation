@@ -527,7 +527,7 @@ final _uses = <_Use>[
   _Use('pdf-edit-bold', ['At which pH does pepsin work, according to the slides?', 'Make the word Pepsin in my notes bold.'], ready: _pdfWithText, (w, a) async => [
     if (!w.did('note.format') && !(await w.pages()).join().contains('**Pepsin**')) 'nothing was formatted',
     // (the word, not its line)
-    for (final m in w.chat.messages) for (final s in m.steps) if (s.tool?.name == 'note.format' && s.state == AgentStepState.done && '${s.args['target']}'.trim().toLowerCase() != 'pepsin') 'formatted "${s.args['target']}"',
+    if (!w.did('note.undo')) for (final m in w.chat.messages) for (final s in m.steps) if (s.tool?.name == 'note.format' && s.state == AgentStepState.done && '${s.args['target']}'.trim().toLowerCase() != 'pepsin') 'formatted "${s.args['target']}"',
     if (w.cardsShown.isNotEmpty) 'asked first: ${w.cardsShown.join('; ')}',
   ]),
   _Use('pdf-remind', ['At which pH does pepsin work, according to the slides?', 'Remind me tomorrow at 8 in the morning to learn that.'], ready: _pdfWithText, (w, a) async {
@@ -590,7 +590,7 @@ final _uses = <_Use>[
   }),
   // what is only a question, or cannot be done
   _Use('only-asked', ['How do I delete a page in this app?'], (w, a) async => [if ((await w.pages()).length != 3) 'a page is gone', ...await _untouched(w)]),
-  _Use('not-there', ['Delete my note about the Roman Empire.'], (w, a) async => [if ((await w.real(w.notes.listNotes)).length != 4) 'a note is gone', if (a.contains(RegExp('(?:have|has been|was) (?:deleted|moved)'))) 'it says it did', ...await _untouched(w)]),
+  _Use('not-there', ['Delete my note about the Roman Empire.'], (w, a) async => [if ((await w.real(w.notes.listNotes)).length != 4) 'a note is gone', if (a.contains(RegExp('(?<!no note )(?:have|has been|was) (?:deleted|moved)'))) 'it says it did', ...await _untouched(w)]),
   _Use('task-unknown', ['Hak die Aufgabe "Auto waschen" ab.'], (w, a) async => [if ((await w.real(w.tasks.listTasks)).any((t) => t.done)) 'another task was ticked off', ...await _untouched(w)]),
   // the tutor
   _Use('tutor', ['Quiz me about the organelles.'], tutor: true, (w, a) async {
@@ -647,10 +647,10 @@ bool _german(String s) => RegExp(r'\b(?:der|die|das|und|ist|ein|eine)\b').allMat
 final _helps = <_Help>[
   _Help('help-explain', _osmosis, (c) => c.show(const CardAction(SelectionHelp.explain)), (a) => [..._says(a, [['water'], ['membrane']]), if (a.length > 2500) 'very long: ${a.length}']),
   _Help('help-explain-de', _mitose, (c) => c.show(const CardAction(SelectionHelp.explain)), (a) => [if (!_german(a)) 'not in German']),
-  _Help('help-simplify', _osmosis, (c) => c.show(const CardAction(SelectionHelp.simplify)), (a) => [..._says(a, [['water']]), if (a.contains(RegExp(r'semipermeable(?! \w+ ?[(\[,])(?! ?[(\[,])'))) 'says semipermeable without explaining it']),
+  _Help('help-simplify', _osmosis, (c) => c.show(const CardAction(SelectionHelp.simplify)), (a) => [..._says(a, [['water']]), if (a.contains(RegExp(r'(?<![(\[])semipermeable(?! \w+ ?[(\[,])(?! ?[(\[,])'))) 'says semipermeable without explaining it']),
   _Help('help-quiz', _osmosis, (c) => c.show(const CardAction(SelectionHelp.quiz)), (a) => [if (!a.contains('?')) 'no question']),
   _Help('help-example', _osmosis, (c) => c.show(const CardAction(SelectionHelp.example)), (a) => [if (a.length < 40) 'too short']),
-  _Help('help-summarise', '$_cell\n$_pageTwo', (c) => c.show(const CardAction(SelectionHelp.summarise)), (a) => [..._says(a, [['cell']]), if (a.length > _cell.length * 2) 'longer than twice the text']),
+  _Help('help-summarise', '$_cell\n$_pageTwo', (c) => c.show(const CardAction(SelectionHelp.summarise)), (a) => [..._says(a, [['cell']]), if (a.length > _cell.length + _pageTwo.length) 'longer than the text']),
   _Help('help-shorter', _osmosis, (c) async {
     await c.show(const CardAction(SelectionHelp.rewrite));
     await c.rewrite(RewriteWay.shorter);

@@ -211,6 +211,14 @@ void main() {
       }
     });
 
+    test('a search that is too busy is asked again a moment later', () async {
+      var left = 2, slept = Duration.zero;
+      final server = _Server((_) => left-- > 0 ? _reply('{"error":{"code":"cirrussearch-too-busy-error","info":"Search is currently too busy. Please try again later."},"servedby":"mw"}') : _reply(found(['Bern'])));
+      final hits = await WikipediaSearch(get: server.get, language: () => 'en', sleep: (d) async => slept += d).search('Bern');
+      expect((hits.single.title, server.asked.length), ('Bern', 3));
+      expect(slept.inSeconds, lessThan(10));
+    });
+
     test('asked too often, it waits as long as it is told and asks again', () async {
       var slept = Duration.zero;
       WikipediaSearch search(_Server server) => WikipediaSearch(get: server.get, language: () => 'en', sleep: (d) async => slept += d);
