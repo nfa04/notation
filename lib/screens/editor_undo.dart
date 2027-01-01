@@ -53,6 +53,17 @@ extension _EditorUndo on _FixedPageNoteEditorState {
     _noteSession.commitErase(removed, pieces);
   }
 
+  /// Takes [moved] from page [from] of [pages] to page [to]: to the end, or to the places they have in [order].
+  void _moveAmong<T>(Map<int, List<T>> pages, List<T> moved, int from, int to, List<T>? order) {
+    pages[from]?.removeWhere(moved.contains);
+    final list = pages.putIfAbsent(to, () => []);
+    if (order == null) return list.addAll(moved);
+    int at(T item) => order.indexOf(item);
+    for (final item in [...moved]..sort((a, b) => at(a).compareTo(at(b)))) {
+      list.insert(at(item) < 0 ? list.length : math.min(at(item), list.length), item);
+    }
+  }
+
   void _commitStrokeMove() {
     final start = _strokeDragStart;
     _strokeDragStart = null;
@@ -85,14 +96,12 @@ extension _EditorUndo on _FixedPageNoteEditorState {
       for (var i = 0; i < start.images.length; i++) {
         start.images[i].position = imageAt[i];
       }
-      if (from != to) {
-        _strokesPerPage[from]?.removeWhere(start.strokes.contains);
-        _strokesPerPage.putIfAbsent(to, () => []).addAll(start.strokes);
-        _textBoxesPerPage[from]?.removeWhere(start.boxes.contains);
-        _textBoxesPerPage.putIfAbsent(to, () => []).addAll(start.boxes);
-        _imagesPerPage[from]?.removeWhere(start.images.contains);
-        _imagesPerPage.putIfAbsent(to, () => []).addAll(start.images);
-      }
+      // (back where it was, each thing takes its old place among the others again, or it would lie on top of them)
+      final back = to == start.page;
+      if (from == to && !back) return;
+      _moveAmong(_strokesPerPage, start.strokes, from, to, back ? start.strokeOrder : null);
+      _moveAmong(_textBoxesPerPage, start.boxes, from, to, back ? start.boxOrder : null);
+      _moveAmong(_imagesPerPage, start.images, from, to, back ? start.imageOrder : null);
     }
 
     _undoStack.push(UndoStep(

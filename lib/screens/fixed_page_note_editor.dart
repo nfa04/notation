@@ -3034,6 +3034,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     List<ImageItem> images,
     List<Offset> imageAt,
     int page,
+    // (everything of that page in its order: what was on top of what)
+    List<DrawingStroke> strokeOrder,
+    List<TextBoxWidgetModel> boxOrder,
+    List<ImageItem> imageOrder,
   })? _strokeDragStart;
 
 
