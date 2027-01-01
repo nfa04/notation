@@ -54,6 +54,12 @@ class DatabaseCleanup {
       if (!await due(db)) return CleanupResult.notDue;
       await markDue(db); // (it stays due when the lock that made it so is gone by the next try)
       final path = db.path;
+      // (the copy of a damaged file, see `AppDatabase.repairSearchIndex`, cannot be rewritten: it goes)
+      if (!kIsWeb && path != inMemoryDatabasePath) {
+        for (final f in ['$path.damaged', '$path.damaged-wal', '$path.damaged-shm']) {
+          if (await File(f).exists()) await File(f).delete();
+        }
+      }
       final copy = !kIsWeb && path != inMemoryDatabasePath ? File('$path.before-upgrade') : null;
       final hasCopy = copy != null && await copy.exists();
       var size = await _size(db);

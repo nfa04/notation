@@ -83,11 +83,12 @@ class AppDatabase {
         final db = await factory.openDatabase(dbPath, options: options);
         databaseFactory = factory;
         if (!kIsWeb && path != inMemoryDatabasePath) {
+          await _dropOldDamagedCopy(dbPath);
           final last = await _lastCheck(dbPath);
           if (uncleanExit || upgraded || last == _checkFailed) {
             final rows = await db.rawQuery('PRAGMA quick_check(1)');
             final verdict = rows.isEmpty ? null : rows.first.values.first?.toString();
-            if (verdict != 'ok') {
+            if (verdict != 'ok' && !await repairSearchIndex(db, dbPath)) {
               debugPrint('The database failed quick_check(1) ($dbPath): $rows');
               await db.close().catchError((Object _) {});
               await _noteCheck(dbPath, _checkFailed);
@@ -110,6 +111,60 @@ class AppDatabase {
       }
     }
     throw failure!;
+  }
+
+  /// What `quick_check` says when the full-text index does not fit the text it was made from, and nothing is said of the file itself.
+  static const _indexDamage = 'malformed inverted index for FTS5 table main.note_fts';
+
+  /// The one damage that is repaired: every finding of a check of the whole database is [_indexDamage], so every table passed and only
+  /// the search index, which is made again from the notes, is wrong. The file is first copied to `<name>.damaged`. In one transaction
+  /// the index is emptied, marked to be filled again (see `NoteTextRepository.ensureFtsPopulated`) and the whole database checked
+  /// once more; unless that check says `ok`, nothing is changed. False: not repaired, and the caller does what it does for any damage.
+  @visibleForTesting
+  static Future<bool> repairSearchIndex(Database db, String dbPath) async {
+    try {
+      final found = await db.rawQuery('PRAGMA quick_check(100)');
+      if (found.isEmpty || !found.every((r) => r.values.first == _indexDamage)) return false;
+      final copy = '$dbPath.damaged';
+      await File(dbPath).copy(copy);
+      final wal = File('$dbPath-wal');
+      if (await wal.exists()) {
+        await wal.copy('$copy-wal');
+      } else if (await File('$copy-wal').exists()) {
+        await File('$copy-wal').delete();
+      }
+      await scrubLockedCopy(copy); // (no plain content of a locked note in it)
+      if (!await File(copy).exists()) return false;
+      await File(copy).setLastModified(DateTime.now());
+      await db.transaction((txn) async {
+        // (the first makes the index readable again, the second leaves no word of what is deleted in it)
+        await txn.execute("INSERT INTO note_fts(note_fts) VALUES('rebuild')");
+        await txn.delete('note_fts');
+        await txn.execute("INSERT INTO note_fts(note_fts) VALUES('rebuild')");
+        await txn.delete('note_search_rows');
+        await txn.insert('settings', {'key': 'fts_indexed', 'value': '0'}, conflictAlgorithm: ConflictAlgorithm.replace);
+        final after = await txn.rawQuery('PRAGMA quick_check(1)');
+        if (after.isEmpty || after.first.values.first != 'ok') throw StateError('the database is still damaged: $after');
+      });
+      debugPrint('The search index was damaged and is made again. The file as it was: $copy');
+      return true;
+    } catch (e) {
+      debugPrint('The search index could not be repaired: $e');
+      return false;
+    }
+  }
+
+  /// The copy [repairSearchIndex] made is kept as long as the one from before an upgrade.
+  static Future<void> _dropOldDamagedCopy(String dbPath) async {
+    try {
+      final copy = File('$dbPath.damaged');
+      if (!await copy.exists() || DateTime.now().difference(await copy.lastModified()) < upgradeCopyKept) return;
+      for (final f in [copy, File('$dbPath.damaged-wal'), File('$dbPath.damaged-shm')]) {
+        if (await f.exists()) await f.delete();
+      }
+    } on FileSystemException catch (e) {
+      debugPrint('The copy of the damaged database could not be removed: $e');
+    }
   }
 
   /// Set when the check after the start found the database damaged (see `DatabaseBanner`); false again once the person dismissed the note.

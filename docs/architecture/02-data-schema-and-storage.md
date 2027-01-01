@@ -574,6 +574,15 @@ The notes that were there before the index are read once, before the first searc
 - A note locked or trashed meanwhile is not indexed: each note is read again inside the transaction that writes it.
 - The search does not wait (`searchFts(wait: false)`). While `indexing` is not null the search page says how far it is, takes titles from the list of notes, and reads the text itself when the index finds nothing.
 
+### A damaged search index
+When the check before opening fails, one case is repaired instead of refused (`AppDatabase.repairSearchIndex`): a check of the whole database finds nothing but `malformed inverted index for FTS5 table main.note_fts`. Every table has then passed, and only the index, which is made again from the notes, is wrong.
+
+1. The file is copied to `notes.db.damaged` (cleaned of open locked notes like the copy before an upgrade). It is removed after a week, or by the next `DatabaseCleanup`.
+2. In one transaction the index and `note_search_rows` are emptied, `fts_indexed` is reset, and the whole database is checked again. Unless that says `ok`, the transaction is rolled back.
+3. The index is filled again at the first search.
+
+Anything else, damaged pages of the index included, is refused as before. Damage is not neatly inside one table, so no table is dropped and recreated.
+
 ### Triggers
 - **HLC Triggers (`_createHlcTriggers`):**
   1. `notes_hlc_new` (`AFTER INSERT ON notes WHEN NEW.hlc IS NULL`): `hlc = NEW.updated_at * 2048`.
