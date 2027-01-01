@@ -192,6 +192,15 @@ sequenceDiagram
   - **`MarkdownMirror` (`markdown_mirror.dart`):** One-way folder mirror tracked by `.notation-mirror.json` (`version: 1`, `{path, hash, updated, attachments}`). Attachments live under `attachments/<safe-note-id>/`; never touches untracked files; removes deleted/locked/trashed notes; guards paths against traversal; checkpoints every 25 notes atomically.
   - **Library backup & Anki:** `library_backup.dart`/`backup_seal.dart` (see [02-data-schema-and-storage.md](02-data-schema-and-storage.md)) and `anki_export.dart`/`anki_import.dart` (see [08-knowledge-graph-study-mastery.md](08-knowledge-graph-study-mastery.md)).
 
+### Files handed to another app (`lib/export/shared_files.dart`)
+What "Send to another app", the print preview and the crash report write is put under `shared_out/` in the app's cache, one folder for each note (`SharedFiles.file`).
+
+- After the share sheet on a phone is done, the file is removed (`SharedFiles.shared`). On Android the receiving app reads the copy of `share_plus`.
+- At each start, files older than an hour go (`sweep`), which covers desktop, where nothing tells that the file was read.
+- When a locked note is put away, its folder is emptied, and on Android the plugin's copies with it (`forgetNote`).
+
+Nothing outside `shared_out/` and `share_plus/` is deleted.
+
 ---
 
 ## 4. Import Pipeline (`lib/import/`, `lib/markdown/`)

@@ -13,6 +13,7 @@ import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
 import '../data/settings_repository.dart';
 import '../data/task_repository.dart';
+import '../export/shared_files.dart';
 import '../history/note_history.dart';
 import '../l10n/dates.dart';
 import '../l10n/language.dart';
@@ -84,7 +85,9 @@ Future<BootstrapStorage> openStorageAndCoreSettings({required void Function(Stri
     await history.forgetNote(id, wipe: true);
     await audio.removeAllFor(id, wipe: true);
     await NotePreviews.forget(id, supportDirectory: noteFiles.supportDirectory);
+    await SharedFiles.forgetNote(id);
   });
+  unawaited(SharedFiles.sweep());
   unawaited(applyRefreshRate(settings.get)); // (on Android: the fast rate of the screen, if it was asked for)
   // First wave: what has to be there before anything is made or drawn. The language first (what the services say while they load is in
   // it), the first weekday, the model runtime's settings, and the notes that were open when the app stopped have their content taken

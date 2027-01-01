@@ -1152,7 +1152,7 @@ class EditorMediaCoordinator {
       );
       if (!host.mounted || !context.mounted) return;
       host.setLoadingPdf(false);
-      await PrintPreview.show(context, pdf: bytes, title: host.titleController.text.trim(), onSave: () => unawaited(_saveDocumentFile(bytes, 'pdf')));
+      await PrintPreview.show(context, noteId: host.noteId, pdf: bytes, title: host.titleController.text.trim(), onSave: () => unawaited(_saveDocumentFile(bytes, 'pdf')));
     } catch (e) {
       if (host.mounted && context.mounted) {
         host.setLoadingPdf(false);
