@@ -27,6 +27,9 @@ import '../spelling/spell_service.dart';
 class DocumentSheet extends StatefulWidget {
   final RichInlineTextController controller;
   final bool editing;
+
+  /// Whether the keyboard may learn from what is typed (not for a locked note).
+  final bool keyboardLearns;
   final double width;
   final double minHeight;
   final PageBackground background;
@@ -86,6 +89,7 @@ class DocumentSheet extends StatefulWidget {
     super.key,
     required this.controller,
     this.editing = true,
+    this.keyboardLearns = true,
     required this.width,
     required this.minHeight,
     this.background = PageBackground.blank,
@@ -372,6 +376,7 @@ class _DocumentSheetState extends State<DocumentSheet> {
               wordRect: (range) => _blocksKey.currentState?.screenRectOf(range),
               child: BlockEditor(
                 key: _blocksKey,
+                keyboardLearns: widget.keyboardLearns,
                 controller: live,
                 focusNode: _focus,
                 style: documentTextStyle(DocumentSheet.fontSize),

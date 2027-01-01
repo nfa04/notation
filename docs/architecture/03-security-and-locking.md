@@ -104,6 +104,12 @@ Tables purged for `note_id`: `strokes`, `text_boxes`, `highlights`, `images`, `p
 
 ---
 
+### While an open locked note is on screen
+- `ScreenPrivacy` (`lib/lock/screen_privacy.dart`, channel `notation/privacy`), set by `MainShellNavigation`: on Android 13+ `Activity.setRecentsScreenshotEnabled(false)`, on iOS a cover over the window while the app is not in front. `FLAG_SECURE` is not used, as it would also stop the person's own screenshots.
+- The fields of the note set `enableIMEPersonalizedLearning` to false (Android; iOS has no such setting): title, written document, text boxes, comments, find and replace, corrections of readings, PDF text editing.
+
+---
+
 ## 4. `OpenNotesCopy` — Backup Isolation (`lib/data/open_notes_copy.dart`)
 
 When a locked note is open in the editor, its plaintext lives transiently in SQLite. The whole-library backup (`lib/export/library_backup.dart`, the one user of this class) writes its tables from inside `OpenNotesCopy.use(...)`.

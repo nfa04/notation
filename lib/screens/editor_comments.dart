@@ -120,6 +120,7 @@ extension _EditorComments on _FixedPageNoteEditorState {
                   if (name != null) Text.verbatim(name, key: ValueKey('comment-author-${box.id}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: _commentMeta(bold: true)),
                   TextField(
                     key: ValueKey('comment-text-${box.id}'),
+                    enableIMEPersonalizedLearning: _keyboardLearns,
                     controller: box.controller,
                     focusNode: box.focusNode,
                     maxLines: null,
@@ -174,6 +175,7 @@ extension _EditorComments on _FixedPageNoteEditorState {
       Expanded(
         child: TextField(
           key: ValueKey('comment-reply-field-${box.id}'),
+          enableIMEPersonalizedLearning: _keyboardLearns,
           controller: _replyController,
           autofocus: true,
           minLines: 1,

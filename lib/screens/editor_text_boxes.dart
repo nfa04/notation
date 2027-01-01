@@ -413,6 +413,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                     const SingleActivator(LogicalKeyboardKey.escape): () => box.focusNode.unfocus(),
                   },
                   child: TextField(
+                  enableIMEPersonalizedLearning: _keyboardLearns,
                   controller: text,
                   // (a frame of a chain is undone by the note's own undo, which knows the whole text)
                   undoController: chained ? null : box.undoHistory,

@@ -20,6 +20,8 @@ Deleting the app deletes the data in its folder, except on systems that keep an 
 
 **ONNX Runtime on Windows.** The on-device models run with Microsoft's ONNX Runtime. In versions up to and including 0.2.2, its Windows version writes technical events about its own use (not your notes) to the diagnostics system of Windows, and Windows may send them to Microsoft depending on your diagnostics settings ([Microsoft's description](https://github.com/microsoft/onnxruntime/blob/v1.28.0/docs/Privacy.md)). Later versions of the app switch these events off.
 
+**A locked note on screen.** While an open locked note is shown, Android 13 and later takes no picture of the app for the list of recent apps, iOS covers the window when you switch away, and on Android the keyboard is asked not to learn from what you type in the note. Your own screenshots work as usual. Older Android versions show the app in the list of recent apps as it is.
+
 ## The website and the web version
 
 The website and the web version of the app (under `/live/`) are hosted by **lima-city** (TrafficPlex GmbH, https://www.lima-city.de), a web host in Germany, and delivered through **Cloudflare's** content delivery network. Both act **on the author's behalf** under data processing agreements (Art. 28 GDPR). When you open a page, your browser's request passes through Cloudflare to lima-city. Both receive what any web server receives: your IP address, the address of the page, the time, and what your browser says about itself (its user agent).

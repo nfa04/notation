@@ -7,7 +7,6 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:notation_content/data/ink_look.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../ai/origin.dart';
@@ -31,6 +30,7 @@ import '../../export/note_pictures.dart' show oraPage, picturePage, svgPage;
 import '../../export/note_publisher.dart' show NotePublisher;
 import '../../export/pdf_ink_text.dart';
 import '../../export/pdf_page_cut.dart';
+import '../../export/shared_files.dart';
 import '../../extensions/extension_doors.dart' show ExtensionExporter;
 import '../../extensions/extension_service.dart';
 import '../../features/feature.dart';
@@ -954,13 +954,14 @@ class EditorExportCoordinator {
   Future<void> sendToApp() async {
     final messenger = ScaffoldMessenger.of(host.context);
     try {
-      final dir = await getTemporaryDirectory();
       final name = safeFileName(host.title);
       final pdf = host.featureOn(Feature.pdf) && !host.infinite;
-      final path = '${dir.path}/$name.${pdf ? 'pdf' : 'md'}';
+      final file = await SharedFiles.file('$name.${pdf ? 'pdf' : 'md'}', noteId: host.noteId);
+      final path = file.path;
       final problem = pdf ? await exportPdfTo(path) : await exportMarkdownTo(path);
       if (problem != null) throw problem;
-      await SharePlus.instance.share(ShareParams(files: [XFile(path)], subject: host.title));
+      final result = await SharePlus.instance.share(ShareParams(files: [XFile(path)], subject: host.title));
+      await SharedFiles.shared(file, result.status);
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not export the document: {error}', {'error': userMessage(e)}))));
     }

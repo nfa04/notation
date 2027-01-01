@@ -468,6 +468,7 @@ extension _PdfEdit on _FixedPageNoteEditorState {
         child: DecoratedBox(
           decoration: BoxDecoration(color: Colors.white, border: Border.all(color: color.withValues(alpha: 0.6), width: 1)),
           child: TextField(
+            enableIMEPersonalizedLearning: _keyboardLearns,
             controller: controller,
             focusNode: focus,
             style: style,

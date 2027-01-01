@@ -528,6 +528,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
       onKeyEvent: escape,
       child: TextField(
         key: const ValueKey('find-field'),
+        enableIMEPersonalizedLearning: _keyboardLearns,
         controller: _findField,
         focusNode: _findFocus,
         autofocus: true,
@@ -556,6 +557,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
       onKeyEvent: escape,
       child: TextField(
         key: const ValueKey('replace-field'),
+        enableIMEPersonalizedLearning: _keyboardLearns,
         controller: _replaceField,
         focusNode: _replaceFocus,
         decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), hintText: tr('Replace with')),
@@ -656,6 +658,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
             onKeyEvent: escape,
             child: TextField(
               key: const ValueKey('find-field'),
+              enableIMEPersonalizedLearning: _keyboardLearns,
               controller: _findField,
               focusNode: _findFocus,
               autofocus: true,
@@ -717,6 +720,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
                 onKeyEvent: escape,
                 child: TextField(
                   key: const ValueKey('replace-field'),
+                  enableIMEPersonalizedLearning: _keyboardLearns,
                   controller: _replaceField,
                   focusNode: _replaceFocus,
                   decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), hintText: tr('Replace with')),
