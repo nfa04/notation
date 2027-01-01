@@ -224,6 +224,8 @@ void main() {
     await exams.save(exam.copyWith(startedAt: now));
     expect(await makers.undo(made), isFalse);
     expect(await exams.load(made.id!), isNotNull);
+    // (an exam that was started stays so, see DocumentShape.writeOnce: here as if it never was)
+    await exams.settings.remove('${MockExamRepository.keyPrefix}${exam.id}');
     await exams.save(exam);
     expect(await makers.undo(made), isTrue);
     expect(await cards.all(), isEmpty);
