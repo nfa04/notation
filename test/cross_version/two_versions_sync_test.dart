@@ -437,7 +437,10 @@ void main() {
         await settle('two notebooks of three pages');
         Future<Map<int, int>> pages(String id) async =>
             {for (final e in (await d.repo.loadNote(id))!.strokes.entries) for (final s in e.value) s.points.length: e.key};
-        Future<void> putPageIn(String id) => change(id, (x) => x.strokes = {0: x.strokes[0], 2: x.strokes[1], 3: x.strokes[2]});
+        Future<void> putPageIn(String id) => change(id, (x) {
+              x.strokes[3] = x.strokes[2];
+              x.strokes[2] = x.strokes.remove(1);
+            });
         Future<void> writeOnLast(String id) => change(id, (x) => x.strokes[2].add(line(24)));
         // first changes: the old side writes in the first notebook, the new side puts a page into the second; then the other way round
         await (_isNew ? putPageIn(ids[1]) : writeOnLast(ids[0]));
