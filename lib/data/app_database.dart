@@ -159,9 +159,7 @@ class AppDatabase {
     try {
       final copy = File('$dbPath.damaged');
       if (!await copy.exists() || DateTime.now().difference(await copy.lastModified()) < upgradeCopyKept) return;
-      for (final f in [copy, File('$dbPath.damaged-wal'), File('$dbPath.damaged-shm')]) {
-        if (await f.exists()) await f.delete();
-      }
+      await LockRepository.dropDamagedCopy(dbPath);
     } on FileSystemException catch (e) {
       debugPrint('The copy of the damaged database could not be removed: $e');
     }

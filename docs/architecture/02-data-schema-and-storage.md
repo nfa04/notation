@@ -577,7 +577,7 @@ The notes that were there before the index are read once, before the first searc
 ### A damaged search index
 When the check before opening fails, one case is repaired instead of refused (`AppDatabase.repairSearchIndex`): a check of the whole database finds nothing but `malformed inverted index for FTS5 table main.note_fts`. Every table has then passed, and only the index, which is made again from the notes, is wrong.
 
-1. The file is copied to `notes.db.damaged` (cleaned of open locked notes like the copy before an upgrade). It is removed after a week, or by the next `DatabaseCleanup`.
+1. The file is copied to `notes.db.damaged` (cleaned of open locked notes like the copy before an upgrade). It is removed after a week, or as soon as a note is locked for the first time (`LockRepository.dropDamagedCopy`).
 2. In one transaction the index and `note_search_rows` are emptied, `fts_indexed` is reset, and the whole database is checked again. Unless that says `ok`, the transaction is rolled back.
 3. The index is filled again at the first search.
 

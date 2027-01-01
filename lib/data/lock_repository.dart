@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'concept_repository.dart';
 import 'note_ai_repository.dart';
 import 'note_pdfs.dart';
@@ -177,6 +178,15 @@ class LockRepository {
     }
   }
 
+  /// Removes the copy of a damaged database (see `AppDatabase.repairSearchIndex`). It holds the notes as they were, so it goes when a
+  /// note is locked for the first time; it cannot be purged like the database.
+  static Future<void> dropDamagedCopy(String dbPath) async {
+    if (kIsWeb || dbPath == inMemoryDatabasePath) return;
+    for (final f in ['$dbPath.damaged', '$dbPath.damaged-wal', '$dbPath.damaged-shm']) {
+      await wipeFile(f);
+    }
+  }
+
   /// Keeps the lock of a note (and its mode, which the lists look at).
   Future<void> putLock(String id, LockRow lock) {
     if (_blobs == null) return _writeLock(id, lock, {'data': lock.data, 'data_sha': null}).then((_) => _lockChanged(id));
@@ -200,6 +210,8 @@ class LockRepository {
   Future<void> finishCheckpoint() => ScrubCheckpoint.finishPending(_db);
 
   Future<void> _writeLock(String id, LockRow lock, Map<String, Object?> blob) async {
+    // (before the lock is written, so that a stop in between leaves no copy with the note in it)
+    if (lock.mode != 0 && !await NoteTextRepository.lockedBefore(_db, id)) await dropDamagedCopy(_db.path);
     await _db.transaction((txn) async {
       final wasLocked = await NoteTextRepository.lockedBefore(txn, id); // (asked before the lock is written below)
       await txn.insert(

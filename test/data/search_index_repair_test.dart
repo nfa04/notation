@@ -1,8 +1,10 @@
 // A damaged search index is made again; damage anywhere else refuses to open, as it did.
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/lock_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -57,6 +59,23 @@ void main() {
       expect(await check(db), 'ok');
     });
   }
+
+  test('locking a note for the first time removes the copy', () async {
+    await library([harms.values.first]);
+    final db = await AppDatabase.open(path: path, uncleanExit: true);
+    addTearDown(db.close);
+    expect(await File('$path.damaged').exists(), isTrue);
+    final notes = NoteRepository(db);
+    final id = (await db.query('notes', columns: ['id'], limit: 1)).single['id'] as String;
+    await notes.locks.putLock(id, LockRow(mode: 1, salt: Uint8List(16), iterations: 1000, open: true));
+    for (final f in ['$path.damaged', '$path.damaged-wal', '$path.damaged-shm']) {
+      expect(await File(f).exists(), isFalse, reason: f);
+    }
+    // (sealing it again is no first lock: a copy made since is of a database that already has it locked)
+    await File('$path.damaged').writeAsString('later');
+    await notes.locks.putLock(id, LockRow(mode: 1, salt: Uint8List(16), iterations: 1000, open: false));
+    expect(await File('$path.damaged').exists(), isTrue);
+  });
 
   test('with anything else wrong besides, nothing is changed and the database is refused', () async {
     // (a row that breaks a CHECK of its table)
