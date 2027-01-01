@@ -85,6 +85,7 @@ import '../extensions/extension_manifest.dart' show ExtensionPermission;
 import '../automations/note_sorter.dart';
 import '../templates/templates.dart';
 import 'lock_dialogs.dart';
+import '../lock/screen_privacy.dart';
 import '../lock/note_lock_service.dart' show LockMode;
 import '../search/search_query.dart';
 import '../search/search_filter.dart';
@@ -1502,8 +1503,17 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   bool _inFront = true;
   Set<String> _reportedOpen = const {};
 
+  /// Whether an open locked note is on the screen now (see [ScreenPrivacy]). The app being out of sight changes nothing of it: that is
+  /// when the system takes its picture.
+  void _guardScreen() {
+    if (!mounted) return;
+    final open = _app.locks?.repository.locks.unlocked ?? const <String>{};
+    unawaited(ScreenPrivacy.set(_visible.any(open.contains)));
+  }
+
   /// Tells the sync service which notes are on the screen (two devices of one person with the same note open work on it live).
   void _reportOpenNotes() {
+    _guardScreen();
     final sync = _app.sync;
     if (!mounted || (sync == null && _app.collab?.nativeShares == null)) return;
     final ids = <String>{if (_inFront) for (final k in _visible) if (_isNote(k)) k};
@@ -1525,6 +1535,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _repoChangesSub?.cancel();
     if (FileGc.activePaths == _fileGcActivePaths) FileGc.activePaths = null;
     _tabGuard.removeListener(_tabGuardChanged);
+    _app.locks?.removeListener(_guardScreen);
     _tabGuard.dispose();
     for (final s in _paneFocusScopes.values) {
       s.dispose();
@@ -1569,6 +1580,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     super.initState();
     final desk = _desk;
     if (desk != null) _jobNotices = JobNotices(desk: desk, context: () => context);
+    _app.locks?.addListener(_guardScreen); // (a note can be locked while it is on screen)
     final _ = _mastery; // (made now: it reads the cards and the log in the background, so that the first screen that asks has them)
     // what services ask of the window (the editor that has a note open, the notes an editor holds, a place to draw and to ask) and what
     // they want shown (a tap on a reminder): see NavigationRequests

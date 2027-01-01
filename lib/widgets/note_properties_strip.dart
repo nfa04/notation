@@ -202,6 +202,9 @@ class _PropertyDialogState extends State<_PropertyDialog> {
     if (id != null) setState(() => _link = id);
   }
 
+  /// Whether the keyboard may learn from what is typed: not for a locked note.
+  bool get _keyboardLearns => !widget.repository.locks.unlocked.contains(widget.noteId);
+
   Widget _valueField() {
     switch (_type) {
       case PropertyType.checkbox:
@@ -218,6 +221,7 @@ class _PropertyDialogState extends State<_PropertyDialog> {
       case PropertyType.date:
         return TextField(
           key: const ValueKey('property-value'),
+          enableIMEPersonalizedLearning: _keyboardLearns,
           controller: _value,
           decoration: InputDecoration(labelText: tr('Value'), hintText: tr('YYYY-MM-DD'), suffixIcon: IconButton(tooltip: tr('Pick a date'), icon: const Icon(Symbols.calendar_month), onPressed: _pickDate)),
         );
@@ -226,6 +230,7 @@ class _PropertyDialogState extends State<_PropertyDialog> {
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           TextField(
             key: const ValueKey('property-value'),
+            enableIMEPersonalizedLearning: _keyboardLearns,
             controller: _value,
             decoration: InputDecoration(labelText: tr('Value'), helperText: _type == PropertyType.multiSelect ? tr('Separate the values with commas') : null),
           ),
@@ -247,6 +252,7 @@ class _PropertyDialogState extends State<_PropertyDialog> {
       default:
         return TextField(
           key: const ValueKey('property-value'),
+          enableIMEPersonalizedLearning: _keyboardLearns,
           controller: _value,
           keyboardType: _type == PropertyType.number ? const TextInputType.numberWithOptions(decimal: true, signed: true) : TextInputType.text,
           decoration: InputDecoration(labelText: tr('Value')),
@@ -273,7 +279,7 @@ class _PropertyDialogState extends State<_PropertyDialog> {
             },
             fieldViewBuilder: (context, controller, focus, onSubmit) {
               controller.addListener(() => _key.text = controller.text);
-              return TextField(key: const ValueKey('property-key'), controller: controller, focusNode: focus, autofocus: widget.existing == null, decoration: InputDecoration(labelText: tr('Name')));
+              return TextField(key: const ValueKey('property-key'), enableIMEPersonalizedLearning: _keyboardLearns, controller: controller, focusNode: focus, autofocus: widget.existing == null, decoration: InputDecoration(labelText: tr('Name')));
             },
           ),
           const SizedBox(height: Paper.gapM),

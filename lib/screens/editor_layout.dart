@@ -730,6 +730,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       child: SingleChildScrollView(
         controller: _textScroll,
         child: DocumentSheet(
+          keyboardLearns: _keyboardLearns,
           controller: _documentController,
           width: box.maxWidth,
           minHeight: box.maxHeight,

@@ -455,6 +455,7 @@ class EditorMathCoordinator extends ChangeNotifier implements WorkCheckApi {
 
   /// A field with what was read, to correct when the model read the writing wrongly.
   Widget _correctionField(BuildContext context, TextEditingController controller, ValueChanged<String> onChanged, {Key? key}) => TextField(
+        enableIMEPersonalizedLearning: !host.repository.locks.unlocked.contains(host.noteId),
         key: key,
         controller: controller,
         onChanged: onChanged,
