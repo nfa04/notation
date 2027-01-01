@@ -73,7 +73,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       // (the menu at the selection: the top bar has no buttons for it, they changed its height while the finger was selecting)
       expect(find.byIcon(Icons.highlight), findsNothing);
-      await pressInSelectionMenu(tester, 'Highlight');
+      await tapSelectionMenu(tester, 'Highlight');
       await tester.pump(const Duration(milliseconds: 600)); // (a page still being read shows a spinner, which never settles)
       final now = marks();
       expect(now.length, before + 1, reason: 'one word, one mark (copy at $at)');
@@ -142,8 +142,8 @@ void main() {
       }
       await tester.longPressAt(pdfWords(tester, 'beta').single.center);
       await tester.pump(const Duration(milliseconds: 400));
-      // the button in the menu at the selection (behind its "More")
-      await pressInSelectionMenu(tester, 'Comment');
+      // the button in the menu at the selection, behind its "More"
+      await tapSelectionMenu(tester, 'Comment');
       for (var i = 0; i < 6; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await tester.pump(const Duration(milliseconds: 100));
@@ -211,7 +211,7 @@ void main() {
     }
 
     Future<void> press(String label) async {
-      await pressInSelectionMenu(tester, label);
+      await tapSelectionMenu(tester, label);
       for (var i = 0; i < 6; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pump(const Duration(milliseconds: 100));
@@ -222,9 +222,9 @@ void main() {
     await openMenuOn('beta');
     expect(tester.getTopLeft(find.byKey(const ValueKey('page-0'))).dy, pageTop, reason: 'the bar does not grow with a selection');
     expect(find.byIcon(Icons.highlight), findsNothing, reason: 'no selection buttons in the top bar');
-    await unfoldSelectionMenu(tester);
-    expect(selectionMenuButton('Highlight'), findsOneWidget);
-    expect(selectionMenuButton('Remove highlight'), findsNothing, reason: 'nothing to take away yet');
+    await openSelectionMenuMore(tester);
+    expect(selectionMenuItem('Highlight colour'), findsOneWidget);
+    expect(selectionMenuItem('Remove highlight'), findsNothing, reason: 'nothing to take away yet');
 
     await press('Highlight colour');
     await tester.tap(find.byKey(const ValueKey('highlight-colour-Green')));

@@ -215,7 +215,7 @@ void main() {
       });
       final c = await open(tester, service);
       await showMenu(tester, c, 4, 7);
-      await pressInSelectionMenu(tester, 'Shout: Make it loud');
+      await tapSelectionMenu(tester, 'Shout: Make it loud');
       await settle(tester);
       expect(c.text, 'the CAT! sat down');
       await tester.pumpWidget(const SizedBox());
@@ -230,7 +230,7 @@ void main() {
       });
       final c = await open(tester, service);
       await showMenu(tester, c, 0, 7);
-      await pressInSelectionMenu(tester, 'Shout: Count the words');
+      await tapSelectionMenu(tester, 'Shout: Count the words');
       await settle(tester);
       expect(find.text('2 words'), findsOneWidget);
       expect(c.text, 'the cat sat down', reason: 'a message changes nothing');
@@ -268,9 +268,11 @@ void main() {
       await tester.runAsync(() async => await service.installSource(manifest, script)); // (off)
       final c = await open(tester, service);
       await showMenu(tester, c, 4, 7);
+      await openSelectionMenuMore(tester);
       expect(find.text('Shout: Make it loud'), findsNothing);
       await tester.runAsync(() async => await service.setEnabled('shout', true));
       await showMenu(tester, c, 4, 4);
+      await openSelectionMenuMore(tester);
       expect(find.text('Shout: Make it loud'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 2));

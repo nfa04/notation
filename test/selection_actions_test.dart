@@ -223,8 +223,8 @@ void main() {
       await tester.pump();
       field.showToolbar();
       await tester.pumpAndSettle();
-      // (the menu is a compact SelectionPill with icon buttons and tooltips inside TextSelectionToolbar)
-      final menu = find.byType(TextSelectionToolbar);
+      // (the menu is a compact SelectionPill with icon buttons and tooltips over the text)
+      final menu = find.byType(SelectionPill);
       expect(find.descendant(of: menu, matching: find.byTooltip('Ask about this')), findsOneWidget);
       expect(find.descendant(of: menu, matching: find.byTooltip('Explain')), findsOneWidget);
       expect(

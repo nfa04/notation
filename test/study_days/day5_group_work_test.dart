@@ -239,7 +239,7 @@ void main() {
     await tester.pump();
     await held.up();
     await tester.pumpAndSettle();
-    final ask = selectionMenuButton('Ask about this');
+    final ask = selectionMenuItem('Ask about this');
     expect(ask, findsOneWidget, reason: 'step 3: a selection in the written document offers to ask about it, first in its menu');
     await tester.tap(ask);
     await waitFor(tester, find.byKey(const ValueKey('assistant-quote')), 'step 3: what was selected is quoted');

@@ -23,8 +23,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'close_editor.dart';
 import 'support/fake_model.dart';
-import 'support/selection_more.dart';
 import 'pick_mode.dart';
+import 'support/selection_more.dart';
 
 /// A model with enough room for every helper.
 class _Big extends FakeModel {
@@ -424,7 +424,7 @@ void main() {
       final at = text.indexOf('Line number $line of');
       await tester.longPressAt(written.screenRectOf(TextRange(start: at + 1, end: at + 2))!.center);
       await tester.pump(const Duration(milliseconds: 400));
-      await pressInSelectionMenu(tester, 'Explain');
+      await tapSelectionMenu(tester, 'Explain');
       await tester.pumpAndSettle();
       return TextRange(start: at, end: at + 4);
     }

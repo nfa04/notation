@@ -63,10 +63,6 @@ extension _EditorConnectors on _FixedPageNoteEditorState {
   /// The connector tool is chosen and the pen draws.
   bool get _connecting => _mode == CanvasInteractionMode.draw && _shape == ShapeTool.connector && !_erasing && !_lassoing && _activeDrawTool == null;
 
-  /// A box was grown from the side of another one a moment ago: the tap that did it is still to be told apart from a double tap, and
-  /// then reaches the page, which must not take the new box's selection away.
-  bool get _justGrewBox => _grewBoxAt != null && DateTime.now().difference(_grewBoxAt!) < const Duration(seconds: 1);
-
   /// The items of [page] a connector can be fixed to, the top-most last: pictures, closed shapes, then text boxes.
   List<_ConnectItem> _connectItems(int page) {
     final out = <_ConnectItem>[];
@@ -283,7 +279,7 @@ extension _EditorConnectors on _FixedPageNoteEditorState {
     _textBoxesPerPage.putIfAbsent(page, () => []).add(box);
     _strokesPerPage.putIfAbsent(page, () => []).add(line);
     // it is typed in at once
-    _grewBoxAt = DateTime.now();
+    _boxes.boxMade(); // (the tap is still to be told apart from a double tap, and then reaches the page)
     _activeSelectedBox = box;
     box.focusNode.requestFocus();
     _undoStack.push(UndoStep(

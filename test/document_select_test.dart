@@ -53,7 +53,7 @@ void main() {
 
   /// Presses a button of the selection's menu (it may be behind its "more").
   Future<void> press(WidgetTester tester, String label) async {
-    await pressInSelectionMenu(tester, label);
+    await tapSelectionMenu(tester, label);
     for (var i = 0; i < 6; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump(const Duration(milliseconds: 100));
@@ -67,9 +67,9 @@ void main() {
     expect(pdfWords(tester, 'bold'), hasLength(1), reason: 'a word in bold is a word, the marks around it are not');
 
     await select(tester, 'brown');
-    await unfoldSelectionMenu(tester);
-    expect(selectionMenuButton('Highlight'), findsOneWidget);
-    expect(selectionMenuButton('Remove highlight'), findsNothing, reason: 'nothing to take away yet');
+    await openSelectionMenuMore(tester);
+    expect(selectionMenuItem('Highlight'), findsOneWidget);
+    expect(selectionMenuItem('Remove highlight'), findsNothing, reason: 'nothing to take away yet');
     await press(tester, 'Highlight');
     expect(marked(tester), ['brown']);
 

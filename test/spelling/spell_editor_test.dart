@@ -7,6 +7,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/spell_settings.dart';
+import 'package:notes/screens/selection_actions.dart';
 import 'package:notes/spelling/hunspell.dart';
 import 'package:notes/spelling/spell_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -54,10 +55,10 @@ void main() {
     await tester.pump();
     tester.state<BlockEditorState>(find.byType(BlockEditor)).debugShowMenu();
     await tester.pumpAndSettle();
-    // (in words and without "More": the menu is there for them)
-    expect(selectionMenuButton('the'), findsOneWidget);
-    expect(selectionMenuButton('Add to dictionary'), findsOneWidget);
-    await tester.tap(selectionMenuButton('the'));
+    // (in words, and without pressing "More": the menu is there for them)
+    expect(find.descendant(of: find.byType(SelectionPill), matching: find.text('the')), findsOneWidget);
+    expect(selectionMenuItem('Add to dictionary'), findsOneWidget);
+    await tapSelectionMenu(tester, 'the');
     await tester.pumpAndSettle();
     expect(controller.text, 'the cat and the dog');
     await tester.pumpWidget(const SizedBox()); // (the editor goes: so does the timer of a text that was just changed)

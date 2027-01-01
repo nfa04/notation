@@ -93,9 +93,9 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    await unfoldSelectionMenu(tester);
-    expect(selectionMenuButton('Calculate'), findsOneWidget);
-    expect(selectionMenuButton('Wikipedia'), findsNothing);
+    await openSelectionMenuMore(tester);
+    expect(selectionMenuItem('Calculate'), findsOneWidget);
+    expect(selectionMenuItem('Wikipedia'), findsNothing);
     field.hideToolbar();
     await tester.pumpAndSettle();
 
@@ -104,10 +104,10 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    await unfoldSelectionMenu(tester);
-    expect(selectionMenuButton('Calculate'), findsNothing);
-    expect(selectionMenuButton('Search the web'), findsOneWidget);
-    await pressInSelectionMenu(tester, 'Wikipedia');
+    await openSelectionMenuMore(tester);
+    expect(selectionMenuItem('Calculate'), findsNothing);
+    expect(selectionMenuItem('Search the web'), findsOneWidget);
+    await tapSelectionMenu(tester, 'Wikipedia');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lookup-panel')), findsOneWidget);
     expect(find.textContaining('en.wikipedia.org'), findsOneWidget);
@@ -256,7 +256,7 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    await pressInSelectionMenu(tester, 'Wikipedia');
+    await tapSelectionMenu(tester, 'Wikipedia');
     await tester.pumpAndSettle();
     final panel = tester.widget<LookupPanel>(find.byKey(const ValueKey('lookup-panel')));
     expect(panel.onAddText, isNotNull);

@@ -56,7 +56,7 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    await pressInSelectionMenu(tester, 'Calculate');
+    await tapSelectionMenu(tester, 'Calculate');
     await tester.pumpAndSettle();
     if (find.byKey(const ValueKey('calc-plot')).evaluate().isNotEmpty) {
       await tester.tap(find.byKey(const ValueKey('calc-plot')));
