@@ -43,7 +43,7 @@ const knownDifferences = <String, Set<String>>{
 };
 
 /// What the note is that the call is made on.
-enum _Kind { paper, canvas, pdf }
+enum _Kind { paper, canvas, pdf, list, table }
 
 typedef _Call = Future<Object?> Function(ExtensionApi api, AgentEditable? open);
 
@@ -90,6 +90,8 @@ final _cases = <String, ({_Call call, _Kind kind})>{
   'insertText on a canvas': (call: (api, _) => api.insertText('Added to the canvas.'), kind: _Kind.canvas),
   'addTextBox on a canvas': (call: (api, _) => api.addTextBox('A new box.', x: 100, y: 200), kind: _Kind.canvas),
   'drawStrokes on a canvas': (call: (api, _) => api.drawStrokes(_line), kind: _Kind.canvas),
+  'insertText after a list': (call: (api, _) => api.insertText('- pears'), kind: _Kind.list),
+  'insertText after a table': (call: (api, _) => api.insertText('| pears | 3 |'), kind: _Kind.table),
   for (final (name, call) in <(String, _Call)>[
     ('pages', (api, _) => api.pages()),
     ('textBoxes', (api, _) => api.textBoxes()),
@@ -114,7 +116,11 @@ Future<String> _seed(NoteRepository repo, _Kind kind, String? pdf) async {
     note.pdfPath = pdf;
     note.pdfPageCount = 2;
   } else {
-    note.documentText = _document;
+    note.documentText = switch (kind) {
+      _Kind.list => 'To buy:\n\n- apples\n- plums',
+      _Kind.table => '| fruit | count |\n| --- | --- |\n| apples | 2 |',
+      _ => _document,
+    };
   }
   note.textBoxes = {
     0: [TextBoxWidgetModel(id: 'box1', position: const Offset(60, 600), size: const Size(260, 40), initialText: 'box words here')],

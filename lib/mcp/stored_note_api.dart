@@ -150,7 +150,7 @@ class StoredNoteApi extends ExtensionApi {
           return;
         }
         final now = note.documentText;
-        final gap = now.trim().isEmpty ? '' : (now.endsWith('\n\n') ? '' : (now.endsWith('\n') ? '\n' : '\n\n'));
+        final gap = gapAtEnd(now, text);
         note.documentText = '$now$gap$text';
         final id = NoteRepository.newId();
         if (text.trim().isNotEmpty) note.documentSpans = [...note.documentSpans, TextSpanAttribute(start: now.length + gap.length, end: note.documentText.length, type: AttributeType.origin, value: id)];
