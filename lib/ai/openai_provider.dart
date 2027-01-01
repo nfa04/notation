@@ -646,6 +646,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     var pending = '';
     var sawThinking = false;
     var hitLimit = false;
+    Object? streamError;
     // the calls come in pieces (a name, then the arguments bit by bit), by their place in the list
     final pieces = <int, ({String id, StringBuffer name, StringBuffer args, Object? extra})>{};
 
@@ -686,6 +687,8 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       if (data.isEmpty || data == '[DONE]') return;
       try {
         final json = jsonDecode(data) as Map<String, dynamic>;
+        // (said at the end, outside of this try: an error in the middle of the stream must not pass for an empty answer)
+        if (json['error'] != null) streamError = json['error'];
         if (hasReasoningTokens(json)) sawThinking = true;
         final choices = json['choices'] as List?;
         final delta = (choices == null || choices.isEmpty ? null : (choices.first as Map)['delta']) as Map?;
@@ -713,6 +716,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         pending = lines.removeLast();
         lines.map((l) => l.trimRight()).where((l) => l.isNotEmpty).forEach(line);
       }
+    } on _Refused catch (e) {
+      if (!e.badCall) rethrow;
+      streamError = e.error;
     } on DioException catch (e) {
       throw _Refused(tr('Could not reach {host}: {error}', {'host': config.chatUrl.host, 'error': e.message ?? e.error ?? e.type.name}));
     }
@@ -721,6 +727,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     if (text.isEmpty && other.isNotEmpty) {
       try {
         final json = jsonDecode(other.toString()) as Map<String, dynamic>;
+        if (json['error'] != null) streamError = json['error'];
         if (hasReasoningTokens(json)) sawThinking = true;
         final choice = (json['choices'] as List).first as Map;
         if (_isCutOffReason(choice['finish_reason'])) {
@@ -742,6 +749,22 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         _callOf(e.key, e.value.id, e.value.name.toString(), e.value.args.toString(), e.value.extra),
     ];
     final visible = _withoutThinking(text.toString()).trim();
+    if (streamError != null && !(cancel?.cancelled ?? false)) {
+      if (_isBadCall(streamError)) {
+        // (the service checks the calls and refuses one it does not know: it is passed on as it was meant, and the app tells the model what
+        // is wrong with it. One that cannot be read is no answer, and is asked for again)
+        final meant = _refusedCall(streamError, calls.length);
+        if (meant == null) return AiToolReply(visible, [for (final c in calls) if (c.error == null) c]);
+        return AiToolReply(visible, [for (final c in calls) if (c.error == null || c.name != meant.name) c, meant]);
+      }
+      // (what was written until then is kept, as an answer that can be gone on with)
+      if (visible.isEmpty || tools.isNotEmpty && calls.isNotEmpty) {
+        final e = streamError, status = e is Map ? int.tryParse('${e['status_code'] ?? e['status'] ?? e['code']}') ?? 500 : 500;
+        throw _Refused(_explain(status, jsonEncode({'error': e})), status: status, retryAfter: status == 429 ? _retryAfter(null, jsonEncode({'error': e})) : null);
+      }
+      cancel?.cutOff = true;
+      return AiToolReply(visible);
+    }
     if (hitLimit && visible.isEmpty && calls.isEmpty) sawThinking = true;
     if (sawThinking) _thinking.add(_modelStamp);
     if (!withThinkingRoom && hitLimit && _thinking.contains(_modelStamp) && !(cancel?.cancelled ?? false)) {
@@ -749,6 +772,23 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       return _ask(prompt, tools, limitName, maxTokens, onPartial, cancel);
     }
     return AiToolReply(visible, calls);
+  }
+
+  /// Whether [error] is about a call of the model that the service would not pass on (Groq checks each one against the tools it was given).
+  static bool _isBadCall(Object? error) => error is Map && error['code'] == 'tool_use_failed';
+
+  /// The call that the service refused, from what it says of it; null when it cannot be read. The name as it goes over the wire.
+  static AiToolCall? _refusedCall(Object? error, int at) {
+    try {
+      final raw = (error as Map)['failed_generation'];
+      var made = raw is String ? jsonDecode(raw) : raw;
+      if (made is List) made = made.first;
+      final args = (made as Map)['arguments'] ?? made['parameters'] ?? const {};
+      final name = '${made['name'] ?? ''}'.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+      return name.isEmpty ? null : _callOf(at, '', name, args is String ? args : jsonEncode(args), null);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// A call as the model wrote it; arguments that are not a JSON object are kept as an error for the model to be told.
@@ -803,7 +843,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       final status = response.statusCode ?? 0;
       if (status < 200 || status >= 300) {
         final text = await stream.join();
-        throw _Refused(_explain(status, text), status: status, retryAfter: status == 429 ? _retryAfter(response.headers.value('retry-after'), text) : null);
+        throw _Refused(_explain(status, text), status: status, error: _errorIn(text), retryAfter: status == 429 ? _retryAfter(response.headers.value('retry-after'), text) : null);
       }
       await for (final chunk in stream) {
         if (cancel?.cancelled ?? false) {
@@ -834,6 +874,14 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     return found == null ? null : Duration(milliseconds: (found * 1000).round());
   }
 
+  static Object? _errorIn(String body) {
+    try {
+      return (jsonDecode(body) as Map)['error'];
+    } catch (_) {
+      return null;
+    }
+  }
+
   static String _explain(int status, String body) {
     var detail = body.trim();
     try {
@@ -858,11 +906,15 @@ class _Refused implements Exception {
   /// The HTTP status, and for 429 how long the service said to wait (when it did).
   final int? status;
   final Duration? retryAfter;
-  _Refused(this.message, {this.status, this.retryAfter});
+
+  /// The error as the service wrote it, when it can be read.
+  final Object? error;
+  bool get badCall => OpenAiProvider._isBadCall(error);
+  _Refused(this.message, {this.status, this.retryAfter, this.error});
   @override
   String toString() => message;
 }
 
 /// For tests and for transports that want to refuse the same way.
 @visibleForTesting
-Exception refusal(String message, {int? status, Duration? retryAfter}) => _Refused(message, status: status, retryAfter: retryAfter);
+Exception refusal(String message, {int? status, Duration? retryAfter, Object? error}) => _Refused(message, status: status, retryAfter: retryAfter, error: error);

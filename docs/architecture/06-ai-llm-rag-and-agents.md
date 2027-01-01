@@ -273,6 +273,7 @@ flowchart TD
 - `toLookUp` also names `textBoxes.list` and `study.list` when a text box or an existing study plan is meant; a task to tick off is not written into the note as text; what was to be done for all notes (move and tag) is checked for each of them.
 - `mended`: the app's own words are understood when typed in a hurry ("mkae a taks"). `daysToLook`: a calendar question that names no day looks a month ahead when the model takes today only.
 - `countAsked`: "Add three tasks" is not done after the first. `titleMeant`: the task list says which task the user speaks of, so that its new name is not searched for.
+- Errors inside a stream (`OpenAiProvider._ask`): a call the service refused (`tool_use_failed`, Groq) is passed on as it was meant; any other error is shown, or ends the answer as one that was cut off when text was there already.
 - `notesThatFit`: a note is not put in the trash or written into while the words of the request fit the title of more than one ("my biology note"): the model is told to ask which, and its question stands.
 - `clockFor`: a request that depends on the time ("remind me in 20 minutes", "am I free now?") is given the time and the moment it means, worked out by the app, beside the next days (`daysAhead`). A time in the past is refused with the time it is now.
 - "At the start" of a page whose text is in text boxes is the start of its topmost text box (`topTextBox`), in the editor and through MCP.
