@@ -381,6 +381,41 @@ void editorTests() {
     expect(note, isNotNull);
   });
 
+  testWidgets('a device that stands still as a box is grown from a side keeps it open to type in', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final f = _EditorFixture();
+    await tester.runAsync(() async {
+      f.repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      f.id = await f.repo.createNote();
+      final note = (await f.repo.loadNote(f.id))!;
+      note.textBoxes[0] = [TextBoxWidgetModel(id: 'A', position: const Offset(100, 100), size: const Size(200, 0), initialText: 'Start')];
+      await f.repo.saveNote(note);
+    });
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(f.id), noteId: f.id, repository: f.repo)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Draw'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('shape-tool')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('shape-tool')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('shape-connector')));
+    await tester.pumpAndSettle();
+
+    // the dot in the middle of the right side of the box
+    final box = tester.getRect(find.byKey(const ValueKey('page-0'))).topLeft;
+    final middle = tester.getCenter(find.text('Start')).dy;
+    final tap = await tester.startGesture(Offset(box.dx + 300, middle), kind: PointerDeviceKind.mouse, buttons: kPrimaryMouseButton);
+    await tap.up();
+    sleep(const Duration(milliseconds: 1200)); // (the time of day goes on, nothing else does: the tap has not ended yet)
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Type text...'), findsOneWidget);
+    await closeEditor(tester);
+  });
+
   testWidgets('an end of a selected connector can be pulled to another box or let go, and is one step to take back', (tester) async {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;

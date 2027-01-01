@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -38,7 +40,10 @@ class SelectionItem {
   /// For the pill: tucked into "More".
   final bool more;
 
-  const SelectionItem({this.key, required this.icon, required this.label, required this.onPressed, this.more = false});
+  /// For the pill: shown behind "More" as its words, for what no icon says (a spelling suggestion, the tool of an extension).
+  final bool spelled;
+
+  const SelectionItem({this.key, required this.icon, required this.label, required this.onPressed, this.more = false, this.spelled = false});
 }
 
 /// The shared actions of [reading] that [h] has a handler for, in their fixed order.
@@ -72,17 +77,22 @@ class SelectionPill extends StatefulWidget {
   /// Actions shown with their words, first (where there is no room for words, as icons with tooltips).
   final List<SelectionItem> words;
 
-  const SelectionPill({super.key, required this.shared, this.own = const [], this.more = const []})
+  /// Whether what is behind "More" is there from the start.
+  final bool moreOpen;
+
+  const SelectionPill({super.key, required this.shared, this.own = const [], this.more = const [], this.moreOpen = false})
       : bare = null,
         words = const [];
 
   const SelectionPill.words({super.key, required this.words, this.own = const [], this.more = const []})
       : shared = const [],
+        moreOpen = false,
         bare = null;
 
   const SelectionPill.bare(List<Widget> this.bare, {super.key})
       : shared = const [],
         words = const [],
+        moreOpen = false,
         own = const [],
         more = const [];
 
@@ -91,7 +101,7 @@ class SelectionPill extends StatefulWidget {
 }
 
 class _SelectionPillState extends State<SelectionPill> {
-  bool _moreOpen = false;
+  late bool _moreOpen = widget.moreOpen;
 
   /// Whether the words fit beside the other buttons in [width].
   bool _roomForWords(BuildContext context, double width) {
@@ -113,14 +123,18 @@ class _SelectionPillState extends State<SelectionPill> {
       color: scheme.surface,
       shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(Radius.circular(Paper.radiusPage)), side: BorderSide(color: scheme.outlineVariant)),
       clipBehavior: Clip.antiAlias,
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.centerLeft,
-        clipBehavior: Clip.antiAlias,
-        child: LayoutBuilder(builder: (context, box) {
-          final spelled = widget.words.isNotEmpty && _roomForWords(context, box.maxWidth);
-          return Wrap(
+      child: LayoutBuilder(builder: (context, box) {
+        final spelled = widget.words.isNotEmpty && _roomForWords(context, box.maxWidth);
+        // only "More" unfolds smoothly: with any other change (something else is selected, a narrower window) the pill has its new size at
+        // once (a new key), or its last buttons would be cut off, and not to be pressed, while it grows
+        final holds = [for (final (a, _) in widget.shared) a.name, for (final i in widget.words) i.label, widget.own.length, widget.bare?.length, for (final i in widget.more) i.label].join('|');
+        return AnimatedSize(
+          key: ValueKey((box.maxWidth, spelled, holds)),
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.centerLeft,
+          clipBehavior: Clip.antiAlias,
+          child: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ...?widget.bare,
@@ -143,13 +157,15 @@ class _SelectionPillState extends State<SelectionPill> {
               if (hasMore && _moreOpen)
                 for (final i in widget.more)
                   if (i.onPressed != null)
-                    IconButton(
-                      key: i.key,
-                      icon: i.icon,
-                      tooltip: i.label,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: i.onPressed,
-                    ),
+                    if (i.spelled)
+                      TextButton(
+                        key: i.key,
+                        style: TextButton.styleFrom(foregroundColor: scheme.onSurface, padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(40, 40), textStyle: Theme.of(context).textTheme.labelLarge),
+                        onPressed: i.onPressed,
+                        child: Text.verbatim(i.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      )
+                    else
+                      IconButton(key: i.key, icon: i.icon, tooltip: i.label, visualDensity: VisualDensity.compact, onPressed: i.onPressed),
               if (hasMore)
                 SelectionMoreButton(
                   items: widget.more,
@@ -157,9 +173,9 @@ class _SelectionPillState extends State<SelectionPill> {
                   onToggle: () => setState(() => _moreOpen = !_moreOpen),
                 ),
             ],
-          );
-        }),
-      ),
+          ),
+        );
+      }),
     );
   }
 }
@@ -224,7 +240,8 @@ class SelectionMoreButton extends StatelessWidget {
 
 /// Renders a text selection context menu using the same compact [SelectionPill] visual design
 /// as selected vectors: icon buttons with tooltips for primary/edit actions, a 1 px divider,
-/// and an overflow "More" menu for secondary actions (lookups, summaries, extensions, etc.).
+/// and "More" for secondary actions (lookups, summaries, extensions, etc.): an icon where there is one for the action, else its words.
+/// Where nothing is selected (the cursor in a misspelled word) "More" is open from the start: what it holds is what the menu is for.
 Widget selectionPillMenu(
   BuildContext context,
   TextSelectionToolbarAnchors anchors,
@@ -235,7 +252,8 @@ Widget selectionPillMenu(
   final primaryActions = <(SharedAction, SelectionItem)>[];
   final moreItems = <SelectionItem>[];
 
-  IconData iconFor(ContextMenuButtonItem item) {
+  /// Null where no icon says what the button does: it is then shown as its words.
+  IconData? iconFor(ContextMenuButtonItem item) {
     if (item.type == ContextMenuButtonType.cut) return Symbols.content_cut;
     if (item.type == ContextMenuButtonType.copy) return Symbols.content_copy;
     if (item.type == ContextMenuButtonType.paste) return Symbols.content_paste;
@@ -249,12 +267,12 @@ Widget selectionPillMenu(
     if (label == tr('Simplify')) return Symbols.short_text;
     if (label == tr('Quiz me')) return Symbols.quiz;
     if (label == tr('Hide as a card')) return Symbols.visibility_off;
-    if (label == tr('Highlight') || label == tr('Highlight selection')) return Symbols.border_color;
+    if (label == tr('Highlight')) return Symbols.border_color;
     if (label == tr('Underline')) return Symbols.format_underlined;
     if (label == tr('Strikethrough')) return Symbols.format_strikethrough;
-    if (label == 'Calculate' || label == tr('Calculate')) return Symbols.calculate;
-    if (label == 'Synonyms' || label == tr('Synonyms')) return Symbols.menu_book;
-    return Symbols.more_horiz;
+    if (label == tr('Calculate')) return Symbols.calculate;
+    if (label == tr('Synonyms')) return Symbols.menu_book;
+    return null;
   }
 
   for (final item in items) {
@@ -281,7 +299,8 @@ Widget selectionPillMenu(
     } else if (item.label == tr('Copy as text') || item.label == tr('Copy as LaTeX')) {
       primaryActions.add((SharedAction.copy, SelectionItem(key: const ValueKey('selection-copy'), icon: const Icon(Symbols.content_copy), label: label, onPressed: onPressed)));
     } else {
-      moreItems.add(SelectionItem(icon: Icon(iconFor(item)), label: label, onPressed: onPressed));
+      final icon = iconFor(item);
+      moreItems.add(SelectionItem(icon: Icon(icon), label: label, onPressed: onPressed, spelled: icon == null));
     }
   }
 
@@ -289,15 +308,34 @@ Widget selectionPillMenu(
     shared: primaryActions,
     own: editActions,
     more: moreItems,
+    moreOpen: primaryActions.isEmpty,
   );
 
-  return TextSelectionToolbar(
+  // (not Flutter's TextSelectionToolbar: it holds its buttons to one row of 44, and would cut off the pill's second row)
+  const edge = 8.0, gap = 8.0;
+  final inset = Offset(edge, MediaQuery.paddingOf(context).top + edge);
+  return Padding(
     key: key,
-    anchorAbove: anchors.primaryAnchor,
-    anchorBelow: anchors.secondaryAnchor ?? anchors.primaryAnchor,
-    toolbarBuilder: (context, child) => child,
-    children: [pill],
+    padding: EdgeInsets.fromLTRB(inset.dx, inset.dy, edge, edge),
+    child: CustomSingleChildLayout(
+      delegate: _PillPlace(
+        anchorAbove: anchors.primaryAnchor - const Offset(0, gap) - inset,
+        anchorBelow: (anchors.secondaryAnchor ?? anchors.primaryAnchor) + const Offset(0, TextSelectionToolbar.kToolbarContentDistanceBelow) - inset,
+      ),
+      child: pill,
+    ),
   );
+}
+
+/// Above the selection where the pill fits there with all its rows, else below it, and never past the bottom of the screen.
+class _PillPlace extends TextSelectionToolbarLayoutDelegate {
+  _PillPlace({required super.anchorAbove, required super.anchorBelow});
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final at = super.getPositionForChild(size, childSize);
+    return Offset(at.dx, at.dy.clamp(0.0, math.max(0.0, size.height - childSize.height)));
+  }
 }
 
 /// The height of a row of the sheet (a finger lands in 44 dp).
