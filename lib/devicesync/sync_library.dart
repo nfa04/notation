@@ -792,12 +792,18 @@ class SyncLibrary {
   /// [peers], and what it is now is the base of that agreement - so that the copies in a cloud folder that follow are taken for what they
   /// are and not for a change made on both sides, and a change made on two devices after the session is merged from what the session ended on.
   Future<void> markNoteAgreed(String noteId, Iterable<String> peers) async {
-    final now = await noteInfo(noteId);
-    if (now == null) return;
-    // (the content as it is now is kept as the base: reading it sets it down against the version it has, see [noteBytes])
-    if (!now.locked) await noteBytes(noteId);
-    for (final peer in peers) {
-      await _setMark(peer, now);
+    // (the editor may save while this runs, as the host does when a session ends: the version and the content kept for it must be of the
+    // same moment, or the mark would be on a version without a base. A note that is changed again and again is left unmarked)
+    for (var i = 0; i < 5; i++) {
+      final now = await noteInfo(noteId);
+      if (now == null) return;
+      // (the content as it is now is kept as the base: reading it sets it down against the version it has, see [noteBytes])
+      if (!now.locked) await noteBytes(noteId);
+      if ((await noteInfo(noteId))?.version != now.version) continue;
+      for (final peer in peers) {
+        await _setMark(peer, now);
+      }
+      return;
     }
   }
 

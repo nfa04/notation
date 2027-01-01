@@ -11,6 +11,7 @@ import 'package:notes/data/note_file.dart';
 import 'package:notes/devicesync/note_merge.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
+import 'package:notes/devicesync/sync_library.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/ink_link.dart';
 import 'package:notes/models/pdf_models.dart';
@@ -22,8 +23,42 @@ import 'harness.dart';
 
 /// A notebook whose pages were put in, taken out or moved on one device while another wrote on it: what is merged lies on the page it
 /// was written on.
+/// A library whose editor saves the note just as the sync reads it.
+class _SavedWhileRead extends SyncLibrary {
+  Future<void> Function()? save;
+
+  _SavedWhileRead(super.base) : super.sharing();
+
+  @override
+  Future<Uint8List?> noteBytes(String id, {bool withRecordings = false}) async {
+    final now = save;
+    save = null;
+    await now?.call();
+    return super.noteBytes(id, withRecordings: withRecordings);
+  }
+}
+
 void main() {
   setUpAll(AppDatabase.initFfi);
+
+  test('a save while a note counts as agreed: the mark has the version of the content it keeps', () async {
+    final root = await Directory.systemTemp.createTemp('merge_mark_');
+    final d = await Device.create('Laptop', root, profileId: 'aaaaaaaaaaaaaaaa');
+    addTearDown(() async {
+      await d.db.close();
+      await deleteTree(root);
+    });
+    final id = await d.repo.createNote(title: 'Saved');
+    final library = _SavedWhileRead(d.library)
+      ..save = () async {
+        await Future<void>.delayed(const Duration(milliseconds: 3));
+        await d.repo.saveNote((await d.repo.loadNote(id))!);
+      };
+    await library.markNoteAgreed(id, ['peer']);
+    final mark = (await d.db.query('sync_marks', where: 'peer = ? AND id = ?', whereArgs: ['peer', id])).single;
+    expect(mark['version'], await d.repo.noteHlc(id));
+    expect(mark['base'], isNotNull);
+  });
 
   DrawingStroke stroke(String id, [double y = 0]) {
     // (each has its own place on the page)
