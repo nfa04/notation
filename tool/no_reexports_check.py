@@ -17,7 +17,13 @@ for st,f in status:
         continue
     if st!='M': bad.append((f,st)); continue
     old=git('show',f'{rev}~1:{f}').splitlines(); new=git('show',f'{rev}:{f}').splitlines()
-    if f.startswith('docs/') or f in ('test/core_imports_test.dart','test/pure_parts_test.dart'):
+    if f=='test/pure_parts_test.dart':
+        # only lines of its list of files go
+        gone=collections.Counter(old)-collections.Counter(new)
+        if collections.Counter(new)-collections.Counter(old) or not all(re.match(r"  'lib/[^']+',$",l) for l in gone): bad.append((f,'more than lines of the list'))
+        else: kinds['lines of a list']+=1
+        continue
+    if f.startswith('docs/') or f=='test/core_imports_test.dart':
         # only paths differ
         if [paths(l) for l in old]!=[paths(l) for l in new]: bad.append((f,'more than paths'))
         else: kinds['paths only']+=1
