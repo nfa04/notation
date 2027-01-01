@@ -680,6 +680,10 @@ app (`libjsf.so` on Linux); under `flutter test` it is not there, so the tests t
   on an isolate of their own and are given up on after a few seconds, so one that backtracks without end cannot freeze the app.
   Handwriting is searched too, once it was read: a note's writing is read while the note is open (*Make handwriting searchable*
   in the settings), and notes not opened since can be read all at once by an automation (`InkIndexer`).
+  Where the notes from before are still being indexed for the search (once, after an update), the page says how far
+  it is; titles are found at once.
+  A search index that was damaged (nothing else being wrong) is made again when the app starts; other damage to the database is
+  still reported, and the app does not open it.
 - **Favourites**: the star on a note (dashboard, folders, the note itself). They have a row of their own in the folders and come first.
 - **Templates**: "New note from a template" on the dashboard and in the folders, with a few pages that come with the app (an infinite canvas,
   lined and graph paper, lecture, Cornell, meeting, daily plan, to-do) and the notes you saved as templates ("Save as a template" in a

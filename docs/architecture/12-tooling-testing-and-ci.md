@@ -28,6 +28,7 @@ This volume catalogs Notation's developer tools (`tool/`), automated test suite 
 ### Top-Level Scripts
 - **`docs_inventory.dart`:** Writes [`inventory.md`](inventory.md) from the code; `--check` fails when the page is out of date (run by CI in `analyze`).
 - **`layer_edges.dart` (with `import_graph.dart`):** Rewrites the allow list `test/layer_edges.txt` of imports between the directories of `lib/`.
+- **`editor_reach.dart`:** Rewrites `test/editor_reach.txt`, the private state the note editor shares with its part files and `*Host` adapters (and the fields its state class declares). `test/editor_reach_test.dart` fails when the lists grow.
 - **`profile_app.dart`:** AOT profile benchmark (`PROFILE_ONLY=data,code,frames,sweep,doconly,save,export,pdfscroll,startup`; uses isolated `PROFILE_DIR`).
 - **`slide_probe.dart`:** Frame-by-frame scroll/bar-slide logger.
 - **`build_extensions.dart`, `ext_runner.dart`, `ext_test.dart`:** Builds checksummed `extensions/dist/` zips + `index.json` and runs extension `tests.json` suites.

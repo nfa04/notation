@@ -71,7 +71,12 @@ Future<List<List<String>>> _asked(NoteKnowledge knowledge) async => [
 void main() {
   setUpAll(AppDatabase.initFfi);
 
-  Future<NoteRepository> fresh() async => NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+  // (closed after each test: an open database in memory is the same one for the next)
+  Future<NoteRepository> fresh() async {
+    final db = await AppDatabase.open(path: inMemoryDatabasePath);
+    addTearDown(db.close);
+    return NoteRepository(db);
+  }
 
   Future<int> dirty(NoteRepository repo, String id) async => (await repo.database.query('note_chunk_state', where: 'note_id = ?', whereArgs: [id])).single['dirty'] as int;
 

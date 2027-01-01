@@ -7,10 +7,10 @@ extension _EditorCollab on _FixedPageNoteEditorState {
         note: _liveNote,
         change: (f) {
           if (!mounted) return;
-          setState(f);
-          _boxes.reflowAll(); // (a frame or text of a chain came in)
-          _absorbMeta();
-          _scheduleSave();
+          _noteSession.applyRemote(() {
+            setState(f);
+            _boxes.reflowAll(); // (a frame or text of a chain came in)
+          });
           _warnMissingExtensionBrushes();
         },
         makeBox: (id) {

@@ -104,6 +104,7 @@ const _handed = {
   r"""data/open_notes_copy.dart: key""",
   r"""data/open_notes_copy.dart: prefix""",
   r"""data/open_notes_copy.dart: r['key']""",
+  r"""data/picture_refs.dart: k.prefix""", // (of documentKinds)
   r"""devicesync/sync_devices.dart: key""",
   r"""devicesync/sync_library.dart: s.key""",
   r"""extensions/extension_service.dart: key""",

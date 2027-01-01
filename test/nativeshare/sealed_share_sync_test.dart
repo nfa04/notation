@@ -5,8 +5,10 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/cloudsync/cloud_folder.dart' show CloudCapabilities;
 import 'package:notes/collab/invite.dart';
 import 'package:notes/collab/notation_server_account.dart';
+import 'package:notes/collab/notation_server_storage.dart' show NotationServerStorage;
 import 'package:notes/collab/session.dart';
 import 'package:notes/collab/share_crypto.dart' as share_crypto;
 import 'package:notes/collab/share_crypto.dart';
@@ -42,6 +44,9 @@ class _SealedFakeProvider extends FakeShareProvider {
 
   @override
   bool get sealsShares => true;
+
+  @override
+  CloudCapabilities get capabilities => NotationServerStorage.capabilities;
 
   @override
   Future<ProviderShare> share(String place, SharePerson person, ShareRole role, {Uint8List? shareKey}) async {

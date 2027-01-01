@@ -12,6 +12,7 @@ import 'package:notes/audio/wav.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/automation_rules.dart';
 import 'package:notes/data/audio_repository.dart';
+import 'package:notes/data/database_cleanup.dart';
 import 'package:notes/data/note_file.dart' show sameNoteContent;
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
@@ -156,8 +157,11 @@ void main() {
     for (final t in ['tasks', 'review_cards', 'review_log', 'reminders', 'local_calendars', 'local_events', 'styles', 'card_pictures', 'folders', 'note_tags']) {
       expect(await b.rows(t), await a.rows(t), reason: t);
     }
-    // settings: the same minus the secrets and what is of the device
-    Map<String, Object?> safe(List<Map<String, Object?>> r) => {for (final e in r) if (!isSecretSetting(e['key'] as String)) e['key'] as String: e['value']};
+    // settings: the same minus the secrets and what is of the device (whether its database file is still to be cleaned)
+    Map<String, Object?> safe(List<Map<String, Object?>> r) => {
+      for (final e in r)
+        if (!isSecretSetting(e['key'] as String) && e['key'] != DatabaseCleanup.stateKey) e['key'] as String: e['value'],
+    };
     expect(safe(await b.rows('settings')), safe(await a.rows('settings')));
     expect((await b.rows('settings')).where((r) => isSecretSetting(r['key'] as String)), isEmpty);
     // the trash too
