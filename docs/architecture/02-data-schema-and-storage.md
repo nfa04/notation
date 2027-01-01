@@ -567,6 +567,13 @@ FTS5 finds rows by `note_id` only by reading all of them, which made every save 
 - What removes text for good does not ask it: lock (`purgeNoteFts`), trash and deletion (`deleteNoteFts`), the copies made for a backup or before an upgrade (both purge), and a restore that replaces a note (`reindexNoteFts(scan: true)`) delete by `note_id` over the whole index.
 - Every writer of `note_fts` must go through `NoteTextRepository`: an entry that says a place is empty is believed.
 
+### Filling the index for notes from before
+The notes that were there before the index are read once, before the first search (`NoteTextRepository.ensureFtsPopulated`, flag `fts_indexed`). A transaction takes notes for about 40 ms, then whatever waits for the database gets its turn, so a long library does not hold up saves.
+
+- What a transaction wrote stays. The next run goes on with the notes that have no rows, or fewer than all their entries in `note_search_rows` (a save between two batches indexes only the places it changed).
+- A note locked or trashed meanwhile is not indexed: each note is read again inside the transaction that writes it.
+- The search does not wait (`searchFts(wait: false)`). While `indexing` is not null the search page says how far it is, takes titles from the list of notes, and reads the text itself when the index finds nothing.
+
 ### Triggers
 - **HLC Triggers (`_createHlcTriggers`):**
   1. `notes_hlc_new` (`AFTER INSERT ON notes WHEN NEW.hlc IS NULL`): `hlc = NEW.updated_at * 2048`.

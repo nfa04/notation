@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'note_pdfs.dart';
@@ -21,6 +22,20 @@ export 'ink_read.dart';
 /// A reading of handwriting the person corrected, for training (see [NoteTextRepository.inkTrainingPairs]).
 typedef InkTrainingPair = ({String key, String noteId, List<String> strokeIds, String text});
 
+/// Notes in the full-text index, of all that belong in it.
+typedef IndexingProgress = ({int done, int all});
+
+class _Fill {
+  bool done = false;
+  IndexingProgress? at;
+  Future<void>? running;
+
+  /// Completes when the run knows what is left.
+  Completer<void>? started;
+  // ignore: close_sinks (it is kept as long as the database is)
+  final changes = StreamController<void>.broadcast();
+}
+
 /// The words of notes as the search and the AI read them: titles, documents, text boxes, the text of PDF pages and of handwriting.
 /// Locked notes are never in it.
 class NoteTextRepository {
@@ -32,7 +47,22 @@ class NoteTextRepository {
   int indexVersion = 0;
 
   bool? _hasFts;
-  bool _ftsPopulated = false;
+
+  /// The filling of the index, one for a database (more than one of these repositories is made for it).
+  static final _fills = Expando<_Fill>();
+  _Fill get _fill => _fills[_db] ??= _Fill();
+
+  /// How long one transaction of the backfill goes on taking notes.
+  static Duration batchLength = const Duration(milliseconds: 40);
+
+  /// For tests: awaited between two transactions of the backfill, in place of the pause there.
+  static Future<void> Function()? betweenBatches;
+
+  /// How many of the live, unlocked notes are in the index while it is being filled; null when nothing is being filled.
+  IndexingProgress? get indexing => _fill.at;
+
+  /// Told when [indexing] changes.
+  Stream<void> get indexingChanges => _fill.changes.stream;
 
   final Map<String, int> _noteTextVersions = {};
 
@@ -192,7 +222,7 @@ class NoteTextRepository {
     return _reindexNoteFts(txn, noteId, places);
   }
 
-  static Future<void> _reindexNoteFts(DatabaseExecutor txn, String noteId, Set<SearchPlace>? places, {bool scan = false}) async {
+  static Future<void> _reindexNoteFts(DatabaseExecutor txn, String noteId, Set<SearchPlace>? places, {bool scan = false, bool fresh = false}) async {
     if (!await _hasFtsTable(txn)) return;
     try {
       final wantHandwriting = places == null || places.contains(SearchPlace.handwriting);
@@ -269,7 +299,7 @@ class NoteTextRepository {
       }
       if (scan) {
         await deleteNoteFts(txn, noteId);
-      } else {
+      } else if (!fresh) {
         await _dropPlaces(txn, noteId, wanted);
       }
       final ids = await batch.commit();
@@ -291,38 +321,76 @@ class NoteTextRepository {
   /// Rebuilds FTS5 rows for [noteId] inside [txn].
   Future<void> reindexNoteFtsIn(DatabaseExecutor txn, String noteId) => reindexNoteFts(txn, noteId);
 
-  /// One-time lazy backfill of `note_fts` for existing live, unlocked notes.
+  /// One-time lazy backfill of `note_fts` for existing live, unlocked notes; done when this returns.
   Future<void> ensureFtsPopulated() async {
-    if (_ftsPopulated) return;
-    _hasFts ??= await _hasFtsTable(_db);
-    if (!_hasFts!) return;
+    await _startFill();
+    await _fill.running;
+  }
+
+  /// Starts the backfill if it is needed and not running. Returns once it is known what is left, which is at once when nothing is.
+  Future<void> _startFill() async {
+    final fill = _fill;
+    if (fill.done) return;
+    if (fill.running == null) {
+      final started = fill.started = Completer<void>();
+      fill.running = _runFill(fill, started).whenComplete(() => fill.running = null);
+    }
+    await fill.started!.future;
+  }
+
+  /// The backfill, a few notes to a transaction, so that saves come in between. What a transaction wrote stays: after an interruption the
+  /// next run goes on with the rest.
+  Future<void> _runFill(_Fill fill, Completer<void> started) async {
     try {
+      _hasFts ??= await _hasFtsTable(_db);
+      if (!_hasFts!) return;
       final flag = await _db.query('settings', columns: ['value'], where: 'key = ?', whereArgs: ['fts_indexed']);
       if (flag.isNotEmpty && flag.single['value'] == '1') {
-        _ftsPopulated = true;
+        fill.done = true;
         return;
       }
-      await _db.transaction((txn) async {
-        final again = await txn.query('settings', columns: ['value'], where: 'key = ?', whereArgs: ['fts_indexed']);
-        if (again.isNotEmpty && again.single['value'] == '1') {
-          _ftsPopulated = true;
-          return;
-        }
-        final live = await txn.query('notes', columns: ['id'], where: 'deleted_at IS NULL AND lock_mode = 0');
-        if (live.isEmpty) return;
-        final indexed = {
-          for (final r in await txn.rawQuery('SELECT DISTINCT note_id FROM note_fts'))
-            r['note_id'] as String,
-        };
-        for (final r in live) {
-          final id = r['id'] as String;
-          if (!indexed.contains(id)) await reindexNoteFts(txn, id);
-        }
-        await txn.insert('settings', {'key': 'fts_indexed', 'value': '1'}, conflictAlgorithm: ConflictAlgorithm.replace);
-        _ftsPopulated = true;
-      });
+      final live = [for (final r in await _db.query('notes', columns: ['id'], where: 'deleted_at IS NULL AND lock_mode = 0')) r['id'] as String];
+      if (live.isEmpty) return;
+      final withRows = {for (final r in await _db.rawQuery('SELECT DISTINCT note_id FROM note_fts')) r['note_id'] as String};
+      final entries = {for (final r in await _db.rawQuery('SELECT note_id, COUNT(*) AS n FROM note_search_rows GROUP BY note_id')) r['note_id'] as String: r['n'] as int};
+      // (left to do: a note with no rows, and one of which a save between two batches has indexed only the places it changed, which an
+      // interrupted run would otherwise take for done. Rows without any entry are of a note indexed whole, before schema 95.)
+      final todo = [
+        for (final id in live)
+          if (entries[id] != null ? entries[id]! < _indexed.length : !withRows.contains(id)) id,
+      ];
+      var next = 0;
+      void tell() {
+        fill.at = (done: live.length - todo.length + next, all: live.length);
+        fill.changes.add(null);
+      }
+
+      if (todo.isNotEmpty) tell();
+      started.complete();
+      while (next < todo.length) {
+        // (what waits for the database gets its turn)
+        if (next > 0) await (betweenBatches?.call() ?? Future<void>.delayed(Duration.zero));
+        await _db.transaction((txn) async {
+          final watch = Stopwatch()..start();
+          do {
+            final id = todo[next++];
+            // (nothing to look for when it had no rows and nothing has indexed it since: the search by note_id reads the whole index)
+            final fresh = !withRows.contains(id) && (await txn.query('note_search_rows', columns: ['place'], where: 'note_id = ?', whereArgs: [id], limit: 1)).isEmpty;
+            await _reindexNoteFts(txn, id, null, fresh: fresh);
+          } while (next < todo.length && watch.elapsed < batchLength);
+        });
+        tell();
+      }
+      await _db.insert('settings', {'key': 'fts_indexed', 'value': '1'}, conflictAlgorithm: ConflictAlgorithm.replace);
+      fill.done = true;
     } on DatabaseException {
-      // FTS5 or settings unavailable in this partial database.
+      // FTS5 or settings unavailable in this partial database, or the database was closed meanwhile.
+    } finally {
+      if (fill.at != null) {
+        fill.at = null;
+        fill.changes.add(null);
+      }
+      if (!started.isCompleted) started.complete();
     }
   }
 
@@ -343,7 +411,8 @@ class NoteTextRepository {
   static String _escapeLike(String s) => s.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_');
 
   /// Queries `note_fts` with sanitized prefix-quoted tokens; returns `null` when FTS5 cannot be used or [query] has no tokens.
-  /// Optional filter arguments push note/place/tag predicates into SQLite before `LIMIT` is applied.
+  /// Optional filter arguments push note/place/tag predicates into SQLite before `LIMIT` is applied. With [wait] false it does not wait
+  /// for the backfill: it answers from what is in the index so far, and [indexing] says whether that is all.
   Future<List<SearchSource>?> searchFts(
     String query, {
     int limit = 500,
@@ -353,6 +422,7 @@ class NoteTextRepository {
     int? sinceMs,
     Set<SearchPlace>? places,
     Set<String>? tags,
+    bool wait = true,
   }) async {
     _hasFts ??= await _hasFtsTable(_db);
     if (!_hasFts!) return null;
@@ -365,7 +435,7 @@ class NoteTextRepository {
     final filterPlaces = places != null && places.length < SearchPlace.values.length ? places : null;
     final paramCount = 2 + (folderIds?.length ?? 0) + (filterPlaces?.length ?? 0) + (tags?.length ?? 0) * 2 + (sinceMs == null ? 0 : 1);
     if (paramCount > 900) return null;
-    await ensureFtsPopulated();
+    await (wait ? ensureFtsPopulated() : _startFill());
     final ftsQuery = tokens.join(' ');
     final whereParts = <String>[
       'note_fts MATCH ?',

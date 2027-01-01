@@ -5005,6 +5005,7 @@ const Map<String, String> generatedFrenchTexts = <String, String>{
   'Step {step} of {total}, pass {pass} of {passes}': 'Étape {step} sur {total}, passage {pass} sur {passes}',
   'Sticker': 'Autocollant',
   'Still being read, so found by their words only: {n}': 'Encore en cours de lecture, donc trouvées seulement par leurs mots : {n}',
+  'Still indexing: {done} of {all} notes. Results may be missing.': 'Indexation en cours : {done} notes sur {all}. Des résultats peuvent manquer.',
   'Still open': 'Toujours ouvert',
   'Still relevant?': 'Toujours pertinent ?',
   'Still relevant? ({n} notes)': 'Toujours pertinent ? ({n} notes)',

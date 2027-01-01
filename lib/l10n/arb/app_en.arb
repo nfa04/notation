@@ -10136,6 +10136,17 @@
       }
     }
   },
+  "msg_still_indexing_done_of_a_91d89e5f": "Still indexing: {done} of {all} notes. Results may be missing.",
+  "@msg_still_indexing_done_of_a_91d89e5f": {
+    "placeholders": {
+      "all": {
+        "type": "Object"
+      },
+      "done": {
+        "type": "Object"
+      }
+    }
+  },
   "msg_still_open_ccde2b49": "Still open",
   "msg_still_relevant_0cc63611": "Still relevant?",
   "msg_still_relevant_n_notes_ab49bc75": "Still relevant? ({n} notes)",
