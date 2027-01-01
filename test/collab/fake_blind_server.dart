@@ -294,8 +294,15 @@ class _FlakyBlindChannel implements PeerChannel {
   final int jitterMs;
   _FlakyBlindChannel(this.inner, this.link, this.jitterMs);
 
+  /// Set once a message was lost on the way to the peer: nothing comes after it then, as on a real connection, which never skips one
+  /// (what was still on its way when the silence ended and the link was cut would otherwise arrive without what was before it).
+  bool _lost = false;
+
   @override
-  Stream<Uint8List> get messages => inner.messages.where((_) => !link.silent);
+  Stream<Uint8List> get messages => inner.messages.where((_) {
+        if (link.silent) _lost = true;
+        return !_lost;
+      });
 
   @override
   Future<void> send(Uint8List message) async {
