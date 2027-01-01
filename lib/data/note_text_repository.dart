@@ -323,20 +323,22 @@ class NoteTextRepository {
 
   /// One-time lazy backfill of `note_fts` for existing live, unlocked notes; done when this returns.
   Future<void> ensureFtsPopulated() async {
-    await _startFill();
-    await _fill.running;
+    if (_startFill() case final started?) await started;
+    if (_fill.running case final running?) await running;
   }
 
-  /// Starts the backfill if it is needed and not running. Returns once it is known what is left, which is at once when nothing is.
-  Future<void> _startFill() async {
+  /// Starts the backfill if it is needed and not running. What it gives completes once it is known what is left; null when that is known
+  /// already, so that a search then goes on in the same step.
+  Future<void>? _startFill() {
     final fill = _fill;
-    if (fill.done) return;
+    if (fill.done) return null;
     if (fill.running == null) {
       // (sync: who waits goes on at once, before the first notes are written)
       final started = fill.started = Completer<void>.sync();
       fill.running = _runFill(fill, started).whenComplete(() => fill.running = null);
     }
-    await fill.started!.future;
+    final started = fill.started!;
+    return started.isCompleted ? null : started.future;
   }
 
   /// The backfill, a few notes to a transaction, so that saves come in between. What a transaction wrote stays: after an interruption the
@@ -437,7 +439,11 @@ class NoteTextRepository {
     final filterPlaces = places != null && places.length < SearchPlace.values.length ? places : null;
     final paramCount = 2 + (folderIds?.length ?? 0) + (filterPlaces?.length ?? 0) + (tags?.length ?? 0) * 2 + (sinceMs == null ? 0 : 1);
     if (paramCount > 900) return null;
-    await (wait ? ensureFtsPopulated() : _startFill());
+    if (wait) {
+      if (!_fill.done) await ensureFtsPopulated();
+    } else if (_startFill() case final started?) {
+      await started;
+    }
     final ftsQuery = tokens.join(' ');
     final whereParts = <String>[
       'note_fts MATCH ?',
