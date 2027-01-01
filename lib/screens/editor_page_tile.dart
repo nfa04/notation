@@ -207,7 +207,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
     ));
     buttonItems.add(
       ContextMenuButtonItem(
-        label: 'Highlight',
+        label: tr('Highlight'),
         onPressed: () {
           hide();
           _applyHighlightOrCommentToSelection(
@@ -243,7 +243,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
     }
     buttonItems.add(
       ContextMenuButtonItem(
-        label: 'Comment',
+        label: tr('Comment'),
         onPressed: () {
           hide();
           _applyHighlightOrCommentToSelection(

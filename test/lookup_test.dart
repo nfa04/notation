@@ -8,6 +8,8 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/lookup_panel.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/selection_more.dart';
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -91,8 +93,9 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    expect(find.text('Calculate'), findsOneWidget);
-    expect(find.text('Wikipedia'), findsNothing);
+    await openSelectionMenuMore(tester);
+    expect(selectionMenuItem('Calculate'), findsOneWidget);
+    expect(selectionMenuItem('Wikipedia'), findsNothing);
     field.hideToolbar();
     await tester.pumpAndSettle();
 
@@ -101,9 +104,10 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    expect(find.text('Calculate'), findsNothing);
-    expect(find.text('Search the web'), findsOneWidget);
-    await tester.tap(find.text('Wikipedia'));
+    await openSelectionMenuMore(tester);
+    expect(selectionMenuItem('Calculate'), findsNothing);
+    expect(selectionMenuItem('Search the web'), findsOneWidget);
+    await tapSelectionMenu(tester, 'Wikipedia');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lookup-panel')), findsOneWidget);
     expect(find.textContaining('en.wikipedia.org'), findsOneWidget);
@@ -252,7 +256,7 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Wikipedia'));
+    await tapSelectionMenu(tester, 'Wikipedia');
     await tester.pumpAndSettle();
     final panel = tester.widget<LookupPanel>(find.byKey(const ValueKey('lookup-panel')));
     expect(panel.onAddText, isNotNull);
