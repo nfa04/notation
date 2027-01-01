@@ -268,7 +268,9 @@ flowchart TD
     C -->|"yes, or told already"| A["Shown to the user"]
 ```
 
-- `toLookUp`: a question about other notes (`asksOtherNotes`) or about plans and tasks (`asksOwnPlans`) is not answered with "not there" (`saysNotThere`) before a tool that knows it was used (`AiTexts.lookUp`). In the conversation about all notes this holds for every question. An answer that cites a passage stands unless it says outright that nothing was found ("no pencil" is then what the note says).
+- `toLookUp`: a question about other notes (`asksOtherNotes`) or about plans, appointments and tasks (`asksOwnPlans`) is not answered with "not there" (`saysNotThere`) before a tool that knows it was used (`AiTexts.lookUp`). In the conversation about all notes this holds for every question. An answer that cites a passage stands unless it says outright that nothing was found ("no pencil" is then what the note says).
+- `clockFor`: a request that depends on the time ("remind me in 20 minutes", "am I free now?") is given the time and the moment it means, worked out by the app, beside the next days (`daysAhead`). A time in the past is refused with the time it is now.
+- "At the start" of a page whose text is in text boxes is the start of its topmost text box (`topTextBox`), in the editor and through MCP.
 - `reminders.remove` is refused unless the request wants the reminder gone (`endsReminder`): moving one is `reminders.update`, which keeps the note it opens; its day stays unless another is named (`movedToOtherDay`).
 - `ShortIds` (`lib/ai/short_ids.dart`): a model is given `id3` for a long id and the app puts the real one back into the calls; small models copy long ids wrongly.
 - `_saysNothing`: "Done.", an empty answer or a piece of JSON after only looking things up is sent back once (`AiTexts.nothingSaid`).

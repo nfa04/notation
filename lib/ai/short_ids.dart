@@ -22,6 +22,11 @@ class ShortIds {
   /// [text] of the model with the real ids.
   String restore(String text) => _long.isEmpty ? text : text.replaceAllMapped(_name, (m) => _long[m[0]] ?? m[0]!);
 
+  /// [answer] without the ids a model wrote beside the names of things: they say nothing to the person.
+  static String hide(String answer) => answer
+      .replaceAll(RegExp('[ \\t]*[(\\[]\\s*(?:(?:id|ID)s?\\s*[:=]?\\s*)?[`"]?(?:${_id.pattern})[`"]?\\s*[)\\]]'), '')
+      .replaceAll(RegExp('(?:,|;|[ \\t]+[-\u2013\u2014])?[ \\t]+(?:id|ID)\\s*[:=]?\\s*[`"]?(?:${_id.pattern})[`"]?'), '');
+
   AiPrompt prompt(AiPrompt p) => AiPrompt(
         system: shorten(p.system),
         history: [

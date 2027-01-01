@@ -731,7 +731,7 @@ extension _Rounds on AssistantChat {
       }
       if (calls.isEmpty) {
         // (the list of what was done is the app's, in what the model is given of earlier answers: some write one of their own)
-        answer.text = split.text.replaceFirst(RegExp(r'\s*\(Actions taken:[^\n]*\)\s*$'), '').trim();
+        answer.text = ShortIds.hide(split.text.replaceFirst(RegExp(r'\s*\(Actions taken:[^\n]*\)\s*$'), '')).trim();
         if (answer.text.isEmpty) showUnseen();
         answer.next = split.next;
         answer.cutOff = cancel.cutOff && !cancel.cancelled && !split.cut;

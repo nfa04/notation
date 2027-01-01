@@ -28,4 +28,11 @@ void main() {
     }
     expect(ids.args(const {'id': 'id1'}), {'id': 'id1'});
   });
+
+  test('ids a model writes beside names are not shown', () {
+    const a = 'mydcs8n4-9d4c925f6232a74e', b = 'mybxz5c4-184a3fbfe3159f2c';
+    expect(ShortIds.hide('Two notes: "Cell biology" ($a) and "Old draft" (id $b).'), 'Two notes: "Cell biology" and "Old draft".');
+    expect(ShortIds.hide('- Old draft (ID: `$b`)\n- Cells, id $a\n- Third'), '- Old draft\n- Cells\n- Third');
+    expect(ShortIds.hide('Call 079-1234567 (room 12), see [Page 1].'), 'Call 079-1234567 (room 12), see [Page 1].');
+  });
 }

@@ -76,6 +76,21 @@ void main() {
     expect(stillAsked('Write a line about how to make flashcards', {'note.insertText'}), isEmpty);
   });
 
+  test('a note named by its title, and what is in a calendar by its nature', () {
+    for (final q in ['Should I delete my note Old draft? What is in it?', 'What does my note "Cells" say?', 'Was steht in meiner Notiz Zellbiologie?']) {
+      expect(asksOtherNotes(q), isTrue, reason: q);
+    }
+    for (final q in ['Is my note good enough?', 'Make my note shorter.', 'Was fehlt in meiner Notiz noch?']) {
+      expect(asksOtherNotes(q), isFalse, reason: q);
+    }
+    for (final q in ['When is the dentist, and do I have time at 2 pm on the day of the lab course?', 'Wann ist die nächste Vorlesung?', 'Der Zahnarzt ist um 9. Bin ich danach frei?', 'Can we meet, or am I busy on Friday?']) {
+      expect(asksOwnPlans(q), isTrue, reason: q);
+    }
+    for (final q in ['When is the membrane permeable?', 'Why do I have to learn this?', 'When was the first lecture on genetics, according to this note?', 'Is the radical free?']) {
+      expect(asksOwnPlans(q), isFalse, reason: q);
+    }
+  });
+
   test('questions about other notes than the open one', () {
     for (final q in const [
       'What does my note about the French Revolution say about the king?', 'In welcher meiner Notizen steht, was ich abgeben muss?', 'Which of my notes mention a year, and which years?', 'Which note has the formula for entropy?',
@@ -130,6 +145,19 @@ void main() {
     expect(daysAhead('Add a task to buy pens.', now), isEmpty);
   });
 
+  test('what time it is, where a request depends on it', () {
+    final now = DateTime(2027, 1, 1, 23, 50);
+    expect(clockFor('Remind me in 20 minutes to drink something.', now), 'It is 23:50 now. "in 20 minutes" is 2027-01-02T00:10.');
+    expect(clockFor('Erinnere mich in einer halben Stunde.', now), contains('2027-01-02T00:20'));
+    expect(clockFor('Erinnere mich in zwei Stunden ans Essen.', now), contains('2027-01-02T01:50'));
+    expect(clockFor('Rappelle-moi dans une heure.', now), contains('2027-01-02T00:50'));
+    expect(clockFor('Recuérdame en diez minutos.', now), contains('2027-01-02T00:00'));
+    expect(clockFor('Ricordami tra un\'ora di studiare.', now), contains('2027-01-02T00:50'));
+    expect(clockFor('Remind me in an hour and a half.', now), 'It is 23:50 now.');
+    expect(clockFor('Remind me at 6 to call Tom.', now), 'It is 23:50 now.');
+    expect(clockFor('What is osmosis?', now), isEmpty);
+    expect(clockFor('Make four flashcards from this note.', now), isEmpty);
+  });
   test('a date that is not the day of the week that was named', () {
     final now = DateTime(2026, 12, 31, 15);
     expect(wrongWeekday('Erinnere mich jeden Montag um 7 Uhr daran.', '2027-01-02T07:00', now), contains('the next one is 2027-01-04'));

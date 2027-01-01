@@ -92,6 +92,9 @@ bool asksOwnPlans(String request) {
   if (!request.contains('?')) return false;
   return RegExp(r'^(?:when|wann|quand|cuando|quando) (?:is|are|ist|sind|habe? ich|schreibe ich|est|son|es|e|ho) (?:\w+ ){0,3}?(?:exams?|tests?|prufung\w*|pruefung\w*|klausur\w*|examens?|examen\w*|esam[ei])\b').hasMatch(said) ||
       RegExp('^(?:do i have|am i|have i got|habe ich|hab ich|bin ich) (?:\\w+ ){0,4}?(?:time|anything|something|free|busy|zeit|etwas|was|frei|vor)\\b').hasMatch(said) ||
+      // ("and do I have time at 2 pm?", and what is in a calendar by its nature)
+      RegExp(r'\b(?:do i have|have i got|habe ich|hab ich|ai je|est ce que j ai|tengo|ho) (?:\w+ ){0,2}?(?:time|zeit|le temps|du temps|tiempo|tempo) (?:at|on|for|to|in|tomorrow|today|um|am|fur|fuer|morgen|heute|a|le|pour|demain|el|para|manana|il|per|domani)\b|\b(?:am i|are we|bin ich|suis je|estoy|sono) (?:\w+ ){0,2}?(?:free|busy|frei|libre|liber[oa]|occupe\w*|ocupad[oa]|occupat[oa])\b').hasMatch(said) ||
+      RegExp(r'\b(?:when|what time|wann|um wie viel uhr|quand|a quelle heure|cuando|a que hora|quando|a che ora) (?:\w+ ){1,4}?(?:dentist|doctor|hairdresser|physio\w*|lab course|lecture|class|seminar|tutorial|training|zahnarzt\w*|arzt\w*|arzttermin|friseur\w*|coiffeur|vorlesung|ubung|praktikum|dentiste|medecin|cours|dentista|medico|clase|lezione)\b').hasMatch(said) ||
       RegExp(r'^(?:what|was) (?:s|is|do i have|have i|steht|habe ich|muss ich)\b.*\b(?:due|today|tomorrow|this week|next week|an|heute|morgen|diese woche|nachste woche|naechste woche|fallig|faellig)$').hasMatch(said);
 }
 
@@ -102,6 +105,8 @@ bool asksOtherNotes(String request) {
   return RegExp('\\b(?:which|what|how many|in which|in what|welche\\w*|wie viele|quel\\w*|combien de|que|cual\\w*|en que|cuantas|qual\\w*|in quale|quante|quanti) (?:(?:of|one of|von|de|di) )?(?:(?:all|my|meine[nr]?|mes|mis|mie|miei|the|den|les|las|le|i) )*$note\\b').hasMatch(said) ||
       RegExp('\\b(?:other|all (?:of )?(?:my|the)|across (?:all )?(?:my|the)|any of my|one of my|another|andere[nr]?|alle[nr]?(?: meine[nr]?)?|einer meiner|autres?|toutes (?:mes|les)|otras?|todas (?:mis|las)|altr[ei]|tutt[ei] (?:le mie|i miei|le|gli)) $note\\b').hasMatch(said) ||
       RegExp('\\b(?:my|meine[rm]?|ma|mi|mia|miei) (?:\\w+ )?$note (?:about|on|called|named|with the title|uber|ueber|zu|zum|zur|namens|sur|appelee|sobre|llamada|su|sull\\w*|chiamata)\\b').hasMatch(said) ||
+      // ("my note Old draft", "meine Notiz «Zellen»": its title stands there as it is written)
+      RegExp(r'''\b(?:[Mm]y|[Mm]eine[rm]?|[Mm]a|[Mm]i|[Mm]ia) (?:notes?|[Nn]otiz|nota) ["'\u201c\u201e\u00ab]?[A-Z\u00c0-\u00de]''').hasMatch(request) ||
       // ("according to my Biology exercises note")
       RegExp('\\b(?:my|meiner|meine|ma|mi|mia) (?!(?:open|current|whole|own|new|last|first|next|offene\\w*|aktuelle\\w*|ganze\\w*|neue\\w*|letzte\\w*) )(?:\\w+ ){1,4}?note\\b').hasMatch(said);
 }
@@ -200,6 +205,27 @@ String daysAhead(String request, DateTime now) {
   const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   final days = [for (var i = 1; i <= 7; i++) DateTime(now.year, now.month, now.day + i)];
   return 'The next days: ${[for (final (i, d) in days.indexed) '${names[d.weekday - 1]} ${_isoDay(d)}${const {0: ' (tomorrow)', 1: ' (the day after tomorrow)', 6: ' (in a week)'}[i] ?? ''}'].join(', ')}.';
+}
+
+/// What time it is, when [request] depends on it ("remind me at 6", "am I free now?"), and which time "in 20 minutes" is: a model knows
+/// neither. Empty when it does not.
+String clockFor(String request, DateTime now) {
+  final said = plainWords(request);
+  const counts = {'a': 1, 'an': 1, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'ten': 10, 'fifteen': 15, 'twenty': 20, 'thirty': 30, 'ein': 1, 'eine': 1, 'einer': 1, 'einem': 1, 'zwei': 2, 'drei': 3, 'vier': 4, 'funf': 5, 'fuenf': 5, 'zehn': 10, 'funfzehn': 15, 'zwanzig': 20, 'dreissig': 30, //
+    'un': 1, 'une': 1, 'deux': 2, 'trois': 3, 'quatre': 4, 'cinq': 5, 'dix': 10, 'quinze': 15, 'vingt': 20, 'trente': 30, 'una': 1, 'dos': 2, 'tres': 3, 'cuatro': 4, 'cinco': 5, 'diez': 10, 'quince': 15, 'veinte': 20, 'due': 2, 'tre': 3, 'quattro': 4, 'cinque': 5, 'dieci': 10, 'quindici': 15, 'venti': 20, 'trenta': 30};
+  const inOf = r'\b(?:in|dans|en|dentro de|tra|fra)';
+  const hour = r'(?:hours?|hrs?|h|stunden?|std|heures?|horas?|or[ae])', minute = r'(?:minutes?|mins?|minuten?|minutos?|minut[oi])';
+  Duration? ahead;
+  String? words;
+  if (RegExp('$inOf (?:half an hour|einer halben stunde|ner halben stunde|une demi heure|media hora|mezz ?ora)\\b').firstMatch(said) case final m?) {
+    (ahead, words) = (const Duration(minutes: 30), m[0]);
+  } else if (RegExp('$inOf (\\d{1,3}|${counts.keys.join('|')}) ($hour|$minute)\\b(?! (?:and|und|et|y|e) )').firstMatch(said) case final m?) {
+    final n = int.tryParse(m[1]!) ?? counts[m[1]]!;
+    (ahead, words) = (RegExp('^$minute\$').hasMatch(m[2]!) ? Duration(minutes: n) : Duration(hours: n), m[0]);
+  }
+  if (ahead == null && !wantsReminder(request) && !RegExp(r'\b(?:now|right now|later|soon|tonight|today|this (?:morning|afternoon|evening)|jetzt|gerade|spater|spaeter|nachher|bald|heute|maintenant|tout a l heure|aujourd|ce soir|ahora|luego|hoy|esta (?:tarde|noche)|adesso|ora|dopo|oggi|stasera|what time|wie spat|wie spaet|quelle heure|que hora|che ora)\b|\b(?:in|dans|en|tra|fra) (?:\w+ ){1,5}(?:hours?|minutes?|stunden?|minuten|heures?|horas?|minutos|ore|minuti)\b').hasMatch(said)) return '';
+  String clock(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  return 'It is ${clock(now)} now.${ahead == null ? '' : ' "$words" is ${_isoDay(now.add(ahead))}T${clock(now.add(ahead))}.'}';
 }
 
 /// What is wrong with a reminder for [text] at [at] that stands for one that was there, when [request] names no day: only the time was to

@@ -486,7 +486,7 @@ void main() {
       expect(kept.map((c) => c.card.back), ['The mitochondrion'], reason: 'the same question is kept once');
     });
     String results() => [for (final p in model.prompts) ...[p.user, for (final t in p.history) t.text]].join('\n');
-    expect(results(), contains('is in the past'));
+    expect(results(), contains('is in the past: it is ${DateTime.now().year}'), reason: 'what time it is helps to get it right');
     expect(results(), contains('"Revise cells" at $year-03-04T09:30'));
     expect(results(), contains('1 new flashcards'));
   });
@@ -578,6 +578,10 @@ void main() {
       [
         call('textBoxes.list', '{}'),
         call('images.list', '{}'),
+        call('note.insertText', '{"text":"On top","at":"start"}'),
+      ].join('\n'),
+      // (no more than five in one answer)
+      [
         call('textBoxes.add', '{"text":"New box","page":2,"x":50,"y":60,"width":300}'),
         call('textBoxes.move', '{"id":"b","page":2,"x":120}'),
         call('textBoxes.delete', '{"id":"gone"}'),
@@ -620,7 +624,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       final note = (await repo.loadNote(id))!;
       final boxes = {for (final e in note.textBoxes.entries) for (final b in e.value) b.id: (e.key, b.position, b.size.width, b.controller.text)};
-      expect(boxes['b'], (1, const Offset(120, 100), 260.0, 'Old box'), reason: 'moved to page 2, and only x changed');
+      expect(boxes['b'], (1, const Offset(120, 100), 260.0, 'On top\nOld box'), reason: 'moved to page 2, and only x changed; a page with its text in text boxes starts with the topmost one');
       expect(boxes.containsKey('gone'), isFalse);
       final added = boxes.values.singleWhere((b) => b.$4 == 'New box');
       expect((added.$1, added.$2, added.$3), (1, const Offset(50, 60), 300.0));
@@ -639,7 +643,7 @@ void main() {
     expect(results(), contains('id b: page 1 at 100.0, 100.0, 260.0 wide: "Old box"'));
     expect(results(), contains('id p: page 1 at 50.0, 50.0, 200.0 x 100.0'));
     expect(results(), contains('"type" has to be one of: rectangle'));
-    expect(versions.kept.where((k) => k.startsWith('assistantBefore')).length, 8, reason: 'a version before each of the eight changes (the shape that is not one failed before asking)');
+    expect(versions.kept.where((k) => k.startsWith('assistantBefore')).length, 9, reason: 'a version before each of the nine changes (the shape that is not one failed before asking)');
   });
 
   // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)

@@ -65,3 +65,12 @@ extension TextBoxEditing on TextBoxWidgetModel {
 
   FocusNode get focusNode => _editing.focusNode ??= FocusNode();
 }
+
+/// The topmost of [boxes] that has text: what a page with its text in text boxes begins with.
+TextBoxWidgetModel? topTextBox(Iterable<TextBoxWidgetModel> boxes) {
+  TextBoxWidgetModel? top;
+  for (final b in boxes) {
+    if (b.controller.text.trim().isNotEmpty && (top == null || b.position.dy < top.position.dy)) top = b;
+  }
+  return top;
+}

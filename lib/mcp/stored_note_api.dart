@@ -93,7 +93,7 @@ class StoredNoteApi extends ExtensionApi {
 
   /// The text of the note that can be changed, as the editor's assistant sees it (and calls it): the written document and the text
   /// boxes on layers that are not hidden or locked. [save] writes it back.
-  Future<({List<RichInlineTextController> texts, List<String> labels, Future<void> Function() save})> _texts() async {
+  Future<({List<RichInlineTextController> texts, List<String> labels, RichInlineTextController? top, Future<void> Function() save})> _texts() async {
     final note = await _load();
     final document = RichInlineTextController()..text = note.documentText;
     document.attributes.addAll([for (final s in note.documentSpans) s.copy()]);
@@ -107,6 +107,7 @@ class StoredNoteApi extends ExtensionApi {
     return (
       texts: [for (final p in parts) p.text],
       labels: [for (final p in parts) p.label],
+      top: note.pdfPath == null && !note.pageFormat.isInfinite ? topTextBox((note.textBoxes[0] ?? const []).where((b) => note.layers.byId(b.layer).editable))?.controller : null,
       save: () async {
         // (what was written is marked as the assistant's)
         final id = NoteRepository.newId();
@@ -163,9 +164,14 @@ class StoredNoteApi extends ExtensionApi {
 
   @override
   Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) => _changing(() async {
-        // (a note with no written text yet has nothing to be at the start of: the text goes where text goes in it)
-        if (atStart && (await _load()).documentText.trim().isEmpty) return insertText(text);
         final t = await _texts();
+        if (atStart && t.texts.first.text.trim().isEmpty) {
+          // (a page with its text in text boxes starts with the topmost one; without any text there is nothing to be at the start of: the
+          // text goes where text goes in the note)
+          if (t.top == null) return insertText(text);
+          insertNoteText([t.top!], text, atStart: true);
+          return t.save();
+        }
         insertNoteText(t.texts, text, after: after, before: before, atStart: atStart);
         await t.save();
       });

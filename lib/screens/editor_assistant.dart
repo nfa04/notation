@@ -741,8 +741,12 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
 
   @override
   Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) async {
-    // (a note with no written text yet has nothing to be at the start of: the text goes where text goes in it)
-    if (atStart && _editor._documentController.text.trim().isEmpty) return _wrote(() async => _editor._agentInsert(text));
+    if (atStart && _editor._documentController.text.trim().isEmpty) {
+      // (a page with its text in text boxes starts with the topmost one; without any text there is nothing to be at the start of: the
+      // text goes where text goes in the note)
+      final first = _editor._isBlank && !_editor._infinite ? topTextBox((_editor._textBoxesPerPage[0] ?? const []).where((b) => !_editor._inGutter(b) && _editor._layers.byId(b.layer).editable)) : null;
+      return _wrote(() async => first == null ? _editor._agentInsert(text) : _editor._agentEdit(() => insertNoteText([first.controller], text, atStart: true)));
+    }
     await _wrote(() async => _editor._agentEdit(() => insertNoteText(_editor._agentTexts(), text, after: after, before: before, atStart: atStart)));
   }
 

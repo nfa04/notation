@@ -61,7 +61,7 @@ mixin LibraryApi on ExtensionApi {
     if (service == null) throw ExtensionError('Reminders cannot be set here.');
     final time = DateTime.parse(at);
     final again = Repeat.byName(repeat == 'once' ? 'none' : repeat);
-    if (again == Repeat.none && !time.isAfter(DateTime.now())) throw ExtensionError('$at is in the past.');
+    if (again == Repeat.none && !time.isAfter(DateTime.now())) throw ExtensionError('$at is in the past: it is ${_stamp(DateTime.now(), false)} now.');
     if (aboutNote && libraryNoteId == null) throw ExtensionError('There is no note for the reminder to open.');
     return service.reminders.add(
       kind: aboutNote ? ReminderKind.note : ReminderKind.custom,
@@ -89,7 +89,7 @@ mixin LibraryApi on ExtensionApi {
     final now = (await service.reminders.all()).where((r) => r.id == id && !r.auto).firstOrNull;
     if (now == null) throw ExtensionError('There is no reminder with the id "$id". reminders.list has the ids.');
     final again = repeat == null ? null : Repeat.byName(repeat == 'once' ? 'none' : repeat), time = at == null ? null : DateTime.parse(at);
-    if (time != null && (again ?? now.repeat) == Repeat.none && !time.isAfter(DateTime.now())) throw ExtensionError('$at is in the past.');
+    if (time != null && (again ?? now.repeat) == Repeat.none && !time.isAfter(DateTime.now())) throw ExtensionError('$at is in the past: it is ${_stamp(DateTime.now(), false)} now.');
     await service.reminders.update(id, title: text?.trim(), at: time, repeat: again);
   }
 
