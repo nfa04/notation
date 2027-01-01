@@ -664,7 +664,7 @@ extension _Rounds on AssistantChat {
       // (it was to be done for all notes of a kind, and was done for those that were at hand, without a look for others)
       if (calls.isEmpty && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && meansAllNotes(request) && !split.text.trim().endsWith('?')) {
         final did = [for (final s in answer.steps) if (s.state == AgentStepState.done && const {'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'note.addTags', 'note.moveToFolder'}.contains(s.tool?.name)) s];
-        if (did.isNotEmpty && !answer.steps.any((s) => const {'notes.list', 'notes.search'}.contains(s.tool?.name)) && usable().any((t) => t.name == 'notes.list')) {
+        if (did.isNotEmpty && !answer.steps.any((s) => s.tool?.name == 'notes.list') && usable().any((t) => t.name == 'notes.list')) {
           reminded = true;
           unseen = split.text.trim();
           if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
@@ -676,7 +676,7 @@ extension _Rounds on AssistantChat {
         }
       }
       // (two things were to be done for all of them, and one was left out for some)
-      if (calls.isEmpty && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && meansAllNotes(request)) {
+      if (calls.isEmpty && !_tutoring && !done.contains('each in both ways') && !cancel.cutOff && round + 1 < rounds && meansAllNotes(request)) {
         Set<String> ids(String tool, {bool tried = false}) => {for (final s in answer.steps) if (s.tool?.name == tool && (tried || s.state == AgentStepState.done) && s.args['id'] != null) '${s.args['id']}'};
         const pair = ['notes.move', 'notes.tag'];
         final open = [
@@ -684,6 +684,7 @@ extension _Rounds on AssistantChat {
             if (ids(two).isNotEmpty) for (final id in ids(one).difference(ids(two, tried: true))) '"${_noteTitles[id] ?? id}" ($two, id $id)',
         ];
         if (open.isNotEmpty) {
+          done.add('each in both ways');
           reminded = true;
           unseen = split.text.trim();
           if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));

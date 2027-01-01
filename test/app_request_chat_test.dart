@@ -73,6 +73,8 @@ class _Api extends ExtensionApi {
   Future<List<Map<String, Object?>>> listTasks({bool? done}) async => [{'id': 't', 'title': 'Buy milk', 'due': null, 'done': false}];
 
   @override
+  Future<void> favoriteNote(String id, bool on) async => did.add('star $id $on');
+  @override
   Future<void> moveNoteTo(String id, String? folder) async => did.add('move $id');
   @override
   Future<void> tagNote(String id, List<String> tags) async => did.add('tag $id');
@@ -317,6 +319,15 @@ void main() {
     await _allowing(chat, () => chat.ask('Add three tasks: read chapter 4, print the lab sheet, and email Mr Keller.'));
     expect(model.prompts[2].user, allOf(contains('only 1 was made'), contains('Read chapter 4')));
     expect(api.did, hasLength(3));
+  });
+
+  test('the other note was meant: what was done for the wrong one is named, with its id', () async {
+    final (chat, _, model) = _chat([_c('notes.favorite', {'id': 'a'}), const AiToolReply('It has a star now.'), _c('notes.list'), const AiToolReply('Done.')]);
+    await _allowing(chat, () => chat.ask('Put a star on my note about cells.'));
+    await _allowing(chat, () => chat.ask('No, I meant the one with the exercises. Take the star off the other.'));
+    final told = model.prompts[2].user;
+    expect(told, contains('another one was meant'));
+    expect(told, contains('notes.favorite {"id":"a"}'));
   });
 
   test('the task that is to get a new name is pointed out in the list', () async {

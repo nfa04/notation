@@ -286,8 +286,14 @@ extension AssistantTutor on AssistantChat {
 
   /// What is to be done about the change the last answer made, when the person says that it was not wanted or meant for something else.
   String? get _aboutLastChange {
-    if (!_lastChangedNote) return null;
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    if (!_lastChangedNote) {
+      if (!meansOther(said)) return null;
+      final asked = messages.lastIndexWhere((m) => m.fromUser), last = asked < 1 ? null : messages[asked - 1];
+      const ones = {'notes.favorite', 'notes.move', 'notes.tag', 'notes.trash', 'tasks.complete', 'tasks.update', 'tasks.remove', 'reminders.update', 'reminders.remove'};
+      final did = [for (final s in last?.steps ?? const <AgentStep>[]) if (s.state == AgentStepState.done && ones.contains(s.tool?.name)) '${s.action.summary} (${s.tool!.name} ${jsonEncode(s.args)})'];
+      return did.isEmpty || last!.fromUser ? null : AiTexts.meantOtherOne.fill({'done': did.join('; ')});
+    }
     if (_toMove(said) case final text?) return AiTexts.placeMeant.fill({'text': text});
     return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : keepsOld(said) && !_lastTookBack ? AiTexts.keepOld.fill() : (wantsBack(said) ? (_lastTookBack ? AiTexts.putBackMore : AiTexts.putBack).fill() : null));
   }
