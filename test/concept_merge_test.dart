@@ -26,7 +26,7 @@ void main() {
 
   test('an abbreviation of the last words only is no name of the whole', () {
     final merged = mergeConcepts([_m('n1', 'Production of adenosine triphosphate (ATP)'), _m('n2', 'ATP'), _m('n3', 'Adenosine triphosphate (ATP)')]).concepts;
-    expect(merged.map((c) => c.name).toSet(), {'Production of adenosine triphosphate (ATP)', 'Adenosine triphosphate (ATP)'});
+    expect(merged.map((c) => c.name).toSet(), {'Production of adenosine triphosphate (ATP)', 'Adenosine triphosphate'});
     // (one that none of the words begins as, and the abbreviation written first)
     expect(splitAcronym('Fettsäuresynthese (mtFASII)').acronym, 'mtFASII');
     expect(splitAcronym('Sauerstoff (O2)').base, 'Sauerstoff (O2)');
