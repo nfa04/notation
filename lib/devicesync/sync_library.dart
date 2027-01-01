@@ -727,6 +727,17 @@ class SyncLibrary {
     return body is Uint8List ? body : (body is List<int> ? Uint8List.fromList(body) : null);
   }
 
+  /// The base of the note [id] at [version], kept for any agreement or when the note passed through (null: none). Only the very version:
+  /// from an older one, what was added since and then erased on a side would come back.
+  Future<Uint8List?> _baseAt(String id, int version) async {
+    final rows = await _db.rawQuery(
+        "SELECT b.body FROM sync_bases b WHERE b.sha IN (SELECT base FROM sync_marks WHERE kind = 'note' AND id = ? AND version = ? "
+        'UNION SELECT base FROM sync_digest WHERE id = ? AND version = ?) LIMIT 1',
+        [id, version, id, version]);
+    final body = rows.isEmpty ? null : rows.single['body'];
+    return body is Uint8List ? body : (body is List<int> ? Uint8List.fromList(body) : null);
+  }
+
   /// The base the sync kept when the note [id] passed through it as [version] (null: none).
   Future<String?> _baseShaOf(String id, int version) async {
     final rows = await _db.query('sync_digest', columns: ['base'], where: 'id = ? AND version = ?', whereArgs: [id, version]);
@@ -1373,7 +1384,7 @@ class SyncLibrary {
           // changed on both devices: put together from what each changed since they agreed (the base), where there is one; what both changed
           // in different ways takes the other device's side, and what is here is kept as a copy then. Without a base the other's note
           // replaces this one, which is kept as a copy.
-          final merge = info.legacy ? null : await _mergeWithBase(peer, info.id, bytes);
+          final merge = info.legacy ? null : await _mergeWithBase(peer, info.id, bytes, [for (final v in line?.anc ?? const <int>[]) if (info.ancestors.contains(v)) v]);
           if (merge == null || merge.conflicts > 0) {
             await _keepCopy(info.id, here, existing.single['title'] as String, existing.single['folder_id'] as String?, line?.anc ?? const []);
           }
@@ -1440,10 +1451,11 @@ class SyncLibrary {
   }
 
   /// [theirs] (a note file of the other device) put together with the note here, from what both grew from: the base of the last agreement
-  /// with [peer]. Null when there is no base, or a merge is not possible (see [NoteMerge.merge]).
-  Future<NoteMergeResult?> _mergeWithBase(String peer, String id, Uint8List theirs) async {
+  /// with [peer], or without one (the two never met, or not about this note) the base kept of the latest of [common], the versions both
+  /// say they grew from. Null when there is no base, or a merge is not possible (see [NoteMerge.merge]).
+  Future<NoteMergeResult?> _mergeWithBase(String peer, String id, Uint8List theirs, List<int> common) async {
     try {
-      final base = await baseOf(peer, id);
+      final base = await baseOf(peer, id) ?? (common.isEmpty ? null : await _baseAt(id, common.reduce(math.max)));
       if (base == null) return null;
       final local = await files.exportBytes(id, recordings: false);
       if (local == null) return null;
