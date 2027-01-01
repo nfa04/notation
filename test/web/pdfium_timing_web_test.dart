@@ -3,10 +3,11 @@
 @TestOn('browser')
 library;
 
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/pdf/pdf_content_editor.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -27,11 +28,32 @@ globalThis.pdfiumSyncLoad = async function (workerScript, wasmBytes) {
 };
 ''';
 
+Future<ByteData> _fetch(String url) async {
+  final response = await globalContext.callMethod<JSPromise<JSObject>>('fetch'.toJS, url.toJS).toDart;
+  if (!(response.getProperty<JSBoolean>('ok'.toJS)).toDart) throw StateError('$url is not there');
+  return (await response.callMethod<JSPromise<JSArrayBuffer>>('arrayBuffer'.toJS).toDart).toDart.asByteData();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('time of open, objects, an edit and save', () async {
+    final tester = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     globalContext.callMethod<JSAny?>('eval'.toJS, _loader.toJS);
+    // a test page gets no assets of packages (reading them from the bundle never ends): they are fetched from test/web/pdfium/, where
+    // the CI job copies them; the test server serves what is under test/
+    final files = <String, ByteData>{};
+    try {
+      for (final name in ['pdfium.wasm', 'pdfium_worker.js']) {
+        files['packages/pdfrx/assets/$name'] = await _fetch('/web/pdfium/$name');
+      }
+    } catch (e) {
+      // ignore: avoid_print
+      print('PDFium on the page could not be timed: $e');
+      return;
+    }
+    tester.setMockMessageHandler('flutter/assets', (message) async => files[utf8.decode(message!.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes))]);
+    addTearDown(() => tester.setMockMessageHandler('flutter/assets', null));
     for (final lines in [100, 1500]) {
       final doc = pw.Document();
       doc.addPage(pw.Page(
@@ -49,8 +71,6 @@ void main() {
 
       Future<T> within<T>(Future<T> step) => step.timeout(const Duration(seconds: 40));
       try {
-        await within(rootBundle.load('packages/pdfrx/assets/pdfium.wasm'));
-        took('the module is read');
         final editor = await within(PdfContentEditor.open(bytes));
         took('open (the first one starts PDFium)');
         final texts = (await within(editor.objects(0))).where((o) => o.kind == PdfObjectKind.text).toList();

@@ -371,6 +371,7 @@ class BlindLink {
     _snapshotInFlight = true;
     final targetSeq = lastSeq;
     try {
+      hub.flushAny(); // (what was changed just now is in the state only once it has gone out: see [Replica.state])
       final ops = replica.state(note, readImage: hub.imageReader, includeDeleted: true);
       // a snapshot takes the place of the log, which may still have a picture that cannot be read here: none is made then
       if (replica.picturesHeld || replica.picturesMissing) {

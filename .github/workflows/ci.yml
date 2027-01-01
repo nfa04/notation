@@ -161,6 +161,11 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      # (the test server serves what is under test/, not the assets of packages: the PDF timing fetches PDFium from test/web/pdfium/)
+      - name: PDFium where the browser tests can fetch it
+        run: |
+          mkdir -p test/web/pdfium
+          find "${PUB_CACHE:-$HOME/.pub-cache}" -path '*/pdfrx-*/assets/pdfium*' -exec cp {} test/web/pdfium/ \;
       - name: Tests in Chrome
         run: flutter test --platform chrome --concurrency=1 $(grep -v '^#' test/web_tests.txt | grep -v '^$' | tr '\n' ' ')
       # A number for the log, never a failure: how long the key of a lock takes as optimised JavaScript.
