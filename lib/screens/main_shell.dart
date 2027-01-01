@@ -865,6 +865,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
     final flushed = <String, Future<void>>{};
     for (final id in leaving) {
+      // (a lock that is just being set is set first, so that the note is put away below)
+      if (_app.locks?.underWay(id) case final work?) await work;
       final handle = _editorOf(id);
       final save = handle?.saveNow();
       if (save != null) {

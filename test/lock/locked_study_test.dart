@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/flashcards.dart';
@@ -145,6 +146,46 @@ void main() {
     await repo.locks.purgeLeftOpen();
     expect([for (final c in await cards.all()) c.card.front], ['later card']);
     expect(await plain(), isNot(contains('SECRET')));
+  });
+
+  for (final earlier in [false, true]) {
+    test('the order of the fields of an exam question does not count${earlier ? ', nor against a digest written when it did' : ''}', () async {
+      final m = await make();
+      await locks.lockWithPasscode(m.note, '1234');
+      final db = cards.database;
+      final exam = (jsonDecode((await settings.get('mock_exam:e1'))!) as Map).cast<String, Object?>();
+      final questions = (exam['q'] as Map).cast<String, Object?>();
+      final answers = exam['answers'] as Map;
+      if (earlier) {
+        for (final MapEntry(key: card, value: q) in questions.entries) {
+          final part = {'q': q, if (answers[card] != null) 'a': answers[card]};
+          await db.update('locked_study', {'hash': sha1.convert(utf8.encode(jsonEncode(part))).toString()}, where: "kind = 'exam' AND id = ?", whereArgs: ['e1/$card']);
+        }
+      } else {
+        exam['q'] = {for (final MapEntry(key: card, value: q) in questions.entries) card: Map.fromEntries((q as Map).entries.toList().reversed)};
+        await settings.set('mock_exam:e1', jsonEncode(exam));
+      }
+      expect(await repo.locks.study.stale(m.note), isFalse);
+      await repo.locks.purgeLeftOpen();
+      expect(await plain(), isNot(contains('SECRET')));
+    });
+  }
+
+  test('who leaves a note while its lock is being set waits for it, and then it is put away', () async {
+    final m = await make();
+    final locking = locks.lockWithPasscode(m.note, '1234');
+    expect(locks.isOpen(m.note), isFalse);
+    await locks.underWay(m.note);
+    expect(locks.isOpen(m.note), isTrue);
+    await locking;
+    await locks.seal(m.note);
+    expect(locks.underWay(m.note), isNull);
+
+    final other = await repo.createNote(title: 'Other');
+    final second = locks.lockWithPasscode(other, '1234');
+    await locks.sealAll();
+    await second;
+    expect(locks.isOpen(other), isFalse);
   });
 
   /// Every row of every table, as text.

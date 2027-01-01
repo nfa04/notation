@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'note_data.dart';
 
+import '../core/field_merge.dart';
 import '../core/fsrs.dart';
 import '../core/hlc.dart';
 import '../core/quote_keys.dart';
@@ -93,6 +94,12 @@ class LockedStudy {
 
   static String _hash(Object? o) => sha1.convert(utf8.encode(jsonEncode(o))).toString();
 
+  /// The digest of a part of an exam or a plan, whatever the order of its fields: a merge with another device writes them in its own.
+  static String _partHash(Object? o) => sha1.convert(utf8.encode(canonicalJson(o))).toString();
+
+  /// Whether [listed] is the digest of the part [o], also as it was written before the order stopped counting.
+  static bool _isPart(String? listed, Object? o) => listed != null && (listed == _partHash(o) || listed == _hash(o));
+
   /// A card without what it cites: those rows are purged before the card is compared (see [purge]).
   static String _cardHash(Map card) => _hash({...card}..remove('x'));
 
@@ -163,9 +170,10 @@ class LockedStudy {
   /// Whether the database holds study content of [noteId] that its block does not have, or has in another form. (What was taken away
   /// since does not count: deletions are told on their own, and the block loses it when it is next written.)
   Future<bool> stale(String noteId) async {
-    final rows = _rowsOf(noteId, await collect(noteId));
+    final study = await collect(noteId);
+    final rows = _rowsOf(noteId, study);
     final old = {for (final r in await _db.query('locked_study', where: 'note_id = ?', whereArgs: [noteId])) (r['kind'] as String, r['id'] as String): r['hash'] as String};
-    return rows.entries.any((e) => old[e.key] != e.value);
+    return _differs(old, rows, study);
   }
 
   /// The exams that keep something of [noteId]: id -> card id -> the question it keeps (`q`), the answer typed to it (`a`) and the
@@ -366,12 +374,12 @@ class LockedStudy {
     }
     for (final MapEntry(key: exam, value: kept) in ((study['exams'] as Map?) ?? const {}).entries) {
       for (final MapEntry(key: card, value: v) in (kept as Map).entries) {
-        rows[('exam', '$exam/$card')] = _hash(v);
+        rows[('exam', '$exam/$card')] = _partHash(v);
       }
     }
     for (final MapEntry(key: plan, value: kept) in ((study['plans'] as Map?) ?? const {}).entries) {
       for (final MapEntry(key: unit, value: v) in (kept as Map).entries) {
-        rows[('plan', '$plan/$unit')] = _hash(v);
+        rows[('plan', '$plan/$unit')] = _partHash(v);
       }
     }
     for (final MapEntry(key: key, value: v) in ((study['quotes'] as Map?) ?? const {}).entries) {
@@ -391,13 +399,26 @@ class LockedStudy {
     return rows;
   }
 
+  /// Whether [rows] (from [_rowsOf], of [study]) has a row that is not in [old], or is there with another content.
+  static bool _differs(Map<(String, String), String> old, Map<(String, String), String> rows, Map<String, Object?> study) => rows.entries.any((e) {
+        if (old[e.key] == e.value) return false;
+        final (kind, id) = e.key;
+        if (kind != 'exam' && kind != 'plan') return true;
+        for (final MapEntry(key: whole, value: kept) in ((study['${kind}s'] as Map?) ?? const {}).entries) {
+          for (final MapEntry(key: part, value: v) in (kept as Map).entries) {
+            if ('$whole/$part' == id) return !_isPart(old[e.key], v);
+          }
+        }
+        return true;
+      });
+
   /// Writes down what the block of [noteId] now holds ([study], from [collect]); true when that is not what it held before.
   Future<bool> record(String noteId, Map<String, Object?> study) async {
     final rows = _rowsOf(noteId, study);
     var changed = false;
     await _db.transaction((txn) async {
       final old = {for (final r in await txn.query('locked_study', where: 'note_id = ?', whereArgs: [noteId])) (r['kind'] as String, r['id'] as String): r['hash'] as String};
-      changed = old.length != rows.length || rows.entries.any((e) => old[e.key] != e.value);
+      changed = old.length != rows.length || _differs(old, rows, study);
       if (!changed) return;
       await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [noteId]);
       for (final MapEntry(key: (kind, id), value: hash) in rows.entries) {
@@ -428,11 +449,11 @@ class LockedStudy {
     final gone = <String, Map<String, Object?>>{};
     for (final MapEntry(key: exam, value: kept) in exams.entries) {
       for (final MapEntry(key: card, value: v) in kept.entries) {
-        if (listed[('exam', '$exam/$card')] == _hash(v)) (gone[exam] ??= {})[card] = v;
+        if (_isPart(listed[('exam', '$exam/$card')], v)) (gone[exam] ??= {})[card] = v;
       }
     }
     for (final MapEntry(key: plan, value: kept) in (await _plans(noteId)).entries) {
-      final units = [for (final MapEntry(key: unit, value: v) in kept.entries) if (listed[('plan', '$plan/$unit')] == _hash(v)) unit];
+      final units = [for (final MapEntry(key: unit, value: v) in kept.entries) if (_isPart(listed[('plan', '$plan/$unit')], v)) unit];
       if (units.isNotEmpty) await _changePlan(plan, (material) => units.forEach(material.remove));
     }
     final settings = SettingsRepository(_db);

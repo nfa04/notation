@@ -96,7 +96,9 @@ sequenceDiagram
     S->>S: Zero _keys[id] bytes & remove from unlocked set
 ```
 
-When a note that was put away is opened, `record()` writes down what its block holds before the content goes back into the database. So a block that came from another device counts as known, and a note that is opened and put away unchanged keeps its version.
+When a note that was put away is opened, `record()` writes down what its block holds before the content goes back into the database. So a block that came from another device counts as known, and a note that is opened and put away unchanged keeps its version. The digests of exam questions and plan parts do not depend on the order of their fields (`canonicalJson`), which a merge with another device may change; digests written when the order counted are still recognised.
+
+Setting, opening for a change and putting away a lock run one after the other for each note. `NoteLockService.underWay(id)` is what is running: the shell waits for it before it asks which of the notes being left are open, and `sealAll()` waits for it too, so a note left while its lock is being set is put away.
 
 Tables purged for `note_id`: `strokes`, `text_boxes`, `highlights`, `images`, `pdf_text`, `ink_text`, `ink_reads`, `note_embeddings`, `note_chunks`, `note_chunk_state`, `note_ai`, `facts`, `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `note_properties`, `audio_marks`, `note_branches`, `note_refs`, `note_links`, `cited_places`, `note_fts` and `note_search_rows` (see below), `assistant_chat:<id>`, and coach learning items. `notes` plaintext columns (`title`, `document_text`, `document_spans`, `theme_image`, `pdf_*`, `native_pages`, `document_page`, `form_values`, `ink_looks`, `layers`) are blanked, `mastery_log.ref` is nulled for quiz rows, `sync_marks.base`/`sync_digest.base` are cleared and orphaned `sync_bases` pruned, and `ConceptRepository.forgetUnusedNames` cleans orphaned concept labels.
 
