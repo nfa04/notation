@@ -676,6 +676,9 @@ class NoteLockService extends ChangeNotifier {
     if (!lock.open) {
       // marked open first: if the app stops half way, the start finds a note marked open and takes what is there out again
       await repository.locks.putLock(noteId, lock.copyWith(open: true));
+      // (nothing is written down yet of a block that came from another device: without it, putting the note away would take all of it for
+      // new, and count as an edit)
+      await repository.locks.study.record(noteId, decodeNoteFile(clear).study);
       await files.restoreInto(noteId, clear);
     }
     await _noteHeld(noteId, clear);

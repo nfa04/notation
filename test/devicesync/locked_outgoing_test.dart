@@ -277,7 +277,9 @@ void main() {
     expect(await b.settings.get('mock_exam:e1'), contains('SECRETEXAM'));
     expect(await b.settings.get('quote_text:${m.note}/m1'), 'SECRETQUOTE');
     expect(await onB.picture(m.picture), utf8.encode('SECRETPICTURE'));
+    final version = (await b.db.query('notes', columns: ['hlc'], where: 'id = ?', whereArgs: [m.note])).single['hlc'];
     await lb.seal(m.note);
+    expect((await b.db.query('notes', columns: ['hlc'], where: 'id = ?', whereArgs: [m.note])).single['hlc'], version, reason: 'opened and put away is no edit');
     await meet();
 
     // a card made on the laptop while the note is open: no save of the note, it arrives all the same
