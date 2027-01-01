@@ -44,6 +44,7 @@ void main() {
   const harms = {
     'a lost block of the index': 'DELETE FROM note_fts_data WHERE id = (SELECT max(id) FROM note_fts_data)',
     'a block of zeros': 'UPDATE note_fts_data SET block = zeroblob(20) WHERE id = (SELECT max(id) FROM note_fts_data)',
+    'a wrong checksum': 'UPDATE note_fts_data SET block = zeroblob(3) WHERE id = 10',
     'a lost row of its text': 'DELETE FROM note_fts_content WHERE id = 1',
   };
 

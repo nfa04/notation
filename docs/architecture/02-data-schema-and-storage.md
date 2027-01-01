@@ -575,7 +575,7 @@ The notes that were there before the index are read once, before the first searc
 - The search does not wait (`searchFts(wait: false)`). While `indexing` is not null the search page says how far it is, takes titles from the list of notes, and reads the text itself when the index finds nothing.
 
 ### A damaged search index
-When the check before opening fails, one case is repaired instead of refused (`AppDatabase.repairSearchIndex`): a check of the whole database finds nothing but `malformed inverted index for FTS5 table main.note_fts`. Every table has then passed, and only the index, which is made again from the notes, is wrong.
+When the check before opening fails, one case is repaired instead of refused (`AppDatabase.repairSearchIndex`): a check of the whole database finds nothing but damage of `note_fts` as FTS5 reports it (`malformed inverted index for FTS5 table main.note_fts`, or from newer versions of SQLite `fts5: corruption found reading blob … from table "note_fts"` and the like). Every table has then passed, and only the index, which is made again from the notes, is wrong.
 
 1. The file is copied to `notes.db.damaged` (cleaned of open locked notes like the copy before an upgrade). It is removed after a week, or as soon as a note is locked for the first time (`LockRepository.dropDamagedCopy`).
 2. In one transaction the index and `note_search_rows` are emptied, `fts_indexed` is reset, and the whole database is checked again. Unless that says `ok`, the transaction is rolled back.

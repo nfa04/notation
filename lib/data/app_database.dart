@@ -113,8 +113,9 @@ class AppDatabase {
     throw failure!;
   }
 
-  /// What `quick_check` says when the full-text index does not fit the text it was made from, and nothing is said of the file itself.
-  static const _indexDamage = 'malformed inverted index for FTS5 table main.note_fts';
+  /// What `quick_check` says when the full-text index is damaged or does not fit the text it was made from, and nothing is said of the
+  /// file itself. The words depend on the version of SQLite: older ones have one sentence, newer ones name what they could not read.
+  static final _indexDamage = RegExp(r'^(malformed inverted index for FTS5 table main\.note_fts$|unable to validate the inverted index for FTS5 table main\.note_fts\b|fts5: .*\btable "note_fts"$)');
 
   /// The one damage that is repaired: every finding of a check of the whole database is [_indexDamage], so every table passed and only
   /// the search index, which is made again from the notes, is wrong. The file is first copied to `<name>.damaged`. In one transaction
@@ -124,7 +125,7 @@ class AppDatabase {
   static Future<bool> repairSearchIndex(Database db, String dbPath) async {
     try {
       final found = await db.rawQuery('PRAGMA quick_check(100)');
-      if (found.isEmpty || !found.every((r) => r.values.first == _indexDamage)) return false;
+      if (found.isEmpty || !found.every((r) => _indexDamage.hasMatch('${r.values.first}'))) return false;
       final copy = '$dbPath.damaged';
       await File(dbPath).copy(copy);
       final wal = File('$dbPath-wal');
