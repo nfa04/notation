@@ -877,14 +877,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
 
   double _round(double v) => (v * 10).roundToDouble() / 10;
 
-  TextBoxWidgetModel _boxOf(String id) {
-    for (final boxes in _editor._textBoxesPerPage.values) {
-      for (final b in boxes) {
-        if (b.id == id && !_editor._inGutter(b)) return b;
-      }
-    }
-    throw ExtensionError('There is no text box with the id "$id". textBoxes.list has the ids.');
-  }
+  TextBoxWidgetModel _boxOf(String id) => boxById(_editor._textBoxesPerPage, id, shown: (b) => !_editor._inGutter(b));
 
   @override
   Future<List<Map<String, Object?>>> textBoxes() async => [
@@ -918,16 +911,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     final e = _editor;
     final box = _boxOf(id);
     final to = page == null ? null : _pageIndexOf(page);
-    e._agentEdit(() {
-      if (width != null) box.size = Size(width, box.size.height);
-      box.position = Offset(math.max(0, x ?? box.position.dx), math.max(0, y ?? box.position.dy));
-      if (to != null) {
-        for (final boxes in e._textBoxesPerPage.values) {
-          boxes.remove(box);
-        }
-        e._textBoxesPerPage.putIfAbsent(to, () => []).add(box);
-      }
-    });
+    e._agentEdit(() => placeBox(e._textBoxesPerPage, box, to: to, x: x, y: y, width: width));
   }
 
   @override
@@ -935,20 +919,9 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     final e = _editor;
     final box = _boxOf(id);
     e._agentEdit(() {
-      for (final boxes in e._textBoxesPerPage.values) {
-        boxes.remove(box);
-      }
+      removeBox(e._textBoxesPerPage, box);
       if (e._activeSelectedBox == box) e._activeSelectedBox = null;
     });
-  }
-
-  ({int page, ImageItem image}) _imageOf(String id) {
-    for (final entry in _editor._imagesPerPage.entries) {
-      for (final m in entry.value) {
-        if (m.id == id) return (page: entry.key, image: m);
-      }
-    }
-    throw ExtensionError('There is no picture with the id "$id". images.list has the ids.');
   }
 
   @override
@@ -961,26 +934,15 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
   @override
   Future<void> moveImage(String id, {int? page, double? x, double? y, double? width}) async {
     final e = _editor;
-    final found = _imageOf(id);
+    final found = imageById(e._imagesPerPage, id);
     final to = page == null ? null : _pageIndexOf(page);
-    e._agentEdit(() {
-      final m = found.image;
-      if (width != null) {
-        final w = math.max(ImageItemWidget.minWidth, width);
-        m.size = Size(w, w / m.aspect);
-      }
-      m.position = Offset(math.max(0, x ?? m.position.dx), math.max(0, y ?? m.position.dy));
-      if (to != null && to != found.page) {
-        e._imagesPerPage[found.page]?.remove(m);
-        e._imagesPerPage.putIfAbsent(to, () => []).add(m);
-      }
-    });
+    e._agentEdit(() => placeImage(e._imagesPerPage, found, to: to, x: x, y: y, width: width));
   }
 
   @override
   Future<void> deleteImage(String id) async {
     final e = _editor;
-    final found = _imageOf(id);
+    final found = imageById(e._imagesPerPage, id);
     e._agentEdit(() => e._imagesPerPage[found.page]?.remove(found.image));
   }
 
@@ -1009,52 +971,17 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     final e = _editor;
     if (!e.mounted) throw ExtensionError('The note was closed.');
     if (!e._isBlank || e._infinite) throw ExtensionError('The paper of this note cannot be set up (it is a PDF or a canvas).');
-    final said = <String>[];
-    PageFormat? format;
-    bool? landscape;
-    PageBackground? background;
-    final paper = options['paper'];
-    if (paper != null) {
-      format = PageFormat.papers.where((f) => f.name == '$paper'.toLowerCase().trim()).firstOrNull ??
-          (throw ExtensionError('"paper" has to be one of: ${PageFormat.papers.map((f) => f.name).join(', ')}.'));
-    }
-    final orientation = options['orientation'];
-    if (orientation != null) {
-      if (orientation != 'portrait' && orientation != 'landscape') throw ExtensionError('"orientation" has to be portrait or landscape.');
-      landscape = orientation == 'landscape';
-    }
-    final back = options['background'];
-    if (back != null) {
-      background = PageBackground.values.where((b) => b.name == '$back'.toLowerCase().trim()).firstOrNull ??
-          (throw ExtensionError('"background" has to be one of: ${PageBackground.values.map((b) => b.name).join(', ')}.'));
-    }
-    final margins = options['margins'];
-    final units = <String, double>{};
-    if (margins != null) {
-      if (margins is! Map) throw ExtensionError('"margins" has to be {left, right, top, bottom} in millimetres.');
-      for (final entry in margins.entries) {
-        final side = entry.key, mm = entry.value;
-        if (!const ['left', 'right', 'top', 'bottom'].contains(side) || mm is! num || !mm.isFinite || mm < 0 || mm > 80) {
-          throw ExtensionError('"margins" has to be {left, right, top, bottom}, each a number of millimetres from 0 to 80.');
-        }
-        units[side as String] = mm * PageFormat.a4Units / 210;
-      }
-    }
-    if (format == null && landscape == null && background == null && units.isEmpty) throw ExtensionError('Say at least one of "paper", "orientation", "background" and "margins".');
+    final setup = PageSetup.parse(options);
     e._agentEdit(() {
-      if (format != null) e._pageFormat = format;
-      if (landscape != null) e._landscape = landscape;
-      if (background != null) e._background = background;
-      if (units['left'] != null) e._marginLeft = units['left']!;
-      if (units['right'] != null) e._marginRight = units['right']!;
-      if (units['top'] != null) e._marginTop = units['top']!;
-      if (units['bottom'] != null) e._marginBottom = units['bottom']!;
+      e._pageFormat = setup.format ?? e._pageFormat;
+      e._landscape = setup.landscape ?? e._landscape;
+      e._background = setup.background ?? e._background;
+      e._marginLeft = setup.margins['left'] ?? e._marginLeft;
+      e._marginRight = setup.margins['right'] ?? e._marginRight;
+      e._marginTop = setup.margins['top'] ?? e._marginTop;
+      e._marginBottom = setup.margins['bottom'] ?? e._marginBottom;
     });
-    if (format != null) said.add('paper ${format.label}');
-    if (landscape != null) said.add(landscape ? 'landscape' : 'portrait');
-    if (background != null) said.add('${background.label} paper');
-    if (units.isNotEmpty) said.add('margins');
-    return said.join(', ');
+    return setup.said;
   }
 
   // ---- tracked changes and stars
@@ -1062,17 +989,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
   @override
   Future<int> resolveChanges({required bool accept}) async {
     final e = _editor;
-    return e._agentEdit(() {
-      var settled = 0;
-      for (final text in e._agentTexts()) {
-        final edits = decideChanges(text.text, accept: accept);
-        if (edits.isEmpty) continue;
-        text.replaceRanges(edits);
-        settled += edits.length;
-      }
-      if (settled == 0) throw ExtensionError('The note has no tracked changes ({++put in++} or {--taken out--}).');
-      return settled;
-    });
+    return e._agentEdit(() => settleChanges(e._agentTexts(), accept: accept));
   }
 
   // ---- the text of PDFs
