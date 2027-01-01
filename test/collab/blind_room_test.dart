@@ -185,6 +185,12 @@ void main() {
       setUp(() async {
         (a, sa, _) = await joinPeer('Alice', snapshotEvery: 100);
         (b, sb, _) = await joinPeer('Bob', snapshotEvery: 100);
+        // each sends a change of its own after it came in: those are over before any is left out
+        final first = sa.draw('Alice', 0);
+        a.localChanged();
+        await waitUntil(() => sb.strokeIds.contains(first), 'Bob has the first line');
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        await waitUntil(() => a.blindLink.lastSeq == server.currentSeq && b.blindLink.lastSeq == server.currentSeq, 'both have everything');
       });
       tearDown(() async {
         await a.end();
