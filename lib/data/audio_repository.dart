@@ -279,8 +279,11 @@ class AudioRepository {
     final out = <String, RecordingTranscript>{};
     for (final a in sounds ?? await list(noteId)) {
       if (a.kind != AudioKind.recording) continue;
-      // (a few small files, most often none)
-      final t = await _readTranscript(await _fileFor(_transcriptName(a.file)));
+      // (most often there is none, which is known at once; the few small files there are take their time, as in a browser they may have to
+      // be loaded first)
+      final f = await _fileFor(_transcriptName(a.file));
+      if (f == null || !f.existsSync()) continue;
+      final t = await _readTranscript(f);
       if (t != null) out[a.id] = t;
     }
     return out;
