@@ -299,7 +299,10 @@ void main() {
     await meet();
     for (final (from, to) in [(a, b), (b, a)]) {
       final plan = await to.library.plan(from.identity.id, to.identity.id, await from.library.manifest());
-      expect((plan.notes, plan.cardDecks, plan.settings, plan.learnGroups), (isEmpty, isEmpty, isEmpty, isEmpty));
+      // (one by one: inside a record a matcher is only a value, which nothing equals)
+      for (final left in <Iterable<Object?>>[plan.notes.keys, plan.cardDecks, plan.settings, plan.learnGroups]) {
+        expect(left, isEmpty);
+      }
     }
   });
 }
