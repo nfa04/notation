@@ -21,4 +21,5 @@ A record is not edited to say something else: a choice that is replaced gets a n
 | [0013](0013-aead.md) | New formats use XChaCha20-Poly1305; AES-GCM stays for the formats that exist |
 | [0014](0014-app-services-is-a-service-locator.md) | `AppServices` is a service locator, and stays one |
 | [0015](0015-one-database-file-stays.md) | The index and sync tables stay in the one database file |
+| [0016](0016-one-merge-no-element-versions.md) | Sync and history merge the same way; strokes and boxes have no versions of their own |
 | [0017](0017-open-locked-note-in-the-database.md) | An open locked note stays in the database |
