@@ -152,10 +152,12 @@ class StoredNoteApi extends ExtensionApi {
         final now = note.documentText;
         final gap = gapAtEnd(now, text);
         note.documentText = '$now$gap$text';
+        // (marked as the assistant's as the editor does it: a word or a short line added is not)
         final id = NoteRepository.newId();
-        if (text.trim().isNotEmpty) note.documentSpans = [...note.documentSpans, TextSpanAttribute(start: now.length + gap.length, end: note.documentText.length, type: AttributeType.origin, value: id)];
+        final added = addedRanges(now, note.documentText);
+        note.documentSpans = [...note.documentSpans, for (final r in added) TextSpanAttribute(start: r.start, end: r.end, type: AttributeType.origin, value: id)];
         await _save(note);
-        if (text.trim().isNotEmpty) await keepAgentOrigin(repository, noteId, id, text, from: 'mcp');
+        if (added.isNotEmpty) await keepAgentOrigin(repository, noteId, id, [for (final r in added) note.documentText.substring(r.start, r.end)].join('\n'), from: 'mcp');
       });
 
   @override

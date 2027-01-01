@@ -199,7 +199,9 @@ void main() {
       if (dir != null) addTearDown(() => deleteTree(dir!));
 
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(open), noteId: open, repository: repo)));
-      await settleEditor(tester);
+      // (a page of a PDF that is still being drawn shows a spinner, and drawing takes real time: pumpAndSettle would never end, here
+      // and after the call)
+      c.kind == _Kind.pdf ? await letRead(tester, 320) : await settleEditor(tester);
       // (a PDF is read in real time before its pages are there)
       for (var i = 0; c.kind == _Kind.pdf && i < 100 && find.byKey(const ValueKey('page-0')).evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
@@ -209,7 +211,6 @@ void main() {
       final state = tester.state(find.byType(FixedPageNoteEditor));
       final editor = state as AgentEditable;
       final onScreen = await drive(tester, () => _outcome(() => c.call(editor.agentApi, editor), open));
-      // (a page of a PDF that is still being drawn shows a spinner, and drawing takes real time: pumpAndSettle would never end)
       c.kind == _Kind.pdf ? await letRead(tester, 600) : await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       await drive(tester, () => (state as NoteEditorHandle).saveNow());
