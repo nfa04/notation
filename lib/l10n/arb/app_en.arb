@@ -240,6 +240,7 @@
       }
     }
   },
+  "msg_versions_of_a_locked_not_8a3d691c": "Versions of a locked note are kept only while it is open, and none are made by themselves.",
   "msg_word_is_written_twice_85906b45": "\"{word}\" is written twice",
   "@msg_word_is_written_twice_85906b45": {
     "placeholders": {

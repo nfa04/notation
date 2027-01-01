@@ -35,6 +35,7 @@
   "msg_title_and_all_its_annota_2669ede5": "«{title}» e tutte le sue annotazioni verranno eliminate. Non si può annullare.",
   "msg_title_goes_to_the_trash_24cacda5": "«{title}» va nel cestino, dove resta per 30 giorni.",
   "msg_title_is_taken_out_of_th_3da09cf9": "«{title}» viene rimosso dalla nota per sempre.",
+  "msg_versions_of_a_locked_not_8a3d691c": "Le versioni di una nota bloccata si conservano solo finché è aperta, e nessuna viene creata da sola.",
   "msg_word_is_written_twice_85906b45": "«{word}» è scritto due volte",
   "msg_case_brief_9d7c541c": "# Scheda di sentenza",
   "msg_character_69fdb1c6": "# Personaggio",

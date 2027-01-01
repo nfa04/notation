@@ -35,6 +35,7 @@
   "msg_title_and_all_its_annota_2669ede5": "„{title}“ und alle Anmerkungen werden gelöscht. Das lässt sich nicht rückgängig machen.",
   "msg_title_goes_to_the_trash_24cacda5": "„{title}“ kommt in den Papierkorb und bleibt dort 30 Tage.",
   "msg_title_is_taken_out_of_th_3da09cf9": "\"{title}\" wird endgültig aus der Notiz entfernt.",
+  "msg_versions_of_a_locked_not_8a3d691c": "Versionen einer gesperrten Notiz bleiben nur erhalten, solange sie offen ist, und keine entsteht von selbst.",
   "msg_word_is_written_twice_85906b45": "„{word}“ steht doppelt",
   "msg_case_brief_9d7c541c": "# Fallzusammenfassung",
   "msg_character_69fdb1c6": "# Figur",

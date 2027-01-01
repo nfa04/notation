@@ -110,6 +110,11 @@ Tables purged for `note_id`: `strokes`, `text_boxes`, `highlights`, `images`, `p
 
 ---
 
+### History versions of locked notes
+An encrypted note has none. For an open passcode note (`NoteHistory.onlyWhenAsked`) none are made by themselves; what the person does in the history panel makes them as ever, with its safety versions. Putting the note away removes them all.
+
+---
+
 ## 4. `OpenNotesCopy` — Backup Isolation (`lib/data/open_notes_copy.dart`)
 
 When a locked note is open in the editor, its plaintext lives transiently in SQLite. The whole-library backup (`lib/export/library_backup.dart`, the one user of this class) writes its tables from inside `OpenNotesCopy.use(...)`.

@@ -38,6 +38,7 @@ const Map<String, String> generatedFrenchTexts = <String, String>{
   '"{title}" and all its annotations will be deleted. This cannot be undone.': '« {title} » et toutes ses annotations seront supprimées. Cette action est irréversible.',
   '"{title}" goes to the trash, where it stays for 30 days.': '« {title} » ira à la corbeille, où elle restera 30 jours.',
   '"{title}" is taken out of the note for good.': '« {title} » est retiré de la note définitivement.',
+  'Versions of a locked note are kept only while it is open, and none are made by themselves.': 'Les versions d’une note verrouillée ne sont conservées que tant qu’elle est ouverte, et aucune n’est créée automatiquement.',
   '"{word}" is written twice': '« {word} » est écrit deux fois',
   '# Case brief': '# Fiche d’arrêt',
   '# Character': '# Personnage',

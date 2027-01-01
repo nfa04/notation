@@ -1206,6 +1206,8 @@ pictures and highlights that changed are framed (green, red, orange). Above it a
 that changed (title, page setup, written document). *Restore* makes the note what it was, after keeping the note as it is now as a
 version, so a restore can be undone. In a live session the others get the restore like any other change.
 
+A note locked with a passcode gets no version by itself: those you make in the panel are kept only while it is open (an encrypted note has none).
+
 **Who added what.** Every stroke, text box, picture and highlight carries the name of the person who made it (the
 name in the live settings, `lib/models/authorship.dart`; nothing if there is none, as for everything from before). It is
 kept in all three places a note lives: in the database (an `author` column on `strokes`, `text_boxes`, `highlights` and
