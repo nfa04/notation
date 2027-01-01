@@ -85,6 +85,7 @@ import '../lookup_panel.dart';
 import '../panel_controller.dart';
 import '../plot_dialog.dart';
 import '../quotes_panel.dart';
+import '../selection_actions.dart';
 import '../selection_card_actions.dart' show SelectionHelp;
 import '../translate_dialog.dart';
 
@@ -1320,8 +1321,77 @@ class EditorReferenceCoordinator {
         ...synonyms,
       ]);
     }
-    final menu = AdaptiveTextSelectionToolbar.buttonItems(anchors: state.anchors, buttonItems: items);
+    final menu = _buildSelectionPillMenu(state, items);
     return state.scaled ? menuAtScreenSize(state.context, menu) : menu;
+  }
+
+  /// Renders the text selection context menu using the same compact [SelectionPill] visual design
+  /// as selected vectors: icon buttons with tooltips for primary/edit actions, a 1 px divider,
+  /// and an overflow "More" menu for secondary actions (lookups, summaries, extensions, etc.).
+  Widget _buildSelectionPillMenu(EditorMenuOn state, List<ContextMenuButtonItem> items) {
+    final editActions = <Widget>[];
+    final primaryActions = <(SharedAction, SelectionItem)>[];
+    final moreItems = <SelectionItem>[];
+
+    IconData iconFor(ContextMenuButtonItem item) {
+      if (item.type == ContextMenuButtonType.cut) return Symbols.content_cut;
+      if (item.type == ContextMenuButtonType.copy) return Symbols.content_copy;
+      if (item.type == ContextMenuButtonType.paste) return Symbols.content_paste;
+      if (item.type == ContextMenuButtonType.selectAll) return Symbols.select_all;
+      final label = item.label ?? '';
+      if (label == tr('Ask about this')) return Symbols.auto_awesome;
+      if (label == tr('Explain')) return Symbols.lightbulb;
+      if (label == tr('Make cards')) return Symbols.style;
+      if (label == tr('Link to...')) return Symbols.link;
+      if (label == tr('Copy as text') || label == tr('Copy as LaTeX')) return Symbols.content_copy;
+      if (label == tr('Simplify')) return Symbols.short_text;
+      if (label == tr('Quiz me')) return Symbols.quiz;
+      if (label == tr('Hide as a card')) return Symbols.visibility_off;
+      if (label == 'Calculate' || label == tr('Calculate')) return Symbols.calculate;
+      if (label == 'Synonyms' || label == tr('Synonyms')) return Symbols.menu_book;
+      return Symbols.more_horiz;
+    }
+
+    for (final item in items) {
+      final label = AdaptiveTextSelectionToolbar.getButtonLabel(state.context, item);
+      final onPressed = item.onPressed;
+      if (item.type == ContextMenuButtonType.cut ||
+          item.type == ContextMenuButtonType.copy ||
+          item.type == ContextMenuButtonType.paste ||
+          item.type == ContextMenuButtonType.selectAll) {
+        editActions.add(IconButton(
+          icon: Icon(iconFor(item)),
+          tooltip: label,
+          visualDensity: VisualDensity.compact,
+          onPressed: onPressed,
+        ));
+      } else if (item.label == tr('Ask about this')) {
+        primaryActions.add((SharedAction.ask, SelectionItem(key: const ValueKey('selection-ask'), icon: const Icon(Symbols.auto_awesome), label: label, onPressed: onPressed)));
+      } else if (item.label == tr('Explain')) {
+        primaryActions.add((SharedAction.explain, SelectionItem(key: const ValueKey('selection-explain'), icon: const Icon(Symbols.lightbulb), label: label, onPressed: onPressed)));
+      } else if (item.label == tr('Make cards')) {
+        primaryActions.add((SharedAction.makeCards, SelectionItem(key: const ValueKey('selection-makeCards'), icon: const Icon(Symbols.style), label: label, onPressed: onPressed)));
+      } else if (item.label == tr('Link to...')) {
+        primaryActions.add((SharedAction.link, SelectionItem(key: const ValueKey('selection-link'), icon: const Icon(Symbols.link), label: label, onPressed: onPressed)));
+      } else if (item.label == tr('Copy as text') || item.label == tr('Copy as LaTeX')) {
+        primaryActions.add((SharedAction.copy, SelectionItem(key: const ValueKey('selection-copy'), icon: const Icon(Symbols.content_copy), label: label, onPressed: onPressed)));
+      } else {
+        moreItems.add(SelectionItem(icon: Icon(iconFor(item)), label: label, onPressed: onPressed));
+      }
+    }
+
+    final pill = SelectionPill(
+      shared: primaryActions,
+      own: editActions,
+      more: moreItems,
+    );
+
+    return TextSelectionToolbar(
+      anchorAbove: state.anchors.primaryAnchor,
+      anchorBelow: state.anchors.secondaryAnchor ?? state.anchors.primaryAnchor,
+      toolbarBuilder: (context, child) => child,
+      children: [pill],
+    );
   }
 
   /// Solves the equation in the text being edited and adds the answer below it.

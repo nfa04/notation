@@ -223,10 +223,14 @@ void main() {
       await tester.pump();
       field.showToolbar();
       await tester.pumpAndSettle();
-      // (a menu this long may carry the last ones on its next page: the first ones are what counts)
-      expect(find.text('Ask about this'), findsOneWidget);
-      expect(find.text('Explain'), findsOneWidget);
-      expect(tester.getTopLeft(find.text('Ask about this')).dx, lessThan(tester.getTopLeft(find.text('Explain')).dx));
+      // (the menu is a compact SelectionPill with icon buttons and tooltips inside TextSelectionToolbar)
+      final menu = find.byType(TextSelectionToolbar);
+      expect(find.descendant(of: menu, matching: find.byTooltip('Ask about this')), findsOneWidget);
+      expect(find.descendant(of: menu, matching: find.byTooltip('Explain')), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.descendant(of: menu, matching: find.byTooltip('Ask about this'))).dx,
+        lessThan(tester.getTopLeft(find.descendant(of: menu, matching: find.byTooltip('Explain'))).dx),
+      );
     });
 
     testWidgets('on a phone a selected text box gets a button that opens the sheet', (tester) async {
