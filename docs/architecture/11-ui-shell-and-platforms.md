@@ -98,9 +98,9 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    IO["IOOverrides.global + PathProviderPlatform"] --> MFS["MemoryFileSystem (web_files_web.dart)"]
+    IO["IOOverrides.global + PathProviderPlatform"] --> MFS["LazyFileSystem over MemoryFileSystem (lazy_file_system.dart)"]
     MFS --> DT["WebFileDirtyTracker (2s, visibilitychange, pagehide)"]
-    MFS --> LAZY["Lazy model weights via ensureWebFile / webFileBytes"]
+    MFS --> LAZY["Content loaded when wanted: user files with OPFS, model weights always"]
     DT --> MIG["MigratingWebFileStore (web_storage_backend.dart)"]
     LAZY --> MIG
     MIG -->|"primary (if createWritable probe succeeds)"| OPFS["OpfsFileStore (opfs_store_web.dart)\nOPFS notation-files/ (atomic createWritable)"]
@@ -112,7 +112,12 @@ flowchart TD
   - `WebFileBackend` defines `backendName`, `read`, `write`, `delete`, `listKeys`, and `clearAll`; `normalizeWebStoragePath` canonicalizes paths and rejects `..` traversal.
   - `OpfsFileStore.tryOpen()` opens `navigator.storage.getDirectory()` -> `notation-files/` and verifies `createWritable()` using a `.probe` file so browsers without writable OPFS (e.g., older Safari or restricted private mode) degrade cleanly to IndexedDB. A store that has files in it is opened without that write, so a full disk does not hide them. Files are written directly with atomic `createWritable()` commits and aborted on error (zero 32 MB chunking). Exposes `listKeys()`, `size()`, `delete()`, `clearAll()`, and static `OpfsFileStore.wipeAll()`.
   - `MigratingWebFileStore` runs an idempotent, crash-safe first-open migration from legacy IndexedDB (`notation-files` / `AtomicChunkStore`) into OPFS: each legacy file is written to OPFS, checked by its size, and deleted from IndexedDB only after that. Existing OPFS entries are preserved on resume, except empty ones: OPFS makes a file before its bytes are committed, so an empty one may be a copy that was cut off. What was not moved is still read from IndexedDB, and model weights stay there until they are downloaded anew (moving them would read hundreds of MB at the start).
-  - `MemoryFileSystem` (`IOOverrides.global` + `PathProviderPlatform`) hydrates regular user files (PDFs, images, audio, thumbnails) on `installWebFiles()` while keeping large model weights (`/support/models/.*\.(onnx|onnx_data(_\d+)?|ort|bin)$`) lazy via `ensureWebFile`/`releaseWebFile`. `WebFileDirtyTracker` flushes only dirty/deleted paths every 2s plus on `visibilitychange` and `pagehide`, coordinated across tabs via `BroadcastChannel('notation-files')`. Exposes `webStorageBackendName` (`'opfs'` or `'indexeddb'` on web, `'disk'` in `web_files_io.dart`).
+  - **`LazyFileSystem` (`lazy_file_system.dart`)** wraps the `MemoryFileSystem` that `IOOverrides.global` hands to all `dart:io` code. With OPFS, the restore before the first frame asks only for names and sizes (`_restore`, 16 at a time); a file's content is fetched when it is first wanted. With the IndexedDB fallback user files are read at the start as before (IndexedDB cannot tell a size without reading); model weights (`/support/models/.*\.(onnx|onnx_data(_\d+)?|ort|bin)$`) are lazy with either.
+  - *Not loaded is never empty or gone.* `length`, `stat` and listings answer from the size. Asynchronous reads, `copy`, `rename`, append and `open` load first. A synchronous content read of a file that is not loaded throws `ContentNotLoadedError` (an `Error`, not a `FileSystemException`, so no `on FileSystemException` takes it for a missing file), records it and starts the load. What the store returns must have the announced size, else the same error.
+  - *Synchronous reads* are listed with their reason in `test/web_sync_reads_test.dart`. An open note holds its pictures loaded (`holdWebFiles`).
+  - *Memory:* `trim` keeps loaded files within 150 MB, dropping the ones used longest ago, and only those whose current content the store has (`WebFileDirtyTracker` signature), never one being read, held, or ever opened with a handle.
+  - `WebFileDirtyTracker` flushes dirty and deleted paths every 2 s and on `visibilitychange` and `pagehide`. Tabs tell each other over `BroadcastChannel('notation-files')`: a file replaced elsewhere gets its new size here and stays unloaded; until that message arrives, loading it fails (other size, or not in the store). A temporary session is wiped as before; nothing new is stored.
+  - Still in memory as a whole in a browser: a backup zip being written or read, and what an export builds. `webStorageBackendName` is `'opfs'` or `'indexeddb'` on web, `'disk'` in `web_files_io.dart`.
 - **SQLite (`database_factory_web.dart`):** `sqflite_common_ffi_web` fallback chain (`WebWorker` -> `BasicWebWorker` -> `NoWebWorker`) with `web/sqlite3.wasm` + `web/sqflite_sw.js`.
 - **PDFium (`web/pdfium_sync.js`):** Evaluates pdfrx's worker script inside `new Function(...)` to run PDFium WASM synchronously on the main thread.
 - **ONNX Runtime (`web/ort/`, `web/index.html`):** Self-hosted `ort-wasm-simd-threaded` (+ `.jsep` WebGPU). Uses `cores/2` threads when `crossOriginIsolated` (else 1). Zero-copy `window.__ortBytes` shelf (`handOverBytes` / `forgetBytes`).

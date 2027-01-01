@@ -842,6 +842,7 @@ The reasons against a table of their own are in [decision 0010](../decisions/001
 
 - **Conditional shims:** `notifier.dart` (`notifier_flutter`/`notifier_pure`), `ui_types.dart` (`ui_types_flutter`/`ui_types_pure`), `util/apart.dart` (`apart_io`/`apart_web`), `collab/inflate_{io,web}.dart`, `src/web_flag.dart`.
 - **Modules:** `models/` (18 files), `data/` (9 files), `collab/` (35 files incl. `CollabSession`, `Replica`, `TextCrdt`, `WetInk`, `HostDesk`, `NoteHolder`, `SecureBox`, `BlindLink`), `history/` (7 files), `audio/sound_marks`, `pdf/page_arrangement`, `properties/note_property`, `search/` (`fuzzy`, `search_query`), `core/content_text`.
+- **Files that are not loaded:** `util/not_loaded.dart` has `ContentNotLoadedError`, thrown by a file system that loads contents when wanted (the browser's); `Replica` holds such a picture back (see volume 09).
 - **Relation to `lib/`:** 70+ files in `lib/` are 1-line re-exports or direct importers of `package:notation_content/...`.
 - **Headless hosting:** Verified by `packages/notation_content/test/live_host_test.dart` on plain `dart test`. A server passes `NoteData` to `NoteHolder.headless` (+ `onHeadlessChanged`) and drives `CollabSession` over any `HostTransport` / `JoinTransport` / `PeerChannel` (including blind relay mode via `blind_link.dart`).
 

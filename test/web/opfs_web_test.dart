@@ -3,7 +3,9 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:file/memory.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/web/lazy_file_system.dart';
 import 'package:notes/web/opfs_store_web.dart';
 import 'package:notes/web/web_storage_backend.dart';
 
@@ -41,6 +43,44 @@ void main() {
   tearDown(() async {
     await OpfsFileStore.wipeAll(rootDirName: testDir);
   });
+
+  test('a restore by sizes reads no content (and how long each way takes)', () async {
+    final store = await OpfsFileStore.tryOpen(rootDirName: testDir);
+    if (store == null) return;
+    for (final (count, size) in [(200, 500 * 1024), (1000, 20 * 1024)]) {
+      await store.clearAll();
+      final data = Uint8List(size)..fillRange(0, size, 3);
+      for (var i = 0; i < count; i++) {
+        await store.write('/support/images/f$i', data);
+      }
+      final keys = await store.listKeys();
+
+      var clock = Stopwatch()..start();
+      final eager = MemoryFileSystem()..directory('/support/images').createSync(recursive: true);
+      for (final key in keys) {
+        eager.file(key).writeAsBytesSync((await store.read(key))!);
+      }
+      final eagerMs = clock.elapsedMilliseconds;
+
+      var reads = 0;
+      final lazy = LazyFileSystem(MemoryFileSystem())
+        ..reader = (path) {
+          reads++;
+          return store.read(path);
+        };
+      clock = Stopwatch()..start();
+      for (var i = 0; i < keys.length; i += 16) {
+        await Future.wait([for (final key in keys.skip(i).take(16)) store.size(key).then((n) => lazy.addUnloaded(key, n))]);
+      }
+      final lazyMs = clock.elapsedMilliseconds;
+      expect(reads, 0);
+      expect(lazy.file(keys.first).lengthSync(), size);
+      clock = Stopwatch()..start();
+      expect((await lazy.file(keys.first).readAsBytes()).length, size);
+      // ignore: avoid_print
+      print('restore of $count files of ${size ~/ 1024} kB: eager $eagerMs ms, by size $lazyMs ms, first read ${clock.elapsedMilliseconds} ms');
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('OpfsFileStore supports nested CRUD, large binaries, listKeys, clearAll, and wipeAll', () async {
     final store = await OpfsFileStore.tryOpen(rootDirName: testDir);

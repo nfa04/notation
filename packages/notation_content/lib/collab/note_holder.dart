@@ -61,6 +61,7 @@ class NoteHolder {
     _sendAllLater = false;
     replica.localChanges(note, readImage: hub.imageReader); // (what is in the note counts as known from now on)
     final ops = replica.state(note, readImage: hub.imageReader, includeDeleted: true);
+    hub.retryHeldPictures();
     if (ops.isEmpty) return;
     final json = [for (final o in ops) o.toJson()];
     if (hub.isBlind) {
@@ -94,10 +95,19 @@ class NoteHolder {
         for (final op in catchUp) {
           replica.apply(note, op, makeBox: binding.makeBox, saveImage: binding.saveImage, onNoteField: binding.onNoteField);
         }
+        if (old.picturesHeld) {
+          // a picture whose file was not loaded has no change above: it goes on the screen as it is (and to the others as a new one)
+          final there = {for (final list in note.images.values) for (final m in list) m.id};
+          held.images.forEach((page, list) {
+            final missing = [for (final m in list) if (!there.contains(m.id)) m];
+            if (missing.isNotEmpty) note.images.putIfAbsent(page, () => []).addAll(missing);
+          });
+        }
       });
     }
     // anything else the screen has counts as known (and goes out at the next change)
     replica.localChanges(binding.note(), readImage: hub.imageReader);
+    hub.retryHeldPictures();
     if (_sendAllLater) sendAll();
     hub.changed();
     if (_readings.isNotEmpty) {

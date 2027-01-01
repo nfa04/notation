@@ -13,6 +13,9 @@ Future<void> keepWebFiles(Object db) async {}
 /// Nothing to read: the file is on the disk.
 Future<void> ensureWebFile(String path) async {}
 
+/// The files are on the disk: nothing to hold.
+Future<void Function()> holdWebFiles(Iterable<String> paths) async => () {};
+
 /// Nothing to let go of.
 Future<void> releaseWebFile(String path) async {}
 

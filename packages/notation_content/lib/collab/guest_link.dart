@@ -190,6 +190,7 @@ class GuestLink {
         hub.setParticipants(m['peers']);
         final pdf = PdfTransfer.from(m['pdf']);
         hub.setState(SessionState.live);
+        hub.retryHeldPictures();
         hub.readings.sendOwnCheck();
         hub.onWelcome?.call(Welcome(headless, pdf));
       case 'wet':

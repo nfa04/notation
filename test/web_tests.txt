@@ -23,4 +23,5 @@ test/citation_style_test.dart
 test/citation_export_test.dart
 test/web/backup_web_test.dart
 test/web/opfs_web_test.dart
+test/web/lazy_file_system_test.dart
 test/web/kdf_timing_web_test.dart

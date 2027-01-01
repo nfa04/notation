@@ -204,6 +204,7 @@ class BlindLink {
           }
           final mine = replica.localChanges(headless, readImage: hub.imageReader);
           hub.setState(SessionState.live);
+          hub.retryHeldPictures();
           if (mine.isNotEmpty) {
             unawaited(sendOps([for (final o in mine) o.toJson()]));
           }
@@ -371,6 +372,10 @@ class BlindLink {
     final targetSeq = lastSeq;
     try {
       final ops = replica.state(note, readImage: hub.imageReader, includeDeleted: true);
+      if (replica.picturesHeld) {
+        hub.retryHeldPictures(); // (a snapshot takes the place of the log: none is made while a picture cannot be read)
+        return;
+      }
       final pdf = await hub.pdfs.provider?.call();
       final body = <String, Object?>{
         'ops': [for (final o in ops) o.toJson()],
