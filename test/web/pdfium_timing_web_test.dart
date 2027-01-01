@@ -6,6 +6,7 @@ library;
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/pdf/pdf_content_editor.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -38,28 +39,31 @@ void main() {
                 for (var i = 0; i < lines; i++) pw.Positioned(left: (i % 5) * 95.0, top: (i ~/ 5) * 2.4, child: pw.Text('line $i', style: const pw.TextStyle(fontSize: 6))),
               ])));
       final bytes = await doc.save();
-      final times = <String>[];
+      // (each step is printed as it ends, so that one that never does is known)
       var clock = Stopwatch()..start();
       void took(String what) {
-        times.add('$what ${clock.elapsedMilliseconds} ms');
+        // ignore: avoid_print
+        print('PDFium on the page, $lines texts (${bytes.length ~/ 1024} kB): $what ${clock.elapsedMilliseconds} ms');
         clock = Stopwatch()..start();
       }
 
+      Future<T> within<T>(Future<T> step) => step.timeout(const Duration(seconds: 40));
       try {
-        final editor = await PdfContentEditor.open(bytes);
-        took('open');
-        final texts = (await editor.objects(0)).where((o) => o.kind == PdfObjectKind.text).toList();
+        await within(rootBundle.load('packages/pdfrx/assets/pdfium.wasm'));
+        took('the module is read');
+        final editor = await within(PdfContentEditor.open(bytes));
+        took('open (the first one starts PDFium)');
+        final texts = (await within(editor.objects(0))).where((o) => o.kind == PdfObjectKind.text).toList();
         took('objects');
-        await editor.setText(0, texts.first, 'edited line');
+        await within(editor.setText(0, texts.first, 'edited line'));
         took('edit');
-        await editor.save();
+        await within(editor.save());
         took('save');
-        await editor.close();
-        // ignore: avoid_print
-        print('PDFium on the page, a page of $lines texts (${bytes.length ~/ 1024} kB; the first open loads PDFium): ${times.join(', ')}');
+        await within(editor.close());
       } catch (e) {
         // ignore: avoid_print
         print('PDFium on the page could not be timed: $e');
+        return;
       }
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
