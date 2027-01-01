@@ -38,6 +38,7 @@ const Map<String, String> generatedItalianTexts = <String, String>{
   '"{title}" and all its annotations will be deleted. This cannot be undone.': '«{title}» e tutte le sue annotazioni verranno eliminate. Non si può annullare.',
   '"{title}" goes to the trash, where it stays for 30 days.': '«{title}» va nel cestino, dove resta per 30 giorni.',
   '"{title}" is taken out of the note for good.': '«{title}» viene rimosso dalla nota per sempre.',
+  'Versions of a locked note are kept only while it is open, and none are made by themselves.': 'Le versioni di una nota bloccata si conservano solo finché è aperta, e nessuna viene creata da sola.',
   '"{word}" is written twice': '«{word}» è scritto due volte',
   '# Case brief': '# Scheda di sentenza',
   '# Character': '# Personaggio',

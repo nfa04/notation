@@ -38,6 +38,7 @@ const Map<String, String> generatedGermanTexts = <String, String>{
   '"{title}" and all its annotations will be deleted. This cannot be undone.': '„{title}“ und alle Anmerkungen werden gelöscht. Das lässt sich nicht rückgängig machen.',
   '"{title}" goes to the trash, where it stays for 30 days.': '„{title}“ kommt in den Papierkorb und bleibt dort 30 Tage.',
   '"{title}" is taken out of the note for good.': '"{title}" wird endgültig aus der Notiz entfernt.',
+  'Versions of a locked note are kept only while it is open, and none are made by themselves.': 'Versionen einer gesperrten Notiz bleiben nur erhalten, solange sie offen ist, und keine entsteht von selbst.',
   '"{word}" is written twice': '„{word}“ steht doppelt',
   '# Case brief': '# Fallzusammenfassung',
   '# Character': '# Figur',

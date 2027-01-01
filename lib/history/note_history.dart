@@ -621,7 +621,7 @@ class NoteHistory extends ChangeNotifier {
       // (the version branched from must not be thinned out by the keeping of the note as it is, just before)
       if (from != null) _held.add(from.id);
       try {
-        final here = await _snapshot(noteId, reason: VersionReason.branch);
+        final here = await _snapshot(noteId, reason: VersionReason.branch, asked: true);
         final base = from == null ? here : await _byId(from.id);
         if (here == null || base == null) throw StateError(tr('This note cannot have branches (it is encrypted, or gone)'));
         _requireWhole(here);
@@ -647,7 +647,7 @@ class NoteHistory extends ChangeNotifier {
     if (await activeBranch(noteId) == name) return null;
     await _oneAtATime(() async {
       // (without the note as it is kept first, switching would lose it)
-      final here = await _snapshot(noteId, reason: VersionReason.branch);
+      final here = await _snapshot(noteId, reason: VersionReason.branch, asked: true);
       if (here == null) throw StateError(tr('This note cannot have branches (it is encrypted, or gone)'));
       _requireWhole(here);
       final there = await head(noteId, name);
@@ -661,7 +661,7 @@ class NoteHistory extends ChangeNotifier {
   /// The note as it is, kept before something replaces what is in it. Throws, so that nothing is replaced, where that cannot be done
   /// in full.
   Future<NoteVersion> safetySnapshot(String noteId, {required VersionReason reason, String? who}) async {
-    final kept = await snapshot(noteId, reason: reason, who: who);
+    final kept = await snapshot(noteId, reason: reason, asked: true, who: who);
     _requireWhole(kept);
     return kept!;
   }
@@ -895,7 +895,7 @@ class NoteHistory extends ChangeNotifier {
         final keep = keepPages?.call(result.oursPages);
         await applyChanges(result.ops);
         keep?.call();
-        await snapshot(noteId, reason: VersionReason.picked, manual: steps[i].manual, label: steps[i].label);
+        await snapshot(noteId, reason: VersionReason.picked, asked: true, manual: steps[i].manual, label: steps[i].label);
         made++;
       }
     } on NotSaved {
@@ -972,7 +972,7 @@ class NoteHistory extends ChangeNotifier {
     final ours = await head(noteId, await activeBranch(noteId));
     final g = await graph(noteId);
     if (ours != null && isAncestor(g.parents, merged.id, of: ours.id)) return; // (the note had it all already)
-    await _oneAtATime(() => _snapshot(noteId, reason: VersionReason.merged, who: source, mergeOf: merged));
+    await _oneAtATime(() => _snapshot(noteId, reason: VersionReason.merged, asked: true, who: source, mergeOf: merged));
   }
 
   // ---- tags and stashes
@@ -1033,7 +1033,7 @@ class NoteHistory extends ChangeNotifier {
     await _checkPdfPages(noteId, base);
     await _freeName(noteId, 'stash', name);
     final kept = await _oneAtATime(() async {
-      final kept = await _snapshot(noteId, reason: VersionReason.stash, aside: base);
+      final kept = await _snapshot(noteId, reason: VersionReason.stash, asked: true, aside: base);
       if (kept != null) await _addRef(noteId, 'stash', name, kept.id);
       return kept;
     });
@@ -1072,15 +1072,21 @@ class NoteHistory extends ChangeNotifier {
     return sha1.convert(utf8.encode(jsonEncode([for (final k in keys) '$k=${digests[k]}', note.pdfSha256 ?? '', if (note.pdfs != null) ...[for (final f in note.pdfs!.files) f.sha256, for (final r in note.pdfs!.layout) '$r']]))).toString();
   }
 
+  /// Whether versions of [noteId] are made only when the person does something in the history: a note locked with a passcode, which
+  /// is in the database in plain while open, keeps no copies that nobody asked for.
+  Future<bool> onlyWhenAsked(String noteId) async => await _notes.locks.lockModeOf(noteId) == 1;
+
   /// Keeps the note as it is now as a version. A version the app makes is not made when the note is the same as in
   /// the newest version (that one is returned); one the person saves ([manual]) always is. Null if there is no such note.
-  Future<NoteVersion?> snapshot(String noteId, {VersionReason reason = VersionReason.edit, bool manual = false, String? label, String? who}) =>
-      _oneAtATime(() => _snapshot(noteId, reason: reason, manual: manual, label: label, who: who));
+  /// [asked]: it is part of something the person does in the history, which a [manual] one always is (see [onlyWhenAsked]).
+  Future<NoteVersion?> snapshot(String noteId, {VersionReason reason = VersionReason.edit, bool manual = false, bool asked = false, String? label, String? who}) =>
+      _oneAtATime(() => _snapshot(noteId, reason: reason, manual: manual, asked: asked, label: label, who: who));
 
   Future<NoteVersion?> _snapshot(String noteId,
-      {VersionReason reason = VersionReason.edit, bool manual = false, String? label, String? who, NoteVersion? mergeOf, NoteVersion? aside}) async {
+      {VersionReason reason = VersionReason.edit, bool manual = false, bool asked = false, String? label, String? who, NoteVersion? mergeOf, NoteVersion? aside}) async {
     // an encrypted note has no copies of itself lying about (they would be the plain text the encryption is there to keep)
-    if (await _notes.locks.lockModeOf(noteId) == 2) return null;
+    final mode = await _notes.locks.lockModeOf(noteId);
+    if (mode == 2 || (mode == 1 && !manual && !asked)) return null;
     final note = await _notes.loadNote(noteId);
     if (note == null) return null;
     // files the note names that are not here (not yet synced, or lost). The version says so: it must not pass for the note without

@@ -35,6 +35,7 @@
   "msg_title_and_all_its_annota_2669ede5": "«{title}» y todas sus anotaciones se borrarán. Esto no se puede deshacer.",
   "msg_title_goes_to_the_trash_24cacda5": "«{title}» irá a la papelera, donde se queda 30 días.",
   "msg_title_is_taken_out_of_th_3da09cf9": "«{title}» se quita de la nota para siempre.",
+  "msg_versions_of_a_locked_not_8a3d691c": "Las versiones de una nota bloqueada solo se conservan mientras está abierta, y ninguna se crea sola.",
   "msg_word_is_written_twice_85906b45": "«{word}» está escrito dos veces",
   "msg_case_brief_9d7c541c": "# Ficha de sentencia",
   "msg_character_69fdb1c6": "# Personaje",
