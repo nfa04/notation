@@ -22,7 +22,7 @@ class NoteSaver {
     required void Function(Object error) failed,
     required VoidCallback savedAgain,
     required VoidCallback retry,
-    required Future<void> Function() committed,
+    required Future<void>? Function() committed,
   })  : _alive = alive,
         _loaded = loaded,
         _signature = signature,
@@ -52,8 +52,8 @@ class NoteSaver {
   /// The whole save again, after a failed one.
   final VoidCallback _retry;
 
-  /// What is done in the same step after the note was written.
-  final Future<void> Function() _committed;
+  /// What is done in the same step after the note was written; null when there is nothing, and the next save then goes on at once.
+  final Future<void>? Function() _committed;
 
   /// Whether what is on screen is written (the word beside the title); [changes] counts the changes, so that a save that finishes after
   /// a newer change does not say "Saved".
@@ -124,7 +124,9 @@ class NoteSaver {
         if (_writing == 0) _queued = null;
         _settle();
       }
-      if (committed) await _committed();
+      if (committed) {
+        if (_committed() case final more?) await more;
+      }
     });
   }
 

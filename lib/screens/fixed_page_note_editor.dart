@@ -1918,15 +1918,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     failed: _saveFailed,
     savedAgain: _savedAgain,
     retry: () => unawaited(_saveNow()),
-    committed: () async {
-      // (only when there is something to write: one more step in this chain is one more the tests' fake clock has to turn)
-      if (!_modeSettingsChanged) return;
-      try {
-        await _writeModeSettings();
-      } catch (e) {
-        debugPrint('saving mode settings after save failed: $e');
-      }
-    },
+    // (null when there is nothing to write: one more step in this chain is one more the tests' fake clock has to turn)
+    committed: () => !_modeSettingsChanged
+        ? null
+        : _writeModeSettings().catchError((Object e) => debugPrint('saving mode settings after save failed: $e')),
   );
   /// The ways a change is made to the note (see [NoteSession]).
   late final NoteSession _noteSession = NoteSession(_doc, _undo, _saver, save: _saveNow, scheduleSave: _scheduleSave);
