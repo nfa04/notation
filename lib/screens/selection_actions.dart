@@ -142,23 +142,51 @@ class SelectionMoreButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // (as big as the compact buttons beside it: a taller button would make the pill taller, and it would cover the selection)
-    return SizedBox(width: 40, height: 40, child: PopupMenuButton<VoidCallback>(
-      key: const ValueKey('selection-more'),
-      tooltip: tr('More'),
-      icon: const Icon(Symbols.more_horiz),
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-      onSelected: (f) => f(),
-      itemBuilder: (context) => [
-        for (final i in items)
-          if (i.onPressed != null)
-            PopupMenuItem<VoidCallback>(
-              key: i.key,
-              value: i.onPressed!,
-              child: Row(children: [IconTheme.merge(data: const IconThemeData(size: 20), child: i.icon), const SizedBox(width: 12), Flexible(child: Text.verbatim(i.label))]),
-            ),
-      ],
-    ));
+    return SizedBox(
+      width: 40,
+      height: 40,
+      child: Builder(
+        builder: (buttonContext) => IconButton(
+          key: const ValueKey('selection-more'),
+          tooltip: tr('More'),
+          icon: const Icon(Symbols.more_horiz),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+          visualDensity: VisualDensity.compact,
+          onPressed: () async {
+            final button = buttonContext.findRenderObject();
+            final overlay = Navigator.of(buttonContext).overlay?.context.findRenderObject();
+            if (button is! RenderBox || overlay is! RenderBox) return;
+            // Compute global screen coordinates instead of ancestor: overlay so the menu stays
+            // anchored to the button even when inside a TextSelectionToolbar / CompositedTransformFollower.
+            final topLeft = button.localToGlobal(Offset.zero);
+            final bottomRight = button.localToGlobal(button.size.bottomRight(Offset.zero));
+            final position = RelativeRect.fromRect(
+              Rect.fromPoints(topLeft, bottomRight),
+              Offset.zero & overlay.size,
+            );
+            final chosen = await showMenu<VoidCallback>(
+              context: buttonContext,
+              position: position,
+              items: [
+                for (final i in items)
+                  if (i.onPressed != null)
+                    PopupMenuItem<VoidCallback>(
+                      key: i.key,
+                      value: i.onPressed!,
+                      child: Row(children: [
+                        IconTheme.merge(data: const IconThemeData(size: 20), child: i.icon),
+                        const SizedBox(width: 12),
+                        Flexible(child: Text.verbatim(i.label)),
+                      ]),
+                    ),
+              ],
+            );
+            chosen?.call();
+          },
+        ),
+      ),
+    );
   }
 }
 
