@@ -1,0 +1,104 @@
+name: GPU runtime packs
+
+# Builds the Linux x86-64 ONNX Runtime GPU packs (cuda12, cuda13, migraphx, openvino) via tool/gpu_runtime/make_pack.sh
+# and publishes them (with manifest.json and license/notice files) to:
+#   - GitHub Release tag `gpu-runtime-packs` (flat assets `<kind>--<path>`, primary download host)
+#   - Hugging Face `nfa04/onnxruntime-packs` (nested `<kind>/<path>`, fallback mirror; requires HF_TOKEN secret)
+on:
+  push:
+    branches: [main]
+    paths:
+      - tool/gpu_runtime/**
+      - .github/workflows/gpu-runtime-packs.yml
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 'Publish built packs to GitHub Release and Hugging Face'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gpu-runtime-packs-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: gpu-runtime-packs
+
+jobs:
+  prepare-release:
+    if: github.event_name == 'push' || inputs.upload == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ensure rolling GitHub Release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --repo "${{ github.repository }}" \
+              --title "GPU runtime packs (Linux x86-64)" \
+              --notes "ONNX Runtime GPU packs for Linux (CUDA 12/13, MIGraphX, OpenVINO). Built automatically by gpu-runtime-packs.yml from tool/gpu_runtime/make_pack.sh." \
+              --latest=false
+          fi
+
+  pack:
+    needs: prepare-release
+    if: always() && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped')
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [cuda12, cuda13, migraphx, openvino]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pack tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf rpm2cpio cpio
+
+      - name: Build ${{ matrix.kind }} pack
+        run: |
+          mkdir -p packs
+          bash tool/gpu_runtime/make_pack.sh "${{ matrix.kind }}" packs
+          ls -lh packs/*/
+
+      - name: Prepare upload directory (remove symlinks recorded in manifest.json)
+        run: |
+          dir="$(find packs -mindepth 1 -maxdepth 1 -type d | head -1)"
+          echo "PACK_DIR=$dir" >> "$GITHUB_ENV"
+          echo "PACK_NAME=$(basename "$dir")" >> "$GITHUB_ENV"
+          test -f "$dir/manifest.json"
+          test -f "$dir/LICENSE"
+          find "$dir" -type l -delete
+
+      - name: Upload ${{ matrix.kind }} to GitHub Release
+        if: github.event_name == 'push' || inputs.upload == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p gh-assets
+          kind="${{ matrix.kind }}"
+          while IFS= read -r -d '' file; do
+            rel="${file#$PACK_DIR/}"
+            flat="${rel//\//__}"
+            ln "$(realpath "$file")" "gh-assets/${kind}--${flat}"
+          done < <(find "$PACK_DIR" -type f -print0)
+          gh release upload "$RELEASE_TAG" gh-assets/* --repo "${{ github.repository }}" --clobber
+
+      - name: Upload ${{ matrix.kind }} to Hugging Face
+        if: github.event_name == 'push' || inputs.upload == true
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::notice::HF_TOKEN secret is not set; skipping Hugging Face upload for ${{ matrix.kind }}."
+            exit 0
+          fi
+          pip install --quiet huggingface_hub
+          hf upload nfa04/onnxruntime-packs "$PACK_DIR" "${{ matrix.kind }}" \
+            --commit-message "Update $PACK_NAME runtime pack"

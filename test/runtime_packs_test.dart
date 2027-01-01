@@ -125,6 +125,24 @@ void main() {
     final evil = {'name': 'x', 'files': [{'path': '../outside.so', 'bytes': 1}]};
     await expectLater(downloadOnnxRuntimePack(onnxRuntimeDownloads.first, folder: root, download: host(evil)), throwsFormatException);
     expect([for (final e in root.listSync()) p.basename(e.path)], ['cuda12-ort-1.28.3']);
+    // falls back to Hugging Face when GitHub cannot be reached
+    final tried = <String>[];
+    final fallbackPack = await downloadOnnxRuntimePack(
+      onnxRuntimeDownloads.first,
+      folder: root,
+      download: (url, path, progress) async {
+        tried.add(url);
+        if (url.startsWith(onnxRuntimePackGithubHost)) throw const SocketException('unreachable');
+        await File(path).writeAsString(url.endsWith('manifest.json') ? jsonEncode(good) : lib);
+        progress(1);
+      },
+    );
+    expect(fallbackPack.name, 'cuda12-ort-1.28.3');
+    expect(tried, [
+      '$onnxRuntimePackGithubHost/cuda13--manifest.json',
+      '$onnxRuntimePackHubHost/cuda13/manifest.json',
+      '$onnxRuntimePackHubHost/cuda13/libonnxruntime.so.1.28.3',
+    ]);
   });
 
   test('what the machine has decides which pack is suggested', () async {

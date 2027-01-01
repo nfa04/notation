@@ -13,11 +13,19 @@ settings say why.
 ## Download in the app
 
 Settings > AI > *Graphics card runtime* has a **Download** button for the pack that fits the machine (found from the NVIDIA driver, `/dev/kfd`
-for AMD, an Intel display adapter or NPU). It fetches `manifest.json` and the files listed in it from
-`https://huggingface.co/nfa04/onnxruntime-packs/resolve/main/<kind>/`, checks each file's SHA-256, moves the finished pack into the packs
-folder and selects it for the next start. The host is the constant `onnxRuntimePackHost` in `lib/llm/onnx_runtime_packs.dart`.
-**Nothing is uploaded there yet**: run `make_pack.sh` for each kind (it also writes `manifest.json`) and upload the folder's content to
-`<kind>/`. The pack's folder name (the manifest's `name`) must start with the kind (`cuda12-...`) so the list knows it is downloaded.
+for AMD, an Intel display adapter or NPU). It fetches the manifest and the files listed in it from:
+
+- **GitHub Releases (primary, faster downloads):** `https://github.com/nfa04/notation/releases/download/gpu-runtime-packs/<kind>--<path>` (slashes replaced with `__`, manifest at `<kind>--manifest.json`).
+- **Hugging Face (fallback if GitHub cannot be reached):** `https://huggingface.co/nfa04/onnxruntime-packs/resolve/main/<kind>/<path>` (manifest at `<kind>/manifest.json`).
+
+It checks each file's SHA-256, moves the finished pack into the packs folder and selects it for the next start. The hosts are the constants
+`onnxRuntimePackGithubHost`, `onnxRuntimePackHubHost`, and `onnxRuntimePackHost` in `lib/llm/onnx_runtime_packs.dart`.
+**All 4 packs are published** (`cuda12-ort-1.28.3`, `cuda13-ort-1.28.3`, `migraphx-rocm-7.1`, `openvino-ort-1.24.1`), each with
+`manifest.json` and license/notice files. To rebuild and publish them automatically to both GitHub Releases and Hugging Face, run
+`.github/workflows/gpu-runtime-packs.yml` (runs on `workflow_dispatch` or pushes to `main` touching `tool/gpu_runtime/**`; Hugging Face
+uploads require the `HF_TOKEN` repository secret). When publishing manually, run `make_pack.sh` for each kind, delete symlinks from the
+staging directory (they remain in `manifest.json` as `"link"` entries that the app recreates on download), and upload the folder's content.
+The pack's folder name (the manifest's `name`) must start with the kind (`cuda12-...`) so the list knows it is downloaded.
 
 ## Making a pack
 
