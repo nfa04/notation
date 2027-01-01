@@ -91,7 +91,7 @@ extension _EditorAgentChanges on _FixedPageNoteEditorState {
               revert: () {
                 _clearSelection();
                 _undoStack.undo();
-                _metaBase = _captureMeta();
+                _undo.base = _captureMeta();
               }),
       ]);
       return;

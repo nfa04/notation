@@ -184,6 +184,9 @@ extension _EditorSelection on _FixedPageNoteEditorState {
       images: List.of(_groupImages),
       imageAt: [for (final m in _groupImages) m.position],
       page: _selectedStrokePage,
+      strokeOrder: List.of(_strokesPerPage[_selectedStrokePage] ?? const []),
+      boxOrder: List.of(_textBoxesPerPage[_selectedStrokePage] ?? const []),
+      imageOrder: List.of(_imagesPerPage[_selectedStrokePage] ?? const []),
     );
     _startDrag(List.of(_selection), bounds.topLeft, global, pointer: pointer);
   }

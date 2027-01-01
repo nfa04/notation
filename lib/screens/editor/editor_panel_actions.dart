@@ -45,7 +45,7 @@ import '../../widgets/needs_model.dart';
 import '../../widgets/note_picker_dialog.dart';
 import '../board_card.dart';
 import '../board_controller.dart';
-import '../editor_save_controller.dart';
+import '../../editor/editor_save_controller.dart';
 import '../history_panel.dart';
 import '../lock_dialogs.dart';
 import '../outline_panel.dart';
