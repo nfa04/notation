@@ -9,7 +9,7 @@ import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/editor/origin_spans.dart';
-import 'package:notes/navigation_requests.dart';
+import 'package:notes/navigation/navigation_requests.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/search_view.dart';
 import 'package:notes/search/background_ink_reader.dart';

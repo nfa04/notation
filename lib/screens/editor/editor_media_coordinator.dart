@@ -52,7 +52,7 @@ import '../../models/pdf_models.dart';
 import '../../models/rich_text.dart';
 import '../../models/said_around.dart';
 import '../../models/spoken.dart';
-import '../../navigation_requests.dart';
+import '../../navigation/navigation_requests.dart';
 import '../../pdf/open_pdf.dart';
 import '../../pdf/pdf_content_editor.dart';
 import '../../pdf/pdf_forms.dart';

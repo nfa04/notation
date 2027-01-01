@@ -6,7 +6,7 @@ import 'web_settings.dart';
 import 'dart:async';
 import 'first_win_screen.dart';
 import '../util/user_message.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../widgets/paper.dart';

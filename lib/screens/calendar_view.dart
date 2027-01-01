@@ -22,7 +22,7 @@ import '../style/calendar_style.dart';
 import '../style/style_dialog.dart';
 import '../style/style_service.dart';
 import '../style/styled_box.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../data/note_data.dart';
 import '../features/feature.dart';
 import '../review/course.dart';

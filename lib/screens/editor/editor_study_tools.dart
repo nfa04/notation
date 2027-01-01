@@ -21,7 +21,7 @@ import '../../ai/work_check.dart' show WorkRow;
 import '../../algebra/latex_parser.dart' show normalizeLatex;
 import '../../algebra/logic.dart' show looksLogical;
 import '../../algebra/truth_table.dart' show parseFormulaText;
-import '../../app_services.dart';
+import '../../app/app_services.dart';
 import '../../data/card_repository.dart';
 import '../../data/cited_places_repository.dart';
 import '../../data/learning_repository.dart';

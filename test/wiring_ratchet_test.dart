@@ -210,7 +210,7 @@ void main() {
   });
 
   test('no new assignment after construction', () {
-    final services = _code(File('lib/app_services.dart').readAsStringSync());
+    final services = _code(File('lib/app/app_services.dart').readAsStringSync());
     final connect = _inside(services, services.indexOf('{', services.indexOf('void _connect()')));
     final found = <String>{};
     for (final code in [...bootstrap, connect]) {

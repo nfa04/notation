@@ -2,7 +2,7 @@
 
 This volume covers Notation's startup lifecycle, service container (`AppServices`), inter-service window bridge (`NavigationRequests`), pure `core/` primitives, event bus, background job runner, feature flags, utilities, theming pipeline, localization, shortcuts, and enforced architectural import boundaries.
 
-**Key source locations:** `lib/main.dart`, `lib/bootstrap/platform_init.dart`, `lib/bootstrap/storage_init.dart`, `lib/bootstrap/service_wiring.dart`, `lib/app_services.dart`, `lib/app_version.dart`, `lib/navigation_requests.dart`, `lib/core/`, `lib/events/`, `lib/features/`, `lib/jobs/`, `lib/util/`, `lib/net/`, `lib/legal/`, `lib/l10n/`, `lib/profile/`, `lib/shortcuts/`, `lib/style/`, `test/layer_imports_test.dart`, `test/core_imports_test.dart`.
+**Key source locations:** `lib/main.dart`, `lib/bootstrap/platform_init.dart`, `lib/bootstrap/storage_init.dart`, `lib/bootstrap/service_wiring.dart`, `lib/app/app_services.dart`, `lib/core/app_version.dart`, `lib/navigation/navigation_requests.dart`, `lib/core/`, `lib/events/`, `lib/features/`, `lib/jobs/`, `lib/util/`, `lib/net/`, `lib/legal/`, `lib/l10n/`, `lib/profile/`, `lib/shortcuts/`, `lib/style/`, `test/layer_imports_test.dart`, `test/core_imports_test.dart`.
 
 ---
 
@@ -67,7 +67,7 @@ Runs sequentially before `_start()`:
 3. `unawaited(warmUpSecureStorage())` (`lib/data/app_secure_storage.dart`, web only) — the one write that makes the browser keystore's key. Not waited for: the keystore loads after the first frame call it again, which is the same future.
 4. `await wipeEndedTemporarySession()` (`lib/web/temporary_session.dart`) — clears leftover ephemeral browser session data if the tab closed earlier.
 5. `registerBundledLicenses()` (`lib/legal/bundled_licenses.dart`) — lazily registers 16 non-pub license entries via `LicenseRegistry.addLicense`.
-6. `appVersion = parseAppVersion(await rootBundle.loadString('pubspec.yaml'))` (`lib/app_version.dart`) — sets `({String name, String build}) appVersion` (try/catch).
+6. `appVersion = parseAppVersion(await rootBundle.loadString('pubspec.yaml'))` (`lib/core/app_version.dart`) — sets `({String name, String build}) appVersion` (try/catch).
 7. `await ErrorLog.instance.start()` (`lib/util/error_log.dart`) — checks/creates `running.marker` and `error_log.disabled` to detect unclean prior exits (`pendingReport`). On Android and iOS `MainShell` notes in the marker whether the app is out of sight (`ErrorLog.setAway`); a run that ended there counts for `lastRunClosedProperly` as closed properly, `pendingReport` does not depend on it.
 8. Global error hooks installed:
    - `FlutterError.onError`: calls `FlutterError.presentError(details)`, `debugPrint` in `kReleaseMode` with `userMessage`, `unawaited(ErrorLog.instance.record(...))`.
@@ -159,9 +159,11 @@ Wraps the app in `AppScope(services: services)` and a `ListenableBuilder` over `
 
 ---
 
-## 2. Dependency Injection & `AppServices` (`lib/app_services.dart`)
+## 2. Dependency Injection & `AppServices` (`lib/app/app_services.dart`)
 
 `AppServices` is a **service locator** ([record 0014](../decisions/0014-app-services-is-a-service-locator.md)); there is **no Riverpod/provider**. Services are constructed once in `main()`, grouped into six immutable bundles inside `AppServices`, and exposed through `AppScope` (an `InheritedWidget`). Both `AppServices.grouped(...)` and the flat `AppServices(...)` constructor (used in tests with fakes) exist; flat getters forward into the bundles. A `null` optional service hides the corresponding feature across the UI. In a built app only `mcp` can be `null` (phones, web); the others are left out only by tests. A feature that is off is said by its switch, not by a missing service.
+
+The layers below the app do not read `AppServices`: `AppScope` puts above its child what each needs, as an inherited widget of that layer, namely `NavigationScope` (`lib/navigation/`, the block editor), `FeatureScope` (`lib/features/`, the document toolbar) and `EmbedScope` (`lib/markdown/`, embeds and links, made only when a document asks).
 
 ```mermaid
 classDiagram
@@ -286,7 +288,7 @@ classDiagram
 
 ---
 
-## 3. Window & Service Bridge (`lib/navigation_requests.dart`)
+## 3. Window & Service Bridge (`lib/navigation/navigation_requests.dart`)
 
 Services never hold callbacks directly into `MainShellNavigation`'s `State`. They emit typed requests onto `NavigationRequests` and query the open shell through it.
 
@@ -432,7 +434,7 @@ Notation avoids hidden mutable singletons. All deliberate process-level globals 
 | `RepoChanges.shared` | `lib/data/repo_changes.dart` | Post-commit library change stream, told by `db.write` (`lib/data/repo_write.dart`) |
 | `ContentStore.shared` | `lib/data/content_store.dart` | Content-addressed blob directory |
 | `startupMarks` | `lib/main.dart` | Startup phase timing telemetry |
-| `appVersion` | `lib/app_version.dart` | Parsed `pubspec.yaml` name & build |
+| `appVersion` | `lib/core/app_version.dart` | Parsed `pubspec.yaml` name & build |
 | `TabVisibility.hidden` | `lib/util/tab_visibility.dart` | Web background-tab pause flag |
 | `ShortcutService.fallback` | `lib/shortcuts/shortcut_service.dart` | In-memory fallback shortcut store |
 | `CustomBrushes.keeper` / `extensionKeeper` | `lib/models/brush_desc.dart` | Persistence callbacks for learned brushes |

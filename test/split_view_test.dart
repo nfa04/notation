@@ -4,7 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:notes/widgets/notation_sidebar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/app_services.dart';
+import 'package:notes/app/app_services.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/graph/graph_model.dart';
 import 'package:notes/data/note_repository.dart';

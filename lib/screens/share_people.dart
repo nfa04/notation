@@ -13,7 +13,7 @@ import '../nativeshare/native_share_service.dart';
 import '../nativeshare/share_model.dart';
 import 'folder_picker.dart';
 import '../style/platform_dialog.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../util/availability.dart';
 import '../widgets/when_loaded.dart';
 

@@ -5,7 +5,7 @@ creates a GitHub Release.
 
 ## Cutting a version
 
-1. Change `version:` in `pubspec.yaml` (`1.0.1+2`: the part after `+` is the Android `versionCode`; it must grow with every release). It is the only place the version is written: the builds, the workflows, the installer, the AltStore source and the app itself (`lib/app_version.dart`, shown in Settings > About and told to MCP clients) read it there.
+1. Change `version:` in `pubspec.yaml` (`1.0.1+2`: the part after `+` is the Android `versionCode`; it must grow with every release). It is the only place the version is written: the builds, the workflows, the installer, the AltStore source and the app itself (`lib/core/app_version.dart`, shown in Settings > About and told to MCP clients) read it there.
 2. Add `fastlane/metadata/android/en-US/changelogs/2.txt` (and `de-DE`): the file is named after the build number. F-Droid and the GitHub Release show it.
 3. Add a `<release>` to `linux/io.github.nfa04.notation.metainfo.xml`.
 4. If `schemaVersion` (`lib/data/database_schema.dart`) grew since the last release, add its `createStatements` as `test/support/schemas/schema_<version>.json`: `test/upgrade_from_releases_test.dart` then checks for good that an install of this release upgrades by itself.

@@ -5,7 +5,7 @@ import '../ai/ai_service.dart';
 import '../ai/study_makers.dart';
 import '../ai/student_context.dart';
 import '../ai/text_provider.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/note_repository.dart';

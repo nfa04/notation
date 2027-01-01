@@ -139,9 +139,9 @@ Schema version **95** (`schemaVersion` in `lib/data/database_schema.dart`). A ne
 
 ## Directories of lib/
 
-62 directories.
+64 directories.
 
-`ai/`, `algebra/`, `audio/`, `automations/`, `block_editor/`, `bootstrap/`, `capture/`, `citations/`, `cloudsync/`, `coach/`, `collab/`, `core/`, `data/`, `devicesync/`, `diagram/`, `editor/`, `events/`, `export/`, `extensions/`, `features/`, `graph/`, `history/`, `home_widgets/`, `images/`, `import/`, `ink/`, `jobs/`, `l10n/`, `legal/`, `llm/`, `lock/`, `margin/`, `markdown/`, `mcp/`, `models/`, `nativeshare/`, `net/`, `outline/`, `painters/`, `palette/`, `pdf/`, `previews/`, `profile/`, `properties/`, `reminders/`, `replay/`, `review/`, `scan/`, `screens/`, `search/`, `shortcuts/`, `speech/`, `spelling/`, `style/`, `sync/`, `tags/`, `templates/`, `transcript/`, `util/`, `web/`, `web_search/`, `widgets/`
+`ai/`, `algebra/`, `app/`, `audio/`, `automations/`, `block_editor/`, `bootstrap/`, `capture/`, `citations/`, `cloudsync/`, `coach/`, `collab/`, `core/`, `data/`, `devicesync/`, `diagram/`, `editor/`, `events/`, `export/`, `extensions/`, `features/`, `graph/`, `history/`, `home_widgets/`, `images/`, `import/`, `ink/`, `jobs/`, `l10n/`, `legal/`, `llm/`, `lock/`, `margin/`, `markdown/`, `mcp/`, `models/`, `nativeshare/`, `navigation/`, `net/`, `outline/`, `painters/`, `palette/`, `pdf/`, `previews/`, `profile/`, `properties/`, `reminders/`, `replay/`, `review/`, `scan/`, `screens/`, `search/`, `shortcuts/`, `speech/`, `spelling/`, `style/`, `sync/`, `tags/`, `templates/`, `transcript/`, `util/`, `web/`, `web_search/`, `widgets/`
 
 Which of them may import which is in [`test/layer_edges.txt`](../../test/layer_edges.txt).
 

@@ -11,7 +11,7 @@ import '../l10n/text.dart';
 import '../widgets/notation_logo.dart';
 import '../export/shared_files.dart';
 import '../l10n/language.dart';
-import '../app_version.dart';
+import '../core/app_version.dart';
 import '../util/update_check.dart';
 import '../util/open_in_browser.dart';
 

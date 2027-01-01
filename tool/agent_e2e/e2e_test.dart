@@ -19,7 +19,7 @@ import 'package:notes/ai/openai_provider.dart';
 import 'package:notes/ai/selection_reading.dart';
 import 'package:notes/ai/text_provider.dart';
 import 'package:notes/ai/tutor.dart';
-import 'package:notes/app_services.dart';
+import 'package:notes/app/app_services.dart';
 import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/editor/text_box_editing.dart';

@@ -13,10 +13,9 @@ import '../algebra/data_plot.dart';
 import '../markdown/live_markdown.dart';
 import '../markdown/markdown_parser.dart';
 import '../markdown/markdown_table.dart';
-import '../app_services.dart' show AppScope;
 import '../markdown/note_embed_view.dart' show embedResolverOf;
 import '../markdown/note_embeds.dart';
-import '../navigation_requests.dart';
+import '../navigation/navigation_requests.dart';
 import '../models/rich_text.dart';
 import 'block_column.dart';
 import 'document_lines.dart';
@@ -291,7 +290,7 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
     goTo(at);
   }
 
-  NavigationRequests? get _navigation => context.getInheritedWidgetOfExactType<AppScope>()?.services.navigation;
+  NavigationRequests? get _navigation => NavigationScope.maybeOf(context);
 
   StreamSubscription<Destination>? _fragmentAsks;
 

@@ -6,7 +6,7 @@ import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../audio/lecture_recorder.dart';
 import '../collab/network_watch.dart';
 import '../collab/webrtc_transport.dart' show RtcChannel;

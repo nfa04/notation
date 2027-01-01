@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
 import '../l10n/dates.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../navigation_requests.dart';
+import '../navigation/navigation_requests.dart';
 import '../review/course.dart';
 import '../review/timetable.dart';
 import '../style/platform_dialog.dart';

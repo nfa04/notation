@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' show BuildContext;
+import 'package:flutter/widgets.dart' show BuildContext, InheritedWidget;
 
-import 'models/editor_handles.dart';
-import 'reminders/reminder.dart' show ReminderKind;
+import '../models/editor_handles.dart';
+import '../reminders/reminder.dart' show ReminderKind;
 
 /// Something a service wants the window to show: a note, the calendar, a study session. Services publish these to
 /// [NavigationRequests]; the shell (the frame of the app) is the only one that knows how to show them.
@@ -227,4 +227,17 @@ class NavigationRequests {
     _controller.close();
     _destinations.close();
   }
+}
+
+/// The [NavigationRequests] of the app, for the widgets below it that are asked to go somewhere.
+class NavigationScope extends InheritedWidget {
+  final NavigationRequests navigation;
+
+  const NavigationScope({super.key, required this.navigation, required super.child});
+
+  /// Without a dependency: they never change for a running app.
+  static NavigationRequests? maybeOf(BuildContext context) => context.getInheritedWidgetOfExactType<NavigationScope>()?.navigation;
+
+  @override
+  bool updateShouldNotify(NavigationScope old) => !identical(old.navigation, navigation);
 }

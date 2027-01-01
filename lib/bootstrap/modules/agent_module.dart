@@ -16,7 +16,7 @@ import '../../sync/ics_service.dart';
 import '../../data/note_repository.dart';
 import '../../data/task_repository.dart';
 import '../../history/note_history.dart';
-import '../../navigation_requests.dart';
+import '../../navigation/navigation_requests.dart';
 import '../../data/settings_repository.dart';
 
 /// The door for an AI agent beside the app (the MCP server), on a computer; on a phone and on the web there is none.

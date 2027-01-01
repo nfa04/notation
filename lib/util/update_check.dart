@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
-import '../app_version.dart';
+import '../core/app_version.dart';
 
 /// Set with `--dart-define=STORE_BUILD=true` for the builds that go to a store (Play, App Store, Flathub, F-Droid): the stores bring
 /// updates themselves, so such a build has no update check at all (no setting, no request). See docs/releasing.md.
