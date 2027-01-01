@@ -44,7 +44,7 @@ class _Versions extends NoteHistory {
   final kept = <String>[];
 
   @override
-  Future<NoteVersion?> snapshot(String noteId, {VersionReason reason = VersionReason.edit, bool manual = false, String? label, String? who}) async {
+  Future<NoteVersion?> snapshot(String noteId, {VersionReason reason = VersionReason.edit, bool manual = false, bool asked = false, String? label, String? who}) async {
     kept.add('${reason.name}: $label');
     return null;
   }
