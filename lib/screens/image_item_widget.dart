@@ -1,5 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:io';
+import '../mcp/note_writes.dart' show leastImageWidth;
 import '../l10n/language.dart';
 
 import 'package:flutter/material.dart';
@@ -50,7 +51,7 @@ class ImageItemWidget extends StatelessWidget {
   /// little bigger, does not decode it again.
   final double? pixelScale;
 
-  static const double minWidth = 40;
+  static const double minWidth = leastImageWidth;
 
   const ImageItemWidget({
     super.key,

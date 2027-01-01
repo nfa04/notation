@@ -11,6 +11,8 @@ Map<String, Object?> noteShape(NoteData n) {
     'title': n.title,
     'paper': '${n.pageFormat.name} ${n.landscape ? 'landscape' : 'portrait'} ${n.background.name}',
     'margins': [for (final m in [n.marginLeft, n.marginRight, n.marginTop, n.marginBottom]) r(m)],
+    'pdfPages': n.pdfPageCount,
+    'notebookPages': [...n.nativePages]..sort(),
     'document': n.documentText,
     'documentSpans': spans(n.documentSpans),
     'boxes': [

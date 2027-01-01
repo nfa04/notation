@@ -97,6 +97,7 @@ import '../ai/flashcards.dart' show Flashcard, RegionCard;
 import '../ai/note_ai.dart';
 import '../models/editor_handles.dart';
 import '../mcp/agent_editable.dart';
+import '../mcp/note_writes.dart';
 import '../collab/collab_service.dart';
 import '../collab/invite.dart';
 import '../collab/replica.dart';
