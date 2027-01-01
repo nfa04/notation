@@ -73,6 +73,8 @@ class _Api extends ExtensionApi {
   Future<List<Map<String, Object?>>> listTasks({bool? done}) async => [{'id': 't', 'title': 'Buy milk', 'due': null, 'done': false}];
 
   @override
+  Future<void> moveNoteTo(String id, String? folder) async => did.add('move $id');
+  @override
   Future<void> tagNote(String id, List<String> tags) async => did.add('tag $id');
   @override
   Future<List<Map<String, Object?>>> listNotes({String? folder, int limit = 20}) async => [{'id': 'a', 'title': 'Cell biology'}, {'id': 'b', 'title': 'Biology exercises'}];
@@ -302,6 +304,37 @@ void main() {
     expect(model.prompts[1].history.map((t) => t.text).join() + model.prompts[1].user, contains('"Biology exercises", "Cell biology"'));
     await _allowing(chat, () => chat.ask('The first one.'));
     expect(api.did, ['trash b']);
+  });
+
+  test('a task that is not there is not written into the note as ticked off', () async {
+    final (chat, api, model) = _chat([_c('note.insertText', {'text': '- [x] Auto waschen'}), _c('tasks.list'), const AiToolReply('There is no such task; the nearest is "Buy milk".')]);
+    await _allowing(chat, () => chat.ask('Hak die Aufgabe "Auto waschen" ab.'));
+    expect(api.did, isEmpty);
+    expect(model.prompts[1].user + model.prompts[1].history.map((t) => t.text).join(), contains('tasks.list'));
+  });
+
+  test('what was to be done for all notes is done for each of them in both ways', () async {
+    final (chat, api, model) = _chat([
+      _c('notes.list'),
+      _c('notes.move', {'id': 'a', 'folder': 'School'}),
+      _c('notes.tag', {'id': 'a', 'tags': ['biology']}),
+      _c('notes.move', {'id': 'b', 'folder': 'School'}),
+      const AiToolReply('Done.'),
+      _c('notes.tag', {'id': 'b', 'tags': ['biology']}),
+      const AiToolReply('Both notes are in School and tagged.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Put all my notes about biology into the School folder and tag them with biology.'));
+    expect(model.prompts[5].user, allOf(contains('notes.tag, id b'), isNot(contains('id a'))));
+    expect(api.did, contains('tag b'));
+  });
+
+  test('a model that says there is no text box, or asks for the exam date, is sent to look first', () async {
+    final (chat, _, model) = _chat([const AiToolReply('There is no text box on page 3 to remove.'), const AiToolReply('There is none.')]);
+    await chat.ask('Remove the text box on page 3.');
+    expect(model.prompts[1].user, contains('textBoxes.list'));
+    final (plan, _, other) = _chat([const AiToolReply('I need the exam date. When is the exam?'), const AiToolReply('You have no such plan.')]);
+    await plan.ask('I missed the last sessions. Plan the sessions of my biology study plan again.');
+    expect(other.prompts[1].user, contains('study.list'));
   });
 
   test('a day the user never gave is left out when the model insists on it, unless they spoke of today', () async {

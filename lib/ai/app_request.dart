@@ -133,10 +133,15 @@ List<String> notesThatFit(String request, String id, Map<String, String> titles)
   return [own, for (final e in titles.entries) if (e.key != id && named(e.value).containsAll(mine) && (whole(e.value) || !whole(own))) e.value];
 }
 
+final _textBox = RegExp(r'\b(?:text ?box(?:es)?|textfeld\w*|textfelder\w*|zones? de texte|cuadros? de texto|casell[ae] di testo)\b');
+
 /// What [request] asks about that the app knows and the text at hand does not, with the tools that look it up; null when there is
 /// nothing of the kind, or one of them was used already ([used]).
 ({String what, List<String> tools})? toLookUp(String request, Set<String> used) {
   if (asksOtherNotes(request) && !used.any((u) => u.startsWith('notes.'))) return (what: 'other notes of the user', tools: const ['notes.search', 'notes.list', 'notes.read']);
+  // (a note of text boxes is given as its text: that there is a box does not show)
+  if (_textBox.hasMatch(plainWords(request)) && !used.contains('textBoxes.list')) return (what: 'the text boxes of the note', tools: const ['textBoxes.list']);
+  if (replans(request) && !used.contains('study.list')) return (what: 'a study plan the user has already, with its exam date', tools: const ['study.list']);
   const plans = ['study.list', 'tasks.list', 'reminders.list', 'calendar.events'];
   if (asksOwnPlans(request) && !used.any(plans.contains)) return (what: 'what the user has planned (exams, study plans, tasks, reminders, calendar)', tools: plans);
   return null;
