@@ -1,0 +1,85 @@
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 21470f15..bdfc7102 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -16,9 +16,9 @@ flowchart TD
+     UI --> DT
+     DT --> CO["core/ (HLC, FSRS-6, LockKdf, PageMoves)"]
+     NC["packages/notation_content/ (Pure Dart, zero Flutter/dart:ui)"]
+-    CO -.re-exports.-> NC
+-    DT -.re-exports.-> NC
+-    SV -.re-exports.-> NC
++    CO -.imports.-> NC
++    DT -.imports.-> NC
++    SV -.imports.-> NC
+ ```
+ 
+ Automated guards enforce these rules on every push:
+diff --git a/docs/architecture/01-bootstrap-core-di.md b/docs/architecture/01-bootstrap-core-di.md
+index d97a5798..61bdb17a 100644
+--- a/docs/architecture/01-bootstrap-core-di.md
++++ b/docs/architecture/01-bootstrap-core-di.md
+@@ -336,9 +336,8 @@ A jump is the note (put on screen by the shell) and, when there is a place in it
+ | `quote_keys.dart` | `quoteHeadingsPrefix` (`'quote_headings:'`), `quoteTextPrefix` (`'quote_text:'`), `quoteContentNote(key)`. |
+ | `setting_registry.dart` | `settingKeys`: every `settings` key or prefix declared once as a `SettingKey` (`synced`, `SettingBackup` `kept` / `never` / `keptUnlessSecretName`, one line of what it is); `settingKeyFor(key)`. What a person made is a `DocumentKind` in `documentKinds` (see [volume 02](02-data-schema-and-storage.md)). A new key must be added here (`test/core/setting_registry_test.dart` searches `lib/`). |
+ | `setting_policy.dart` | `SettingPolicy` & `SettingScope` (`synced`, `local`, `secret`) — answers `syncedSetting()` and `isSecretSetting()` from the registry. An undeclared key never syncs and is not written into a backup. |
+-| `content_text.dart` | 1-line re-export of `packages/notation_content/lib/core/content_text.dart` (`contentTr`, `contentTranslator`, `contentLog`). |
+ 
+-Note: `packages/notation_content/lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `extensionOfEntry`, `isInside`), `packages/notation_content/lib/data/safe_zip.dart` (`decodeZipLimited`, `defaultMaxZipEntryBytes = 128 MiB`, `defaultMaxZipTotalBytes = 256 MiB`, `strict` header/CRC verification), and `packages/notation_content/lib/util/apart.dart` are also 1-line re-exports from `packages/notation_content/`.
++Note: `packages/notation_content/lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `extensionOfEntry`, `isInside`), `packages/notation_content/lib/data/safe_zip.dart` (`decodeZipLimited`, `defaultMaxZipEntryBytes = 128 MiB`, `defaultMaxZipTotalBytes = 256 MiB`, `strict` header/CRC verification), and `packages/notation_content/lib/util/apart.dart` are in `packages/notation_content/` and imported from there, like `content_text.dart`.
+ 
+ ---
+ 
+@@ -459,9 +458,9 @@ flowchart TD
+     EX --> DT
+     DT --> CO["core/"]
+     NC["packages/notation_content/ (pure Dart, zero Flutter/dart:ui)"]
+-    CO -.re-exports.-> NC
+-    DT -.re-exports.-> NC
+-    SV -.re-exports.-> NC
++    CO -.imports.-> NC
++    DT -.imports.-> NC
++    SV -.imports.-> NC
+ ```
+ 
+ ### `test/layer_imports_test.dart`
+diff --git a/docs/architecture/02-data-schema-and-storage.md b/docs/architecture/02-data-schema-and-storage.md
+index a9e14558..8b9faef2 100644
+--- a/docs/architecture/02-data-schema-and-storage.md
++++ b/docs/architecture/02-data-schema-and-storage.md
+@@ -842,7 +842,7 @@ The reasons against a table of their own are in [decision 0010](../decisions/001
+ 
+ - **Conditional shims:** `notifier.dart` (`notifier_flutter`/`notifier_pure`), `ui_types.dart` (`ui_types_flutter`/`ui_types_pure`), `util/apart.dart` (`apart_io`/`apart_web`), `collab/inflate_{io,web}.dart`, `src/web_flag.dart`.
+ - **Modules:** `models/` (18 files), `data/` (9 files), `collab/` (35 files incl. `CollabSession`, `Replica`, `TextCrdt`, `WetInk`, `HostDesk`, `NoteHolder`, `SecureBox`, `BlindLink`), `history/` (7 files), `audio/sound_marks`, `pdf/page_arrangement`, `properties/note_property`, `search/` (`fuzzy`, `search_query`), `core/content_text`.
+-- **Relation to `lib/`:** 70+ files in `lib/` are 1-line re-exports or direct importers of `package:notation_content/...`.
++- **Relation to `lib/`:** `lib/` imports `package:notation_content/...` directly; no file of `lib/` only passes it on.
+ - **Headless hosting:** Verified by `packages/notation_content/test/live_host_test.dart` on plain `dart test`. A server passes `NoteData` to `NoteHolder.headless` (+ `onHeadlessChanged`) and drives `CollabSession` over any `HostTransport` / `JoinTransport` / `PeerChannel` (including blind relay mode via `blind_link.dart`).
+ 
+ ---
+diff --git a/docs/architecture/04-canvas-editors-and-markdown.md b/docs/architecture/04-canvas-editors-and-markdown.md
+index 13c9c981..bd2ab660 100644
+--- a/docs/architecture/04-canvas-editors-and-markdown.md
++++ b/docs/architecture/04-canvas-editors-and-markdown.md
+@@ -8,7 +8,7 @@ This volume covers Notation's visual and textual editing engines: pure-Dart docu
+ 
+ ## 1. Document, Stroke, Brush & TextBox Model Hierarchy
+ 
+-Core data models live in `packages/notation_content/lib/` and are re-exported 1-line from `lib/models/*.dart` so headless hosts share exact representations.
++Core data models live in `packages/notation_content/lib/` which the app imports directly, so headless hosts share exact representations.
+ 
+ ```mermaid
+ classDiagram
+diff --git a/test/core_imports_test.dart b/test/core_imports_test.dart
+index 768be44b..b46cb2a6 100644
+--- a/test/core_imports_test.dart
++++ b/test/core_imports_test.dart
+@@ -7,8 +7,7 @@ import 'package:path/path.dart' as p;
+ /// can run in a program that has no Flutter widgets (a server). This test follows the imports from the files that make up that core
+ /// and fails when one of them reaches the editor, the screens, the widgets, the spelling, the languages or Flutter's widget library.
+ ///
+-/// The data model itself lives in `packages/notation_content` (the files under `lib/` that are in it only export it); that package has no
+-/// Flutter at all, see the second test.
++/// The data model itself lives in `packages/notation_content`; that package has no Flutter at all, see the second test.
+ ///
+ /// The whole live-session engine (the host's door, the guests' link, the merging, the sealing) is in that package too: only the links
+ /// themselves (WebRTC, the signalling server) and what the screens show of a session stay in the app.

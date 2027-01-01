@@ -43,3 +43,34 @@ a feature that needs one is first used (Settings → AI and models); none is bun
 
 
 The reader benchmarks (what was measured, the numbers, how to repeat them) are written up in [benchmarks.md](benchmarks.md); the scripts are in `tool/handwriting_bench/`.
+
+## Bringing a branch over the removal of the re-export files
+
+The files of `lib/` that only exported another are taken out by `tool/no_reexports.dart`, as one commit on `main` (called R
+here). A branch that was made before it is brought over so that both sides make the same changes and git has nothing to ask:
+
+```sh
+git merge R^                         # everything on main up to just before it
+git checkout R -- tool/no_reexports.dart tool/no_reexports_table.txt
+dart run tool/no_reexports.dart      # your own new imports among them
+git commit -am "Name the real files instead of the re-export files"
+git merge R
+dart run tool/no_reexports.dart      # changes nothing, or what came with your side of the merge
+flutter analyze
+```
+
+Write `R` as the commit's hash. A warning `LEFT: ... is not what the table says` means that one of the files has got code of its
+own on your branch: it stays, and so do its imports; move that code to the real file first.
+
+### Running it the first time
+
+```sh
+dart run tool/no_reexports.dart --write-table   # the table from the tree as it is
+dart run tool/no_reexports.dart
+git commit -am "Name the real files instead of the re-export files"
+python3 tool/no_reexports_check.py HEAD           # lists every directive line that was added or dropped; nothing unexplained
+git apply tool/no_reexports_words.patch         # what docs/ and a comment say about these files in words
+dart run tool/layer_edges.dart --allow-new-edges   # imports the re-exports hid become visible
+dart tool/docs_inventory.dart
+flutter analyze
+```
