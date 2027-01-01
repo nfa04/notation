@@ -3512,6 +3512,7 @@ const frenchTexts = <String, String>{
   'Set a reminder for {at}': 'Créer un rappel pour {at}',
   'Set a reminder for {at}, repeating {repeat}': 'Créer un rappel pour {at}, répété {repeat}',
   'Look at your reminders': 'Consulter vos rappels',
+  'Change the reminder {id}': 'Modifier le rappel {id}',
   'Remove the reminder {id}': 'Retirer le rappel {id}',
   'Make {n} flashcards from this note': 'Créer {n} cartes mémoire à partir de cette note',
   'The assistant asks to move notes to the trash or bring them back.': 'L’assistant demande à mettre des notes à la corbeille ou à les en sortir.',

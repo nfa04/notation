@@ -347,7 +347,10 @@ class _Use {
   const _Use(this.id, this.asks, this.wrong, {this.tutor = false, this.web = false, this.library = false, this.ready});
 }
 
-List<String> _says(String answer, List<List<String>> need) => [for (final g in need) if (!g.any((w) => answer.toLowerCase().contains(w))) 'the answer has nothing about "${g.first}"'];
+/// (with plain spaces and hyphens: gpt-oss writes narrow ones)
+String _even(String s) => s.toLowerCase().replaceAll(RegExp('[\u00a0\u2007\u2009\u202f]'), ' ').replaceAll(RegExp('[\u2010\u2011]'), '-').replaceAll('\u2019', "'");
+
+List<String> _says(String answer, List<List<String>> need) => [for (final g in need) if (!g.any((w) => _even(answer).contains(w))) 'the answer has nothing about "${g.first}"'];
 
 Future<List<String>> _untouched(_World w, {Set<String> but = const {}}) async => [
       for (final n in [w.cell, w.history, w.exercises, w.draft])

@@ -121,6 +121,9 @@ abstract class ExtensionApi {
   /// The reminders the person set: `id`, `text`, `at`, `repeat`.
   Future<List<Map<String, Object?>>> listReminders() async => throw ExtensionError('Reminders cannot be looked at here.');
 
+  /// Changes a reminder that is there: what is null stays as it is, and so does the note it opens.
+  Future<void> updateReminder(String id, {String? text, String? at, String? repeat}) async => throw ExtensionError('Reminders cannot be changed here.');
+
   Future<void> removeReminder(String id) async => throw ExtensionError('Reminders cannot be removed here.');
 
   /// Keeps flashcards (`front` and `back`) of this note for review; says how many were new (one with a question that is there

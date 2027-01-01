@@ -83,6 +83,17 @@ mixin LibraryApi on ExtensionApi {
   }
 
   @override
+  Future<void> updateReminder(String id, {String? text, String? at, String? repeat}) async {
+    final service = libraryReminders;
+    if (service == null) throw ExtensionError('Reminders cannot be changed here.');
+    final now = (await service.reminders.all()).where((r) => r.id == id && !r.auto).firstOrNull;
+    if (now == null) throw ExtensionError('There is no reminder with the id "$id". reminders.list has the ids.');
+    final again = repeat == null ? null : Repeat.byName(repeat == 'once' ? 'none' : repeat), time = at == null ? null : DateTime.parse(at);
+    if (time != null && (again ?? now.repeat) == Repeat.none && !time.isAfter(DateTime.now())) throw ExtensionError('$at is in the past.');
+    await service.reminders.update(id, title: text?.trim(), at: time, repeat: again);
+  }
+
+  @override
   Future<void> removeReminder(String id) async {
     final service = libraryReminders;
     if (service == null) throw ExtensionError('Reminders cannot be removed here.');

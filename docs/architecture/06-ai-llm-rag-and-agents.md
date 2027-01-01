@@ -219,7 +219,7 @@ sequenceDiagram
         AP->>W: Approved -> fetch (DNS-pinned, max 3 MB, 5 redirects)
         W-->>AC: Sanitized page text -> sets _webRead = true (TAINTED)
     end
-    AC->>AC: Model requests tool (57 built-in + startEditing + ext/web/maker/job)
+    AC->>AC: Model requests tool (58 built-in + startEditing + ext/web/maker/job)
     AC->>AP: _needsLeave(tool)
     alt _webRead == true & non-read-only tool
         AP-->>U: MANDATORY approval (never persisted to _allowFor)
@@ -234,7 +234,7 @@ sequenceDiagram
     CH-->>U: Reversible via note.undo (refuses if user edited since)
 ```
 
-- **Built-in Agent Tool Inventory (`lib/ai/note_agent.dart`, 57 tools + `startEditing`):**
+- **Built-in Agent Tool Inventory (`lib/ai/note_agent.dart`, 58 tools + `startEditing`):**
   - Read-only: `work.check`, `note.get`, `note.inspect`, `pages.list`, `textBoxes.list`, `images.list`, `pdf.read`/`pdf.search` (no `id`).
   - `noteWrite`: `note.insertText`, `arrange`, `moveText`, `replaceText`, `deleteText`, `undo`, `format`, `setTitle`, `resolveChanges`, `textBoxes.add/move/delete`, `images.move/delete`.
   - `pagesEdit`: `pages.add/delete/move/setup`. `drawPage`: `draw.shape/strokes`. `cardsAdd`: `cards.add`.
@@ -269,6 +269,10 @@ flowchart TD
 ```
 
 - `toLookUp`: a question about other notes (`asksOtherNotes`) or about plans and tasks (`asksOwnPlans`) is not answered with "not there" (`saysNotThere`) before a tool that knows it was used (`AiTexts.lookUp`). In the conversation about all notes this holds for every question. An answer that cites a passage stands unless it says outright that nothing was found ("no pencil" is then what the note says).
+- `reminders.remove` is refused unless the request wants the reminder gone (`endsReminder`): moving one is `reminders.update`, which keeps the note it opens; its day stays unless another is named (`movedToOtherDay`).
+- `ShortIds` (`lib/ai/short_ids.dart`): a model is given `id3` for a long id and the app puts the real one back into the calls; small models copy long ids wrongly.
+- `_saysNothing`: "Done.", an empty answer or a piece of JSON after only looking things up is sent back once (`AiTexts.nothingSaid`).
+- `dayOfAnother`, `asksForDue`, `plansSessions`: a day given for one task is not taken for the next, a task is not held up by asking for a day, and learning sessions are proposed (`study.propose`) instead of written into the note.
 - `meansAllNotes`: "all my notes about ..." is not left at the notes that were at hand without a look for others (`AiTexts.allMeant`).
 - `_webUnused`: an answer after a web search that opened no page and names none is sent back once (`AiTexts.webUnread`).
 - `tasks.add` is refused once when the due day is today and nobody said so (`mayMeanToday`), when a reminder was wanted (`wantsReminder`), or when the request is about a task that should be there already (`aboutTaskThere`).

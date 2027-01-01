@@ -3512,6 +3512,7 @@ const italianTexts = <String, String>{
   'Set a reminder for {at}': 'Imposta un promemoria per {at}',
   'Set a reminder for {at}, repeating {repeat}': 'Imposta un promemoria per {at}, ripetuto {repeat}',
   'Look at your reminders': 'Guarda i tuoi promemoria',
+  'Change the reminder {id}': 'Modifica il promemoria {id}',
   'Remove the reminder {id}': 'Rimuovi il promemoria {id}',
   'Make {n} flashcards from this note': 'Crea {n} schede di studio da questa nota',
   'The assistant asks to move notes to the trash or bring them back.': 'L’assistente chiede di spostare note nel cestino o di riportarle indietro.',

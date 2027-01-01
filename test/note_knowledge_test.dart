@@ -618,7 +618,7 @@ void main() {
         expect(first.system, contains('passages'));
         final result = model.prompts.last.history.firstWhere((t) => t.resultOf == 's1').text;
         expect(result, contains('[Biology - Page 1]'));
-        expect(result, contains('note id $bio'));
+        expect(result, matches(RegExp(r'note id id\d')));
         final answer = chat.messages.last;
         expect(answer.text, 'They make ATP [Biology - Page 1].');
         expect(answer.known.map((k) => k.mark), contains('Biology - Page 1'));

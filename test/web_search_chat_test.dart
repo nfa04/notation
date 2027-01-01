@@ -333,7 +333,7 @@ void main() {
 
   test('"Search freely": five searches with one tap, the sixth asks, and it is over with the answer', () async {
     final c = chat();
-    model.replies.addAll([for (var i = 1; i <= 6; i++) _call('web_search', {'words': 'words $i'}), _said('Done.'), _call('web_search', {'words': 'again'}), _said('Done.')]);
+    model.replies.addAll([for (var i = 1; i <= 6; i++) _call('web_search', {'words': 'words $i'}), _said('I looked five times.'), _call('web_search', {'words': 'again'}), _said('Once more.')]);
     final done = (await freely(c, words: 'words 1')).answer;
     expect(search.searched, [for (var i = 1; i <= 5; i++) 'words $i']);
     expect((c.webAsk!.words, c.webAsk!.canSearchFreely), ('words 6', false));

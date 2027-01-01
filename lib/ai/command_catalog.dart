@@ -108,6 +108,7 @@ class CommandCatalog {
     CommandSpec(id: 'images.delete', risk: CommandRisk.destructive, agentTool: 'images.delete', mcpTool: 'delete_image', extensionCall: 'images.delete', extensionPermission: ExtensionPermission.noteWrite),
     CommandSpec(id: 'folders.delete', risk: CommandRisk.destructive, mcpTool: 'delete_folder'),
     CommandSpec(id: 'tasks.remove', risk: CommandRisk.destructive, agentTool: 'tasks.remove', mcpTool: 'delete_task', extensionCall: 'tasks.remove', extensionPermission: ExtensionPermission.tasksManage),
+    CommandSpec(id: 'reminders.update', risk: CommandRisk.write, agentTool: 'reminders.update', extensionPermission: ExtensionPermission.remindersManage),
     CommandSpec(id: 'reminders.remove', risk: CommandRisk.destructive, agentTool: 'reminders.remove', mcpTool: 'remove_reminder', extensionCall: 'reminders.remove', extensionPermission: ExtensionPermission.remindersManage),
   ];
 

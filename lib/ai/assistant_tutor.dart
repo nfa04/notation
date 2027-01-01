@@ -252,6 +252,9 @@ extension AssistantTutor on AssistantChat {
     if (agent == null || !ai.canCallTools || _textCalls) return const [];
     return [
       if (makers != null && asksOwnWeakness(said)) AiTexts.ownWeak.fill(),
+      if (_reading == null && !_tutoring && wantsBack(said))
+        if ([for (final m in messages.reversed.where((m) => !m.fromUser).skip(1).take(1)) for (final s in m.steps) if (s.state == AgentStepState.done && s.tool?.name == 'notes.trash') '${s.action.summary} (id ${s.args['id']})'] case final away when away.isNotEmpty)
+          AiTexts.bringBack.fill({'notes': away.join('; ')}),
       // (only in a turn that has these tools)
       if (_reading == null && !_tutoring && messages.last.edit != null)
         if (toLookUp(said, const {}) case final about?) AiTexts.lookUp.fill({'what': about.what, 'tools': about.tools.join(', ')}),

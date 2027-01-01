@@ -3512,6 +3512,7 @@ const spanishTexts = <String, String>{
   'Set a reminder for {at}': 'Poner un recordatorio para {at}',
   'Set a reminder for {at}, repeating {repeat}': 'Poner un recordatorio para {at}, repitiendo {repeat}',
   'Look at your reminders': 'Mirar tus recordatorios',
+  'Change the reminder {id}': 'Cambiar el recordatorio {id}',
   'Remove the reminder {id}': 'Quitar el recordatorio {id}',
   'Make {n} flashcards from this note': 'Crear {n} tarjetas de estudio a partir de esta nota',
   'The assistant asks to move notes to the trash or bring them back.': 'El asistente pide mover notas a la papelera o recuperarlas.',

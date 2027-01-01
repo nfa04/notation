@@ -1762,6 +1762,8 @@ final agentTools = <AgentTool>[
       final told = await (api as UndoApi).undoAssistant(all: args['all'] == true);
       // (what the model was given of the note is from before: without this it takes what came back for missing)
       final now = '${(await api.note())['text'] ?? ''}'.trim();
+      // ("reject the changes in this note": they are marked in its text, by whoever made them)
+      if (!told.startsWith('Done') && RegExp(r'\{(?:\+\+|--|~~)').hasMatch(now)) return '$told The note holds marked suggestions ({++added++}, {--deleted--}): when those are meant, accept or reject them with note.resolveChanges.';
       return !told.startsWith('Done') || now.isEmpty ? told : now.length > 6000 ? '$told The note is not as you were given it any more: read it with note.get before you change something else.' : '$told The whole note reads now:\n$now';
     },
   ),
@@ -2184,6 +2186,30 @@ final agentTools = <AgentTool>[
       final all = await api.listReminders();
       if (all.isEmpty) return 'There are no reminders.';
       return all.map((r) => '- id ${r['id']}: "${r['text']}" at ${r['at']}${r['repeat'] == 'once' ? '' : ', ${r['repeat']}'}').join('\n');
+    },
+  ),
+  AgentTool(
+    name: 'reminders.update',
+    usage: 'reminders.update {"id", "at"?, "text"?, "repeat"?} : changes a reminder that is there, by the id reminders.list gave: moves it to another time, words it anew, or has it repeat. '
+        'What is not given stays. Use this to move a reminder, never reminders.remove.',
+    parameters: _schema({
+      'id': _string('The id of the reminder.'),
+      'at': _string('The new day and time, like 2026-12-24T09:30. When only the hour changes, keep the day it has.'),
+      'text': _string('What it is to say.'),
+      'repeat': _string('How often.', values: ['once', 'daily', 'weekly', 'monthly', 'yearly']),
+    }, required: ['id']),
+    permission: ExtensionPermission.remindersManage,
+    describe: (args) {
+      final at = args['at'], repeat = args['repeat'], text = args['text'];
+      if (at != null && (at is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$').hasMatch(at))) throw ExtensionError('"at" has to be a time like 2026-12-24T09:30.');
+      if (repeat != null && !const ['once', 'daily', 'weekly', 'monthly', 'yearly'].contains(repeat)) throw ExtensionError('"repeat" has to be once, daily, weekly, monthly or yearly.');
+      if (at == null && repeat == null && (text is! String || text.trim().isEmpty)) throw ExtensionError('Give what is to change: "at", "text" or "repeat".');
+      return AgentAction(tr('Change the reminder {id}', {'id': _text(args, 'id', max: 200, lone: true)}), [?at, ?repeat, ?text].join(', '));
+    },
+    run: (api, args) async {
+      final text = args['text'];
+      await api.updateReminder(_text(args, 'id', max: 200, lone: true), at: (args['at'] as String?)?.replaceFirst(' ', 'T'), repeat: args['repeat'] as String?, text: text is String && text.trim().isNotEmpty ? text : null);
+      return 'Done: the reminder is changed.';
     },
   ),
   AgentTool(
@@ -2908,7 +2934,7 @@ const agentToolGroups = <String, (String, List<String>)>{
     'images.list', 'images.move', 'images.delete', 'draw.shape', 'draw.strokes', 'note.resolveChanges',
   ]),
   'planner': ('the user\'s tasks, reminders, calendar and flashcards, and the clipboard', [
-    'tasks.list', 'tasks.complete', 'tasks.update', 'tasks.remove', 'study.list', 'study.replan', 'reminders.add', 'reminders.list', 'reminders.remove', //
+    'tasks.list', 'tasks.complete', 'tasks.update', 'tasks.remove', 'study.list', 'study.replan', 'reminders.add', 'reminders.list', 'reminders.update', 'reminders.remove', //
     'calendar.events', 'calendar.addEvent', 'cards.add', 'clipboard.write',
   ]),
 };
@@ -2985,7 +3011,7 @@ String agentResults(List<String> results) => 'Results:\n${results.join('\n')}\n\
 const notesAgentTools = {
   'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'tasks.add', //
   'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'folders.list', 'folders.create', 'folders.rename',
-  'tasks.list', 'tasks.complete', 'tasks.update', 'tasks.remove', 'study.list', 'study.replan', 'reminders.add', 'reminders.list', 'reminders.remove',
+  'tasks.list', 'tasks.complete', 'tasks.update', 'tasks.remove', 'study.list', 'study.replan', 'reminders.add', 'reminders.list', 'reminders.update', 'reminders.remove',
   'calendar.events', 'calendar.addEvent', 'clipboard.write',
 };
 

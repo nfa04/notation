@@ -16,6 +16,7 @@ import 'document_index.dart';
 import 'note_agent.dart';
 import 'make_tools.dart';
 import 'note_knowledge.dart';
+import 'short_ids.dart';
 import 'student_context.dart';
 import 'study_makers.dart';
 import 'note_lookup.dart';
@@ -1084,6 +1085,9 @@ class AssistantChat extends ChangeNotifier {
 
   /// Set once the service has refused tools: the rest of the conversation writes its calls as text.
   bool _textCalls = false;
+
+  /// The names the ids have for the model in this conversation.
+  final _ids = ShortIds();
 
   Future<void> _askNotes(NoteKnowledge knowledge, String q, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool follow = false, List<AiImage> attachedImages = const []}) async {
     final used = history.fold<int>(0, (sum, t) => sum + t.text.length);

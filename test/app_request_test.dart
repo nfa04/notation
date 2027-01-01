@@ -112,7 +112,7 @@ void main() {
   });
 
   test('an answer that says that something is not there', () {
-    for (final a in const ["The notes don't say anything about a talk on bees. The passage there is only exercise 4 [Biology exercise - page 1]. I couldn't find it.", 'Davon steht in deinen Notizen nichts [Zellen - Seite 2].', 
+    for (final a in const ["The notes don't say anything about a talk on bees. The passage there is only exercise 4 [Biology exercise - page 1]. I couldn't find it.", 'Davon steht in deinen Notizen nichts [Zellen - Seite 2].', 'I couldn’t find that information in your notes.', 
       'I do not find the date of your biology exam in the note.', 'None of the notes I have access to mention a year.', "I can't see your calendar.", 'In den Notizen steht keine Information darüber.', 'Je ne trouve pas cette note.', 'No encuentro esa nota.', 'Non trovo questa nota.',
     ]) {
       expect(saysNotThere(a), isTrue, reason: a);
@@ -166,5 +166,27 @@ void main() {
       expect(movedToOtherDay(q, 'Water the plants', '2027-03-05T20:00', listed, const {}, now), isEmpty, reason: q);
     }
     expect(movedToOtherDay('Remind me at 8 pm to call Anna.', 'Call Anna', '2027-01-01T20:00', listed, const {}, now), isEmpty);
+  });
+
+  test('a day that belongs to another task', () {
+    const q = 'Add three tasks: read chapter 4 by tomorrow, print the lab sheet, and email Mr Keller by the day after tomorrow.';
+    expect(dayOfAnother(q, 'print the lab sheet'), isTrue);
+    expect(dayOfAnother(q, 'Read chapter 4'), isFalse);
+    expect(dayOfAnother(q, 'Email Mr Keller'), isFalse);
+    expect(dayOfAnother('For tomorrow: read chapter 4, print the lab sheet', 'print the lab sheet'), isFalse);
+    expect(dayOfAnother('Read chapter 4, print the lab sheet and email Mr Keller by tomorrow.', 'print the lab sheet'), isFalse);
+  });
+
+  test('what is asked back for no reason, sessions to plan, and a note named by its title', () {
+    expect(asksForDue('Look in my note Biology exercises for what I have to hand in and make a task of it.', 'I found exercise 4. When would you like this to be due?'), isTrue);
+    expect(asksForDue('Make a task of it.', 'Which of the two do you mean?'), isFalse);
+    expect(plansSessions('Plan learning sessions for this note until next Friday, 30 minutes a day.'), isTrue);
+    expect(plansSessions('Plane Lernsitzungen für diese Notiz.'), isTrue);
+    expect(plansSessions('Write a plan for the essay.'), isFalse);
+    expect(wantsItInNote('Plan learning sessions for this note until next Friday.'), isFalse);
+    expect(wantsItInNote('Plan learning sessions and write them into the note.'), isTrue);
+    expect(asksOtherNotes('Add one line at the end of this note that says what I have to draw according to my Biology exercises note.'), isTrue);
+    expect(asksOtherNotes('Make my whole note shorter.'), isFalse);
+    expect(asksOtherNotes('Add a line to my note.'), isFalse);
   });
 }

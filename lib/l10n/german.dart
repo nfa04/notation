@@ -3683,6 +3683,7 @@ const germanTexts = <String, String>{
   'Set a reminder for {at}': 'Eine Erinnerung für {at} setzen',
   'Set a reminder for {at}, repeating {repeat}': 'Eine Erinnerung für {at} setzen, Wiederholung: {repeat}',
   'Look at your reminders': 'Deine Erinnerungen ansehen',
+  'Change the reminder {id}': 'Die Erinnerung {id} ändern',
   'Remove the reminder {id}': 'Die Erinnerung {id} entfernen',
   'Make {n} flashcards from this note': '{n} Lernkarten aus dieser Notiz erstellen',
   'The assistant asks to move notes to the trash or bring them back.': 'Der Assistent möchte Notizen in den Papierkorb legen oder zurückholen.',

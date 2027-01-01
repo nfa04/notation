@@ -415,7 +415,7 @@ extension _Rounds on AssistantChat {
         if (native) {
           // the service takes the tools with the request and answers with calls: nothing for the model to write as text
           final r = await ai.generateWithTools(
-            AiPrompt(system: systemFor(true), user: user, history: turns, exact: true, images: userImages),
+            _ids.prompt(AiPrompt(system: systemFor(true), user: user, history: turns, exact: true, images: userImages)),
             [for (final t in usable()) t.spec],
             maxTokens: room,
             cancel: cancel,
@@ -424,14 +424,14 @@ extension _Rounds on AssistantChat {
               _notify();
             },
           );
-          reply = r.text;
-          sent = r.calls;
+          reply = _ids.restore(r.text);
+          sent = [for (final c in r.calls) AiToolCall(c.id, c.name, _ids.args(c.args), error: c.error, extra: c.extra)];
           calls = [
-            for (final c in r.calls) AgentCall(tools.where((t) => t.wire == c.name).firstOrNull?.name ?? c.name, c.args, id: c.id, error: c.error),
+            for (final c in sent) AgentCall(tools.where((t) => t.wire == c.name).firstOrNull?.name ?? c.name, c.args, id: c.id, error: c.error),
           ];
         } else {
-          reply = await ai.generate(
-            AiPrompt(system: systemFor(false), user: user, history: turns, exact: true, images: userImages),
+          reply = _ids.restore(await ai.generate(
+            _ids.prompt(AiPrompt(system: systemFor(false), user: user, history: turns, exact: true, images: userImages)),
             maxTokens: room,
             cancel: cancel,
             whole: false,
@@ -439,7 +439,7 @@ extension _Rounds on AssistantChat {
               answer.text = follow ? _splitNext(visibleAnswer(partial)).text : visibleAnswer(partial);
               _notify();
             },
-          );
+          ));
           sent = const [];
           calls = parseToolCalls(reply);
         }
@@ -650,7 +650,8 @@ extension _Rounds on AssistantChat {
         }
       }
       // (it is asked about other notes, or about what is planned, and answers that it cannot see that, without having looked)
-      if (calls.isEmpty && !directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && saysNotThere(split.text)) {
+      // (or asks the person what another note says, which was named)
+      if (calls.isEmpty && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && (!directly && saysNotThere(split.text) || directly && asksOtherNotes(request) && _nothingTried(answer) && (split.text.trim().endsWith('?') || split.text.contains('?') && saysNotThere(split.text)))) {
         final used = {for (final s in answer.steps) if (s.tool != null) s.tool!.name};
         // (a question to all notes: the passages given with it are only the closest, in the words it was asked in)
         final about = toLookUp(request, used) ?? (allNotes && request.contains('?') && !used.any((t) => t.startsWith('notes.') || t.startsWith('pdf.')) ? (what: 'the notes of the user', tools: const ['notes.search', 'notes.list', 'notes.read']) : null);
@@ -697,6 +698,27 @@ extension _Rounds on AssistantChat {
         if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
         turns.add(AiTurn(false, reply));
         user = AiTexts.meantOtherNow.fill({'request': request.length > 300 ? request.substring(0, 300) : request});
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
+      // (it looked things up and then says nothing of them: an empty answer, "Done.", or the arguments of a call as text)
+      if (calls.isEmpty && !reminded && !cancel.cutOff && round + 1 < rounds && unseen.isEmpty && _saysNothing(split.text) && answer.steps.any((s) => s.tool != null) && !answer.steps.any((s) => s.tool != null && !s.tool!.onlyReads && s.state == AgentStepState.done)) {
+        reminded = true;
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+        user = AiTexts.nothingSaid.fill();
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
+      // (a task needs no day: it is added, not asked about)
+      if (calls.isEmpty && directly && !reminded && !cancel.cutOff && round + 1 < rounds && asksForDue(request, split.text) && usable().any((t) => t.name == 'tasks.add') && !answer.steps.any((s) => s.tool?.name == 'tasks.add')) {
+        reminded = true;
+        unseen = split.text.trim();
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        turns.add(AiTurn(false, reply));
+        user = AiTexts.noDueNeeded.fill();
         userImages = [];
         answer.text = '';
         continue;
@@ -893,6 +915,9 @@ extension _Rounds on AssistantChat {
     return did.isNotEmpty && did.every((n) => n == 'note.undo');
   }
 
+  /// Whether [text] is no answer: nothing, "Done.", or a piece of JSON.
+  static bool _saysNothing(String text) => RegExp(r'^\W*(?:(?:done|ok|okay|fertig|erledigt|fait|hecho|listo|fatto)\W*)?$|^\s*\{[^{}]*\}\s*$', caseSensitive: false).hasMatch(text);
+
   static bool _nothingTried(ChatMessage answer) => !answer.steps.any((s) => s.tool != null && (!s.tool!.onlyReads || s.tool!.name == 'study.propose'));
 
   /// What [call] would do and what it needs, or why it is not done. Nothing is asked or shown yet.
@@ -1064,16 +1089,40 @@ extension _Rounds on AssistantChat {
       if (replans(turn.request) && tools.any((t) => t.name == 'study.replan') && !turn.answer.steps.any((s) => '${s.tool?.name}'.startsWith('study.')) && done.add('replan')) {
         return not(null, '${call.name}: not done. The study plan of the user is in the app, not in this note. Call study.list, then study.replan with the id of the plan.');
       }
+      if (plansSessions(turn.request) && !wantsItInNote(turn.request) && turn.answer.steps.any((s) => s.tool?.name == 'study.propose' && s.state == AgentStepState.done) && done.add('plan as text')) {
+        return not(null, '${call.name}: not done. The sessions you proposed are shown to the user for approval already. They are not to stand in the note as well: say briefly what you proposed.');
+      }
+      if (plansSessions(turn.request) && tools.any((t) => t.name == 'study.propose') && !turn.answer.steps.any((s) => '${s.tool?.name}'.startsWith('study.')) && done.add('plan sessions')) {
+        return not(null, '${call.name}: not done. Learning sessions are planned in the app, which shows them to the user for approval: call study.propose. Only when the user wants the plan as text in the note, call this again.');
+      }
     }
-    if (const {'tasks.add', 'tasks.update', 'reminders.add', 'calendar.addEvent'}.contains(tool.name)) {
+    // (another note was named: these change the open one)
+    if (const {'note.moveToFolder', 'note.addTags'}.contains(tool.name) && asksOtherNotes(turn.request) && done.add('open note ${tool.name}')) {
+      return not(null, '${call.name}: not done. This changes the OPEN note, and the user named another one: call ${tool.name == 'note.addTags' ? 'notes.tag' : 'notes.move'} with the id of that note. Only when the open note is the one that was meant, call this again.');
+    }
+    if (const {'tasks.add', 'reminders.add'}.contains(tool.name)) {
+      final title = '${call.args['title'] ?? call.args['text'] ?? ''}'.trim();
+      // ("Add a task to learn that": read tomorrow, nobody knows what "that" was)
+      if (_followsChat && RegExp(r'^(?:\p{L}+ ){1,3}(?:that|this|it|those|them|das|dies|ça|cela|eso|esto|quello|questo)\W*$', caseSensitive: false, unicode: true).hasMatch(title) && done.add('names it $title')) {
+        return not(null, '${call.name}: not done. "$title" says nothing when it is read later, without this conversation. Call this again and name what is meant.');
+      }
+      if (tool.name == 'tasks.add' && call.args['due'] != null && dayOfAnother(turn.request, title) && done.add('day of another $title')) {
+        return not(null, '${call.name}: not done. The user gave a day for another task, and none for "$title". Call this again without "due". Only when the day was clearly meant for this one too, call it as it was.');
+      }
+    }
+    if (const {'tasks.add', 'tasks.update', 'reminders.add', 'reminders.update', 'calendar.addEvent'}.contains(tool.name)) {
       final wrong = wrongWeekday(turn.request, call.args['at'] ?? call.args['due'] ?? call.args['start'], DateTime.now());
       if (wrong.isNotEmpty && done.add('weekday ${call.args['title'] ?? call.args['text']}')) return not(null, '${call.name}: not done. $wrong');
     }
-    if (tool.name == 'reminders.add') {
+    // (moved, not cancelled: a model that takes the old one away first and stops there has lost it)
+    if (tool.name == 'reminders.remove' && !endsReminder(turn.request) && !made.any((m) => m.$1 == 'reminders.add') && !turn.answer.steps.any((s) => s.tool?.name == 'reminders.add' && s.state == AgentStepState.done)) {
+      return not(null, '${call.name}: not done. The user did not ask to be rid of this reminder. To move or change it, call reminders.update with its id and the new time (and the day it has, unless another was named).');
+    }
+    if (tool.name == 'reminders.add' || tool.name == 'reminders.update') {
       final listed = [for (final s in turn.answer.steps) if (s.tool?.name == 'reminders.list') s.result].join('\n');
-      final gone = {for (final s in turn.answer.steps) if (s.tool?.name == 'reminders.remove') '${s.args['id']}'};
+      final gone = {for (final s in turn.answer.steps) if (s.tool?.name == 'reminders.remove') '${s.args['id']}', if (tool.name == 'reminders.update') '${call.args['id']}'};
       final wrong = movedToOtherDay(turn.request, call.args['text'], call.args['at'], listed, gone, DateTime.now());
-      if (wrong.isNotEmpty && done.add('other day ${call.args['text']}')) return not(null, '${call.name}: not done. $wrong');
+      if (wrong.isNotEmpty && done.add('other day ${call.args['id'] ?? call.args['text']}')) return not(null, '${call.name}: not done. $wrong');
     }
     if (tool.name == 'tasks.add') {
       // (the task that is to be ticked off is not there: adding one to tick that off is not what was meant)

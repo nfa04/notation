@@ -9,7 +9,7 @@ import 'change_request.dart' show plainWords;
 final _about = <(RegExp, List<String>)>[
   (
     RegExp(r'\b(?:remind\w*|alarm|erinner\w*|wecker|rappel\w*|recuerd\w*|recordatorio\w*|avis\w* me|avisame|ricorda\w*|promemoria|avvisami|weck\w* mich|wake me)\b'),
-    ['reminders.add', 'reminders.list', 'reminders.remove', 'calendar.events'],
+    ['reminders.add', 'reminders.list', 'reminders.update', 'reminders.remove', 'calendar.events'],
   ),
   (
     RegExp(r'\b(?:tasks?|to ?dos?|to do|aufgaben?|todo liste|taches?|tareas?|compit[oi]|attivita|tick\w* off|check\w* off|hak\w*|abhaken|due|fallig\w*|faellig\w*|(?:i m|i am|bin|j ai|he|ho) (?:\w+ ){0,3}?(?:done|finished|fertig|fini|terminado|finito)|i (?:have )?finished)\b'),
@@ -101,7 +101,9 @@ bool asksOtherNotes(String request) {
   const note = r'(?:notes?|notebooks?|notiz(?:en)?|notas?|appunt[oi])';
   return RegExp('\\b(?:which|what|how many|in which|in what|welche\\w*|wie viele|quel\\w*|combien de|que|cual\\w*|en que|cuantas|qual\\w*|in quale|quante|quanti) (?:(?:of|one of|von|de|di) )?(?:(?:all|my|meine[nr]?|mes|mis|mie|miei|the|den|les|las|le|i) )*$note\\b').hasMatch(said) ||
       RegExp('\\b(?:other|all (?:of )?(?:my|the)|across (?:all )?(?:my|the)|any of my|one of my|another|andere[nr]?|alle[nr]?(?: meine[nr]?)?|einer meiner|autres?|toutes (?:mes|les)|otras?|todas (?:mis|las)|altr[ei]|tutt[ei] (?:le mie|i miei|le|gli)) $note\\b').hasMatch(said) ||
-      RegExp('\\b(?:my|meine[rm]?|ma|mi|mia|miei) (?:\\w+ )?$note (?:about|on|called|named|with the title|uber|ueber|zu|zum|zur|namens|sur|appelee|sobre|llamada|su|sull\\w*|chiamata)\\b').hasMatch(said);
+      RegExp('\\b(?:my|meine[rm]?|ma|mi|mia|miei) (?:\\w+ )?$note (?:about|on|called|named|with the title|uber|ueber|zu|zum|zur|namens|sur|appelee|sobre|llamada|su|sull\\w*|chiamata)\\b').hasMatch(said) ||
+      // ("according to my Biology exercises note")
+      RegExp('\\b(?:my|meiner|meine|ma|mi|mia) (?!(?:open|current|whole|own|new|last|first|next|offene\\w*|aktuelle\\w*|ganze\\w*|neue\\w*|letzte\\w*) )(?:\\w+ ){1,4}?note\\b').hasMatch(said);
 }
 
 /// What [request] asks about that the app knows and the text at hand does not, with the tools that look it up; null when there is
@@ -112,6 +114,38 @@ bool asksOtherNotes(String request) {
   if (asksOwnPlans(request) && !used.any(plans.contains)) return (what: 'what the user has planned (exams, study plans, tasks, reminders, calendar)', tools: plans);
   return null;
 }
+
+/// Whether [request] asks for learning sessions to be planned ("Plan learning sessions for this note until Friday, 30 minutes a day").
+bool plansSessions(String request) {
+  final said = plainWords(request);
+  return RegExp(r'\b(?:plan|schedule|plane|planifie|planifica|pianifica)\b').hasMatch(said) &&
+      RegExp(r'\b(?:(?:learning|study|revision) (?:sessions?|times?)|lernsitzung\w*|lerneinheit\w*|lernzeit\w*|seances?|sesion\w*|session[ei])\b').hasMatch(said);
+}
+
+/// Whether [request] wants a reminder gone ("cancel the reminder about the plants"), not only at another time.
+bool endsReminder(String request) => RegExp(r"\b(?:cancel\w*|delet\w*|remov\w*|rid of|clear\w*|stop\w*|drop\w*|eras\w*|turn off|switch off|no longer|don t (?:need|want)|do not (?:need|want)|"
+        r'losch\w*|loesch\w*|entfern\w*|streich\w*|abbrech\w*|absag\w*|weg|nicht mehr|kein\w*|supprim\w*|annul\w*|enleve\w*|retire\w*|plus besoin|borra\w*|elimin\w*|quita\w*|cancel\w*|ya no|togli\w*|rimuov\w*|non (?:mi )?serve|duplicates?|twice|doppelt\w*)\b')
+    .hasMatch(plainWords(request));
+
+/// Whether [request] wants a task made and [answer] asks which day it is due, which a task does not need.
+bool asksForDue(String request, String answer) =>
+    answer.trim().endsWith('?') &&
+    RegExp(r'\b(?:tasks?|to ?dos?|aufgaben?|taches?|tareas?|attivita)\b').hasMatch(plainWords(request)) &&
+    RegExp(r'\b(?:due|when|what day|which day|deadline|wann|fallig\w*|frist|bis wann|quand|echeance|cuando|fecha|quando|scadenza)\b').hasMatch(plainWords(answer));
+
+final _dayNamed = RegExp('\\b(?:${_weekdays.join('|')}|today|tonight|tomorrow|next week|heute|morgen|ubermorgen|uebermorgen|aujourd hui|demain|hoy|manana|oggi|domani|dopodomani)\\b');
+
+/// Whether the day in [request] belongs to a task named before that of [title] ("read chapter 4 by tomorrow, print the lab sheet, and ...").
+bool dayOfAnother(String request, String title) {
+  final words = plainWords(title).split(' ').where((w) => w.length > 2).toSet();
+  if (words.isEmpty) return false;
+  final parts = [for (final p in request.split(RegExp(r'[,;\n]|\.\s'))) if (p.trim().isNotEmpty) plainWords(p)];
+  final own = parts.indexWhere((p) => words.every(p.split(' ').contains));
+  if (own <= 0 || _dayNamed.hasMatch(parts[own])) return false;
+  return _endsWithDay(parts[own - 1]);
+}
+
+bool _endsWithDay(String part) => _dayNamed.allMatches(part).lastOrNull?.end == part.length && part.split(' ').length > 2;
 
 /// Whether [request] means every note of some kind ("tag all my biology notes").
 bool meansAllNotes(String request) => RegExp(
@@ -133,7 +167,7 @@ bool saysNotThere(String answer) {
   final said = plainWords(answer);
   if (RegExp(r'\[[^\]\n]{2,} - [^\]\n]*\d\]').hasMatch(answer)) return _foundNothing.hasMatch(said);
   return RegExp(
-          r"\b(?:not|no|none|nothing|cannot|can t|don t|doesn t|didn t|isn t|unable|without|nicht|kein\w*|nichts|leider|pas|aucun\w*|rien|ningun\w*|nada|non|nessun\w*|niente|nulla)\b")
+          r"\b(?:not|no|none|nothing|cannot|can t|\w+n t|unable|without|nicht|kein\w*|nichts|leider|pas|aucun\w*|rien|ningun\w*|nada|non|nessun\w*|niente|nulla)\b")
       .hasMatch(said);
 }
 
@@ -228,6 +262,9 @@ bool replans(String request) => RegExp(r'^(?:.* )?(?:replan\w*|reprogram\w*|ripi
 
 /// Whether [request] names the note as the place.
 bool namesNote(String request) => RegExp(r'\b(?:notes?|notiz|nota|list|liste|lista|page|seite|pagina|here|hier|ici|aqui|qui|under|unter|sous|bajo|sotto|below)\b').hasMatch(plainWords(request));
+
+/// Whether what [request] asks for is to stand in the note itself ("plan my sessions and write them into the note").
+bool wantsItInNote(String request) => RegExp(r'\b(?:in|into|to|under|below|ins?|unter|dans|sous|en|bajo|nella|sotto) (?:(?:this|the|my|die|diese|meine|cette|la|ma|esta|mi|questa) )?(?:notes?|notiz|nota|page|seite|pagina|table|tabelle|tableau|tabla|tabella)\b').hasMatch(plainWords(request));
 
 /// What [request] asks of the app and none of the tools in [used] was used for, each in a few words with its tool. For a request of
 /// more than one thing, of which a model may do the first and stop.

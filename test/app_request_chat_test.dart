@@ -46,6 +46,10 @@ class _Api extends ExtensionApi {
   @override
   Future<Map<String, Object?>> note() async => {'title': 'Cells', 'text': 'A cell is small.'};
   @override
+  Future<void> updateReminder(String id, {String? text, String? at, String? repeat}) async => did.add('move $id $at');
+  @override
+  Future<void> removeReminder(String id) async => did.add('unremind $id');
+  @override
   Future<void> addTags(List<String> tags) async => did.add('tag ${tags.join(',')}');
   @override
   Future<String> addReminder(String text, String at, {String repeat = 'once', bool aboutNote = false}) async {
@@ -226,6 +230,63 @@ void main() {
     ]);
     await _allowing(chat, () => chat.ask('Which of my notes is about French bees?'));
     expect('${model.prompts[1].history.map((t) => t.text)} ${model.prompts[1].user}', allOf(contains('None of these has: bees.'), contains('"Cell biology"')));
+  });
+
+  test('a question is not answered with "Done." or a piece of JSON after a look', () async {
+    for (final said in const ['Done.', '', '{"id":"h"}']) {
+      final (chat, _, model) = _chat([_c('notes.search', {'query': 'year'}), AiToolReply(said), const AiToolReply('The French Revolution note: 1793.')]);
+      await _allowing(chat, () => chat.ask('Which of my notes mention a year, and which years?'));
+      expect(chat.messages.last.text, 'The French Revolution note: 1793.', reason: said);
+      expect(model.replies, isEmpty);
+    }
+  });
+
+  test('a task is added without asking for a day, and named so that it can be read later', () async {
+    final (chat, api, _) = _chat([
+      const AiToolReply('When would you like this to be due?'),
+      _c('tasks.add', {'title': 'Draw an animal cell'}),
+      const AiToolReply('Added, without a day.'),
+      const AiToolReply('At pH 2.'),
+      _c('tasks.add', {'title': 'learn that'}),
+      _c('tasks.add', {'title': 'Learn that pepsin works at pH 2'}),
+      const AiToolReply('Added.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Make a task of exercise 4.'));
+    await _allowing(chat, () => chat.ask('At which pH does pepsin work?'));
+    await _allowing(chat, () => chat.ask('Add a task to learn that.'));
+    expect(api.did, ['task Draw an animal cell', 'task Learn that pepsin works at pH 2']);
+  });
+
+  test('another note is named: the open one is not tagged for it', () async {
+    final (chat, api, _) = _chat([
+      _c('note.addTags', {'tags': ['exam']}),
+      _c('notes.tag', {'id': 'h', 'tags': ['exam']}),
+      const AiToolReply('Tagged.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Tag my note about the French Revolution with exam.'));
+    expect(api.did, ['tag h']);
+  });
+
+  test('a reminder that is moved is changed and never taken away', () async {
+    final (chat, api, _) = _chat([
+      _c('reminders.remove', {'id': 'r1'}),
+      _c('reminders.update', {'id': 'r1', 'at': '2030-01-02T20:00'}),
+      const AiToolReply('Moved.'),
+      _c('reminders.remove', {'id': 'r2'}),
+      const AiToolReply('Cancelled.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Move the reminder about the plants to 8 pm.'));
+    expect(api.did, ['move r1 2030-01-02T20:00']);
+    await _allowing(chat, () => chat.ask('Cancel the reminder about the milk.'));
+    expect(api.did.last, 'unremind r2');
+  });
+
+  test('wanted back right after it was deleted: the model is told which note', () async {
+    final (chat, api, model) = _chat([_c('notes.trash', {'id': 'id-old'}), const AiToolReply('Deleted.'), _c('notes.restore', {'id': 'id-old'}), const AiToolReply('It is back.')]);
+    await _allowing(chat, () => chat.ask('Delete my note called Old draft.'));
+    await _allowing(chat, () => chat.ask('Oh no, I still need it. Bring it back.'));
+    expect(model.prompts[2].user, contains('(id id-old)'));
+    expect(api.did, ['trash id-old', 'restore id-old']);
   });
 }
 
