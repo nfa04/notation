@@ -54,9 +54,10 @@ List<(SharedAction, SelectionItem)> sharedItems(SelectionReading reading, Shared
   ];
 }
 
-/// The pill above a selection: the shared actions, a 1 px rule, then what is this kind's own (and a "More" for the rarely used).
+/// The pill above a selection: the shared actions, a 1 px rule, then what is this kind's own (and a "More" toggle that
+/// smoothly expands inline to the side to reveal rarely used actions).
 /// Where it is wider than the room there is (a tablet held upright, a panel beside the page), it goes on in a second row.
-class SelectionPill extends StatelessWidget {
+class SelectionPill extends StatefulWidget {
   final List<(SharedAction, SelectionItem)> shared;
 
   /// The kind's own buttons (already made, so that they keep their keys, tooltips and looks).
@@ -85,11 +86,18 @@ class SelectionPill extends StatelessWidget {
         own = const [],
         more = const [];
 
+  @override
+  State<SelectionPill> createState() => _SelectionPillState();
+}
+
+class _SelectionPillState extends State<SelectionPill> {
+  bool _moreOpen = false;
+
   /// Whether the words fit beside the other buttons in [width].
   bool _roomForWords(BuildContext context, double width) {
     final style = Theme.of(context).textTheme.labelLarge;
-    var needed = 16 + 10 + 40.0 * (own.length + (more.isNotEmpty ? 1 : 0));
-    for (final i in words) {
+    var needed = 16 + 10 + 40.0 * (widget.own.length + (widget.more.isNotEmpty ? 1 : 0));
+    for (final i in widget.words) {
       final painter = TextPainter(text: TextSpan(text: i.label, style: style), textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context), maxLines: 1)..layout();
       needed += painter.width + 18 + 6 + 20;
       painter.dispose();
@@ -100,44 +108,69 @@ class SelectionPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final hasMore = widget.more.isNotEmpty;
     return Material(
       color: scheme.surface,
       shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(Radius.circular(Paper.radiusPage)), side: BorderSide(color: scheme.outlineVariant)),
-      child: LayoutBuilder(builder: (context, box) {
-        final spelled = words.isNotEmpty && _roomForWords(context, box.maxWidth);
-        return Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            ...?bare,
-            for (final i in words)
-              if (spelled)
-                TextButton.icon(
-                  key: i.key,
-                  style: TextButton.styleFrom(foregroundColor: scheme.onSurface, padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(40, 40), textStyle: Theme.of(context).textTheme.labelLarge),
-                  onPressed: i.onPressed,
-                  icon: IconTheme.merge(data: const IconThemeData(size: 18), child: i.icon),
-                  label: Text.verbatim(i.label),
-                )
-              else
+      clipBehavior: Clip.antiAlias,
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.centerLeft,
+        clipBehavior: Clip.antiAlias,
+        child: LayoutBuilder(builder: (context, box) {
+          final spelled = widget.words.isNotEmpty && _roomForWords(context, box.maxWidth);
+          return Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ...?widget.bare,
+              for (final i in widget.words)
+                if (spelled)
+                  TextButton.icon(
+                    key: i.key,
+                    style: TextButton.styleFrom(foregroundColor: scheme.onSurface, padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(40, 40), textStyle: Theme.of(context).textTheme.labelLarge),
+                    onPressed: i.onPressed,
+                    icon: IconTheme.merge(data: const IconThemeData(size: 18), child: i.icon),
+                    label: Text.verbatim(i.label),
+                  )
+                else
+                  IconButton(key: i.key, icon: i.icon, tooltip: i.label, visualDensity: VisualDensity.compact, onPressed: i.onPressed),
+              for (final (_, i) in widget.shared)
                 IconButton(key: i.key, icon: i.icon, tooltip: i.label, visualDensity: VisualDensity.compact, onPressed: i.onPressed),
-            for (final (_, i) in shared)
-              IconButton(key: i.key, icon: i.icon, tooltip: i.label, visualDensity: VisualDensity.compact, onPressed: i.onPressed),
-            if ((shared.isNotEmpty || words.isNotEmpty) && (own.isNotEmpty || more.isNotEmpty))
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: SizedBox(key: const ValueKey('selection-rule'), width: 1, height: 22, child: ColoredBox(color: scheme.outlineVariant))),
-            ...own,
-            if (more.isNotEmpty) SelectionMoreButton(items: more),
-          ],
-        );
-      }),
+              if ((widget.shared.isNotEmpty || widget.words.isNotEmpty) && (widget.own.isNotEmpty || hasMore))
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: SizedBox(key: const ValueKey('selection-rule'), width: 1, height: 22, child: ColoredBox(color: scheme.outlineVariant))),
+              ...widget.own,
+              if (hasMore && _moreOpen)
+                for (final i in widget.more)
+                  if (i.onPressed != null)
+                    IconButton(
+                      key: i.key,
+                      icon: i.icon,
+                      tooltip: i.label,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: i.onPressed,
+                    ),
+              if (hasMore)
+                SelectionMoreButton(
+                  items: widget.more,
+                  expanded: _moreOpen,
+                  onToggle: () => setState(() => _moreOpen = !_moreOpen),
+                ),
+            ],
+          );
+        }),
+      ),
     );
   }
 }
 
-/// "More": the rarely used actions of the selection, in a menu.
+/// "More": toggles inline expansion of the rarely used actions to the side (or opens a menu if no [onToggle] is given).
 class SelectionMoreButton extends StatelessWidget {
   final List<SelectionItem> items;
+  final bool expanded;
+  final VoidCallback? onToggle;
 
-  const SelectionMoreButton({super.key, required this.items});
+  const SelectionMoreButton({super.key, required this.items, this.expanded = false, this.onToggle});
 
   @override
   Widget build(BuildContext context) {
@@ -148,42 +181,41 @@ class SelectionMoreButton extends StatelessWidget {
       child: Builder(
         builder: (buttonContext) => IconButton(
           key: const ValueKey('selection-more'),
-          tooltip: tr('More'),
-          icon: const Icon(Symbols.more_horiz),
+          tooltip: expanded ? tr('Less') : tr('More'),
+          icon: Icon(expanded ? Symbols.chevron_left : Symbols.more_horiz),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
           visualDensity: VisualDensity.compact,
-          onPressed: () async {
-            final button = buttonContext.findRenderObject();
-            final overlay = Navigator.of(buttonContext).overlay?.context.findRenderObject();
-            if (button is! RenderBox || overlay is! RenderBox) return;
-            // Compute global screen coordinates instead of ancestor: overlay so the menu stays
-            // anchored to the button even when inside a TextSelectionToolbar / CompositedTransformFollower.
-            final topLeft = button.localToGlobal(Offset.zero);
-            final bottomRight = button.localToGlobal(button.size.bottomRight(Offset.zero));
-            final position = RelativeRect.fromRect(
-              Rect.fromPoints(topLeft, bottomRight),
-              Offset.zero & overlay.size,
-            );
-            final chosen = await showMenu<VoidCallback>(
-              context: buttonContext,
-              position: position,
-              items: [
-                for (final i in items)
-                  if (i.onPressed != null)
-                    PopupMenuItem<VoidCallback>(
-                      key: i.key,
-                      value: i.onPressed!,
-                      child: Row(children: [
-                        IconTheme.merge(data: const IconThemeData(size: 20), child: i.icon),
-                        const SizedBox(width: 12),
-                        Flexible(child: Text.verbatim(i.label)),
-                      ]),
-                    ),
-              ],
-            );
-            chosen?.call();
-          },
+          onPressed: onToggle ??
+              () async {
+                final button = buttonContext.findRenderObject();
+                final overlay = Navigator.of(buttonContext).overlay?.context.findRenderObject();
+                if (button is! RenderBox || overlay is! RenderBox) return;
+                final topLeft = button.localToGlobal(Offset.zero);
+                final bottomRight = button.localToGlobal(button.size.bottomRight(Offset.zero));
+                final position = RelativeRect.fromRect(
+                  Rect.fromPoints(topLeft, bottomRight),
+                  Offset.zero & overlay.size,
+                );
+                final chosen = await showMenu<VoidCallback>(
+                  context: buttonContext,
+                  position: position,
+                  items: [
+                    for (final i in items)
+                      if (i.onPressed != null)
+                        PopupMenuItem<VoidCallback>(
+                          key: i.key,
+                          value: i.onPressed!,
+                          child: Row(children: [
+                            IconTheme.merge(data: const IconThemeData(size: 20), child: i.icon),
+                            const SizedBox(width: 12),
+                            Flexible(child: Text.verbatim(i.label)),
+                          ]),
+                        ),
+                  ],
+                );
+                chosen?.call();
+              },
         ),
       ),
     );
