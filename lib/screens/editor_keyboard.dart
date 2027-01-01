@@ -126,6 +126,9 @@ extension _EditorKeyboard on _FixedPageNoteEditorState {
         images: List.of(_groupImages),
         imageAt: [for (final m in _groupImages) m.position],
         page: page,
+        strokeOrder: List.of(_strokesPerPage[page] ?? const []),
+        boxOrder: List.of(_textBoxesPerPage[page] ?? const []),
+        imageOrder: List.of(_imagesPerPage[page] ?? const []),
       );
       _moveSelection(delta);
       _commitStrokeMove();

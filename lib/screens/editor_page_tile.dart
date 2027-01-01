@@ -1081,10 +1081,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                           ..addAll([_downAt, _downAt + const Offset(0.1, 0)]);
                       }
                       stroke.pressures = null;
-                      _undoStack.push(UndoStep(
-                        () => _strokesPerPage[pageIndex]?.remove(stroke),
-                        () => _strokesPerPage.putIfAbsent(pageIndex, () => []).add(stroke),
-                      ));
+                      _noteSession.commitStroke(pageIndex, [stroke]);
                       quiet = _writesQuietly && nothingSelected && copies.isEmpty;
                     } else if (stroke != null && isTapeBrush(stroke.brush)) {
                       // a drag with the tape tool lays a strip (a tap peels the tape under it back, or puts it on again)
@@ -1151,11 +1148,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                         _remakeSymmetry(stroke, copies,); // (as the line came out: simpler, perhaps straight)
                         _strokesPerPage.putIfAbsent(pageIndex, () => []).addAll(copies);
                       }
-                      final made = [stroke, ...copies];
-                      _undoStack.push(UndoStep(
-                        () => _strokesPerPage[pageIndex]?.removeWhere(made.contains),
-                        () => _strokesPerPage.putIfAbsent(pageIndex, () => []).addAll(made),
-                      ));
+                      _noteSession.commitStroke(pageIndex, [stroke, ...copies]);
                       quiet = _writesQuietly && nothingSelected && copies.isEmpty;
                     } else if (stroke == null && _erasesWith(event)) {
                       // the eraser lifted: what it erased was built as it went (and became one step to take back, above)
@@ -1192,11 +1185,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   _snapper = null;
                   if (cut != null) {
                     if (cutCopies.isNotEmpty) _strokesPerPage.putIfAbsent(pageIndex, () => []).addAll(cutCopies);
-                    final made = [cut, ...cutCopies];
-                    _undoStack.push(UndoStep(
-                      () => _strokesPerPage[pageIndex]?.removeWhere(made.contains),
-                      () => _strokesPerPage.putIfAbsent(pageIndex, () => []).addAll(made),
-                    ));
+                    _noteSession.commitStroke(pageIndex, [cut, ...cutCopies]);
                   }
                   _currentActiveStroke = null;
                   _predictor = null;

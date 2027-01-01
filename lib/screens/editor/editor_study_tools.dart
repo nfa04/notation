@@ -67,7 +67,7 @@ import '../../util/user_message.dart';
 import '../card_from_selection.dart';
 import '../card_offer_dialog.dart';
 import '../diagram_dialog.dart';
-import '../editor_save_controller.dart';
+import '../../editor/editor_save_controller.dart';
 import '../hand_calibration_screen.dart';
 import '../hand_in_dialog.dart';
 import '../ideas_dialog.dart';
