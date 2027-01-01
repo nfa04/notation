@@ -637,11 +637,14 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
 }
 
 /// What the assistant can do with the note that is open. It is the API of the extensions, for the whole note instead of a selection.
-class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi implements WorkCheckApi, UndoApi, PlacingApi {
+class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi, StudyPlansApi implements WorkCheckApi, UndoApi, PlacingApi {
   @override
   final _FixedPageNoteEditorState _editor;
 
   _EditorAgentApi(this._editor);
+
+  @override
+  StudyPlanner? get studyPlans => _editor.widget.planner;
 
   @override
   Future<String> checkWork(int? page) => _editor._math.checkWork(page);

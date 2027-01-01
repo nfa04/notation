@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/agent_changes.dart';
 import 'package:notes/editor/rich_text_controller.dart';
@@ -46,7 +48,29 @@ void main() {
     expect(changes.undoLast(), (undone: 0, stay: 0, mixed: 0));
     step(third, 'One.', 'Eins.');
     step(Object(), 'Eins.', 'Un.');
-    expect(changes.undoLast(), (undone: 0, stay: 0, mixed: 1));
+    // (two requests at one place: first the later one, then the one before)
+    expect(changes.undoLast(), (undone: 1, stay: 0, mixed: 0));
+    expect(body.text, 'Eins.\nTwo.\nThree.');
+    expect(changes.open.single.turns, hasLength(1));
+    expect(changes.undoLast(), (undone: 1, stay: 0, mixed: 0));
+    expect(body.text, 'One.\nTwo.\nThree.');
+    // (the later one in several steps, over more than the earlier one changed: nothing of the earlier one is lost)
+    final adds = Object(), cuts = Object();
+    step(adds, 'Two.', 'Two, renamed.');
+    step(cuts, 'Two, renamed.\n', '');
+    step(cuts, 'Three.', 'Drei.');
+    expect(body.text, 'One.\nDrei.');
+    expect(changes.undoLast().mixed, 0);
+    expect(body.text, 'One.\nTwo, renamed.\nThree.');
+    // (what the person changed since stays)
+    step(cuts, 'renamed', 'named');
+    body.text = body.text.replaceFirst('named', 'my own');
+    expect(changes.undoLast(), (undone: 0, stay: 1, mixed: 0));
+    expect(body.text, 'One.\nTwo, my own.\nThree.');
+    changes.undoEverything();
+    body.text = 'One.\nTwo.\nThree.';
+    changes.keepAll();
+    step(Object(), 'One.', 'Un.');
     expect(body.text, 'Un.\nTwo.\nThree.');
     // (everything, also where two requests had a part)
     step(Object(), 'Three.', 'Trois.');
@@ -54,6 +78,48 @@ void main() {
     expect(body.text, 'One.\nTwo.\nThree.');
     changes.dispose();
     body.dispose();
+  });
+
+  test('whatever the requests changed, taking back the last one gives the note as it was before it', () {
+    var whole = 0, all = 0;
+    for (var seed = 0; seed < 400; seed++) {
+      final r = math.Random(seed), body = RichInlineTextController()..text = [for (var i = 0; i < 6; i++) 'Line $i has words.'].join('\n');
+      final changes = AgentChanges(), was = <String>[];
+      for (var request = 0; request < 4; request++) {
+        was.add(body.text);
+        final turn = Object();
+        for (var n = 1 + r.nextInt(3); n > 0; n--) {
+          changes
+            ..turn = turn
+            ..begin([body]);
+          final lines = body.text.split('\n'), at = r.nextInt(lines.length);
+          switch (r.nextInt(4)) {
+            case 0:
+              lines.insert(at, 'New $request$n here.');
+            case 1:
+              if (lines.length > 1) lines.removeAt(at);
+            case 2:
+              lines[at] = '${lines[at]} And $request$n.';
+            default:
+              lines[at] = lines[at].replaceFirst('has', 'had $n');
+          }
+          body.text = lines.join('\n');
+          changes.record('x', [body]);
+        }
+        if (was.last == body.text) was.removeLast();
+      }
+      for (final text in was.reversed) {
+        final left = changes.undoLast();
+        all++;
+        if (left.undone == 0 || left.stay > 0 || left.mixed > 0) break;
+        expect(body.text, text, reason: 'seed $seed');
+        whole++;
+      }
+      changes.undoEverything();
+      changes.dispose();
+      body.dispose();
+    }
+    expect(whole / all, greaterThan(0.9), reason: '$whole of $all');
   });
 
   test('a reworded sentence is one place, with the sentence before and after', () {

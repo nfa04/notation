@@ -68,7 +68,7 @@ void main() {
         });
 
     test('an unknown host, a local server and a host that only looks like a known one are never sent a search', () async {
-      for (final base in ['https://api.groq.com/openai/v1', 'http://localhost:11434/v1', 'https://generativelanguage.googleapis.com/v1beta/openai', 'https://openrouter.ai.evil.example/v1', 'https://evil.example/openrouter.ai', 'http://ollama.com/v1', 'http://openrouter.ai/api/v1']) {
+      for (final base in ['http://api.groq.com/openai/v1', 'https://api.groq.com.evil.example/openai/v1', 'http://localhost:11434/v1', 'https://generativelanguage.googleapis.com/v1beta/openai', 'https://openrouter.ai.evil.example/v1', 'https://evil.example/openrouter.ai', 'http://ollama.com/v1', 'http://openrouter.ai/api/v1']) {
         expect(await service(base, '{}'), isNull, reason: base);
       }
       expect(await service('https://openrouter.ai/api/v1', '{}', key: ''), isNull, reason: 'no key');
@@ -113,6 +113,31 @@ void main() {
       expect(sent.single.body, {'query': 'w', 'max_results': 8});
       expect(sent.single.headers['Authorization'], 'Bearer sk-1');
       expect(s.costs, isFalse);
+    });
+
+    test('Groq: the browser search of its gpt-oss models, asked of the small one whatever the chat uses', () async {
+      final s = (await service('https://api.groq.com/openai/v1', jsonEncode({
+        'choices': [
+          {
+            'message': {
+              'content': 'It launched in 2021.',
+              'executed_tools': [
+                {'type': 'browser_search', 'output': 'L0: \nL1: URL: https://exa.ai/search?q=w\nL2: # Search Results', 'search_results': {'results': [{'title': 'A', 'url': 'https://a.example/x', 'content': '', 'score': 0}, {'title': 'B', 'url': 'https://b.example/', 'content': 'about b'}, {'title': 'bad', 'url': 'javascript:alert(1)'}]}},
+                {'type': 'browser.open', 'output': 'L0: \nL1: URL: https://a.example/x\nL2: # Launch\nL3: \nL4: In December.'},
+              ],
+            },
+          },
+        ],
+      })))!;
+      final hits = await s.search('two  words ');
+      expect([for (final h in hits) (h.title, h.url.toString(), h.excerpt)], [('A', 'https://a.example/x', '# Launch\n\nIn December.'), ('B', 'https://b.example/', 'about b')]);
+      expect(sent.single.url.toString(), 'https://api.groq.com/openai/v1/chat/completions');
+      final body = sent.single.body;
+      expect(body['model'], 'openai/gpt-oss-20b');
+      expect(body['tools'], [{'type': 'browser_search'}]);
+      expect([for (final m in body['messages'] as List) m['role']], ['system', 'user']);
+      expect((body['messages'] as List).last['content'], 'two  words ', reason: 'byte for byte');
+      expect(s.costs, isTrue);
     });
 
     test('a service chosen during the pause between requests gets neither the request nor gives its key', () async {

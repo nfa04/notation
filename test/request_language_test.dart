@@ -8,6 +8,14 @@ void main() {
       'Add the formula for the average speed as number 4 of the list.': 'English',
       'Put the line about ribosomes with the other bullet points, so that all four are together.': 'English',
       'Undo that.': 'English',
+      'I practise 20 minutes now.': 'English',
+      'homework is due tuesday not monday': 'English',
+      'On sera 8 finalement.': 'French',
+      'Il manque le tableau de Renoir.': 'French',
+      'In einem Satz.': 'German',
+      'voir fehlt noch': 'German',
+      'Falta la columna de él.': 'Spanish',
+      'Manca la data di Raffaello.': 'Italian',
       'Why?': 'English',
       'Put the two sections in the opposite order.': 'English',
       'Fill in the missing translations.': 'English',
@@ -51,5 +59,12 @@ void main() {
     expect(requestLanguage(['OK', 'Wann ist die Prüfung?']), 'German');
     expect(requestLanguage(['Mitochondrien?']), isNull);
     expect(requestLanguage(const []), isNull);
+  });
+
+  test('a name that is a word of another language does not make a note one in that language', () {
+    const plan = '# WG Putzplan\n\n| Woche | Küche | Bad |\n|---|---|---|\n| 1 | Mia | Jonas |\n| 2 | Jonas | Mia |\n\n## Regeln\nMüll am Donnerstag raus.\nMusik bis 22 Uhr.\n\nVermieter kommt am 8. Januar um 10 Uhr';
+    expect(noteLanguage(plan), 'German');
+    expect(noteLanguage('| 1 | Mia | Jonas |\n| 2 | Jonas | Mia |\n| 3 | Mia | Jonas |'), isNull);
+    expect(noteLanguage('Il Rinascimento nasce a Firenze. La famiglia Medici è una delle più potenti.'), 'Italian');
   });
 }

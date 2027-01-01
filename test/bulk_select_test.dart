@@ -86,6 +86,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Move 2 notes to the trash?'), findsNothing);
     // (no question: the notes go to the trash with an Undo)
+    // (one after the other: a slow machine has thrown only the first away after a fixed time)
+    for (var i = 0; i < 50 && (await tester.runAsync(repo.listTrash))!.length < 2; i++) {
+      await settle(tester);
+    }
     await settle(tester);
     expect((await tester.runAsync(repo.listNotes))!.map((n) => n.title).toSet(), {'One', 'Two'});
     expect((await tester.runAsync(repo.listTrash))!.map((n) => n.title).toSet(), {'Three', 'Four'});
