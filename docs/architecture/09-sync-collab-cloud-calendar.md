@@ -244,7 +244,7 @@ classDiagram
     Replica *-- TextCrdt
 ```
 
-**Pictures that cannot be read yet.** In a browser a picture's file may not be loaded. `Replica.localChanges` and `Replica.state` then send nothing of it (never an image without its bytes, never a deletion) and set `picturesHeld`; `CollabSession.retryHeldPictures` flushes again a second later. A picture that was already announced when `state` could not read it (a guest joining) is marked and sent again by the next `localChanges` with the same version, so who has it ignores it. A blind relay snapshot is not uploaded while a picture is held.
+**Pictures that cannot be read yet.** In a browser a picture's file may not be loaded. `Replica.localChanges` and `Replica.state` then send nothing of it (never an image without its bytes, never a deletion) and set `picturesHeld`; `CollabSession.retryHeldPictures` flushes again after 1 s, then 2, 4 and so on up to 60 s, from 1 s again when a picture has gone out or another one is held. A file the store does not have at all (`ContentNotLoadedError.gone`) is missing, not late: its picture goes out without bytes, is not looked for again, and `state` sets `picturesMissing`. A picture that was already announced when `state` could not read it (a guest joining) is marked and sent again by the next `localChanges` with the same version, so who has it ignores it. A blind relay snapshot takes the place of the operation log, which may still have the bytes, so a device does not upload one while a picture is held or missing on it (others that have the file can; the log of that session grows meanwhile).
 
 ### Live Session Join, `TextCrdt`, `WetInk` & Host Succession
 

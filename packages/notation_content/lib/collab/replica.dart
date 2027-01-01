@@ -842,16 +842,21 @@ class Replica {
 
   // ---- finding what changed here
 
-  /// Set when the last [localChanges] or [state] left out a picture whose file is not loaded ([ContentNotLoadedError]): it is to be
-  /// called again in a moment.
-  bool picturesHeld = false;
+  /// The pictures the last [localChanges] (and [state] since) left out because their files are not loaded yet
+  /// ([ContentNotLoadedError]): it is to be called again in a while.
+  final heldPictures = <String>{};
+  bool get picturesHeld => heldPictures.isNotEmpty;
+
+  /// Set when the last [state] gave a picture without its bytes because its file is missing ([ContentNotLoadedError.gone]). Such a
+  /// state must not take the place of what may still have them.
+  bool picturesMissing = false;
 
   /// The changes the person here made to [note] since the last call: new elements, changed ones,
   /// and deleted ones. [readImage] reads a picture's bytes (sent along the first time).
   List<CollabOp> localChanges(NoteData note, {ImageReader? readImage}) {
     final ops = <CollabOp>[];
     final seen = <String>{};
-    picturesHeld = false;
+    heldPictures.clear();
 
     void check(ElementKind kind, String id, int fingerprint, Map<String, Object?> Function() data, {TextCrdt? crdt, Map<String, int>? parts}) {
       final key = _key(kind, id);
@@ -866,9 +871,12 @@ class Replica {
         picture = _findImage(note, id)!;
         try {
           bytes = (readImage ?? _readFile)(picture.path);
-        } on ContentNotLoadedError {
-          picturesHeld = true;
-          return; // (nothing about it goes out without it: the next call tries again)
+        } on ContentNotLoadedError catch (e) {
+          if (!e.gone) {
+            heldPictures.add(id);
+            return; // (nothing about it goes out without it: the next call tries again)
+          }
+          // (a file that is missing goes out without its bytes, as one on a disk always did)
         }
       }
       Map<String, Object?> withPicture(Map<String, Object?> d) {
@@ -882,7 +890,7 @@ class Replica {
       if (unchanged) {
         // (the same change as was announced: whoever has it ignores this one, whoever does not takes it)
         known.unsent = false;
-        ops.add(CollabOp(kind, id, known.version, generation: known.generation, data: withPicture(data())));
+        if (bytes != null) ops.add(CollabOp(kind, id, known.version, generation: known.generation, data: withPicture(data())));
         return;
       }
       final v = _tick();
@@ -1000,6 +1008,7 @@ class Replica {
   List<CollabOp> state(NoteData note, {ImageReader? readImage, bool includeDeleted = false, bool? wholeTexts}) {
     final ops = <CollabOp>[];
     final plain = wholeTexts ?? this.wholeTexts;
+    picturesMissing = false;
     void add(ElementKind kind, String id, Map<String, Object?> Function() data, {List<TextSpanAttribute>? spans}) {
       final key = _key(kind, id);
       final known = _known[key];
@@ -1009,7 +1018,7 @@ class Replica {
         d = data();
       } on ContentNotLoadedError {
         known.unsent = true; // (localChanges sends it once it can be read)
-        picturesHeld = true;
+        heldPictures.add(id);
         return;
       }
       final crdt = spans == null || !mergesTexts ? null : _texts[key];
@@ -1039,7 +1048,13 @@ class Replica {
       for (final m in list) {
         add(ElementKind.image, m.id, () {
           final d = _imageData(m, page);
-          final bytes = (readImage ?? _readFile)(m.path);
+          Uint8List? bytes;
+          try {
+            bytes = (readImage ?? _readFile)(m.path);
+          } on ContentNotLoadedError catch (e) {
+            if (!e.gone) rethrow;
+            picturesMissing = true;
+          }
           if (bytes != null) {
             d['bytes'] = base64Encode(bytes);
             d['ext'] = _extension(m.path);

@@ -36,6 +36,8 @@ class Screen {
 
   /// Set while the pictures of this device cannot be read yet (in a browser, a file is loaded when it is first wanted).
   bool picturesLoading = false;
+  bool picturesGone = false;
+  int pictureReads = 0;
   Screen(Directory dir, {SharedPdf? pdf}) {
     binding = CollabBinding(
       note: () => note,
@@ -50,7 +52,11 @@ class Screen {
       onPages: (a) async => arrangements.add(a),
       onPdf: (f) async => pdfs.add(f),
       onLayout: (c) async => layouts.add(c),
-      readImage: (path) => picturesLoading ? throw ContentNotLoadedError(path) : Replica.imageBytes(path),
+      readImage: (path) {
+        pictureReads++;
+        if (picturesGone) throw ContentNotLoadedError(path, 'gone', true);
+        return picturesLoading ? throw ContentNotLoadedError(path) : Replica.imageBytes(path);
+      },
     );
   }
 }
@@ -144,6 +150,37 @@ void main() {
     hostScreen.picturesLoading = false;
     await afterTheRetry();
     expect(File(benScreen.note.images[0]!.single.path).readAsBytesSync(), [5, 6, 7, 8]);
+  });
+
+  test('a picture that stays unreadable is looked for less and less often, and from the start again when another one is', () async {
+    final (_, benScreen) = await joinAndApprove();
+    hostScreen.picturesLoading = true;
+    hostScreen.note.images[0] = [picture()];
+    host.flush();
+    await Future<void>.delayed(const Duration(milliseconds: 3600));
+    expect(hostScreen.pictureReads, 3, reason: 'at once, after 1 s and after 2 s more');
+    hostScreen.note.images[0] = [
+      ...hostScreen.note.images[0]!,
+      ImageItem(id: 'second', path: hostScreen.note.images[0]!.single.path, position: Offset.zero, size: const Size(5, 5)),
+    ];
+    host.flush();
+    hostScreen.picturesLoading = false;
+    await afterTheRetry(); // (1.3 s: the wait is 1 s again, not what was left of 4 s)
+    expect(benScreen.note.images[0], hasLength(2));
+  });
+
+  test('a picture that is missing goes out without bytes once, and is not looked for again', () async {
+    final (_, benScreen) = await joinAndApprove();
+    hostScreen.picturesGone = true;
+    hostScreen.note.images[0] = [picture()];
+    hostScreen.note.strokes[0] = [line(3)];
+    host.flush();
+    await afterTheRetry();
+    await afterTheRetry();
+    expect(hostScreen.pictureReads, 1);
+    expect(host.replica.picturesHeld, isFalse);
+    expect(benScreen.note.images[0] ?? const <ImageItem>[], isEmpty);
+    expect(benScreen.note.strokes[0], hasLength(1));
   });
 
   test('who has which page in view is told to everyone, also to a guest who comes later', () async {
