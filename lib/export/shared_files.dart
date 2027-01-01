@@ -40,7 +40,7 @@ class SharedFiles {
   /// reads the plugin's copy). A computer does not tell, so the file stays until [sweep].
   static Future<void> shared(File file, ShareResultStatus status) async {
     if (kIsWeb || !(Platform.isAndroid || Platform.isIOS) || status == ShareResultStatus.unavailable) return;
-    await LockRepository.wipeFile(file.path);
+    await _delete(file);
   }
 
   /// Takes away what was made from note [noteId], for when it is put away, however new it is.
@@ -50,9 +50,9 @@ class SharedFiles {
       final root = (await cache()).path;
       final dir = Directory(p.join(root, folder, _folderOf(noteId)));
       if (!await dir.exists()) return;
-      await _empty(dir, (_) => true);
+      await _empty(dir, LockRepository.wipeFile);
       // (the plugin's copies do not say which note they are of: all of them go)
-      if (pluginCopies) await _empty(Directory(p.join(root, pluginFolder)), (_) => true);
+      if (pluginCopies) await _empty(Directory(p.join(root, pluginFolder)), LockRepository.wipeFile);
       await dir.delete();
     } catch (e) {
       debugPrint('The shared files of a note could not be removed: $e');
@@ -65,7 +65,10 @@ class SharedFiles {
     try {
       final root = (await cache()).path;
       final before = (now ?? DateTime.now()).subtract(keptFor);
-      bool old(FileStat s) => s.modified.isBefore(before);
+      Future<void> old(String path) async {
+        if ((await File(path).stat()).modified.isBefore(before)) await _delete(File(path));
+      }
+
       final ours = Directory(p.join(root, folder));
       // (the folders of the notes stay: [forgetNote] knows by them that a note was shared)
       if (await ours.exists()) await _empty(ours, old);
@@ -75,10 +78,19 @@ class SharedFiles {
     }
   }
 
-  static Future<void> _empty(Directory dir, bool Function(FileStat) gone) async {
+  /// (not overwritten first, unlike what is of a locked note: an app that still has the file open keeps what it reads)
+  static Future<void> _delete(File file) async {
+    try {
+      await file.delete();
+    } on FileSystemException catch (e) {
+      debugPrint('A shared file could not be removed: $e');
+    }
+  }
+
+  static Future<void> _empty(Directory dir, Future<void> Function(String path) remove) async {
     if (!await dir.exists()) return;
     await for (final f in dir.list(recursive: true, followLinks: false)) {
-      if (f is File && gone(await f.stat())) await LockRepository.wipeFile(f.path);
+      if (f is File) await remove(f.path);
     }
   }
 }
