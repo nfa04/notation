@@ -224,7 +224,7 @@ void main() {
       field.showToolbar();
       await tester.pumpAndSettle();
       // (the menu is a compact SelectionPill with icon buttons and tooltips over the text)
-      final menu = find.byType(SelectionPill);
+      final menu = selectionMenu;
       expect(find.descendant(of: menu, matching: find.byTooltip('Ask about this')), findsOneWidget);
       expect(find.descendant(of: menu, matching: find.byTooltip('Explain')), findsOneWidget);
       expect(

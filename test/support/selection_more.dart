@@ -15,9 +15,15 @@ Future<void> revealSelectionTool(WidgetTester tester, String key) async {
   await openSelectionMore(tester);
 }
 
+/// The pill over selected text (not the one of the text box it is in, which has the same buttons and can be there too).
+final Finder selectionMenu = find.descendant(
+  of: find.byWidgetPredicate((w) => w is CustomSingleChildLayout && w.delegate is TextSelectionToolbarLayoutDelegate),
+  matching: find.byType(SelectionPill),
+);
+
 /// A button of the pill over selected text: an icon with the tooltip [label], or the words themselves.
 Finder selectionMenuItem(String label) => find.descendant(
-      of: find.byType(SelectionPill),
+      of: selectionMenu,
       matching: find.byWidgetPredicate((w) => w is IconButton && w.tooltip == label || w is Text && w.data == label),
     );
 
