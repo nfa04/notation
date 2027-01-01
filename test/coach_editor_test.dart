@@ -15,7 +15,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/l10n/language.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
-import 'package:notes/navigation_requests.dart';
+import 'package:notes/navigation/navigation_requests.dart';
 import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/search/search_query.dart';
 import 'package:notes/screens/coach_panel.dart';

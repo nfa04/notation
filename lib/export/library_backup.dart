@@ -12,7 +12,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../history/history_archive.dart';
 import '../history/note_history.dart';
 import '../ai/text_provider.dart' show AiCancel;
-import '../app_version.dart';
+import '../core/app_version.dart';
 import '../data/automation_rules.dart';
 import '../data/content_store.dart';
 import '../data/learning_repository.dart';

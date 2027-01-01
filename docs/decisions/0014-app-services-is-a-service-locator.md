@@ -18,4 +18,4 @@ A wrapper type around every service that says why it is not there: every reader 
 - A screen can reach any service, so what it depends on is not in its signature.
 - `AppServices` grows with every service.
 
-Sources: [volume 01](../architecture/01-bootstrap-core-di.md), `lib/app_services.dart`.
+Sources: [volume 01](../architecture/01-bootstrap-core-di.md), `lib/app/app_services.dart`.

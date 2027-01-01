@@ -1,7 +1,7 @@
 import 'unread_ink_line.dart';
 import 'scope_row.dart';
 import 'selection_actions.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../util/availability.dart';
 import '../widgets/when_loaded.dart';
 import '../transcript/spoken.dart' show spokenMark;

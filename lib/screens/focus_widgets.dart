@@ -7,7 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../l10n/dates.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../navigation_requests.dart';
+import '../navigation/navigation_requests.dart';
 import '../reminders/reminder_service.dart';
 import '../review/focus.dart';
 import '../style/platform_dialog.dart';

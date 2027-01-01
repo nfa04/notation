@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 
 import '../../ai/ai_service.dart';
-import '../../app_services.dart';
+import '../../app/app_services.dart';
 import '../../ai/flashcards.dart';
 import '../../ai/text_provider.dart';
 import '../../data/card_repository.dart';

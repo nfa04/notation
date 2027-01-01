@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'app_services.dart';
+import 'app/app_services.dart';
 import 'bootstrap/platform_init.dart';
 import 'bootstrap/service_wiring.dart';
 import 'bootstrap/storage_init.dart';

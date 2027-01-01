@@ -1,6 +1,6 @@
 import 'note_file_actions.dart' show askAboutHistory;
 import '../util/user_message.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../util/availability.dart';
 import '../widgets/when_loaded.dart';
 import '../widgets/settings_link.dart';

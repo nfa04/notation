@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../app_version.dart';
+import '../core/app_version.dart';
 
 /// A small log of the errors the app ran into, kept on the device and nowhere else, unless the person turned it off ([enabled],
 /// on by default: a switch in the settings, kept as a marker file beside the log so that it is known before anything else starts): two

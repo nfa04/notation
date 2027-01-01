@@ -6,7 +6,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/ink/ink_clusters.dart';
 import 'package:notes/models/canvas_models.dart';
-import 'package:notes/navigation_requests.dart';
+import 'package:notes/navigation/navigation_requests.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/search/search_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

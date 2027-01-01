@@ -6,7 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../ai/ai_service.dart';
 import '../ai/text_provider.dart';
-import '../app_services.dart' show AppScope;
+import '../app/app_services.dart' show AppScope;
 import '../data/audio_repository.dart';
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';

@@ -4,7 +4,7 @@ One entry point on the Dart side, the same links on every platform.
 
 * **Links.** Every tap on a widget, the Android quick-settings tile or an Android app shortcut opens the app with a `notation://` link:
   `notation://widget/new` (a new note), `notation://widget/search`, `notation://widget/task?id=<task id>` (the to-dos), and the existing
-  `notation://capture` (quick capture). `parseLaunchAction` in `lib/navigation_requests.dart` turns the `widget` ones into a
+  `notation://capture` (quick capture). `parseLaunchAction` in `lib/navigation/navigation_requests.dart` turns the `widget` ones into a
   `LaunchActionRequest`, which the shell (`lib/screens/main_shell.dart`) shows; the capture link goes the way it always did.
 * **Data.** `WidgetData` (`lib/home_widgets/widget_data.dart`) writes today's open to-dos (due today, overdue, or tomorrow, at most 20) as JSON
   through the method channel `notation/widgets` (`publish`) whenever a task changes. Android keeps the text in its preferences

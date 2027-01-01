@@ -7,8 +7,8 @@ import '../tool/import_graph.dart';
 
 /// What each of the lower layers of `lib/` must not import (see docs/architecture.md, "The layers").
 const _above = {
-  'core': {'ai', 'automations', 'cloudsync', 'data', 'devicesync', 'export', 'lock', 'mcp', 'nativeshare', 'review', 'screens', 'transcript', 'widgets'},
-  'data': {'ai', 'automations', 'cloudsync', 'devicesync', 'export', 'lock', 'mcp', 'nativeshare', 'review', 'screens', 'transcript', 'widgets'},
+  'core': {'ai', 'app', 'automations', 'cloudsync', 'data', 'devicesync', 'export', 'lock', 'mcp', 'nativeshare', 'review', 'screens', 'transcript', 'widgets'},
+  'data': {'ai', 'app', 'automations', 'cloudsync', 'devicesync', 'export', 'lock', 'mcp', 'nativeshare', 'review', 'screens', 'transcript', 'widgets'},
   'export': {'screens'},
   'widgets': {'screens'},
   'editor': {'screens'},

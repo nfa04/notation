@@ -27,7 +27,7 @@ import '../../data/settings_repository.dart';
 import '../../data/note_repository.dart';
 import '../../data/task_repository.dart';
 import '../../lock/note_lock_service.dart';
-import '../../navigation_requests.dart';
+import '../../navigation/navigation_requests.dart';
 import '../../sync/caldav_service.dart';
 import '../../sync/device_calendar_service.dart';
 import '../../sync/ics_service.dart';

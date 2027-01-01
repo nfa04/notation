@@ -5,7 +5,7 @@ library;
 import 'package:flutter/material.dart' hide Text;
 
 import '../ai/note_knowledge.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../automations/note_sorter.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';

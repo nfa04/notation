@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 
-import '../app_version.dart';
+import '../core/app_version.dart';
 import '../data/app_database.dart';
 import '../data/app_secure_storage.dart';
 import '../legal/bundled_licenses.dart';

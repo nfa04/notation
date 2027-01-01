@@ -18,4 +18,4 @@ Riverpod, provider and a service locator are named as not used. Why: reason not 
 - A missing optional service hides its feature.
 - Wiring is written by hand, and `AppServices` grows with every service.
 
-Sources: [volume 01](../architecture/01-bootstrap-core-di.md), `lib/app_services.dart`.
+Sources: [volume 01](../architecture/01-bootstrap-core-di.md), `lib/app/app_services.dart`.

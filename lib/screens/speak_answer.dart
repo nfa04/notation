@@ -7,7 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
-import '../app_services.dart' show AppScope;
+import '../app/app_services.dart' show AppScope;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../speech/mic_recorder.dart';

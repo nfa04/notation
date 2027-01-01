@@ -8,7 +8,6 @@ import '../data/repo_changes.dart';
 import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../app_services.dart' show AppScope;
 import 'markdown_view.dart';
 import 'note_embeds.dart';
 
@@ -222,20 +221,31 @@ class _Thumbnail extends StatelessWidget {
   }
 }
 
-/// Puts an [EmbedResolver] above a part of the tree (the app's own is in its `AppServices`; tests give their own).
+/// Puts an [EmbedResolver] above a part of the tree: the app's own does (its `AppScope`), and tests give their own.
 class EmbedScope extends InheritedWidget {
-  final EmbedResolver resolver;
-  const EmbedScope({super.key, required this.resolver, required super.child});
+  final EmbedResolver Function() _make;
+
+  /// What the resolver comes from: another one is another resolver.
+  final Object _source;
+
+  EmbedScope({super.key, required EmbedResolver resolver, required super.child})
+      : _make = (() => resolver),
+        _source = resolver;
+
+  /// For a resolver that is only made when a document asks for it: [make] of [source].
+  const EmbedScope.lazy({super.key, required Object source, required EmbedResolver Function() make, required super.child})
+      : _make = make,
+        _source = source;
+
+  EmbedResolver get resolver => _make();
 
   @override
-  bool updateShouldNotify(EmbedScope old) => !identical(old.resolver, resolver);
+  bool updateShouldNotify(EmbedScope old) => !identical(old._source, _source);
 }
 
-/// The resolver for the embeds and links of the written document at [context]: an [EmbedScope] first, else the app's. Null: none (a
-/// note is then never found).
+/// The resolver for the embeds and links of the written document at [context]: that of the nearest [EmbedScope]. Null: none (a note is
+/// then never found).
 EmbedResolver? embedResolverOf(BuildContext context, {bool listen = true}) {
   final scope = listen ? context.dependOnInheritedWidgetOfExactType<EmbedScope>() : context.getInheritedWidgetOfExactType<EmbedScope>();
-  if (scope != null) return scope.resolver;
-  final app = listen ? AppScope.maybeOf(context) : context.getInheritedWidgetOfExactType<AppScope>()?.services;
-  return app?.embeds;
+  return scope?.resolver;
 }

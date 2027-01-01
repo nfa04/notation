@@ -10,7 +10,7 @@ import 'dart:async';
 import 'dart:io';
 import '../data/live_query.dart';
 import '../data/repo_changes.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../features/feature.dart';
 import '../l10n/language.dart';
 
