@@ -344,6 +344,13 @@ void main() {
     expect(model.prompts[1].user + model.prompts[1].history.map((t) => t.text).join(), contains('there already'));
   });
 
+  test('a due day that nobody named is asked about once', () async {
+    final (chat, api, _) = _chat([_c('tasks.add', {'title': 'Draw a cell', 'due': '2030-01-09'}), _c('tasks.add', {'title': 'Draw a cell'}), const AiToolReply('It is on your list.')]);
+    await _allowing(chat, () => chat.ask('Make a task of exercise four.'));
+    expect(api.did, ['task Draw a cell']);
+    expect(chat.messages.last.steps.where((s) => s.tool?.name == 'tasks.add' && s.state == AgentStepState.done).single.args['due'], isNull);
+  });
+
   test('the task that is to get a new name is pointed out in the list', () async {
     final (chat, _, model) = _chat([_c('tasks.list'), const AiToolReply('Which one?')]);
     await _allowing(chat, () => chat.ask('Call the task to buy milk "Buy oat milk".'));

@@ -285,6 +285,7 @@ flowchart TD
 - `busyThen`: an event that runs at the time of day a question asks about is pointed out with the result of `calendar.events`.
 - Errors inside a stream (`OpenAiProvider._ask`): a call the service refused (`tool_use_failed`, Groq) is passed on as it was meant; any other error is shown, or ends the answer as one that was cut off when text was there already.
 - An answer whose stream stops without the service having said that it is at its end (`_saysEnd` in `OpenAiProvider`) is asked for once more; when it breaks off again, it is kept as one that was cut off.
+- `saysWhen`: a due day for a new task, when nobody said anything of when, is asked about once (a note that was read may name it).
 - `oldEventStands`: an event that is added in place of an older one leaves that in the calendar, and the model is told. `asksHowInApp`: the assistant does not make up where the buttons are, it offers to do it. `isReminderRequest`: a reminder says what to do, not "remind me".
 - What was made in an answer (a task, a reminder, an event, cards) is not made a second time in it. `putsOff`: a task there already gets its new day instead of a second one. `onlyLooks`: a request about the looks keeps every word.
 - `notesThatFit`: a note is not put in the trash or written into while the words of the request fit the title of more than one ("my biology note"): the model is told to ask which, and its question stands.

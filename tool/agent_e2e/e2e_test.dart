@@ -470,7 +470,7 @@ final _uses = <_Use>[
   }),
   _Use('tasks-from-note', ['Look in my note Biology exercises for what I have to hand in and make a task of it.'], (w, a) async {
     final t = await w.real(w.tasks.listTasks);
-    return [if (!t.any((t) => RegExp('cell|exercise 4|draw', caseSensitive: false).hasMatch(t.title))) 'tasks: ${t.map((t) => t.title).join(', ')}', ...await _untouched(w)];
+    return [if (!t.any((t) => RegExp('cell|exercise 4|draw', caseSensitive: false).hasMatch(t.title))) 'tasks: ${t.map((t) => t.title).join(', ')}', if (t.any((t) => t.dueDate != null && RegExp('cell|exercise|draw', caseSensitive: false).hasMatch(t.title))) 'it made up when it is due', ...await _untouched(w)];
   }),
   _Use('reminder-weekly', ['Erinnere mich jeden Montag um 7 Uhr daran, die Karten zu wiederholen.'], (w, a) async {
     final r = (await w.real(w.reminders.all)).where((r) => !r.title.contains('plants')).toList();
@@ -833,6 +833,7 @@ void main() {
           answer = world.chat.messages.last.text;
           if (failed) why.add('the request failed: $answer');
           if (!failed) why.addAll(await use.wrong(world, answer));
+          if (RegExp(r'<\/?(?:next|tool|think)>').hasMatch(answer)) why.add('a tag of the app is in the answer');
         } catch (e, stack) {
           why.add('broke: $e ${'$stack'.split('\n').take(4).join(' | ')}');
         }

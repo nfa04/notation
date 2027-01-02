@@ -166,6 +166,14 @@ void main() {
     expect(isReminderRequest('Reminder: hand in the report'), isFalse);
   });
 
+  test('whether anything is said of when', () {
+    for (final t in ['Add a task to buy pens, due tomorrow', 'In 3 days I hand it in', 'Bis nächste Woche', 'by 14 May', 'on 2027-01-09', 'le 3 mars', 'dans deux semaines']) {
+      expect(saysWhen(t), isTrue, reason: t);
+    }
+    expect(saysWhen('Look in my note Biology exercises for what I have to hand in and make a task of it.'), isFalse);
+    expect(saysWhen('Add a task to buy milk'), isFalse);
+  });
+
   test('words typed in a hurry', () {
     expect(mended('mkae a taks: cal the dentits tomorow'), 'make a task: cal the dentits tomorow');
     expect(mended('Put it in my calender and set a remindr'), 'Put it in my calendar and set a reminder');

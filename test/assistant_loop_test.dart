@@ -503,6 +503,17 @@ void main() {
       expect(_whole(model.prompts.last), isNot(contains('Why? |')));
     });
 
+    test('a sign that was left behind it does not bring it back', () async {
+      final chat = AssistantChat(ai: AiService(providers: [_Model(answer: _say('On 14 May.\n\n<next>What is it about?</next> |'))]), index: () async => _doc());
+      await chat.ask('When?');
+      expect(chat.messages.last.text, 'On 14 May.');
+      expect(chat.messages.last.next, ['What is it about?']);
+      final each = AssistantChat(ai: AiService(providers: [_Model(answer: _say('On 14 May.\n\n<next>What is it about?</next> | <next>Where?</next> |'))]), index: () async => _doc());
+      await each.ask('When?');
+      expect(each.messages.last.text, 'On 14 May.');
+      expect(each.messages.last.next, ['What is it about?', 'Where?']);
+    });
+
     test('a cut-off line of questions is taken off too', () async {
       final model = _Model(answer: (p, onPartial, cancel) async {
         cancel?.cutOff = true;

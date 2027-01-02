@@ -11,6 +11,8 @@ const _nextOpen = '<next>', _nextClose = '</next>';
 ({String text, List<String> next, bool cut}) _splitNext(String raw) {
   // (some models write the mark of a source in signs of their own)
   raw = plainMarks(raw);
+  // (or put each question into tags of its own)
+  raw = raw.replaceAll(RegExp(r'</next>\s*\|?\s*<next>'), ' | ');
   var at = raw.lastIndexOf(_nextOpen);
   var close = -1;
   if (at >= 0) {
@@ -18,7 +20,7 @@ const _nextOpen = '<next>', _nextClose = '</next>';
     final rest = raw.substring(at + _nextOpen.length);
     // (an answer that is about such a tag goes on after it, or has it as code)
     final about = close >= 0
-        ? raw.substring(close + _nextClose.length).replaceAll(RegExp(r'[`*\s]'), '').isNotEmpty
+        ? raw.substring(close + _nextClose.length).replaceAll(RegExp(r'[`*|.\s]'), '').isNotEmpty
         : (at > 0 && raw[at - 1] == '`' && rest.startsWith('`')) || rest.length > 400 || rest.trim().contains('\n');
     if (about) at = -1;
   }

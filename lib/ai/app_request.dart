@@ -172,6 +172,9 @@ bool asksForDue(String request, String answer) =>
 
 final _dayNamed = RegExp('\\b(?:${_weekdays.join('|')}|today|tonight|tomorrow|next week|heute|morgen|ubermorgen|uebermorgen|aujourd hui|demain|hoy|manana|oggi|domani|dopodomani)\\b');
 
+/// Whether [text] says anything of when: a day, a date, or a stretch of time ("in 3 days", "next week").
+bool saysWhen(String text) => mayMeanToday(text) || _dayNamed.hasMatch(plainWords(text)) || RegExp(r'\b(?:days?|weeks?|months?|weekend|tag\w*|wochen?\w*|monat\w*|jours?|semaines?|mois|dias?|semanas?|mes(?:es)?|giorn\w|settiman\w|mes[ei]|due|deadline|until|bis|later|spater|spaeter)\b').hasMatch(plainWords(text));
+
 /// Whether [request] puts something off that is there already ("Push the lab report back by a week").
 bool putsOff(String request) => RegExp(r'\b(?:postpone|put off|(?:push|move|put) (?:\w+ ){1,6}?back|verschieb\w*|reporte\w*|aplaza\w*|pospon\w*|rimanda\w*)\b').hasMatch(plainWords(request));
 

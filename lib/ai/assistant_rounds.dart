@@ -1241,6 +1241,10 @@ extension _Rounds on AssistantChat {
           return not(null, '${call.name}: not done. The user did not say that "${call.args['title']}" is due today. Call this again without "due", or with the day they named for it.');
         }
       }
+      // (a day that nobody named. It may be in a note that was read, so this is asked once, and then believed)
+      if ('${call.args['due'] ?? ''}'.isNotEmpty && !messages.any((m) => m.fromUser && saysWhen(m.text)) && done.add('due from where')) {
+        return not(null, '${call.name}: not done yet. The user named no day. Does a note you read say that it is due on ${call.args['due']}? Then call this again just so. Otherwise call it again without "due": a day that was made up is worse than none.');
+      }
       if (longPast(call.args['due']) case final why when why.isNotEmpty && done.add('past ${call.args['due']}')) return not(null, '${call.name}: not done. $why');
     }
     // (one of two is to stay: neither both at once, nor one after the other)
