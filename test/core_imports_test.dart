@@ -7,8 +7,7 @@ import 'package:path/path.dart' as p;
 /// can run in a program that has no Flutter widgets (a server). This test follows the imports from the files that make up that core
 /// and fails when one of them reaches the editor, the screens, the widgets, the spelling, the languages or Flutter's widget library.
 ///
-/// The data model itself lives in `packages/notation_content` (the files under `lib/` that are in it only export it); that package has no
-/// Flutter at all, see the second test.
+/// The data model itself lives in `packages/notation_content`; that package has no Flutter at all, see the second test.
 ///
 /// The whole live-session engine (the host's door, the guests' link, the merging, the sealing) is in that package too: only the links
 /// themselves (WebRTC, the signalling server) and what the screens show of a session stay in the app.

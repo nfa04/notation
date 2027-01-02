@@ -8,8 +8,17 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -p "$out"; out=$(realpath "$out")
 meet=$(mktemp -d)
 test=test/cross_version/two_versions_sync_test.dart
+# A version from before a file was moved has it at its old address: the copy of the test there imports that.
+older() { # checkout, file now, address now, address before
+  [ -f "$1/$2" ] || sed -i "s#'$3'#'$4'#" "$1/$test"
+}
 for d in "$a" "$b"; do
-  [ "$d" -ef "$here" ] || { mkdir -p "$d/test/cross_version" && cp "$here/$test" "$d/$test"; }
+  [ "$d" -ef "$here" ] && continue
+  mkdir -p "$d/test/cross_version" && cp "$here/$test" "$d/$test"
+  older "$d" lib/core/spaced_repetition.dart package:notes/core/spaced_repetition.dart package:notes/ai/spaced_repetition.dart
+  for f in collab/transport.dart models/canvas_models.dart; do
+    older "$d" "packages/notation_content/lib/$f" "package:notation_content/$f" "package:notes/$f"
+  done
 done
 side() { # role, checkout
   cd "$2" && XV_DIR="$meet" XV_ROLE="$1" XV_PAIR="$pair" LD_LIBRARY_PATH="$2/build/linux/x64/debug/bundle/lib" flutter test --no-pub "$test" > "$out/$pair-$1.log" 2>&1

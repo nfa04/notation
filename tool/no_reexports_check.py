@@ -1,6 +1,6 @@
 # Shows what a run of tool/no_reexports.dart changed, by comparing each file of a commit with its parent:
 #   python3 tool/no_reexports_check.py <commit>
-# The commit is the run of the script alone (before the patch of words, the layer list and the inventory).
+# The commit is the run of the script alone.
 import subprocess,re,sys,collections
 def git(*a): return subprocess.run(['git',*a],capture_output=True,text=True,check=True).stdout
 rev=sys.argv[1]

@@ -61,16 +61,3 @@ flutter analyze
 
 Write `R` as the commit's hash. A warning `LEFT: ... is not what the table says` means that one of the files has got code of its
 own on your branch: it stays, and so do its imports; move that code to the real file first.
-
-### Running it the first time
-
-```sh
-dart run tool/no_reexports.dart --write-table   # the table from the tree as it is
-dart run tool/no_reexports.dart
-git commit -am "Name the real files instead of the re-export files"
-python3 tool/no_reexports_check.py HEAD           # lists every directive line that was added or dropped; nothing unexplained
-git apply tool/no_reexports_words.patch         # what docs/ and a comment say about these files in words
-dart run tool/layer_edges.dart --allow-new-edges   # imports the re-exports hid become visible
-dart tool/docs_inventory.dart
-flutter analyze
-```

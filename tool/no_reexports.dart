@@ -6,7 +6,7 @@
 // The table says where each of them leads, so that the script also works on a branch where the files are gone already (see
 // docs/development.md). Only the quoted address of a directive is replaced; the rest of the line stays. Also changed: the paths named
 // as strings in test/core_imports_test.dart, test/pure_parts_test.dart and docs/. Conditional exports (web, ffi) are not in the table
-// and stay. What docs/ and comments say about these files in words is in tool/no_reexports_words.patch.
+// and stay.
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
