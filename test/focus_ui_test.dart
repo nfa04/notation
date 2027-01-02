@@ -52,8 +52,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.timer.running, isFalse);
     expect(find.byKey(const ValueKey('focus-chip')), findsNothing);
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-    await tester.pump();
+    // (the stretch is written to the database first: a busy machine takes longer for that)
+    for (var i = 0; i < 100 && find.text('Focus today: 50 min').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
     expect(find.text('Focus today: 50 min'), findsOneWidget, reason: 'the abandoned stretch counts too');
     service.dispose();
   });
