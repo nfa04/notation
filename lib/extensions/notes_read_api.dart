@@ -72,7 +72,7 @@ mixin NotesReadApi on ExtensionApi implements ConceptApi {
     final knowledge = notesKnowledge;
     if (knowledge != null) {
       // (the passages that fit best, with their pages: a locked note has no passages)
-      final found = await knowledge.retrieve(query, notes: limit.clamp(3, 8), passages: limit, relevant: true, neighbours: false, only: notesScope);
+      final found = await knowledge.retrieve(query, notes: limit.clamp(3, 8), passages: limit, relevant: true, neighbours: false, connect: false, only: notesScope);
       final passages = [for (final p in found.passages) if (titles.containsKey(p.noteId)) p];
       if (passages.isNotEmpty || knowledge.ready()) {
         String snippet(String t) {

@@ -197,7 +197,7 @@ sequenceDiagram
     CV-->>U: Verified answer with [¹](cite:1) links
 ```
 
-*(Note: RAG does **not** use SQLite FTS5 — it runs its own BM25 + vector cosine + RRF, in `runApart()` when large. `conceptBoostOn` is currently `false` pending benchmark.)*
+*(Note: RAG does **not** use SQLite FTS5 — it runs its own BM25 + vector cosine + RRF, in `runApart()` when large. For the assistant, a question about how things are connected also follows the relations of the kept concepts, as a third order beside words and vectors: `_connected`, setting `assistant_follow_concepts` (`conceptBoostSetting`, on unless `0`, `ConceptBoostSwitch` in the settings). The search, the place finder and extensions ask without it (`connect: false`).)*
 
 **What is held for a search (`lib/ai/passage_index.dart`).** Of a kept passage memory holds its place, the 32-bit hashes of its words with their counts (`note_chunks.terms`, `PassageTerms`) and its vector in 8 bits (`SmallVector`); no text and no word. The text and exact vector are read from `note_chunks` for the 600 passages closest by the 8 bits, the 100 best by words and those a question goes on to give; the cosine of those is exact. A note whose passages are behind (`dirty`), have no words yet or were read by another model is cut up from its text for the question, with the same result.
 
