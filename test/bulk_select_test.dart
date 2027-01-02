@@ -157,14 +157,20 @@ void main() {
     final gone = await idOf(tester, repo, 'Gone');
     await tester.runAsync(() => repo.trashNote(gone));
     await tester.pumpWidget(MaterialApp(home: FolderView(repository: repo, onOpenNote: (_) {})));
-    await settle(tester);
+    // (the database answers in real time: waited for what it brings, not for a fixed time)
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await settle(tester);
+      }
+    }
 
+    await until(() => find.widgetWithText(ListTile, 'Trash').evaluate().isNotEmpty);
     await tester.tap(find.widgetWithText(ListTile, 'Trash'));
-    await settle(tester);
+    await until(() => find.byKey(ValueKey('trashed-$gone')).evaluate().isNotEmpty);
     expect(find.byKey(ValueKey('trashed-$gone')), findsOneWidget);
     expect(find.text('New note'), findsNothing); // (nothing is made in the trash)
     await tester.tap(find.byKey(ValueKey('restore-$gone')));
-    await settle(tester);
+    await until(() => find.byKey(ValueKey('trashed-$gone')).evaluate().isEmpty);
     expect(find.byKey(ValueKey('trashed-$gone')), findsNothing);
     expect((await tester.runAsync(repo.listNotes))!.map((n) => n.title).toSet(), {'Keep', 'Gone'});
   });
