@@ -11,7 +11,8 @@ import '../data/card_repository.dart';
 import '../graph/study.dart' show StudyFact;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
+import '../navigation/navigation_requests.dart';
 import '../review/focus.dart';
 import '../review/study_generate.dart';
 import '../review/study_material.dart';
@@ -141,10 +142,10 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
           if (p.unit.noteId == noteId && pagesOfShare(p.unit, p.from, p.to) == range) '$step/${p.id}',
     ];
     final run = _run;
-    AppScope.of(context).navigation.requestCoach(noteId, range: range, focusTopic: focusTopic, autoSkip: found?.plan.skipNonImportant, back: (context, finished) {
+    AppScope.of(context).navigation.go(AtCoach(noteId, range: range, focusTopic: focusTopic, autoSkip: found?.plan.skipNonImportant, back: (context, finished) {
       if (finished) run.walked.addAll(walked);
       openStudySession(context, planner, planId, key, cards: cards, onOpenNoteAt: open, clock: clock);
-    });
+    }));
     _openNote(noteId, range?.$1);
   }
 

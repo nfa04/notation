@@ -13,10 +13,9 @@ import '../algebra/data_plot.dart';
 import '../markdown/live_markdown.dart';
 import '../markdown/markdown_parser.dart';
 import '../markdown/markdown_table.dart';
-import '../app_services.dart' show AppScope;
 import '../markdown/note_embed_view.dart' show embedResolverOf;
 import '../markdown/note_embeds.dart';
-import '../navigation_requests.dart';
+import '../navigation/navigation_requests.dart';
 import '../models/rich_text.dart';
 import 'block_column.dart';
 import 'document_lines.dart';
@@ -50,6 +49,9 @@ class BlockEditor extends StatefulWidget {
   final TextStyle style;
   final double width;
   final bool autofocus;
+
+  /// Whether the keyboard may learn from what is typed.
+  final bool keyboardLearns;
   final String? hint;
 
   /// Pastes what is on the clipboard (formatted text is more than this editor knows of).
@@ -92,6 +94,7 @@ class BlockEditor extends StatefulWidget {
     required this.style,
     required this.width,
     this.autofocus = false,
+    this.keyboardLearns = true,
     this.hint,
     this.onPaste,
     this.menuBuilder,
@@ -176,7 +179,9 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
     _c.addListener(_changed);
     widget.focusNode.addListener(_focusChanged);
     WidgetsBinding.instance.addObserver(this);
-    _fragmentAsks = _navigation?.fragmentRequests.listen((_) => _jumpPending());
+    _fragmentAsks = _navigation?.destinations.listen((d) {
+      if (d is AtFragment) _jumpPending();
+    });
     TextInput.registerScribbleElement(_scribble.elementIdentifier, _scribble);
     _caretWas = (_c.text, _c.selection);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -271,23 +276,23 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
 
   double _keyboard = 0;
 
-  /// A note was opened from a link to one of its blocks or headings (see `NavigationRequests.showFragment`): the editor of that note
+  /// A note was opened from a link to one of its blocks or headings (see [AtFragment]): the editor of that note
   /// goes there when it has the place in its text.
   void _jumpPending() {
     final nav = _navigation;
-    if (nav == null || !nav.hasFragments || !mounted) return;
+    if (nav == null || !nav.waiting<AtFragment>() || !mounted) return;
     final id = nav.activeNote()?.id;
-    final fragment = id == null ? null : nav.fragmentFor(id);
-    if (fragment == null) return;
-    final at = offsetOfFragment(_c.text, fragment);
+    final asked = id == null ? null : nav.pending<AtFragment>(id);
+    if (asked == null) return;
+    final at = offsetOfFragment(_c.text, asked.fragment);
     if (at == null) return;
-    nav.fragmentDone(id!);
+    nav.done(asked);
     goTo(at);
   }
 
-  NavigationRequests? get _navigation => context.getInheritedWidgetOfExactType<AppScope>()?.services.navigation;
+  NavigationRequests? get _navigation => NavigationScope.maybeOf(context);
 
-  StreamSubscription<String>? _fragmentAsks;
+  StreamSubscription<Destination>? _fragmentAsks;
 
   void _changed() {
     _jumpPending();
@@ -987,6 +992,7 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
         inputType: TextInputType.multiline,
         inputAction: TextInputAction.newline,
         readOnly: !_editable,
+        enableIMEPersonalizedLearning: widget.keyboardLearns,
         enableDeltaModel: true,
         allowedMimeTypes: widget.onContent == null ? const [] : blockContentTypes,
         keyboardAppearance: Theme.of(context).brightness,

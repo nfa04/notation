@@ -1,6 +1,6 @@
 # 10 — Automations, Extensions Sandbox, MCP Server & Capture
 
-This volume documents Notation's extensibility and integration layer: the `AutomationService` hub (with Dart `Zone`-tracked undo and 8 action groups), the QuickJS (`jsf`) isolated extensions runtime (manifest v2, 19 permissions, Ed25519 store v2, 10 bundled extensions), the desktop MCP server (HTTP + stdio bridge, 55 tools, rate limits, approval gates), and quick capture / `notation://` deep-link routing.
+This volume documents Notation's extensibility and integration layer: the `AutomationService` hub (with Dart `Zone`-tracked undo and 8 action groups), the QuickJS (`jsf`) isolated extensions runtime (manifest v2, Ed25519 store v2, bundled extensions), the desktop MCP server (HTTP + stdio bridge, rate limits, approval gates), and quick capture / `notation://` deep-link routing.
 
 **Key source locations:** `lib/automations/`, `lib/extensions/`, `extensions/`, `lib/mcp/`, `lib/ai/command_catalog.dart`, `lib/capture/`, `tool/uninotes_mcp.dart`.
 
@@ -16,7 +16,18 @@ This volume documents Notation's extensibility and integration layer: the `Autom
 
 ## 1. Automations Engine (`lib/automations/`)
 
-`AutomationService` (`automation_service.dart`) implements `AutomationHub` (`automation_hub.dart`), holding rules (`automations` synced without status; per-device `automations_status`), `_fired` dedup keys (`automations_fired`), and `_seen` timestamps (`automations_seen`, max 4000).
+`AutomationService` (`automation_service.dart`) implements `AutomationHub` (`automation_hub.dart`), holding rules (one synced setting each, `automation:<id>`, without status, see below; per-device `automations_status`), `_fired` dedup keys (`automations_fired`), and `_seen` timestamps (`automations_seen`, max 4000).
+
+**Where the rules are kept** (`AutomationRules`, `lib/data/automation_rules.dart`, used by the service, the device sync and a restore). Each rule is its own setting `automation:<id>`: the rule as canonical JSON, or empty once deleted. So rules made or changed on two devices at once are all kept, and of an edit and a deletion of one rule the later counts. Versions up to 0.3 know only the setting `automations` with the whole list, which is still written (`publish`) as a copy for them. What arrives there is read into the rules (`take`), never stored over them. Every rule of the copy has two entries in `params`, which an old version keeps in a rule it did not edit: `_was` (a digest of the rule) and `_mirror` (the digests of all rules of that list).
+
+| In a list from a device | What happens here |
+|---|---|
+| a rule that looks as `_was` says | nothing (not touched there); if this device never had it, it is taken with the oldest version there is, so that a tombstone from a new device wins |
+| a new rule, or one changed there later than here | taken over |
+| a rule `_mirror` names that is missing | deleted, unless it was changed here since or has an action old versions do not know |
+| a differing rule in a list without the two entries | the later one wins and what it replaces is kept as a switched-off copy `<id>~<digest>`; nothing is deleted |
+
+The list is taken over at the start (`takeStored`), when it arrives from a sync, and from a backup that has no entries in it (`restore`: rules that are missing or were deleted come back). Limits: an old version that deletes every rule it has leaves nothing to compare, so the rules stay; through a cloud folder an old device that takes a newer list before it has uploaded a rule of its own loses that rule on its side, as before.
 
 ```mermaid
 classDiagram
@@ -71,8 +82,8 @@ classDiagram
     AutomationService *-- ActionGroups
 ```
 
-- **19 Built-in `AutomationEvent`s:** `appStarted`, `noteCreated`, `noteOpened`, `noteClosed`, `notePaused`, `pageAdded`, `highlightAdded`, `noteLinked`, `pdfImported`, `audioRecorded`, `taskCompleted`, `calendarEventStarting`, `calendarEventEnded`, `captureReceived`, `triggerPressed`, `dateFound`, `todoFound`, `noteStale`, `shareReceived` (plus dynamic `ext:<extId>/<eventId>`).
-- **26 `AutomationAction`s across 8 groups:**
+- **`AutomationEvent`s:** the built-in ones are in the [inventory](inventory.md#automation-events); extensions add `ext:<extId>/<eventId>`.
+- **`AutomationAction`s** ([inventory](inventory.md#automation-actions)), by the file that runs them:
   - `actions_notes.dart`: `appendToNote`, `createNoteFromTemplate`, `titleNote`, `addCitation` (plus `writeBox` with `willUndo('box', ...)`).
   - `actions_organise.dart`: `addTag`, `starNote`, `moveToFolder`, `sortIntoFolder` (embedding `NoteSorter`, `SortStrictness` careful/normal/eager), dashboard `askAbout`.
   - `actions_ai.dart`: `summarizeToBox`, `outlineToBox`, `translateToBox`, `askAboutNote`, `makeFlashcards` (indexes unread ink first).
@@ -115,12 +126,12 @@ sequenceDiagram
 ```
 
 - **Manifest v2 (`extension_manifest.dart`, `extensionApiVersion = 2`; runtime `notation.version = 1`):** Declares `id`, `name`, `version`, `modules` (<=10), `permissions`, `hosts` (<=10 exact hostnames, no wildcards), `tools`, `actions`, `events`, `brushes`, `drawTools`, `transcriptSources`, `importers`, `exporters`, `commands`, `settings`, `blocks`, `agentTools` (**forbidden** when `network` is requested), `capture`, `templates`, `on` (<=12 reactions).
-- **19 `ExtensionPermission`s:** `note.read`, `note.write`, `notes.readAll`, `notes.manage`, `notes.delete`, `draw.page`, `pages.edit`, `calendar.manage`, `reminders.manage`, `cards.add`, `tasks.add`, `tasks.manage`, `clipboard.write`, `network`, `events.emit`, `draw.add`, `notes.import`, `assistant.tool` (internal only), `ai.use`.
+- **`ExtensionPermission`s:** listed with what the person is told in the [inventory](inventory.md#extension-permissions). `assistant.tool` is internal: a manifest cannot ask for it.
 - **10 Registration Doors:** `tool`, `action`, `drawTool`, `transcriptSource`, `importer`, `exporter`, `command`, `block` (cached 200 drawings by `id@version|lang|roundedWidth|text`, no HTML), `agentTool`, `capture`.
 - **Store & Signing (`extension_store.dart`, `store_defaults.dart`):** Built-in store `https://store.notation.noelaeby.me` with **Ed25519 domain-separated v2 signatures** (`entryDomain`, `headDomain`, `nextKeyDomain`), monotonic `sequence` anti-rollback, revocation list (<=500), key rotation (`maxExtraKeys = 4`), and `matchesReview` validating zip SHA-256, strict ZIP decode, `manifestSha256`, `mainSha256`, and exact `filesSha256`. **Fail-closed:** corrupt `extensions_state` / `extensions_revoked` leaves extensions disabled.
 - **Network safety (`pinned_connection.dart`):** HTTPS only, exact host allowlist, no redirects, no proxy, DNS-pinned blocking loopback/private/link-local/CGNAT/ULA/IPv4-mapped IPv6; 1 MB text / 4 MB binary (20 MB importers).
 - **`MagicExtension` (`magic_extension.dart`):** AI generator retrying up to 3 times with schema + script checks.
-- **10 Bundled Extensions (`extensions/`, v1.0.0):** `bear-import` (TextBundle), `chess-block` (FEN board, zero permissions), `daily-note` (command), `evernote-import` (ENEX), `front-matter-export` (YAML/TOML MD), `joplin-import` (JEX), `keep-import` (Takeout), `simplenote-import`, `standard-notes-import`, `youtube-transcripts` (`network`: `www.youtube.com`).
+- **Bundled Extensions (`extensions/`, v1.0.0):** `bear-import` (TextBundle), `chess-block` (FEN board, zero permissions), `daily-note` (command), `evernote-import` (ENEX), `front-matter-export` (YAML/TOML MD), `joplin-import` (JEX), `keep-import` (Takeout), `simplenote-import`, `standard-notes-import`, `youtube-transcripts` (`network`: `www.youtube.com`).
 
 ---
 
@@ -151,12 +162,10 @@ sequenceDiagram
     ED-->>AG: JSON-RPC result
 ```
 
-- **55 Tools (`mcpToolKinds` in `lib/mcp/mcp_notes.dart`):**
-  - **Read (19):** `list_notes`, `search_notes`, `read_note`, `get_concept` (when data exists), `read_handwriting`, `list_text_origins`, `list_cited_places`, `list_folders`, `list_tags`, `list_tasks`, `list_trash`, `inspect_note_formatting`, `read_pdf`, `search_pdf`, `list_pages`, `list_text_boxes`, `list_images`, `list_calendar_events`, `list_reminders`.
-  - **Write (29):** `create_note`, `append_to_note`, `replace_in_note`, `format_note_text`, `set_note_title`, `resolve_tracked_changes`, `add_flashcards`, `add_page`, `move_page`, `set_up_pages`, `add_text_box`, `move_text_box`, `move_image`, `draw_shape`, `draw_strokes`, `move_note`, `set_note_tags`, `set_note_favorite`, `trash_note`, `restore_note`, `create_folder`, `rename_folder`, `move_folder`, `add_task`, `set_task_done`, `update_task`, `add_calendar_event`, `add_reminder`, `export_note` (**only `'pdf'` and `'markdown'`**).
-  - **Destructive (7):** `set_note_text`, `delete_page`, `delete_text_box`, `delete_image`, `delete_folder`, `delete_task`, `remove_reminder` (unknown tools default to destructive).
+- **Tools:** `mcpToolKinds` in `lib/mcp/mcp_notes.dart` sorts each into read, write or destructive; the [inventory](inventory.md#mcp-tools) lists them. `get_concept` is offered when there is concept data, `export_note` writes **only `'pdf'` and `'markdown'`**, and a tool missing from the table is treated as destructive.
 - **Resources & Prompts:** Paginated `notation://note/<id>` resources (50/page, unlocked & non-trashed only); template `notation://note/{id}`; 3 prompts (`summarise_note`, `quiz_me_on_note`, `find_related_notes`).
-- **Editor coordination:** Uses `navigation.editorOf(id)` (does not publish navigation requests). Open notes refuse `trash_note` and edit via `AgentEditable` (live undo + `VersionReason.assistantBefore/assistant`); closed notes use `StoredNoteApi` with `from: 'mcp'` origin tagging.
+- **Editor coordination:** Uses `navigation.editorOf(id)` (does not publish navigation requests). Open notes refuse `trash_note` and edit via `AgentEditable` (live undo + `VersionReason.assistantBefore/assistant`); closed notes use `StoredNoteApi` with `from: 'mcp'` origin tagging. Both record as assistant-written only what `addedRanges` finds worth marking (three words or 24 characters and more; text new as a whole is always marked).
+- **Shared writes (`lib/mcp/note_writes.dart`):** moving and deleting text boxes and pictures (`placeBox`, `removeBox`, `placeImage`, `boxById`, `imageById`), settling tracked changes (`settleChanges`) and reading a page setup (`PageSetup.parse`) are one implementation for both.
 
 ---
 

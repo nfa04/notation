@@ -114,14 +114,37 @@ sequenceDiagram
 ```
 
 - **Sub-sync rules:**
-  - `SettingPolicy` (`lib/core/setting_policy.dart`): single source of truth for which `settings` keys travel between devices (`syncedSetting` delegates to `SettingPolicy.isSynced`) vs stay excluded from backups (`isSecretSetting` delegates to `SettingPolicy.excludedFromBackup`).
+  - `SettingPolicy` (`lib/core/setting_policy.dart`) answers from the declarations in `lib/core/setting_registry.dart` which `settings` keys travel between devices (`syncedSetting` delegates to `SettingPolicy.isSynced`) and which stay out of backups (`isSecretSetting` delegates to `SettingPolicy.excludedFromBackup`). An undeclared key does neither travel nor go into a backup.
+  - A setting is replaced by the later version, except a document whose kind merges field by field: `SyncLibrary.plan` asks for it also when it is older but differs, and `applySetting` puts the two together (`mergeDocuments`, see [volume 02](02-data-schema-and-storage.md)).
+  - The `automations` list of an older version is not put in place like other settings: `SyncLibrary.plan` wants it when `AutomationRules.brings` says it changes something here (also when it is older), and `applySetting` reads it into the per-rule settings (`AutomationRules.take`, volume 10).
   - `SyncPeers` (`sync_peers.dart`): incremental manifests (`sync_peers`, `sync_told`), full manifest at least every `1 day`; prunes tombstones/lineage once all peers ack or after `180 days`.
   - `BlobExchange` (`blob_exchange.dart`): splits notes `>= 256 KB` on worker isolate; 256 KB pieces verified by SHA-256; matches existing files in `images/`/`pdfs/` via LRU 1024.
   - `AudioSync` (`audio_sync.dart`): recordings travel separately from note files for audio-capable peers; LWW `title` (`hlc`) and whole-set `marks` (`marks_hlc`); tombstone kind `audio`.
   - `CardSync` (`lib/data/card_sync.dart`): per-source digests, `rev` tiebreak, unions `review_log`, replays FSRS via `replaySchedule()`.
   - `LearningSync` (`lib/data/learning_sync.dart`): HLC LWW per row in `learning_items` & `cm:<hex>` `card_meta`; blocks rows targeting closed locked or deleted notes.
-  - `MasterySync` & `PageMoveSync`: append-only unions (strips `ref` for quiz rows on locked notes).
-  - `NoteMerge` (`note_merge.dart`): keeps slimmed base (attachments stripped to `sync-rest.txt` `name:size:crc32`) in `sync_bases`. Concurrent `box` edits merge field-by-field (`mergeBoxData`); disjoint `note:doc` edits merge line-by-line via `mergeDocumentData` (`packages/notation_content/lib/history/document_merge.dart`), falling back to a conflict copy when edits overlap on the same line; properties merge per key.
+  - `MasterySync` & `PageMoveSync`: append-only unions (no `ref` for rows of locked notes, see below).
+  - `NoteMerge` (`note_merge.dart`): keeps slimmed base (attachments stripped to `sync-rest.txt` `name:size:crc32`) in `sync_bases`. The elements are put together by `threeWay` (`packages/notation_content/lib/history/three_way.dart`), the merge of the history, with what both changed in different ways going to the newer side and a conflict copy of the other: `box` parts one by one (`mergeBoxData`), the written document line by line (`mergeDocumentData`, `document_merge.dart`), the page settings and layers one by one. A look of handwriting missing on a side is kept. Properties merge per key. Where the two devices have no base of their own (they never agreed about the note between themselves), the base that is still kept of the latest version both say they grew from (`ancestors`; usually the agreement with a third device) is used; without one the other's note is taken and this one kept as a copy.
+    - In a notebook whose pages were put in, taken out or moved on a side, the three notes are first renumbered to the pages of the merged note (`alignPages`, `merge_pages.dart`, with `PageMap`), the same numbers whichever side is local: strokes, boxes, pictures, highlights, links to a page of the note, ink readings, what the AI cites, and the marks of sounds in the file. A page is followed by what lies where it lay on it. A page taken out goes with what neither side touched on it; what was erased on one side and changed on the other keeps a copy. Not renumbered: notes from a PDF (their pages are the files'), and what is not in the note file (bookmarks, marks of recordings synced apart; study rows follow `page_moves`).
+
+### Study content of locked notes
+
+Study content of a locked note travels only in its sealed lock, open or put away. `SyncSession` and `FolderSync` take everything from `SyncLibrary`, which applies `LockedOutgoing` (`lib/data/locked_outgoing.dart`):
+
+| What | For a note with `lock_mode != 0` |
+| --- | --- |
+| Card decks (`deckFor`) | Its own deck is left out; places in it are left out of what other cards cite |
+| Card pictures (`picturesToSend`, manifest `cardPictures`) | While any note is locked, only pictures that something sent names |
+| Learning groups (`learnRowsFor`) | Live rows that `LockedStudy.itemsOf` or `locked_study` give to it, attempts that answer them, what the coach kept of it |
+| Evidence (`evidenceFor`) | Rows without `ref` |
+| Graphs (`graphFor`) | Without its points (`graphWithout`) |
+| Settings | No `quote_headings:` or `quote_text:` of it and no `deckshare:` bundle of its deck; `mock_exam:` without its questions and the answers, typed or written, to them and to its cards; `study_plan:` without its summary points and headings |
+| Published decks (`DeckShare.bundleOf`) | Its cards are not put into a bundle |
+| Recordings, transcripts, histories, note files | As before: not for locked notes, which travel as their lock |
+
+- `SyncLibrary.manifest()` first writes the encrypted copy of an open note again (`LockedStudy.stale`, `LockRepository.sealNow`) when cards, answers or other study content changed without a save; that counts as an edit, so the other devices take the new lock.
+- What is left out is never a deletion: decks and groups are unions and deletions are told on their own. A value of `mock_exam:` or `study_plan:` that comes from another device keeps what the local one holds of locked notes (`LockedOutgoing.keepLocal`), and `plan()` compares both sides as they would be sent.
+- A cloud folder: the next run removes or writes again the files that held more. Evidence and graph files carry a stamp for this (`evidenceStamp`, `graphStamp`). What a storage provider keeps of earlier file versions or in its trash is outside the app's reach, and a device on an earlier version writes its own files as it did until it is updated.
+- The study planner renames the parts of every locked note (also in to-dos and calendar events), not only of one that is put away.
 
 ### `SecretRotation` State Machine
 
@@ -140,6 +163,21 @@ stateDiagram-v2
 
 Six `CloudFolder` backends exist (no local-folder backend): **Nextcloud/WebDAV** (`ConditionalFolder` ETag `If-Match`), **S3-compatible**, **Dropbox**, **OneDrive**, **Google Drive**, and **Notation Server** (`ConditionalFolder` `/api/store`). All wrap through `RetryingFolder` (retries `{408,429,500,502,503,504}` with `[1s, 4s, 10s]` jitter, blocks `.`/`..`) and optional `CachingFolder`.
 
+Each backend declares what it can do (`static const capabilities`, a `CloudCapabilities`), and the sync asks that, never which service it is. `CloudProvider.capabilities` and `NativeShareProvider.capabilities` carry it.
+
+| Backend | `conditionalWrites` | `changeStamps` | `liveRooms` | Tier |
+| --- | --- | --- | --- | --- |
+| Notation Server | yes | yes | yes | supported |
+| Nextcloud/WebDAV | yes | yes | no | supported |
+| S3-compatible | no | no | no | community |
+| Dropbox | no | no | no | community |
+| OneDrive (also a shared folder of another account) | no | no | no | community |
+| Google Drive | no | no | no | community |
+
+The tier says how a backend is looked after; nothing in the app depends on it. *Supported* backends come first when something breaks. *Community* backends are held to the conformance test against a fake transport, with no promise beyond that.
+
+`test/cloudsync/backend_conformance_test.dart` runs one set of cases against every backend and every sharing provider: put, get, list, delete, missing files, paged listings, special characters in names, moves, the declared capabilities, an account that is turned away or missing, and a cut-off upload.
+
 ```mermaid
 flowchart TD
     ROOT["Cloud Sync Root (.notation-sync/)"]
@@ -154,7 +192,8 @@ flowchart TD
 - **Encryption:** `SecureBox(secret.cloudKey)` in worker isolate (`sealApart`/`openApart`) with path-bound AAD `notation-cloud-file-v1|<path>`.
 - **Audio orphan GC:** Interrupted uploads tracked in `cloud_audio_orphans`; piece groups lacking a `.i` marker deleted after `orphanGrace = 24 hours`.
 - **Rollback guard (`ManifestWatermarks`):** Rejects any sealed manifest whose newest HLC is `> 1 hour` behind the highest seen watermark (`sync_manifest_marks`).
-- **Locked notes (`SealedLock`):** Placed exclusively in manifest key `locked` (v1 PBKDF2, v2 Argon2id, v3 strict note-bound AAD). Never split into blobs or shared.
+- **Locked notes (`SealedLock`):** Placed exclusively in manifest key `locked` (v1 PBKDF2, v2 Argon2id, v3 strict note-bound AAD: read, not written yet, see `LockRow.writtenAad`). Never split into blobs or shared.
+- **No sign-in:** a folder whose account is not usable on this device (no password in the keystore, no OAuth token) throws `CloudAccountMissing`, which ends a run at the first request.
 - **Discovery:** `ServerDeviceDirectory` writes sealed device records under `.notation-devices/d-<hmac24>`.
 
 ---
@@ -204,6 +243,8 @@ classDiagram
     CollabSession *-- Replica
     Replica *-- TextCrdt
 ```
+
+**Pictures that cannot be read yet.** In a browser a picture's file may not be loaded. `Replica.localChanges` and `Replica.state` then send nothing of it (never an image without its bytes, never a deletion) and set `picturesHeld`; `CollabSession.retryHeldPictures` flushes again after 1 s, then 2, 4 and so on up to 60 s, from 1 s again when a picture has gone out or another one is held. A file the store does not have at all (`ContentNotLoadedError.gone`) is missing, not late: its picture goes out without bytes, is not looked for again, and `state` sets `picturesMissing`. A picture that was already announced when `state` could not read it (a guest joining) is marked and sent again by the next `localChanges` with the same version, so who has it ignores it. A blind relay snapshot takes the place of the operation log, which may still have the bytes, so `BlindLink.uploadSnapshot` first sends what was just changed (`flushAny`, so that a picture only just put on the note counts too) and uploads none while a picture is held or missing on it (others that have the file can; the log of that session grows meanwhile).
 
 ### Live Session Join, `TextCrdt`, `WetInk` & Host Succession
 
@@ -261,6 +302,7 @@ stateDiagram-v2
 - `NativeShareService` tracks shares in `native_shares` & `native_share_items` and syncs the list via `native_shares` setting (secrets stripped in cloud folders by `stripNativeShareSecrets`).
 - `ScopedSyncLibrary` subclasses `SyncLibrary.sharing(base)` to confine manifests strictly to share members (`carriesLocks = false`, `sendsIncremental = false`).
 - `SharedFolderSync` writes `share.json` (`ShareDescriptor`) and per-writer `p/<device>` records using `FolderLayout.perDevice`; supports ETag quick runs (`PROPFIND Depth:1`). `ShareLive` authenticates writers solely from `p/<device>`.
+- **Capabilities:** `serverShareForNote` and `hasWritableServerShare` go by `capabilities.liveRooms`, not by the provider's id.
 - **4 Providers:** **Nextcloud OCS** (`/ocs/v2.php/apps/files_sharing/api/v1`), **OneDrive Graph** (`Files.ReadWrite.All` opt-in, `acceptsLinks = true`, `notation://share?p=onedrive&s=<id>`), **Dropbox** (Full Dropbox access), and **Notation Server** (blind mode uses ephemeral **X25519** + HKDF `'notation-server wrap-share-key v1'` + XChaCha20-Poly1305 in `lib/collab/share_crypto.dart`). Google Drive (`drive.file`) and S3 are intentionally not offered.
 
 ---

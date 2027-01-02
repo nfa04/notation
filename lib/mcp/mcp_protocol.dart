@@ -3,7 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show Random;
 
-import '../app_version.dart';
+import '../core/app_version.dart';
 import 'mcp_approvals.dart';
 
 /// The revision of the Model Context Protocol that has no `initialize` handshake: every request says what it speaks.

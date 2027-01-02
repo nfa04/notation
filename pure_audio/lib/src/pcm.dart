@@ -110,11 +110,15 @@ class Resampler {
 }
 
 /// The sound of [source] as 16 kHz mono blocks (what Whisper takes), made as the file is decoded. Needs about as much memory as one
-/// block, not as the whole file.
-Stream<Float32List> mono16k(PcmSource source) async* {
+/// block, not as the whole file. Stops with an [AudioFormatException] when there is more than [maxSeconds] of sound.
+Stream<Float32List> mono16k(PcmSource source, {int maxSeconds = maxAudioSeconds}) async* {
   final resampler = Resampler(source.sampleRate, 16000);
+  var samples = 0;
   await for (final block in source.blocks()) {
-    final out = resampler.push(downmix(block));
+    final mono = downmix(block);
+    samples += mono.length;
+    if (samples > maxSeconds * source.sampleRate) throw AudioFormatException('This audio is longer than ${maxSeconds ~/ 3600} hours.');
+    final out = resampler.push(mono);
     if (out.isNotEmpty) yield out;
   }
   final rest = resampler.finish();

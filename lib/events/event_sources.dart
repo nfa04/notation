@@ -5,6 +5,10 @@ import '../data/note_repository.dart';
 import '../data/task_repository.dart';
 import 'event_bus.dart';
 
+// The sources below turn what happens in the app into events for automations and extensions. What happens to stored things comes from the
+// repositories' own streams, which fire after the write is committed. `RepoChanges` is not one of them: it also speaks of what a sync or a
+// restore wrote, and it does not say what was done, so rules would run for other things and more often.
+
 /// Announced every so often; `AutomationService` looks for notes that went stale on it.
 const tickEvent = EventType('tick', 'Time passes', internal: true);
 

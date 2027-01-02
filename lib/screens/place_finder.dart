@@ -5,7 +5,7 @@ library;
 import 'package:flutter/material.dart' hide Text;
 
 import '../ai/note_knowledge.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../automations/note_sorter.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -24,7 +24,7 @@ PlaceFinder appPlaceFinder(AppServices app) {
   final knowledge = NoteKnowledge(app.repository, model, NoteSorter(app.repository, model, ready: ready), ready: ready);
   return (text, only) async {
     if (text.trim().isEmpty || only.isEmpty) return const [];
-    final found = await knowledge.retrieve(text.length > 1500 ? text.substring(0, 1500) : text, only: only, relevant: true, notes: 2, passages: 4, neighbours: false);
+    final found = await knowledge.retrieve(text.length > 1500 ? text.substring(0, 1500) : text, only: only, relevant: true, notes: 2, passages: 4, neighbours: false, connect: false);
     if (found.weak) return const [];
     final passages = [...found.passages]..sort((a, b) => b.score.compareTo(a.score));
     return {for (final p in passages) Place(p.noteId, p.page)}.take(2).toList();

@@ -4,9 +4,9 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import '../models/note_save_state.dart';
 
-/// Where the note stands with saving: written, waiting to be written (a change a moment ago), or a save that failed.
-enum NoteSaveState { saved, saving, failed }
+export '../models/note_save_state.dart';
 
 /// A quiet word beside the title of a note that says whether what is on screen is saved: "Saving…" while a change waits
 /// to be written, "Saved" once it is, "Not saved" when writing failed. Only this widget is built again when the state

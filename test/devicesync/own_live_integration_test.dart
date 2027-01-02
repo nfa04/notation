@@ -89,7 +89,10 @@ void main() {
     // the same note on both (a big one: the welcome of the session is large), and an editor each
     final id = await x.device.repo.createNote(title: 'Shared');
     await y.device.db.insert('notes', {'id': id, 'title': 'Shared', 'created_at': 1, 'updated_at': 1});
+    // an editor holds the note on each from here on, and the app tells the sync so (`SyncLibrary.busy`): a sync that runs by itself
+    // meanwhile leaves the note to the editor, and the live session brings what the two have together
     for (final e in ends.values) {
+      e.device.busy = {id};
       e.onScreen = (await e.device.repo.loadNote(id))!;
       e.onScreen.strokes = {0: [for (var i = 0; i < 400; i++) line('${e.device.name}-$i', 10.0 + i, points: 60)]};
       await e.device.repo.saveNote(e.onScreen);
@@ -124,6 +127,9 @@ void main() {
 
     // everything each had is on both
     await until(() => host.onScreen.strokes[0]!.length == 800 && guest.onScreen.strokes[0]!.length == 800, ms: 15000, reason: 'the notes did not come together: ${host.onScreen.strokes[0]!.length} / ${guest.onScreen.strokes[0]!.length}');
+    for (final e in ends.values) {
+      expect((await e.device.repo.listNotes()).length, 1);
+    }
 
     // and what is drawn afterwards shows on the other, in both directions
     host.onScreen.strokes[0]!.add(line('from-host', 900));
@@ -133,5 +139,37 @@ void main() {
     guest.collab.sessionFor(id)!.localChanged();
     await until(() => host.onScreen.strokes[0]!.any((s) => s.id == 'from-guest'), reason: 'guest -> host');
     expect(host.onScreen.strokes[0]!.firstWhere((s) => s.id == 'from-guest').points.length, 5000);
+
+    // the session is over; one of the two then moves a stroke drawn in it. What the session ended on counts as agreed between them, so
+    // that is a change on one side only: it arrives, and no copy is made, however each saved the note at the end.
+    for (final e in ends.values) {
+      await e.device.repo.saveNote(e.onScreen);
+    }
+    await x.sync.setAuto(false);
+    await y.sync.setAuto(false);
+    host.sync.setOpenNotes({});
+    host.device.busy = {}; // (its editor is closed)
+    await until(() => host.collab.ownStatus(id)!.ended && guest.collab.ownStatus(id)!.ended, reason: 'the session did not end');
+    guest.sync.setOpenNotes({});
+    guest.device.busy = {};
+    // (the agreement is written once the end is seen)
+    await Future<void>.delayed(const Duration(seconds: 1));
+
+    final moved = (await guest.device.repo.loadNote(id))!;
+    moved.strokes[0] = [for (final s in moved.strokes[0]!) s.id == 'from-host' ? line('from-host', 990) : s];
+    await guest.device.repo.saveNote(moved);
+    await x.sync.setAuto(true);
+    await y.sync.setAuto(true);
+    await x.sync.syncNow();
+    await y.sync.syncNow();
+    double? yOf(NoteData n) => n.strokes[0]!.where((s) => s.id == 'from-host').firstOrNull?.points.first.dy;
+    final end = DateTime.now().add(const Duration(seconds: 15));
+    while (yOf((await host.device.repo.loadNote(id))!) != 990 && DateTime.now().isBefore(end)) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    for (final e in ends.values) {
+      expect(yOf((await e.device.repo.loadNote(id))!), 990);
+      expect((await e.device.repo.listNotes()).length, 1);
+    }
   });
 }

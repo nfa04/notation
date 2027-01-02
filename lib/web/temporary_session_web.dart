@@ -3,6 +3,8 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import 'opfs_store_web.dart';
+
 /// Everything of a temporary session is kept in the browser like the data of any other (the database and the files in IndexedDB, the
 /// profile's secret in localStorage), and a page cannot run code reliably while its tab is closed. So the session is marked twice:
 ///
@@ -64,6 +66,11 @@ Future<void> wipeEndedTemporarySession() async {
     return;
   }
   var allDeleted = true;
+  try {
+    await OpfsFileStore.wipeAll();
+  } catch (_) {
+    allDeleted = false;
+  }
   try {
     List<String> names;
     try {

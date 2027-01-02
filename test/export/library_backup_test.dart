@@ -10,7 +10,9 @@ import 'package:notes/ai/text_provider.dart' show AiCancel;
 import 'package:notes/audio/sound_marks.dart';
 import 'package:notes/audio/wav.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/automation_rules.dart';
 import 'package:notes/data/audio_repository.dart';
+import 'package:notes/data/database_cleanup.dart';
 import 'package:notes/data/note_file.dart' show sameNoteContent;
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
@@ -155,10 +157,13 @@ void main() {
     for (final t in ['tasks', 'review_cards', 'review_log', 'reminders', 'local_calendars', 'local_events', 'styles', 'card_pictures', 'folders', 'note_tags']) {
       expect(await b.rows(t), await a.rows(t), reason: t);
     }
-    // settings: the same minus the secrets and what is of the device
-    Map<String, Object?> safe(List<Map<String, Object?>> r) => {for (final e in r) if (!isSecretSetting(e['key'] as String)) e['key'] as String: e['value']};
+    // settings: the same minus the secrets and what is of the device (whether its database file is still to be cleaned)
+    Map<String, Object?> safe(List<Map<String, Object?>> r) => {
+      for (final e in r)
+        if (!isSecretSetting(e['key'] as String) && e['key'] != DatabaseCleanup.stateKey) e['key'] as String: e['value'],
+    };
     expect(safe(await b.rows('settings')), safe(await a.rows('settings')));
-    expect((await b.rows('settings')).where((r) => isSecretSetting(r['key'] as String)), isEmpty);
+    expect((await b.rows('settings')).where((r) => isSecretSetting(r['key'] as String) && r['key'] != DatabaseCleanup.stateKey), isEmpty);
     // the trash too
     expect(await b.db.query('notes', columns: ['id'], where: 'deleted_at IS NOT NULL'), await a.db.query('notes', columns: ['id'], where: 'deleted_at IS NOT NULL'));
   }
@@ -187,6 +192,20 @@ void main() {
     expect(unlocked.documentText, secretPhrase);
     // nothing is left of the work: no .part file, no unsealed copy
     expect(Directory('${root.path}/out').listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last), ['all.notationbackup']);
+  });
+
+  test('a source whose key has the word of a secret in it is in the backup and comes back', () async {
+    final a = await _Lib.make('a', root);
+    final b = await _Lib.make('b', root);
+    const sources = {'cite:passweg2019': '{"title":"One"}', 'cite:tokenization2021': '{"title":"Two"}', 'cite:private2018': '{"title":"Three"}', 'cite:smith2020': '{"title":"Four"}'};
+    for (final e in sources.entries) {
+      await a.repo.settings.set(e.key, e.value);
+    }
+    await a.repo.settings.set('caldav_password', 'hunter2');
+    final summary = await a.backup.write('${root.path}/out/sources.notationbackup');
+    await b.backup.restore(summary.path);
+    expect(await b.repo.settings.withPrefix('cite:'), sources);
+    expect(await b.repo.settings.get('caldav_password'), isNull);
   });
 
   test('a backup keeps the marks of a recording: the follow-along works after a restore', () async {
@@ -361,6 +380,41 @@ void main() {
     await b.db.update('tasks', {'title': 'Edited here', 'done_at': DateTime.now().millisecondsSinceEpoch + 100000}, where: 'id = ?', whereArgs: ['t1']);
     await b.backup.restore(second, mode: RestoreMode.merge);
     expect((await b.db.query('tasks', where: 'id = ?', whereArgs: ['t1'])).single['title'], 'Edited here');
+  });
+
+  test('a key nothing declares is left out and the backup says so; a restore keeps one that an older backup holds', () async {
+    final a = await _Lib.make('a', root);
+    final b = await _Lib.make('b', root);
+    await a.repo.settings.set('app_accent', '7');
+    await a.repo.settings.set('made_up_thing', '1');
+    await a.repo.settings.set('made_up_token', 'sk-SECRET');
+    final path = '${root.path}/out/unknown.notationbackup';
+    final summary = await a.backup.write(path);
+    expect(summary.warnings.single, contains('made_up_thing'));
+    expect(summary.warnings.single, isNot(contains('made_up_token')));
+    await b.backup.restore(path, mode: RestoreMode.merge);
+    expect(await b.repo.settings.get('app_accent'), '7');
+    expect(await b.repo.settings.get('made_up_thing'), isNull);
+    expect(await b.repo.settings.get('made_up_token'), isNull);
+  });
+
+  test('the automation rules of a backup that kept them in one list become rules, also where one was deleted since', () async {
+    final a = await _Lib.make('a', root);
+    final b = await _Lib.make('b', root);
+    const rule = '{"id":"1","event":"appStarted","action":"addTask","params":{"title":"x"}}';
+    await a.repo.settings.set('automations', '[$rule]');
+    final path = '${root.path}/out/rules.notationbackup';
+    await a.backup.write(path);
+    final rules = AutomationRules(b.repo.settings);
+    await rules.put('2', {'id': '2', 'event': 'appStarted', 'action': 'addTask', 'params': const <String, String>{}});
+    await rules.publish();
+    await b.backup.restore(path, mode: RestoreMode.merge);
+    expect((await rules.all()).keys, ['1', '2']);
+    await rules.delete('1');
+    await rules.publish();
+    await b.backup.restore(path, mode: RestoreMode.merge);
+    expect((await rules.all()).keys, ['1', '2']);
+    expect(await b.repo.settings.get('automations'), contains('"id":"1"'));
   });
 
   test('a locked note that is there already is never replaced by a merge', () async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'note_pdfs.dart';
@@ -14,11 +15,26 @@ import 'note_data.dart' show InkLook, inkLooksFromJson;
 import 'point_codec.dart';
 import 'repo_changes.dart';
 import '../util/whole_number.dart';
+import 'repo_write.dart';
 
 export 'ink_read.dart';
 
 /// A reading of handwriting the person corrected, for training (see [NoteTextRepository.inkTrainingPairs]).
 typedef InkTrainingPair = ({String key, String noteId, List<String> strokeIds, String text});
+
+/// Notes in the full-text index, of all that belong in it.
+typedef IndexingProgress = ({int done, int all});
+
+class _Fill {
+  bool done = false;
+  IndexingProgress? at;
+  Future<void>? running;
+
+  /// Completes when the run knows what is left.
+  Completer<void>? started;
+  // ignore: close_sinks (it is kept as long as the database is)
+  final changes = StreamController<void>.broadcast();
+}
 
 /// The words of notes as the search and the AI read them: titles, documents, text boxes, the text of PDF pages and of handwriting.
 /// Locked notes are never in it.
@@ -31,7 +47,22 @@ class NoteTextRepository {
   int indexVersion = 0;
 
   bool? _hasFts;
-  bool _ftsPopulated = false;
+
+  /// The filling of the index, one for a database (more than one of these repositories is made for it).
+  static final _fills = Expando<_Fill>();
+  _Fill get _fill => _fills[_db] ??= _Fill();
+
+  /// How long one transaction of the backfill goes on taking notes.
+  static Duration batchLength = const Duration(milliseconds: 40);
+
+  /// For tests: awaited between two transactions of the backfill, in place of the pause there.
+  static Future<void> Function()? betweenBatches;
+
+  /// How many of the live, unlocked notes are in the index while it is being filled; null when nothing is being filled.
+  IndexingProgress? get indexing => _fill.at;
+
+  /// Told when [indexing] changes.
+  Stream<void> get indexingChanges => _fill.changes.stream;
 
   final Map<String, int> _noteTextVersions = {};
 
@@ -84,8 +115,59 @@ class NoteTextRepository {
     return rows.isNotEmpty;
   }
 
-  /// Removes every FTS5 entry for [noteId] inside [txn].
+  /// The places of a note that are rows of `note_fts`.
+  static const _indexed = [SearchPlace.title, SearchPlace.pdfName, SearchPlace.document, SearchPlace.textBox, SearchPlace.pdfText, SearchPlace.handwriting];
+
+  /// (false in the copy made before an upgrade from an older schema, which is purged too)
+  static Future<bool> _hasSearchRows(DatabaseExecutor db) async =>
+      (await db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'note_search_rows'")).isNotEmpty;
+
+  static Future<void> _forgetSearchRows(DatabaseExecutor txn, String noteId) async {
+    if (await _hasSearchRows(txn)) await txn.delete('note_search_rows', where: 'note_id = ?', whereArgs: [noteId]);
+  }
+
+  /// Takes the rows of [places] of note [noteId] out of `note_fts`, for an ordinary save that writes them again. `note_search_rows` is
+  /// only a shortcut: a place is deleted by rowid when it has an entry and every row the entry names is still there and is of this note
+  /// and place. Otherwise it is found by note_id, which reads the whole index. Its entry is removed first, so that whatever fails
+  /// afterwards leaves it missing. (What removes text for good does not use this: see [deleteNoteFts] and [purgeNoteFts].)
+  static Future<void> _dropPlaces(DatabaseExecutor txn, String noteId, List<SearchPlace> places) async {
+    final known = <String, List<int>>{};
+    for (final r in await txn.query('note_search_rows', columns: ['place', 'ids'], where: 'note_id = ?', whereArgs: [noteId])) {
+      final text = r['ids'] as String;
+      final ids = [if (text.isNotEmpty) for (final part in text.split(',')) int.tryParse(part)];
+      if (!ids.contains(null)) known[r['place'] as String] = ids.cast<int>();
+    }
+    final named = [for (final p in places) ...?known[p.name]];
+    final found = <int, String>{};
+    if (named.isNotEmpty) {
+      // (numbers that were just parsed: written into the statement, as a long PDF has more rows than a statement may have parameters)
+      for (final r in await txn.rawQuery('SELECT rowid AS r, note_id, place FROM note_fts WHERE rowid IN (${named.join(',')})')) {
+        if (r['note_id'] == noteId) found[r['r'] as int] = r['place'] as String;
+      }
+    }
+    final direct = <int>[];
+    final search = <String>[];
+    for (final p in places) {
+      final ids = known[p.name];
+      if (ids != null && ids.every((id) => found[id] == p.name)) {
+        direct.addAll(ids);
+      } else {
+        search.add(p.name);
+      }
+    }
+    final marks = List.filled(places.length, '?').join(',');
+    await txn.delete('note_search_rows', where: 'note_id = ? AND place IN ($marks)', whereArgs: [noteId, for (final p in places) p.name]);
+    if (direct.isNotEmpty) await txn.rawDelete('DELETE FROM note_fts WHERE rowid IN (${direct.join(',')})');
+    if (search.length == _indexed.length) {
+      await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
+    } else if (search.isNotEmpty) {
+      await txn.delete('note_fts', where: 'note_id = ? AND place IN (${List.filled(search.length, '?').join(',')})', whereArgs: [noteId, ...search]);
+    }
+  }
+
+  /// Removes every FTS5 entry for [noteId] inside [txn], reading the whole index: nothing of the note may stay.
   static Future<void> deleteNoteFts(DatabaseExecutor txn, String noteId) async {
+    await _forgetSearchRows(txn, noteId);
     if (!await _hasFtsTable(txn)) return;
     try {
       await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
@@ -94,19 +176,44 @@ class NoteTextRepository {
     }
   }
 
-  /// Removes every FTS5 entry for [noteId] and rebuilds `note_fts` so plaintext tokens in FTS5 shadow segments are overwritten.
-  static Future<void> purgeNoteFts(DatabaseExecutor txn, String noteId) async {
+  /// Removes every FTS5 entry for [noteId] and rebuilds `note_fts` so that no plain token of it stays in the shadow tables. A rebuild
+  /// reads every note again (seconds in a big library), so it is left out only when the database shows that nothing of this note can be
+  /// there: it has no rows now, and it was locked before this change ([wasLocked]; by default [lockedBefore]). A locked note is never
+  /// indexed (see [reindexNoteFts]) and was rebuilt away here when it was locked. Whenever that cannot be told, it is rebuilt.
+  ///
+  /// Do not replace the rebuild with FTS5's `secure-delete` option (or a plain delete): the first word of each index page is also kept,
+  /// as a separator, in `note_fts_idx`, and neither takes it from there. Measured with SQLite 3.46: after `secure-delete` with
+  /// `PRAGMA secure_delete = ON` and a checkpoint, up to 17 of 1,500 words that only the deleted note had could still be read in the
+  /// database file; after `rebuild`, none (test/security/locked_note_scrub_test.dart).
+  static Future<void> purgeNoteFts(DatabaseExecutor txn, String noteId, {bool? wasLocked}) async {
+    await _forgetSearchRows(txn, noteId);
     if (!await _hasFtsTable(txn)) return;
     try {
-      await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
+      final removed = await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
+      if (removed == 0 && (wasLocked ?? await lockedBefore(txn, noteId))) return;
       await txn.execute("INSERT INTO note_fts(note_fts) VALUES('rebuild')");
+    } on DatabaseException catch (e) {
+      // (any other failure must undo the whole change: rows that are gone without the rebuild would pass for a scrubbed note)
+      if (!'$e'.contains('no such module')) rethrow; // FTS5 unavailable in this environment.
+    }
+  }
+
+  /// Whether note [noteId] is locked already: marked so in `notes` and with its lock kept in `note_locks`. False when either cannot be
+  /// told (no such row, a database of an older schema).
+  static Future<bool> lockedBefore(DatabaseExecutor txn, String noteId) async {
+    try {
+      final rows = await txn.rawQuery(
+          'SELECT 1 FROM notes n JOIN note_locks l ON l.note_id = n.id WHERE n.id = ? AND n.lock_mode != 0', [noteId]);
+      return rows.isNotEmpty;
     } on DatabaseException {
-      // FTS5 unavailable in this environment.
+      return false;
     }
   }
 
   /// Rebuilds FTS5 rows for [noteId] inside [txn]; removes them if the note is missing, trashed, or locked.
-  static Future<void> reindexNoteFts(DatabaseExecutor txn, String noteId) => _reindexNoteFts(txn, noteId, null);
+  /// With [scan] the old rows are found by reading the whole index, not through `note_search_rows`: for a write that replaces the note
+  /// (a restore from a backup), after which nothing of what was there before may stay.
+  static Future<void> reindexNoteFts(DatabaseExecutor txn, String noteId, {bool scan = false}) => _reindexNoteFts(txn, noteId, null, scan: scan);
 
   /// Rebuilds only the specified [places] of [noteId] in `note_fts` inside [txn], leaving other places (such as large `pdf_text`) untouched.
   /// If the note is missing, trashed, or locked, all of its FTS5 rows are removed.
@@ -115,7 +222,7 @@ class NoteTextRepository {
     return _reindexNoteFts(txn, noteId, places);
   }
 
-  static Future<void> _reindexNoteFts(DatabaseExecutor txn, String noteId, Set<SearchPlace>? places) async {
+  static Future<void> _reindexNoteFts(DatabaseExecutor txn, String noteId, Set<SearchPlace>? places, {bool scan = false, bool fresh = false}) async {
     if (!await _hasFtsTable(txn)) return;
     try {
       final wantHandwriting = places == null || places.contains(SearchPlace.handwriting);
@@ -141,20 +248,17 @@ class NoteTextRepository {
         );
       }
       if (notes.isEmpty) {
-        await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
+        // (trashed, locked or gone: all of it goes)
+        await deleteNoteFts(txn, noteId);
         return;
       }
       final n = notes.single;
+      final wanted = places == null ? _indexed : [for (final p in _indexed) if (places.contains(p)) p];
       final batch = txn.batch();
-      if (places == null) {
-        batch.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
-      } else {
-        for (final place in places) {
-          batch.delete('note_fts', where: 'note_id = ? AND place = ?', whereArgs: [noteId, place.name]);
-        }
-      }
+      final added = <SearchPlace>[];
       void add(SearchPlace place, int page, String text) {
         if (text.isEmpty) return;
+        added.add(place);
         batch.insert('note_fts', {
           'note_id': noteId,
           'place': place.name,
@@ -193,7 +297,19 @@ class NoteTextRepository {
           }
         }
       }
-      await batch.commit(noResult: true);
+      if (scan) {
+        await deleteNoteFts(txn, noteId);
+      } else if (!fresh) {
+        await _dropPlaces(txn, noteId, wanted);
+      }
+      final ids = await batch.commit();
+      final entries = txn.batch();
+      for (final place in wanted) {
+        entries.insert(
+            'note_search_rows', {'note_id': noteId, 'place': place.name, 'ids': [for (var i = 0; i < added.length; i++) if (added[i] == place) ids[i]].join(',')},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await entries.commit(noResult: true);
     } on DatabaseException {
       // FTS5 unavailable in this environment.
     }
@@ -205,38 +321,80 @@ class NoteTextRepository {
   /// Rebuilds FTS5 rows for [noteId] inside [txn].
   Future<void> reindexNoteFtsIn(DatabaseExecutor txn, String noteId) => reindexNoteFts(txn, noteId);
 
-  /// One-time lazy backfill of `note_fts` for existing live, unlocked notes.
+  /// One-time lazy backfill of `note_fts` for existing live, unlocked notes; done when this returns.
   Future<void> ensureFtsPopulated() async {
-    if (_ftsPopulated) return;
-    _hasFts ??= await _hasFtsTable(_db);
-    if (!_hasFts!) return;
+    if (_startFill() case final started?) await started;
+    if (_fill.running case final running?) await running;
+  }
+
+  /// Starts the backfill if it is needed and not running. What it gives completes once it is known what is left; null when that is known
+  /// already, so that a search then goes on in the same step.
+  Future<void>? _startFill() {
+    final fill = _fill;
+    if (fill.done) return null;
+    if (fill.running == null) {
+      // (sync: who waits goes on at once, before the first notes are written)
+      final started = fill.started = Completer<void>.sync();
+      fill.running = _runFill(fill, started).whenComplete(() => fill.running = null);
+    }
+    final started = fill.started!;
+    return started.isCompleted ? null : started.future;
+  }
+
+  /// The backfill, a few notes to a transaction, so that saves come in between. What a transaction wrote stays: after an interruption the
+  /// next run goes on with the rest.
+  Future<void> _runFill(_Fill fill, Completer<void> started) async {
     try {
+      _hasFts ??= await _hasFtsTable(_db);
+      if (!_hasFts!) return;
       final flag = await _db.query('settings', columns: ['value'], where: 'key = ?', whereArgs: ['fts_indexed']);
       if (flag.isNotEmpty && flag.single['value'] == '1') {
-        _ftsPopulated = true;
+        fill.done = true;
         return;
       }
-      await _db.transaction((txn) async {
-        final again = await txn.query('settings', columns: ['value'], where: 'key = ?', whereArgs: ['fts_indexed']);
-        if (again.isNotEmpty && again.single['value'] == '1') {
-          _ftsPopulated = true;
-          return;
-        }
-        final live = await txn.query('notes', columns: ['id'], where: 'deleted_at IS NULL AND lock_mode = 0');
-        if (live.isEmpty) return;
-        final indexed = {
-          for (final r in await txn.rawQuery('SELECT DISTINCT note_id FROM note_fts'))
-            r['note_id'] as String,
-        };
-        for (final r in live) {
-          final id = r['id'] as String;
-          if (!indexed.contains(id)) await reindexNoteFts(txn, id);
-        }
-        await txn.insert('settings', {'key': 'fts_indexed', 'value': '1'}, conflictAlgorithm: ConflictAlgorithm.replace);
-        _ftsPopulated = true;
-      });
+      final live = [for (final r in await _db.query('notes', columns: ['id'], where: 'deleted_at IS NULL AND lock_mode = 0')) r['id'] as String];
+      if (live.isEmpty) return;
+      final withRows = {for (final r in await _db.rawQuery('SELECT DISTINCT note_id FROM note_fts')) r['note_id'] as String};
+      final entries = {for (final r in await _db.rawQuery('SELECT note_id, COUNT(*) AS n FROM note_search_rows GROUP BY note_id')) r['note_id'] as String: r['n'] as int};
+      // (left to do: a note with no rows, and one of which a save between two batches has indexed only the places it changed, which an
+      // interrupted run would otherwise take for done. Rows without any entry are of a note indexed whole, before schema 95. Entries
+      // without rows are of a note without words, or of rows that were lost: it is cheap to look again.)
+      final todo = [
+        for (final id in live)
+          if (!withRows.contains(id) || (entries[id] != null && entries[id]! < _indexed.length)) id,
+      ];
+      var next = 0;
+      void tell() {
+        fill.at = (done: live.length - todo.length + next, all: live.length);
+        fill.changes.add(null);
+      }
+
+      if (todo.isNotEmpty) tell();
+      started.complete();
+      while (next < todo.length) {
+        // (what waits for the database gets its turn)
+        if (next > 0) await (betweenBatches?.call() ?? Future<void>.delayed(Duration.zero));
+        await _db.transaction((txn) async {
+          final watch = Stopwatch()..start();
+          do {
+            final id = todo[next++];
+            // (nothing to look for when it had no rows and nothing has indexed it since: the search by note_id reads the whole index)
+            final fresh = !withRows.contains(id) && (await txn.query('note_search_rows', columns: ['place'], where: 'note_id = ?', whereArgs: [id], limit: 1)).isEmpty;
+            await _reindexNoteFts(txn, id, null, fresh: fresh);
+          } while (next < todo.length && watch.elapsed < batchLength);
+        });
+        tell();
+      }
+      await _db.insert('settings', {'key': 'fts_indexed', 'value': '1'}, conflictAlgorithm: ConflictAlgorithm.replace);
+      fill.done = true;
     } on DatabaseException {
-      // FTS5 or settings unavailable in this partial database.
+      // FTS5 or settings unavailable in this partial database, or the database was closed meanwhile.
+    } finally {
+      if (fill.at != null) {
+        fill.at = null;
+        fill.changes.add(null);
+      }
+      if (!started.isCompleted) started.complete();
     }
   }
 
@@ -257,7 +415,8 @@ class NoteTextRepository {
   static String _escapeLike(String s) => s.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_');
 
   /// Queries `note_fts` with sanitized prefix-quoted tokens; returns `null` when FTS5 cannot be used or [query] has no tokens.
-  /// Optional filter arguments push note/place/tag predicates into SQLite before `LIMIT` is applied.
+  /// Optional filter arguments push note/place/tag predicates into SQLite before `LIMIT` is applied. With [wait] false it does not wait
+  /// for the backfill: it answers from what is in the index so far, and [indexing] says whether that is all.
   Future<List<SearchSource>?> searchFts(
     String query, {
     int limit = 500,
@@ -267,6 +426,7 @@ class NoteTextRepository {
     int? sinceMs,
     Set<SearchPlace>? places,
     Set<String>? tags,
+    bool wait = true,
   }) async {
     _hasFts ??= await _hasFtsTable(_db);
     if (!_hasFts!) return null;
@@ -279,7 +439,11 @@ class NoteTextRepository {
     final filterPlaces = places != null && places.length < SearchPlace.values.length ? places : null;
     final paramCount = 2 + (folderIds?.length ?? 0) + (filterPlaces?.length ?? 0) + (tags?.length ?? 0) * 2 + (sinceMs == null ? 0 : 1);
     if (paramCount > 900) return null;
-    await ensureFtsPopulated();
+    if (wait) {
+      if (!_fill.done) await ensureFtsPopulated();
+    } else if (_startFill() case final started?) {
+      await started;
+    }
     final ftsQuery = tokens.join(' ');
     final whereParts = <String>[
       'note_fts MATCH ?',
@@ -513,7 +677,7 @@ class NoteTextRepository {
   /// A reading the person corrected ([InkText.corrected]) is an edit of the note: its version moves on, so that the sync takes the
   /// correction to the other devices (a machine reading is not: every device can make its own).
   Future<void> saveInkText(String noteId, Iterable<InkText> read, Set<String> alive) async {
-    final fixed = await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final changed = await _writeInkText(txn, noteId, read, alive, stamp: true);
       if (changed) {
         final rows = await txn.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [noteId]);
@@ -522,11 +686,12 @@ class NoteTextRepository {
           await txn.update('notes', {'updated_at': now > was ? now : was + 1}, where: 'id = ?', whereArgs: [noteId]);
         }
       }
-      return changed;
+      changes.after(() {
+        indexVersion++;
+        _noteTextVersions[noteId] = textVersionOf(noteId) + 1;
+      });
+      if (changed) changes.add(RepoKind.note, [noteId]);
     });
-    indexVersion++;
-    _noteTextVersions[noteId] = textVersionOf(noteId) + 1;
-    if (fixed) RepoChanges.shared.announce(RepoKind.note, [noteId]);
   }
 
   /// Like [saveInkText] inside the transaction [txn] of the caller (the search index is told by the caller once it has committed). The

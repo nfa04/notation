@@ -17,6 +17,7 @@ import 'package:notes/export/library_backup.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/old_tables.dart';
 import 'support/quick_seal.dart';
 import 'support/temp_dir.dart';
 
@@ -74,6 +75,7 @@ void main() {
             await db.execute('CREATE TABLE notes (id TEXT PRIMARY KEY)'); // (a database always has it: the steps to versions 71 and 72 add columns to these)
             await db.execute('CREATE TABLE text_boxes (id TEXT PRIMARY KEY)');
             await db.execute('CREATE TABLE strokes (id INTEGER PRIMARY KEY)'); // (the step to version 78 adds a column to it)
+            await createOldTextTables(db);
             await db.execute('CREATE TABLE note_locks (note_id TEXT PRIMARY KEY, mode INTEGER NOT NULL, salt BLOB NOT NULL, iterations INTEGER NOT NULL, verifier BLOB, nonce BLOB, data BLOB, open INTEGER NOT NULL DEFAULT 0, wrapped_key BLOB)');
             await db.execute('CREATE TABLE templates (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL, data BLOB NOT NULL)');
             await db.execute('INSERT INTO templates (id, name, created_at, data) VALUES (?, ?, 1, ?)', ['t', 'T', _bytes(10)]);

@@ -103,11 +103,12 @@ class CardSync {
     return out;
   }
 
-  /// A digest of every deck: what two devices compare.
-  Future<Map<String, String>> digests() async {
+  /// A digest of every deck: what two devices compare. The decks of [skip] are left out.
+  Future<Map<String, String>> digests({Set<String> skip = const {}}) async {
     final logs = await _logs();
     final bySource = <String, List<Map<String, Object?>>>{};
     for (final r in await _db.query('review_cards', orderBy: 'source, id')) {
+      if (skip.contains(r['source'])) continue;
       (bySource[r['source'] as String] ??= []).add(_cardJson(r, logs[r['id']] ?? const []));
     }
     return {for (final e in bySource.entries) e.key: sha1.convert(utf8.encode(jsonEncode(e.value))).toString().substring(0, 20)};

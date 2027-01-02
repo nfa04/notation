@@ -190,7 +190,8 @@ list(
   "src/session_manager.cc"
   "src/value_conversion.cc"
   "src/tensor_manager.cc"
-  "src/windows_utils.cc")
+  "src/windows_utils.cc"
+  "src/ort_runtime.cc")
 
 # Define the plugin library target. Its name must not be changed (see comment on PLUGIN_NAME above).
 add_library(${PLUGIN_NAME} SHARED "flutter_onnxruntime_plugin.cpp" "flutter_onnxruntime_plugin.h" ${PLUGIN_SOURCES})
@@ -209,6 +210,9 @@ set_target_properties(${PLUGIN_NAME} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 # Enable C++17 features
 target_compile_features(${PLUGIN_NAME} PRIVATE cxx_std_17)
+
+# The API table of ONNX Runtime is initialized by src/ort_runtime.cc (bundled DLL or selected runtime pack).
+target_compile_definitions(${PLUGIN_NAME} PRIVATE ORT_API_MANUAL_INIT)
 
 # Source include directories and library dependencies. Add any plugin-specific dependencies here.
 target_include_directories(

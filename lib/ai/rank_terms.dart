@@ -27,21 +27,28 @@ const _accents = {
 };
 final _accented = RegExp('[${_accents.keys.join()}]');
 
-/// The words of [text] worth matching, in order, each without its ending.
-List<String> rankTerms(String text) {
-  final out = <String>[];
+/// [text] in small letters and without accents, as words are compared.
+String foldedText(String text) {
+  final low = text.toLowerCase();
+  return _accented.hasMatch(low) ? low.replaceAllMapped(_accented, (a) => _accents[a[0]]!) : low;
+}
+
+/// The words of [text] worth matching, in order: each folded, as it is written and without its ending.
+Iterable<({String word, String stem})> _wordsOf(String text) sync* {
   for (final m in _token.allMatches(text)) {
     final raw = m[0]!;
-    var w = raw.toLowerCase();
-    if (_accented.hasMatch(w)) w = w.replaceAllMapped(_accented, (a) => _accents[a[0]]!);
-    final number = RegExp(r'^\d').hasMatch(w);
+    final w = foldedText(raw);
+    final first = w.codeUnitAt(0);
+    final number = first >= 0x30 && first <= 0x39;
     // (IT, OS, US: written in capitals it is a name, whatever the word means otherwise)
     final name = raw.length >= 2 && raw.length <= 4 && raw == raw.toUpperCase() && raw != raw.toLowerCase();
     if (!number && !name && (w.length < 2 || _stop.contains(w))) continue;
-    out.add(number || name ? w : _stem(w));
+    yield (word: w, stem: number || name ? w : _stem(w));
   }
-  return out;
 }
+
+/// The words of [text] worth matching, in order, each without its ending.
+List<String> rankTerms(String text) => [for (final w in _wordsOf(text)) w.stem];
 
 const _endings = ['ing', 'ern', 'ed', 'en', 'er', 'es', 'e', 's'];
 
@@ -66,3 +73,9 @@ final _aboutNotes = {for (final w in 'note notes notiz notizen nota notas appunt
 
 /// The words of a question to look for: "my notes" says where, not what.
 Set<String> questionTerms(String question) => rankTerms(question).toSet()..removeAll(_aboutNotes);
+
+/// The same words, each once, also as they are written (folded): for a search that looks for them inside a text.
+List<({String word, String stem})> questionWords(String question) {
+  final seen = <String>{};
+  return [for (final w in _wordsOf(question)) if (!_aboutNotes.contains(w.stem) && seen.add(w.stem)) w];
+}

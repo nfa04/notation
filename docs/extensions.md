@@ -220,7 +220,7 @@ task, puts text on the clipboard or returns a message instead.
 
 | call | returns / does | permission |
 |---|---|---|
-| `await notation.notes.search(query, { limit })` | `[{ id, title, snippet }]`: the notes that have **all** the words of `query` (in the title, the text, the text boxes, the PDF or the handwriting that was read), the best first; `limit` 1-20 (10) | `notes.readAll` |
+| `await notation.notes.search(query, { limit })` | `[{ id, title, snippet }]`: notes with words of `query` (in the title, the text, the text boxes, the PDF or the handwriting that was read), the best first; `limit` 1-20 (10). Small words ("the", "of") do not count and accents do not matter; notes with **all** the other words come first, then those with some of them, where a word that few notes have counts more. A query of small words only finds notes with all of them. The assistant of all notes searches by meaning when its sentence model is there; without one, words of another language are not matched | `notes.readAll` |
 | `await notation.notes.read(id, { page })` | `{ id, title, text }` of that note (with optional 1-based `page`; cut after about 20 000 characters); a locked note cannot be read | `notes.readAll` |
 | `await notation.notes.create(title, text, { folder })` | makes a note with that title and that text (Markdown, written into its document); `folder` is the name of a folder; returns `{ id }` | `notes.manage` |
 | `await notation.note.addTags(tags)` | gives the note the tags (a list of names); the tags it has stay | `notes.manage` |

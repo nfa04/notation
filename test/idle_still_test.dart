@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:notes/ai/flashcards.dart';
-import 'package:notes/app_services.dart';
+import 'package:notes/app/app_services.dart';
 import 'package:notes/block_editor/block_editor.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';

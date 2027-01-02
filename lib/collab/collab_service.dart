@@ -17,6 +17,7 @@ import '../pdf/pdf_pages.dart';
 import '../data/note_pdfs.dart';
 import '../data/brush_library.dart';
 import '../data/note_repository.dart';
+import '../data/text_sources.dart';
 import 'cloud_share.dart';
 import '../nativeshare/native_share_service.dart';
 import '../sync/caldav_service.dart' show SecretStore, KeystoreSecretStore;
@@ -211,6 +212,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
     Future<Directory> Function()? supportDirectory,
     String builtInServer = builtInSignalingServer,
     this.ice,
+    this.history,
   })  : authorship = authorship ?? Authorship(),
         _builtIn = builtInServer,
         _hostTransport = hostTransport ??
@@ -414,6 +416,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
   /// if there is one, else into the editor that has it open, else into the saved note.
   Future<void> applyOffline(String noteId, String who, List<CollabOp> ops) async {
     await _keepVersion(noteId, VersionReason.merge, who: who);
+    await markTextSource(_notes, noteId, TextSource.shared);
     final session = _sessions[noteId];
     final editor = _editors[noteId];
     if (session != null && session.state != SessionState.ended) {
@@ -674,7 +677,11 @@ class CollabService extends ChangeNotifier implements LiveSource {
     };
     final session = CollabSession.host(invite, hostTransport, binding, name: name, userId: userId)
       ..trust = ((request) => trustAll || _trusted(noteId, request))
-      ..onJoined = ((who) => _notice(ShareNotice(ShareNoticeKind.joined, noteId, _titles[noteId] ?? title, who: who.name)));
+      ..onJoined = ((who) {
+        // (with [trustAll] it is the person's own device)
+        if (!trustAll) unawaited(markTextSource(_notes, noteId, TextSource.shared));
+        _notice(ShareNotice(ShareNoticeKind.joined, noteId, _titles[noteId] ?? title, who: who.name));
+      });
     _track(noteId, session, invite, title);
     return session;
   }
@@ -779,7 +786,9 @@ class CollabService extends ChangeNotifier implements LiveSource {
   /// them in without the host being asked.
   ///
   /// With [transport] the host is reached that way instead of through the signalling server.
-  JoinAttempt join(SessionInvite invite, {String? intoNoteId, List<CollabOp> offline = const [], Uint8List? proofKey, JoinTransport? transport, bool blind = false}) {
+  ///
+  /// [own]: the host is a device of the same person (see [joinOwn]); else the note is marked as one others write in.
+  JoinAttempt join(SessionInvite invite, {String? intoNoteId, List<CollabOp> offline = const [], Uint8List? proofKey, JoinTransport? transport, bool blind = false, bool own = false}) {
     final attempt = JoinAttempt(invite);
     final sessionMade = Completer<CollabSession>(); // (the host may answer before the session object is handed back)
     () async {
@@ -796,6 +805,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
             if (attempt.cancelled) return;
             // into a note that was there: the session has merged the host's note into it; it is kept
             final id = into != null ? await _keepJoinedNote(into) : await _noteFromWelcome(w, attemptSession: attempt.session ?? await sessionMade.future);
+            if (!own) await markTextSource(_notes, id, TextSource.shared);
             _track(id, attempt.session ?? await sessionMade.future, invite, w.note.title);
             attempt.noteId = id;
           } catch (e) {
@@ -979,7 +989,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
     final editor = _editors[noteId];
     if (editor == null || hasSession(noteId) || await _notes.locks.lockModeOf(noteId) != 0) return false;
     await editor.save?.call();
-    final attempt = join(invite, intoNoteId: noteId, transport: transport ?? _joinTransport(invite));
+    final attempt = join(invite, intoNoteId: noteId, transport: transport ?? _joinTransport(invite), own: true);
     await attempt.finished;
     if (attempt.noteId == null) return false;
     final session = _sessions[noteId]!;

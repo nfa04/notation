@@ -1,5 +1,8 @@
 import 'note_file_actions.dart' show askAboutHistory;
 import '../util/user_message.dart';
+import '../app/app_services.dart';
+import '../util/availability.dart';
+import '../widgets/when_loaded.dart';
 import '../widgets/settings_link.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -485,6 +488,16 @@ class _CopyShareState extends State<_CopyShare> {
 
   @override
   Widget build(BuildContext context) {
+    final share = widget.service.cloudShare!;
+    return AvailabilityBuilder(
+      part: AppScope.maybeOf(context)?.loads?.keystore, // (the accounts of the services are in the keystore)
+      ready: () => share.available.isNotEmpty,
+      because: () => share.storages.firstOrNull?.unavailableReason ?? tr('There is no service to share through.'),
+      builder: _section,
+    );
+  }
+
+  Widget _section(BuildContext context, Availability availability) {
     final scheme = Theme.of(context).colorScheme;
     final share = widget.service.cloudShare!;
     final usable = share.available;
@@ -512,9 +525,10 @@ class _CopyShareState extends State<_CopyShare> {
               ),
           ]),
         ),
-      if (storage == null)
-        Text.verbatim(share.storages.firstOrNull?.unavailableReason ?? tr('There is no service to share through.'),
-            key: const ValueKey('copy-unavailable'), style: TextStyle(color: scheme.onSurfaceVariant))
+      if (availability case Unavailable(:final because))
+        Text.verbatim(because, key: const ValueKey('copy-unavailable'), style: TextStyle(color: scheme.onSurfaceVariant))
+      else if (availability is Loading)
+        const LoadingLine()
       else if (_link == null)
         Align(
           alignment: AlignmentDirectional.centerStart,

@@ -8,8 +8,8 @@ import '../capture/capture_link.dart';
 import '../sync/calendar_access.dart';
 import 'capture_dialogs.dart';
 import 'weekly_review_dialog.dart';
-import '../app_services.dart';
-import '../navigation_requests.dart';
+import '../app/app_services.dart';
+import '../navigation/navigation_requests.dart';
 import '../home_widgets/widget_data.dart';
 import '../ai/student_context.dart';
 import 'tutor_wiring.dart';
@@ -21,6 +21,7 @@ import '../extensions/extension_doors.dart' show CommandPlace;
 import 'extension_commands.dart';
 import 'extension_dialogs.dart';
 import '../widgets/crash_banner.dart';
+import '../widgets/database_banner.dart';
 import '../widgets/settings_link.dart';
 import '../util/error_log.dart';
 import '../mcp/mcp_service.dart' show McpActivity;
@@ -36,7 +37,7 @@ import 'package:flutter/gestures.dart' show GestureBinding, PointerEvent;
 import 'package:flutter/material.dart' hide Text;
 import 'dart:ui' show AppExitResponse;
 import 'package:flutter/services.dart' show MethodChannel, HardwareKeyboard, KeyEvent;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import '../l10n/text.dart';
 import '../web/temporary_session.dart';
 import '../web/web_tab_guard.dart';
@@ -50,6 +51,8 @@ import 'sync_settings.dart';
 import 'account_panel.dart';
 
 import '../collab/cloud_share.dart';
+import '../util/startup_loads.dart';
+import '../widgets/when_loaded.dart';
 import '../nativeshare/native_share_provider.dart' show ShareNaming;
 import '../collab/collab_service.dart';
 import '../collab/invite.dart';
@@ -82,6 +85,7 @@ import '../extensions/extension_manifest.dart' show ExtensionPermission;
 import '../automations/note_sorter.dart';
 import '../templates/templates.dart';
 import 'lock_dialogs.dart';
+import '../lock/screen_privacy.dart';
 import '../lock/note_lock_service.dart' show LockMode;
 import '../search/search_query.dart';
 import '../search/search_filter.dart';
@@ -111,6 +115,7 @@ import '../data/note_sort.dart' show NoteSort;
 import '../data/file_gc.dart';
 import '../data/live_query.dart';
 import '../data/repo_changes.dart';
+import '../data/text_sources.dart';
 import '../painters/canvas_painters.dart' show InkLayerPainter;
 import '../painters/soft_strokes.dart' show softRaster;
 import 'bulk_note_actions.dart' show selectionBarsShowing;
@@ -302,6 +307,11 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       if (raw == null || !mounted) return;
       final data = jsonDecode(raw) as Map<String, dynamic>;
       final saved = [for (final k in data['tabs'] as List) k as String];
+      // (a note opens with the readers and extensions it uses there, not as if they were missing)
+      if (_app.loads case final loads? when !loads.editor.isDone && saved.any(_isNote)) {
+        await loads.editor.done;
+        if (!mounted) return;
+      }
       final live = <String>[], openable = <String>{};
       // (a graph deleted since, here or on another device, is not brought back)
       Set<int>? graphIds;
@@ -507,19 +517,19 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     if (page != null) _forgetKept(id);
     await _go(index: 3, note: id);
     // (the editor lights the words up, or outlines the handwriting: also one that was open already)
-    if (quote != null && mounted) _app.navigation.showCitation(id, page, quote);
+    if (quote != null && mounted) _app.navigation.go(AtCitation(id, page, quote));
   }
 
   /// [_openAtPage] for a source an answer of another note cites.
   Future<void> _openCited(String id, int? page, {String? quote, bool correct = false}) async {
     await _openAtPage(id, page, quote: correct ? null : quote);
-    if (correct && quote != null && mounted) _app.navigation.showCitation(id, page, quote, correct: true);
+    if (correct && quote != null && mounted) _app.navigation.go(AtCitation(id, page, quote, correct: true));
   }
 
   /// Opens note [id] and plays one of its recordings from [ms] (what was said is cited, or found by the search).
   Future<void> _openMoment(String id, String audioId, int ms) async {
     await _openAtPage(id, null);
-    if (mounted) _app.navigation.showMoment(id, audioId, ms);
+    if (mounted) _app.navigation.go(AtMoment(id, audioId, ms));
   }
 
   /// A conversation about the library: all notes, or what [start] says to begin with (a course), kept under [key].
@@ -557,6 +567,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       )
       ..jobs = _app.jobs
       ..web = (() => _app.webSearch.current)
+      ..textSources = TextSources.over(_app.repository)
       ..restoreChat();
     tellTutor(chat, _student);
     return chat;
@@ -713,7 +724,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       case OpenNoteRequest(:final noteId, :final fragment):
         _go(index: 3, note: noteId).then((_) {
           // (a note that is open already is focused and its editor scrolls; one that opens now takes it when it has its text)
-          if (fragment != null && mounted) _app.navigation.showFragment(noteId, fragment);
+          if (fragment != null && mounted) _app.navigation.go(AtFragment(noteId, fragment));
         });
       case ReminderTappedRequest(:final kind, :final refId):
         _reminderTapped(kind, refId);
@@ -856,6 +867,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
     final flushed = <String, Future<void>>{};
     for (final id in leaving) {
+      // (a lock that is just being set is set first, so that the note is put away below)
+      if (_app.locks?.underWay(id) case final work?) await work;
       final handle = _editorOf(id);
       final save = handle?.saveNow();
       if (save != null) {
@@ -865,7 +878,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       if (handle case final CardOfferOnLeave offering) _sayCardOffer(id, offering.cardOfferOnLeave()); // (not waited for)
       if (automations != null && await _app.repository.locks.lockModeOf(id) == 0) {
         final info = await _app.repository.noteInfo(id);
-        await automations.bus.emit(AppEvent(AutomationEvent.noteClosed.name, noteId: id, title: handle?.noteTitle ?? info?.title ?? '', folderId: info?.folderId, editor: handle));
+        await automations.noteClosing(AppEvent(AutomationEvent.noteClosed.name, noteId: id, title: handle?.noteTitle ?? info?.title ?? '', folderId: info?.folderId, editor: handle));
       }
     }
     if (!mounted) return;
@@ -1125,6 +1138,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     if (automations == null || handle == null || !_f(Feature.calendar)) return; // (the dates go to the calendar)
     if (await _app.repository.locks.lockModeOf(id) != 0) return;
     final info = await _app.repository.noteInfo(id);
+    await _app.loads?.automations.done; // (what was acted on before is read first, so that it is not written over)
     final report = await automations.scanForDates(handle, noteId: id, folderId: info?.folderId);
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -1212,7 +1226,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   void _onLink(Uri uri) {
     // the way back from signing in to a storage service
     if (uri.scheme == 'notation' && uri.host == 'oauth') {
-      _app.collab?.cloudShare?.handleRedirect(uri).then((took) {
+      // (the app may have been started by this link: the sign-in that was begun is in the keystore, which is read after the first frame)
+      (_app.loads?.keystore.done ?? Future<void>.value()).then((_) async => await _app.collab?.cloudShare?.handleRedirect(uri) ?? false).then((took) {
         if (took && mounted) _go(index: 5);
       });
       return;
@@ -1329,6 +1344,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       messenger.showSnackBar(SnackBar(content: Text('Downloading the note...'), duration: const Duration(seconds: 30)));
       try {
         final result = await share.openCopy(invite);
+        await markTextSource(_app.repository, result.noteId, TextSource.shared);
         await _app.collab!.rememberCopy(result.noteId, invite);
         messenger.hideCurrentSnackBar();
         if (mounted) await _go(index: 3, note: result.noteId);
@@ -1447,6 +1463,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _inFront = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
     _graphReading.inFront = _inFront;
+    // (a phone may stop an app that is out of sight at any time: the next start is told that it was not in front then)
+    if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) ErrorLog.instance.setAway(!_inFront);
     if (kIsWeb) TabVisibility.hidden = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
     // an open locked note's encrypted copy is written now: the app may be stopped while out of sight
     if (state == AppLifecycleState.resumed) {
@@ -1489,8 +1507,17 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   bool _inFront = true;
   Set<String> _reportedOpen = const {};
 
+  /// Whether an open locked note is on the screen now (see [ScreenPrivacy]). The app being out of sight changes nothing of it: that is
+  /// when the system takes its picture.
+  void _guardScreen() {
+    if (!mounted) return;
+    final open = _app.locks?.repository.locks.unlocked ?? const <String>{};
+    unawaited(ScreenPrivacy.set(_visible.any(open.contains)));
+  }
+
   /// Tells the sync service which notes are on the screen (two devices of one person with the same note open work on it live).
   void _reportOpenNotes() {
+    _guardScreen();
     final sync = _app.sync;
     if (!mounted || (sync == null && _app.collab?.nativeShares == null)) return;
     final ids = <String>{if (_inFront) for (final k in _visible) if (_isNote(k)) k};
@@ -1512,6 +1539,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _repoChangesSub?.cancel();
     if (FileGc.activePaths == _fileGcActivePaths) FileGc.activePaths = null;
     _tabGuard.removeListener(_tabGuardChanged);
+    _app.locks?.removeListener(_guardScreen);
     _tabGuard.dispose();
     for (final s in _paneFocusScopes.values) {
       s.dispose();
@@ -1556,6 +1584,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     super.initState();
     final desk = _desk;
     if (desk != null) _jobNotices = JobNotices(desk: desk, context: () => context);
+    _app.locks?.addListener(_guardScreen); // (a note can be locked while it is on screen)
     final _ = _mastery; // (made now: it reads the cards and the log in the background, so that the first screen that asks has them)
     // what services ask of the window (the editor that has a note open, the notes an editor holds, a place to draw and to ask) and what
     // they want shown (a tap on a reminder): see NavigationRequests
@@ -1646,6 +1675,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     if (id != null && await _app.repository.locks.lockModeOf(id) != 0) return;
     final handle = id == null ? null : _editorOf(id);
     final info = id == null ? null : await _app.repository.noteInfo(id);
+    await _app.loads?.automations.done; // (pressed right after the start: the rules are counted once they are read)
+    if (!mounted) return;
     final rules = automations.all.where((a) => a.enabled && a.event == AutomationEvent.triggerPressed && (a.params['trigger'] ?? '1') == '$n').length;
     await automations.bus.emit(AppEvent(AutomationEvent.triggerPressed.name,
         noteId: id,
@@ -1862,7 +1893,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           child: Stack(children: [
             Positioned.fill(child: _shell(context)),
             // (after a run that ended unexpectedly: a quiet note at the bottom, see CrashBanner)
-            Positioned(left: 0, right: 0, bottom: 0, child: CrashBanner(log: ErrorLog.instance)),
+            // (the same for a database the weekly check found damaged, see DatabaseBanner)
+            Positioned(left: 0, right: 0, bottom: 0, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [const DatabaseBanner(), CrashBanner(log: ErrorLog.instance)])),
           ]),
         ),
       ]);
@@ -2059,6 +2091,12 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     );
   }
 
+  /// A page that shows services which are loaded after the first frame, once they are.
+  Widget _whenLoaded(List<Loaded> Function(StartupLoads loads) parts, WidgetBuilder page) {
+    final loads = _app.loads;
+    return loads == null ? Builder(builder: page) : WhenLoaded(parts: parts(loads), builder: page);
+  }
+
   Widget _pageView(int place) {
     switch (place) {
       case 1:
@@ -2176,13 +2214,13 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       case 4:
         final automations = _app.automations;
         if (automations == null) return const Center(child: Text('Automations are not available here.'));
-        return AutomationsView(service: automations, repository: _app.repository, extensions: _app.extensions, ai: _aiOn ? _app.ai : null, templates: _templates);
+        return _whenLoaded((l) => [l.automations], (_) => AutomationsView(service: automations, repository: _app.repository, extensions: _app.extensions, ai: _aiOn ? _app.ai : null, templates: _templates));
       case 11:
         final extensions = _app.extensions;
         if (extensions == null) return const SizedBox.shrink();
-        return ExtensionsPage(service: extensions, ai: _aiOn ? _app.ai : null, automations: _app.automations);
+        return _whenLoaded((l) => [l.local, l.automations], (_) => ExtensionsPage(service: extensions, ai: _aiOn ? _app.ai : null, automations: _app.automations));
       case 5:
-        return SettingsScreen.fromServices(_app, onOpenNote: (id) => _go(index: 3, note: id), firstWin: _firstWin);
+        return _whenLoaded((l) => [l.local, l.keystore], (_) => SettingsScreen.fromServices(_app, onOpenNote: (id) => _go(index: 3, note: id), firstWin: _firstWin));
       case 0:
       default:
         return DashboardView(

@@ -149,6 +149,7 @@ void main() {
       final path = '${dir.path}/n.db';
       final old = await databaseFactory.openDatabase(path, options: OpenDatabaseOptions(version: 61, onCreate: (d, _) async {
         await createCommonOldTables(d);
+        await createOldTextTables(d);
         await d.execute('''
           CREATE TABLE review_cards (id TEXT PRIMARY KEY, source TEXT NOT NULL, front TEXT NOT NULL, back TEXT NOT NULL, page INTEGER,
             due INTEGER NOT NULL, interval REAL NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, reps INTEGER NOT NULL DEFAULT 0,

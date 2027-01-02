@@ -1,11 +1,13 @@
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
 
 import '../core/content_text.dart';
 import '../data/settings_repository.dart';
 import 'french.dart';
 import 'german.dart';
+import 'icu_format.dart';
 import 'italian.dart';
 import 'spanish.dart';
 
@@ -27,6 +29,14 @@ const languageEntries = [
 
 /// The translation tables of the languages that are offered, by language code (English is the text in the code).
 final _tables = {for (final l in languageEntries) if (l.texts.isNotEmpty) l.code: l.texts};
+
+/// The generated ICU plural tables by language code (`one\u0000many` -> ICU MessageFormat).
+const _pluralTables = <String, Map<String, String>>{
+  'de': generatedGermanPlurals,
+  'fr': generatedFrenchPlurals,
+  'es': generatedSpanishPlurals,
+  'it': generatedItalianPlurals,
+};
 
 /// The language of the app: what the person chose in the settings, or the language of the device.
 ///
@@ -88,20 +98,36 @@ class AppLanguage extends ChangeNotifier {
   }
 }
 
-/// [text] in the language in use. `{name}` places in the text are filled from [args].
+/// [text] in the language in use. `{name}` placeholders and ICU MessageFormat (`plural` / `select`) are formatted from [args].
 String tr(String text, [Map<String, Object?>? args]) {
-  var out = text;
-  out = _tables[AppLanguage.instance.code]?[text] ?? text;
-  if (args != null) {
-    for (final e in args.entries) {
-      out = out.replaceAll('{${e.key}}', '${e.value}');
-    }
-  }
-  return out;
+  final code = AppLanguage.instance.code;
+  final out = _tables[code]?[text] ?? text;
+  if (!out.contains('{')) return out;
+  return formatIcuMessage(out, locale: code, args: args ?? const {});
 }
 
-/// One or many: [one] for 1, else [many]; both have `{n}`.
-String trCount(int n, String one, String many) => tr(n == 1 ? one : many, {'n': n});
+/// One or many using CLDR plural rules and generated ICU plural templates when available.
+String trPlural(int n, String one, String many, [Map<String, Object?>? extraArgs]) {
+  final code = AppLanguage.instance.code;
+  final args = extraArgs == null || extraArgs.isEmpty ? <String, Object?>{'n': n} : <String, Object?>{'n': n, ...extraArgs};
+  final icu = _pluralTables[code]?['$one\u0000$many'];
+  if (icu != null) {
+    final formatted = formatIcuMessage(icu, locale: code, args: args);
+    // Avoid showing a hardcoded "1 ..." singular template for count 0 in locales where CLDR puts 0 in `one` (e.g. French).
+    if (n != 0) return formatted;
+    final oneText = _tables[code]?[one] ?? one;
+    if (oneText.contains('{n}')) return formatted;
+  }
+  final oneText = _tables[code]?[one] ?? one;
+  final manyText = _tables[code]?[many] ?? many;
+  final picked = n == 0 && !oneText.contains('{n}')
+      ? manyText
+      : Intl.pluralLogic<String>(n, locale: code, one: oneText, other: manyText);
+  return formatIcuMessage(picked, locale: code, args: args);
+}
+
+/// One or many: [one] for singular, else [many] (per CLDR rules); both support `{n}`.
+String trCount(int n, String one, String many) => trPlural(n, one, many);
 
 /// How long ago [t] was, in words: 'just now', '5 min ago', '1 hour ago', '3 days ago'.
 String agoText(DateTime t, {DateTime? now}) {

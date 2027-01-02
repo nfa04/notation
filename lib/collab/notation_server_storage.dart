@@ -14,6 +14,8 @@ import 'notation_server_admin.dart';
 /// The account on a Notation Server and the cloud folder it gives (the `/api/store` endpoints): address, user name and mode are settings,
 /// the token of this device is in the keystore. See [NotationServerAccount] for signing in and up.
 class NotationServerStorage extends ChangeNotifier {
+  static const capabilities = CloudCapabilities(conditionalWrites: true, changeStamps: true, liveRooms: true);
+
   static const _kAddress = 'nserver_address';
   static const _kUsername = 'nserver_username';
   static const _kMode = 'nserver_mode';
@@ -261,7 +263,7 @@ class ServerFolder implements CloudFolder, ConditionalFolder {
       if (e is! Map || e['name'] is! String) {
         throw CloudFolderException(tr('The server answered with an error ({code}).', {'code': 200}), 200);
       }
-      out.add(e['name'] as String);
+      if (e['type'] != 'dir') out.add(e['name'] as String); // (the files directly in it, as [CloudFolder.list] says)
     }
     return out;
   }

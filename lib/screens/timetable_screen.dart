@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
 import '../l10n/dates.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../navigation_requests.dart';
+import '../navigation/navigation_requests.dart';
 import '../review/course.dart';
 import '../review/timetable.dart';
 import '../style/platform_dialog.dart';
@@ -22,7 +22,7 @@ Future<String> openLectureNote(NoteRepository repository, NavigationRequests nav
   final course = timetable.nameOf(o.folderId);
   final found = await openOrCreateLectureNote(repository, folderId: o.folderId, course: course.isEmpty ? o.slot.kind.label : course, day: o.day, templates: templates, templateId: timetable.of(o.folderId)?.templateId);
   navigation.publish(OpenNoteRequest(found.id));
-  navigation.offerRecording(found.id);
+  navigation.go(AtRecordingOffer(found.id));
   return found.id;
 }
 

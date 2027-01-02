@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
 
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../data/card_repository.dart';
 import '../data/settings_repository.dart';
 import '../features/feature.dart';

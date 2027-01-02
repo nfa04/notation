@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 
-import '../app_version.dart';
+import '../core/app_version.dart';
 import '../data/app_database.dart';
 import '../data/app_secure_storage.dart';
 import '../legal/bundled_licenses.dart';
@@ -28,7 +28,7 @@ Future<void> withKeystore(String part, Future<void> load) =>
 /// Phase A: platform roots, keystore warm-up, temporary-session cleanup, licences, app version and global error handlers.
 Future<void> initPlatformAndErrors() async {
   await trustBundledRoots(); // (Windows: before the first request, see there)
-  await warmUpSecureStorage(); // (before anything writes to the keystore: see there)
+  unawaited(warmUpSecureStorage()); // (before anything writes to the keystore, and not waited for: see there)
   await wipeEndedTemporarySession(); // (a browser whose temporary session was closed forgets it before anything is opened)
   registerBundledLicenses();
   try {

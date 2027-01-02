@@ -9,6 +9,7 @@ import '../export/note_publisher.dart' show NotePublisher;
 import '../extensions/extension_service.dart' show ExtensionService;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import '../navigation/navigation_requests.dart';
 import '../reminders/reminder.dart';
 import '../reminders/reminder_service.dart';
 import '../review/study_planner.dart';
@@ -22,7 +23,7 @@ import 'folder_picker.dart';
 import 'note_file_actions.dart';
 import 'publish_dialog.dart';
 import 'reminders_screen.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import 'study_now.dart';
 import 'study_session_screen.dart' show OpenNoteAt;
 import 'tag_dialogs.dart';
@@ -192,7 +193,7 @@ class NoteActions {
       case NoteAction.study:
         await openStudyNow(context, planner: planner!, repository: repository, cards: cards, onOpenNoteAt: onOpenNoteAt, noteIds: [n.id]);
       case NoteAction.coach:
-        AppScope.of(context).navigation.requestCoach(n.id);
+        AppScope.of(context).navigation.go(AtCoach(n.id));
         onOpenNoteAt!(n.id, null);
       case NoteAction.template:
         await saveNoteAsTemplate(context, templates!, n.id, n.title);

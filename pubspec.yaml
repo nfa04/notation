@@ -125,7 +125,7 @@ flutter:
   uses-material-design: true
 
   assets:
-    # the app's version is read from here (lib/app_version.dart): the one place it is written
+    # the app's version is read from here (lib/core/app_version.dart): the one place it is written
     - pubspec.yaml
     - assets/glm_ocr/vocab.txt
     - assets/glm_ocr/merges.txt

@@ -184,6 +184,9 @@ extension _EditorSelection on _FixedPageNoteEditorState {
       images: List.of(_groupImages),
       imageAt: [for (final m in _groupImages) m.position],
       page: _selectedStrokePage,
+      strokeOrder: List.of(_strokesPerPage[_selectedStrokePage] ?? const []),
+      boxOrder: List.of(_textBoxesPerPage[_selectedStrokePage] ?? const []),
+      imageOrder: List.of(_imagesPerPage[_selectedStrokePage] ?? const []),
     );
     _startDrag(List.of(_selection), bounds.topLeft, global, pointer: pointer);
   }
@@ -768,6 +771,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
         await showDialog<({String text, bool replace, String? solution, bool show})>(
           context: context,
           builder: (context) => _RecognizedTextDialog(
+            learns: _keyboardLearns,
             initialText: text,
             math: math,
             onSolve: (current) => _refs.solveDialog(context, current),
@@ -804,10 +808,14 @@ class _RecognizedTextDialog extends StatefulWidget {
   final Future<String?> Function(String text) onSolve;
 
   const _RecognizedTextDialog({
+    required this.learns,
     required this.initialText,
     required this.math,
     required this.onSolve,
   });
+
+  /// Whether the keyboard may learn from what is typed (not for a locked note).
+  final bool learns;
 
   @override
   State<_RecognizedTextDialog> createState() => _RecognizedTextDialogState();
@@ -837,6 +845,7 @@ class _RecognizedTextDialogState extends State<_RecognizedTextDialog> {
           width: 420,
           child: TextField(
             key: const ValueKey('recognized-text'),
+            enableIMEPersonalizedLearning: widget.learns,
             controller: _controller,
             autofocus: true,
             minLines: 2,

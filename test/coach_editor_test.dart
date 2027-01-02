@@ -15,7 +15,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/l10n/language.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
-import 'package:notes/navigation_requests.dart';
+import 'package:notes/navigation/navigation_requests.dart';
 import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/search/search_query.dart';
 import 'package:notes/screens/coach_panel.dart';
@@ -75,11 +75,11 @@ void main() {
     });
     final nav = NavigationRequests();
     addTearDown(nav.dispose);
-    nav.requestCoach(id);
+    nav.go(AtCoach(id));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo, navigation: nav, ai: AiService(providers: [model ?? FakeModel(_reply)]))));
     await settleEditor(tester);
     await letRead(tester, 1500);
-    expect(nav.coachFor(id), isNull);
+    expect(nav.pending<AtCoach>(id), isNull);
     return (repo, id);
   }
 
@@ -176,7 +176,7 @@ void main() {
     addTearDown(() => deleteTree(dir));
     final nav = NavigationRequests();
     addTearDown(nav.dispose);
-    nav.requestCoach(id);
+    nav.go(AtCoach(id));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo, navigation: nav, ai: AiService(providers: [FakeModel('EXPLAIN: Cells.\nQUOTE: basic unit of all')]))));
     final lit = find.byKey(const ValueKey('coach-lit'));
     for (var i = 0; i < 80 && lit.evaluate().isEmpty; i++) {
@@ -253,7 +253,7 @@ void main() {
     });
     final nav = NavigationRequests();
     addTearDown(nav.dispose);
-    nav.requestCoach(id, focusTopic: 'mat');
+    nav.go(AtCoach(id, focusTopic: 'mat'));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo, navigation: nav, masteryLog: mastery, ai: AiService(providers: [FakeModel(_reply)]))));
     await settleEditor(tester);
     await letRead(tester, 1500);
@@ -383,7 +383,7 @@ void main() {
     final told = <bool>[];
     final nav = NavigationRequests();
     addTearDown(nav.dispose);
-    nav.requestCoach(id, autoSkip: false, back: (context, finished) => told.add(finished));
+    nav.go(AtCoach(id, autoSkip: false, back: (context, finished) => told.add(finished)));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo, navigation: nav, ai: AiService(providers: [FakeModel(_reply)]))));
     await settleEditor(tester);
     await letRead(tester, 1500);

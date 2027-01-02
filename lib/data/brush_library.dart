@@ -24,7 +24,7 @@ class BrushLibrary {
 
   /// Reads the library, makes its brushes be the designed brushes there are (see [CustomBrushes.sync]) and returns them.
   Future<List<LibraryBrush>> load() async {
-    final all = await _settings.allWhere((k) => k.startsWith(keyPrefix));
+    final all = await _settings.under(keyPrefix);
     final out = <LibraryBrush>[];
     final seen = <String>{};
     final extensions = <String, BrushDesc>{};

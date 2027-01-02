@@ -21,6 +21,7 @@ import '../widgets/bounded_image.dart';
 import '../widgets/save_state_label.dart';
 import '../pdf/open_pdf.dart';
 import '../web/picked_file.dart';
+import '../web/web_files.dart';
 import '../ink/apple_pencil.dart';
 import '../ink/palm.dart';
 import 'dart:async';
@@ -96,6 +97,7 @@ import '../ai/flashcards.dart' show Flashcard, RegionCard;
 import '../ai/note_ai.dart';
 import '../models/editor_handles.dart';
 import '../mcp/agent_editable.dart';
+import '../mcp/note_writes.dart';
 import '../collab/collab_service.dart';
 import '../collab/invite.dart';
 import '../collab/replica.dart';
@@ -119,6 +121,7 @@ import 'reminders_screen.dart';
 import '../ai/text_provider.dart';
 import '../data/note_data.dart';
 import '../data/note_file_service.dart';
+import '../data/text_sources.dart';
 import '../data/brush_library.dart';
 import 'brush_designer.dart';
 import '../data/note_repository.dart';
@@ -184,10 +187,10 @@ import '../models/free_transform.dart';
 import '../models/ink_link.dart';
 import 'audio_controller.dart';
 import 'collab_editor_controller.dart';
-import 'document_layout_controller.dart';
-import 'editor_save_controller.dart';
+import '../editor/document_layout_controller.dart';
+import '../editor/editor_save_controller.dart';
 import 'ink_reader_controller.dart';
-import 'layer_controller.dart';
+import '../editor/layer_controller.dart';
 import 'pdf_edit_controller.dart';
 import 'zoom_box_controller.dart';
 import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox;
@@ -249,8 +252,8 @@ import 'collab_ui.dart';
 import 'color_wheel_dialog.dart';
 import 'document_sheet.dart';
 import 'document_sheets.dart';
-import '../app_services.dart';
-import '../navigation_requests.dart';
+import '../app/app_services.dart';
+import '../navigation/navigation_requests.dart';
 import '../review/quiz.dart';
 import '../review/quiz_generate.dart' show QuizModel;
 import '../review/vocabulary.dart';
@@ -311,6 +314,10 @@ export 'editor/editor_chrome_widgets.dart' show ClipboardContent, readSystemClip
 import 'editor/editor_export_coordinator.dart';
 import 'editor/editor_ink_features.dart';
 import '../editor/editor_document_session.dart';
+import '../editor/note_doc.dart';
+import '../editor/note_saver.dart';
+import '../editor/note_session.dart';
+import '../editor/note_undo.dart';
 import 'editor/editor_math_coordinator.dart';
 import 'editor/editor_media_coordinator.dart';
 import 'editor/editor_panel_actions.dart';
@@ -537,7 +544,7 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Makes the microphone for recording while writing (the lecture button); null: the one of this system.
   final MicRecorder Function()? lectureMic;
 
-  /// Where a lecture note's recording is offered from (see `NavigationRequests.offerRecording`); null: never.
+  /// Where a lecture note's recording is offered from (see `AtRecordingOffer`); null: never.
   final NavigationRequests? navigation;
 
   /// Opens another note at a page (zero-based); without it [onOpenNote] is used and the page is ignored.
@@ -830,7 +837,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
 
   /// Banner at the top of the note (a copy of a picture in the app's storage).
-  String? _themeImage;
+  String? get _themeImage => _doc.themeImage;
+  set _themeImage(String? v) => _doc.themeImage = v;
 
   /// The folder's banner, shown while the note has none of its own.
   String? _folderThemeImage;
@@ -842,8 +850,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   double get _bannerExtent =>
       (_bannerImage == null ? 0 : _bannerHeight) + 16; // + the gap above page 1
 
-  PageFormat _pageFormat = PageFormat.a4;
-  bool _landscape = false;
+  PageFormat get _pageFormat => _doc.pageFormat;
+  set _pageFormat(PageFormat v) => _doc.pageFormat = v;
+  bool get _landscape => _doc.landscape;
+  set _landscape(bool v) => _doc.landscape = v;
 
   /// The width of a page in the page space: the size of the paper of the blank notebook (an A4 sheet is 800 across, an A5 one
   /// narrower, an A3 one wider), and always 800 for the pages of an imported PDF, which are fitted to it.
@@ -1018,6 +1028,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
 
+  /// The content of the note (see [NoteDoc]); the names below read and write it.
+  late final NoteDoc _doc = NoteDoc(lay: _lay, layout: _docLayout, formValues: () => _forms.values, formSignature: () => _forms.signature);
+
   /// Written-document layout, margins, measurement cache, and sheet pagination (see [DocumentLayoutController]).
   final _docLayout = DocumentLayoutController(
     marginLeft: documentMargin,
@@ -1110,7 +1123,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     });
   }
 
-  late TextEditingController _titleController;
+  TextEditingController get _titleController => _doc.title;
 
   CanvasInteractionMode _mode = CanvasInteractionMode.selectText;
 
@@ -1127,15 +1140,18 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool _penSeenWritten = false;
   bool _startModeDone = false;
 
-  String? _importedPdfName;
+  String? get _importedPdfName => _doc.pdfName;
+  set _importedPdfName(String? v) => _doc.pdfName = v;
 
   /// The style this note is cited in when it is not the one for every note: its own, else its folder's (null: the one for every note).
   CitationStyle? _citationStyle;
 
   /// The style this note has chosen for itself (null: none).
   CitationStyle? _ownCitationStyle;
-  String? _pdfFilePath;
-  int _totalPages = 0;
+  String? get _pdfFilePath => _doc.pdfPath;
+  set _pdfFilePath(String? v) => _doc.pdfPath = v;
+  int get _totalPages => _doc.totalPages;
+  set _totalPages(int v) => _doc.totalPages = v;
 
   // editing the imported PDF itself in document mode (editor_pdf_edit.dart, see [PdfEditController])
   final _pdfEdit = PdfEditController();
@@ -1176,11 +1192,12 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// again later, which has the table as it was, still finds the file as it is).
   Map<String, NotePdf> get _fileHeads => _pdfEdit.fileHeads;
 
-  /// The pages of the PDF that are notebook pages (added ones): the paper of the note shows on them, not the file.
-  Set<int> _nativePages = {};
+  /// The pages of the PDF that are notebook pages (see [NoteDoc.nativePages]).
+  Set<int> get _nativePages => _doc.nativePages;
+  set _nativePages(Set<int> v) => _doc.nativePages = v;
 
-  /// The page a note from a PDF keeps for its written document (see `NoteData.documentPage`); it moves with the pages.
-  int? _documentPageKept;
+  int? get _documentPageKept => _doc.documentPageKept;
+  set _documentPageKept(int? v) => _doc.documentPageKept = v;
 
   /// The files the PDF was in before and after its pages were changed, kept for taking that back and doing it again.
   final Set<String> _pdfShaped = {};
@@ -1192,7 +1209,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   Timer? _pdfContentTimer;
 
   /// Pages of the blank notebook shown while no PDF is imported.
-  final LiveMarkdownController _documentController = LiveMarkdownController();
+  LiveMarkdownController get _documentController => _doc.document;
   final UndoHistoryController _documentUndo = UndoHistoryController();
 
   /// Whether there is a written document at all, which is what the pages around it go by while it is being written.
@@ -1220,7 +1237,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// What the list of pages follows: every change of the text while the text on them is only shown; while it is written, what is typed
   /// is the business of the editor (a key would otherwise build all of the page again around it).
   Listenable get _textChanges => _mode == CanvasInteractionMode.document && _documentAt != null ? _documentThere : _documentController;
-  PageBackground _background = PageBackground.blank;
+  PageBackground get _background => _doc.background;
+  set _background(PageBackground v) => _doc.background = v;
   bool get _hasDocument => _documentAt != null && _documentController.text.trim().isNotEmpty;
 
   /// The page the written document is on: the first page of a notebook; in a note made from a PDF, the first of the pages added after
@@ -1299,7 +1317,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// A note with several PDFs: the files and which page of which each page is (null: one file, see [_pdfFilePath]). Then [_pdfFilePath], [_importedPdfName]
   /// and [_pdfSha256] are the first file's.
-  NotePdfs? _pdfTable;
+  NotePdfs? get _pdfTable => _doc.pdfTable;
+  set _pdfTable(NotePdfs? v) => _doc.pdfTable = v;
 
   /// The files of [_pdfTable] that were opened, by path, kept open until the editor closes (a file taken out of the note can be taken back).
   final Map<String, PdfDocument> _tableDocs = {};
@@ -1667,11 +1686,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
 
 
-  final Map<int, List<DrawingStroke>> _strokesPerPage = {};
+  Map<int, List<DrawingStroke>> get _strokesPerPage => _doc.strokes;
   DrawingStroke? _currentActiveStroke;
 
   /// The handwriting shown as text (see [InkLook] and `editor/editor_ink_features.dart`).
-  final Map<String, InkLook> _inkLooks = {};
+  Map<String, InkLook> get _inkLooks => _doc.inkLooks;
 
   /// The strokes the eraser leaves until it is lifted (their ink had not been seen when it came to them).
   final Set<DrawingStroke> _eraseKept = Set.identity();
@@ -1683,13 +1702,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The zoom writing box (see `editor_zoom_box.dart`): where its target is on the pages,.
   final _zoomBox = ZoomBoxController();
 
-  final Map<int, List<TextBoxWidgetModel>> _textBoxesPerPage = {};
+  Map<int, List<TextBoxWidgetModel>> get _textBoxesPerPage => _doc.textBoxes;
   late final _boxes = TextBoxController(boxesOf: () => _textBoxesPerPage, contextOf: () => mounted ? context : null, onCaretMoved: _caretToFrame);
   TextBoxWidgetModel? get _activeSelectedBox => _boxes.active;
   set _activeSelectedBox(TextBoxWidgetModel? v) => _boxes.active = v;
 
-  final Map<int, List<PdfHighlight>> _highlightsPerPage = {};
-  final Map<int, List<ImageItem>> _imagesPerPage = {};
+  Map<int, List<PdfHighlight>> get _highlightsPerPage => _doc.highlights;
+  Map<int, List<ImageItem>> get _imagesPerPage => _doc.images;
   ImageItem? _selectedImage;
   final _ZoomScrollController _pageScroll = _ZoomScrollController();
   final ScrollController _textScroll = ScrollController();
@@ -1882,17 +1901,30 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   bool _loaded = false;
   Object? _loadError;
-  String? _pdfSha256;
-  final _saveCtrl = EditorSaveController();
-
-  /// Whether what is on screen is written (the word beside the title); [_changes] counts the changes, so that a save that
-  /// finishes after a newer change does not say "Saved".
-  final _saveState = ValueNotifier(NoteSaveState.saved);
-  int _changes = 0;
-
-  /// The newest change known to be in what is written (or being written), and the saves under way.
-  int _confirmedChanges = 0, _writing = 0;
-  int? _queuedSignature;
+  String? get _pdfSha256 => _doc.pdfSha256;
+  set _pdfSha256(String? v) => _doc.pdfSha256 = v;
+  /// Writes the note (see [NoteSaver]); the names below are its parts.
+  late final NoteSaver _saver = NoteSaver(
+    session: _session,
+    alive: () => mounted,
+    loaded: () => _loaded,
+    signature: _signature,
+    snapshot: _snapshot,
+    conflictCopyTitle: (remoteTitle) => '${remoteTitle.isEmpty ? tr('Untitled') : remoteTitle} (${tr('conflict copy')})',
+    copyMade: () => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('This note was changed elsewhere; the other version was kept as a copy.')))),
+    deletedElsewhere: () => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('This note was deleted elsewhere.')))),
+    failed: _saveFailed,
+    savedAgain: _savedAgain,
+    retry: () => unawaited(_saveNow()),
+    // (null when there is nothing to write: one more step in this chain is one more the tests' fake clock has to turn)
+    committed: () => !_modeSettingsChanged
+        ? null
+        : _writeModeSettings().catchError((Object e) => debugPrint('saving mode settings after save failed: $e')),
+  );
+  /// The ways a change is made to the note (see [NoteSession]).
+  late final NoteSession _noteSession = NoteSession(_doc, _undo, _saver, save: _saveNow, scheduleSave: _scheduleSave);
+  EditorSaveController get _saveCtrl => _saver.ctrl;
+  ValueNotifier<NoteSaveState> get _saveState => _saver.state;
   bool _refreshingFromStore = false;
   Timer? _inkCheckTimer;
   final Set<String> _undoImagePaths = {};
@@ -1939,9 +1971,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     return paths;
   }
 
-  void _settleSaveState() {
-    if (mounted && _writing == 0 && _saveFailures == 0 && _confirmedChanges == _changes) _saveState.value = NoteSaveState.saved;
-  }
   Future<void> get _saveChain => _saveCtrl.chain;
   int? get _lastSavedSignature => _saveCtrl.lastSavedSignature;
   set _lastSavedSignature(int? v) => _saveCtrl.lastSavedSignature = v;
@@ -1953,9 +1982,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   DateTime? get _dbStamp => _session.dbStamp;
   set _dbStamp(DateTime? value) => _session.dbStamp = value;
 
-  /// How many saves failed one after the other (0: the last one went through).
-  int get _saveFailures => _saveCtrl.failures;
-  set _saveFailures(int v) => _saveCtrl.failures = v;
   /// The live session this note takes part in, and what was last told to the others (see [CollabEditorController]).
   final _collab = CollabEditorController();
   CollabSession? get _live => _collab.session;
@@ -2001,7 +2027,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     widget.spell?.addListener(_inkDictionaryChanged);
     _math.syncMathCheck();
     _documentController.useSpelling(widget.spell);
-    _titleController = TextEditingController();
     _documentController.addListener(_scheduleSave);
     _documentController.addListener(() => _documentThere.value = _documentController.text.isNotEmpty);
     _documentController.addListener(_documentHeldChanged);
@@ -2114,9 +2139,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   List<String>? _pdfPageTexts;
 
   // undoing every kind of change (editor_undo.dart)
-  _Meta? _metaBase;
-  Timer? _metaTimer;
-  bool _recordingMeta = false;
   bool _favorite = false;
 
   /// The sounds of the note: the player (made when first needed), the recording that goes on while the note is written (the lecture
@@ -2181,6 +2203,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   late final BoardController _boardCards = BoardController(widget.repository);
   LockMode _lockMode = LockMode.none;
 
+  /// Whether the keyboard may learn from what is typed in this note: not from a locked one.
+  bool get _keyboardLearns => !widget.repository.locks.unlocked.contains(widget.noteId);
+
   /// Comments beside the page: whether the settled ones are shown, the one a reply is being written under, and the reply.
   bool _showResolved = false;
   String? _replyingTo;
@@ -2205,7 +2230,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The handwriting an answer cites, outlined for a moment (see [_showCitation]).
   ({int page, Rect area})? _cited;
   Timer? _citedTimer;
-  StreamSubscription<String>? _citationSub, _momentSub, _coachSub, _fragmentSub;
+  StreamSubscription<Destination>? _destinationSub;
 
   Timer? _findDebounce;
   int _findRun = 0;
@@ -2255,7 +2280,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       }
 
       int savedPage = 0;
-      if (!reload && widget.initialFind == null && widget.initialPage == 0 && widget.navigation?.citationFor(widget.noteId) == null) {
+      if (!reload && widget.initialFind == null && widget.initialPage == 0 && widget.navigation?.pending<AtCitation>(widget.noteId) == null) {
         final raw = await widget.repository.settings.get(_lastPageKey);
         savedPage = int.tryParse(raw ?? '') ?? 0;
       }
@@ -2266,7 +2291,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         }
         return false;
       }
-      if (reload && (_writing > 0 || (expectedSignature != null && _signature() != expectedSignature))) {
+      // (nor while something is drawn or dragged: a pen that rests has its half line saved, and the rest would go with the old content)
+      if (reload && (_handAtWork || _saver.writing || (expectedSignature != null && _signature() != expectedSignature))) {
         doc?.dispose();
         for (final d in opened.values) {
           d.dispose();
@@ -2340,7 +2366,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         if (!_ready.isCompleted) _ready.complete();
         _lastSavedSignature = _signature();
         _dbStamp = stamp;
-        _metaBase = _captureMeta();
+        _undo.base = _captureMeta();
         _refs.readCitationStyle();
         _media.loadSoundMarks();
         widget.repository.isFavorite(widget.noteId).then((v) {
@@ -2366,6 +2392,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           }
         });
       }
+      if (kIsWeb) await _holdPictures(); // (a live session and a copy of a picture read them at once)
+      if (!mounted) return false;
       _warnMissingExtensionBrushes();
       if (reload) return true;
       if (widget.collab != null) _bindLive();
@@ -2400,6 +2428,19 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     }
   }
 
+  /// Whether a pen, finger or mouse is drawing, erasing, dragging or pulling at something on a page.
+  bool get _handAtWork => _penDown || _busyWithPointer;
+
+  void Function()? _releasePictures;
+
+  /// Keeps the note's pictures loaded while it is open (in a browser, files are loaded when they are wanted).
+  Future<void> _holdPictures() async {
+    final release = await holdWebFiles([for (final list in _imagesPerPage.values) for (final m in list) m.path]);
+    if (!mounted) return release();
+    _releasePictures?.call();
+    _releasePictures = release;
+  }
+
   /// The tab of this note is shown again after it was out of sight: what came to the note meanwhile is taken (a newer copy from the
   /// cloud or a share, or what another device wrote into the database), unless there is something here that is not saved, or a live
   /// session is on.
@@ -2410,15 +2451,15 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     try {
       await _saveChain;
       if (!mounted || !_loaded || _sealedAway || _live != null) return;
-      if (_writing > 0 || _signature() != _lastSavedSignature) {
+      if (_saver.writing || _signature() != _lastSavedSignature) {
         await _saveNow(); // (what is here wins)
         return;
       }
       final before = _lastSavedSignature;
       await _lookForNewerCopy();
-      if (!mounted || _live != null || _writing > 0 || _signature() != _lastSavedSignature || _lastSavedSignature != before) return;
+      if (!mounted || _live != null || _saver.writing || _signature() != _lastSavedSignature || _lastSavedSignature != before) return;
       final t = await widget.repository.noteTimes(widget.noteId);
-      if (!mounted || _live != null || _writing > 0 || _signature() != _lastSavedSignature) return;
+      if (!mounted || _live != null || _saver.writing || _signature() != _lastSavedSignature) return;
       if (!_session.hasExternalUpdate(t?.edited)) return;
       final reloaded = await _load(reload: true, expectedSignature: _signature());
       if (reloaded && mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('Updated: a newer copy of this note came from the cloud'))));
@@ -2437,8 +2478,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     }
     final before = _lastSavedSignature;
     try {
-      final taken = await pull(widget.noteId, () => mounted && _live == null && _writing == 0 && _lastSavedSignature == before && _signature() == before);
-      if (!taken || !mounted || _writing > 0 || _signature() != before) return;
+      final taken = await pull(widget.noteId, () => mounted && _live == null && !_handAtWork && !_saver.writing && _lastSavedSignature == before && _signature() == before);
+      if (!taken || !mounted || _saver.writing || _signature() != before) return;
       final reloaded = await _load(reload: true, expectedSignature: before);
       if (reloaded && mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('Updated: a newer copy of this note came from the cloud'))));
     } catch (e) {
@@ -2464,9 +2505,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   void _scheduleSave() {
     if (!_loaded) return;
-    _changes++; // (the word changes only when something is really written: opening a note asks for saves that find nothing new)
-    _saveCtrl.scheduleDebounce(const Duration(milliseconds: 800), _saveNow);
-    _metaSoon(); // so is what changed that is not a stroke, for the undo button
+    _noteSession.touched();
     _originHeld();
     if (_inkFeatures.ink != null) {
       _inkCheckTimer?.cancel();
@@ -2498,119 +2537,12 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     ink.changed();
   }
 
-  NoteData _snapshot() => NoteData(
-    id: widget.noteId,
-    title: _titleController.text,
-    background: _background,
-    layers: _layers,
-    pageFormat: _pageFormat,
-    landscape: _landscape,
-    marginLeft: _marginLeft,
-    marginRight: _marginRight,
-    marginTop: _marginTop,
-    marginBottom: _marginBottom,
-    documentText: _documentController.text,
-    documentSpans: List.of(_documentController.attributes),
-    pdfName: _pdfFilePath == null ? null : _importedPdfName,
-    pdfPath: _pdfFilePath,
-    pdfSha256: _pdfFilePath == null ? null : _pdfSha256,
-    pdfPageCount: _pdfFilePath == null ? null : _totalPages,
-    pdfs: _pdfFilePath == null ? null : _pdfTable,
-    nativePages: _pdfFilePath == null ? null : Set.of(_nativePages),
-    documentPage: _pdfFilePath == null ? null : _documentPageKept,
-    formValues: {for (final e in _forms.values.entries) e.key: List.of(e.value)},
-    inkLooks: Map.of(_inkLooks),
-    strokes: {for (final e in _strokesPerPage.entries) e.key: List.of(e.value)},
-    textBoxes: {
-      for (final e in _textBoxesPerPage.entries) e.key: [for (final b in e.value) b.frozenCopy()],
-    },
-    highlights: {for (final e in _highlightsPerPage.entries) e.key: List.of(e.value)},
-    images: {for (final e in _imagesPerPage.entries) e.key: List.of(e.value)},
-  );
+  NoteData _snapshot() => _doc.snapshot(widget.noteId);
 
   /// Live mutable view of the editor's current collections (for collab sync and history restore).
-  NoteData _liveNote() => NoteData(
-    id: widget.noteId,
-    title: _titleController.text,
-    background: _background,
-    layers: _layers,
-    pageFormat: _pageFormat,
-    landscape: _landscape,
-    marginLeft: _marginLeft,
-    marginRight: _marginRight,
-    marginTop: _marginTop,
-    marginBottom: _marginBottom,
-    documentText: _documentController.text,
-    documentSpans: _documentController.attributes,
-    pdfName: _pdfFilePath == null ? null : _importedPdfName,
-    pdfPath: _pdfFilePath,
-    pdfSha256: _pdfFilePath == null ? null : _pdfSha256,
-    pdfPageCount: _pdfFilePath == null ? null : _totalPages,
-    pdfs: _pdfFilePath == null ? null : _pdfTable,
-    nativePages: _pdfFilePath == null ? null : _nativePages,
-    documentPage: _pdfFilePath == null ? null : _documentPageKept,
-    formValues: _forms.values,
-    inkLooks: _inkLooks,
-    strokes: _strokesPerPage,
-    textBoxes: _textBoxesPerPage,
-    highlights: _highlightsPerPage,
-    images: _imagesPerPage,
-  );
+  NoteData _liveNote() => _doc.live(widget.noteId);
 
-  /// Cheap fingerprint of everything that is saved, so that UI-only setStates
-  /// (mode switches, selections) do not rewrite the note.
-  int _signature() => Object.hashAll([
-    _titleController.text,
-    _background,
-    _layers.fingerprint,
-    _pageFormat,
-    _landscape,
-    _marginLeft,
-    _marginRight,
-    _marginTop,
-    _marginBottom,
-    _documentController.text,
-    ..._documentController.attributes.map(
-      (a) => a.fingerprint
-    ),
-    _pdfFilePath == null ? null : _importedPdfName,
-    _pdfFilePath,
-    _pdfFilePath == null ? null : _pdfSha256,
-    _pdfTable?.toJsonText(),
-    _totalPages,
-    _forms.signature,
-    for (final l in _inkLooks.values) Object.hash(l.id, l.at, l.shown, l.text, l.print, l.x, l.y, l.beside.length),
-    ..._nativePages,
-    _documentPageKept,
-    for (final e in _strokesPerPage.entries)
-      for (final s in e.value)
-        Object.hash(e.key, s.stamp),
-    for (final e in _textBoxesPerPage.entries)
-      for (final b in e.value)
-        Object.hash(
-          e.key,
-          b.id,
-          b.layer,
-          b.group,
-          b.author,
-          b.chainId,
-          b.chainOrder,
-          b.position,
-          b.size,
-          b.fontSize,
-          b.style,
-          b.text,
-          Object.hashAll(
-            b.attributes.map(
-              (a) => a.fingerprint
-            )
-          ),
-        ),
-    for (final e in _highlightsPerPage.entries)
-      for (final h in e.value) Object.hash(e.key, h.id, h.rect, h.color, h.commentBox, h.author),
-    for (final e in _imagesPerPage.entries)
-      for (final m in e.value) Object.hash(e.key, m.id, m.path, m.layer, m.group, m.author, m.position, m.size),
-  ]);
+  int _signature() => _doc.signature();
 
   @visibleForTesting
   int debugSignature() => _signature();
@@ -2640,7 +2572,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   Map<int, List<ImageItem>> get debugImagesPerPage => _imagesPerPage;
 
   @visibleForTesting
-  int get debugWriting => _writing;
+  int get debugWriting => _saver.writes;
 
   @visibleForTesting
   NoteSaveState get debugSaveState => _saveState.value;
@@ -2687,118 +2619,24 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _rememberCurrentImagePaths();
     final sig = _signature();
     // (the mode a note was left in is a setting, kept even when the note itself has nothing new to write, or is encrypted)
-    if (_loaded && _modeSettingsChanged && (_sealedAway || (_writing == 0 && sig == _lastSavedSignature))) {
+    if (_loaded && _modeSettingsChanged && (_sealedAway || _saver.settledAt(sig))) {
       unawaited(_writeModeSettings().catchError((Object e) => debugPrint('saving mode settings failed: $e')));
     }
     if (_sealedAway) return _saveChain; // (an encrypted note is not written back)
-    final changes = _changes;
-    final skip = !_loaded ||
-        (_writing == 0 && sig == _lastSavedSignature) ||
-        (_writing > 0 && sig == _queuedSignature);
-    if (skip) {
-      // (nothing new to write: once what is being written is through, it is all saved; no step is added to the chain)
-      if (_loaded && _writing == 0) {
-        _confirmedChanges = changes;
-        _settleSaveState();
-      }
-      return _saveChain;
-    }
-    _writing++;
-    _queuedSignature = sig;
-    if (mounted) _saveState.value = NoteSaveState.saving;
-    final note = _snapshot();
-    // one save at a time, in order
-    return _saveCtrl.enqueue(() async {
-      var committed = false;
-      try {
-        final result = await _session.saveWithConflictResolution(
-          note: note,
-          conflictCopyTitle: (remoteTitle) => '${remoteTitle.isEmpty ? tr('Untitled') : remoteTitle} (${tr('conflict copy')})',
-        );
-        switch (result.status) {
-          case EditorSaveStatus.committed:
-            committed = true;
-            if (changes > _confirmedChanges) _confirmedChanges = changes;
-            _savedNow();
-            _saveCtrl.recordSuccess(sig);
-            if (result.madeCopy && mounted) {
-              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                SnackBar(content: Text(tr('This note was changed elsewhere; the other version was kept as a copy.'))),
-              );
-            }
-          case EditorSaveStatus.deleted:
-            _saveCtrl.recordFailure();
-            if (mounted) _saveState.value = NoteSaveState.failed;
-            _noteDeletedElsewhere();
-          case EditorSaveStatus.secondConflict:
-            _saveCtrl.recordFailure();
-            if (mounted) _saveState.value = NoteSaveState.failed;
-            _saveFailed(StateError('conflict'));
-        }
-      } catch (e) {
-        _saveCtrl.recordFailure(); // try again on the next change
-        debugPrint('saving note failed: $e');
-        if (mounted) _saveState.value = NoteSaveState.failed;
-        _saveFailed(e);
-      } finally {
-        _writing--;
-        if (_writing == 0) _queuedSignature = null;
-        _settleSaveState();
-      }
-      if (committed) {
-        // (only when there is something to write: one more step in this chain is one more the tests' fake clock has to turn)
-        if (_modeSettingsChanged) {
-          try {
-            await _writeModeSettings();
-          } catch (e) {
-            debugPrint('saving mode settings after save failed: $e');
-          }
-        }
-      }
-    });
+    return _saver.save(sig);
   }
 
-  /// Tells the person once when the note was deleted externally; does not resurrect or retry endlessly.
-  void _noteDeletedElsewhere() {
-    _saveCtrl.cancelTimers();
-    if (!mounted) {
-      _saveFailures++;
-      return;
-    }
-    if (_saveFailures == 0) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(tr('This note was deleted elsewhere.'))),
-      );
-    }
-    _saveFailures++;
-  }
-
-  /// A save did not go through (no room left on the device, the database is locked): the person is told, once, and it is tried again
-  /// after 3 seconds, then 10, then every 30, for as long as the note is open, and not only when something changes.
-  void _saveFailed(Object e) {
-    if (!mounted) {
-      _saveFailures++;
-      return;
-    }
-    _saveCtrl.scheduleRetry(() => unawaited(_saveNow()));
-    if (_saveFailures == 1) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+  /// A save did not go through; the person is told once (see [NoteSaver]).
+  void _saveFailed(Object e) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
         duration: const Duration(seconds: 30),
         content: Text.verbatim(tr('The note could not be saved: {error}. It is tried again.', {'error': userMessage(e)})),
         action: SnackBarAction(label: tr('Try now'), onPressed: () => unawaited(_saveNow())),
       ));
-    }
-  }
 
-  /// A save went through; after failed ones, the person is told that the note is safe.
-  void _savedNow() {
-    if (_saveFailures == 0) return;
-    _saveFailures = 0;
-    if (!mounted) return;
-    ScaffoldMessenger.maybeOf(context)
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(tr('The note is saved again'))));
-  }
+  /// A save went through after failed ones: the person is told that the note is safe.
+  void _savedAgain() => ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(tr('The note is saved again'))));
 
   /// A system that moves the app out of sight may stop it without warning (Android does, to free
   /// memory): what was drawn in the last moments is written now, not when the timer would fire.
@@ -2819,6 +2657,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   void dispose() {
+    _releasePictures?.call();
     _endFastInk(cancel: true);
     _inkCheckTimer?.cancel();
     _pencilSub?.cancel();
@@ -2876,10 +2715,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _hScroll.dispose();
     _findDebounce?.cancel();
     _citedTimer?.cancel();
-    _citationSub?.cancel();
-    _momentSub?.cancel();
-    _fragmentSub?.cancel();
-    _coachSub?.cancel();
+    _destinationSub?.cancel();
     _hover.dispose();
     _inkTick.dispose();
     _zoomBox.dispose();
@@ -2894,7 +2730,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _tools.dispose();
     _viewTick.dispose();
     widget.spell?.removeListener(_inkDictionaryChanged);
-    _metaTimer?.cancel();
+    _undo.dispose();
     _undoTick.dispose();
     _penDownNote.dispose();
     _drawTools.dispose();
@@ -3082,6 +2918,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         titleSpacing: phone ? 4 : 16,
         title: _focusGroup(1, Row(children: [
          _titleBox(phone, titleWidth, TextField(
+            enableIMEPersonalizedLearning: _keyboardLearns,
             controller: _titleController,
             onChanged: (_) {
               _scheduleSave();
@@ -3169,7 +3006,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     );
   }
 
-  final UndoStack _undoStack = UndoStack();
+  /// What can be taken back (see [NoteUndo]).
+  late final NoteUndo _undo = NoteUndo(_doc,
+      ready: () => mounted && _loaded,
+      busy: () => _currentActiveStroke != null || _strokeDragStart != null || _drag != null,
+      restored: _metaRestored,
+      recorded: () => _undoTick.value++); // (the undo button; not a setState, which would put the saving off)
+  UndoStack get _undoStack => _undo.stack;
 
   /// What the assistant changed and the person has not yet kept or taken back (see editor_agent_changes.dart).
   late final AgentChanges _agentChanges = AgentChanges()
@@ -3202,6 +3045,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     List<ImageItem> images,
     List<Offset> imageAt,
     int page,
+    // (everything of that page in its order: what was on top of what)
+    List<DrawingStroke> strokeOrder,
+    List<TextBoxWidgetModel> boxOrder,
+    List<ImageItem> imageOrder,
   })? _strokeDragStart;
 
 
@@ -3860,7 +3707,7 @@ class _PanelActionsHost implements EditorPanelActionsHost {
   @override
   EditorSaveController get saveCtrl => _s._saveCtrl;
   @override
-  int get saveFailures => _s._saveFailures;
+  int get saveFailures => _s._saveCtrl.failures;
   @override
   Future<void> saveNow() => _s._saveNow();
   @override

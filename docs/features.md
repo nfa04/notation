@@ -152,7 +152,8 @@ with the button in "Use a link from another device"); both screens show six digi
 The devices then connect directly (WebRTC), prove who they are to each other with a secret each device keeps to itself, and
 bring their libraries together. With "Keep my devices in sync automatically" on (opt-in: it tells the signalling server that a
 device of yours is online) they do it again whenever two of them are online together; otherwise press "Sync now" on both. How
-it works, what is and is not shared, and the server side: [docs/profile-sync.md](profile-sync.md).
+it works, what is and is not shared, and the server side: [docs/profile-sync.md](profile-sync.md). A notebook that was changed on two devices is put
+together from both; where one of them put pages in, took pages out or moved them, what the other wrote stays on the page it wrote it on. Page settings changed on different devices (the paper on one, a layer on the other) are all kept.
 
 With the automatic sync on, a note that is open on two of your devices at once is worked on **live**: the two copies follow each
 other as you draw and type, like a shared session but with no link and no asking (the devices have proved who they are).
@@ -347,6 +348,16 @@ What the app tells a person is a short sentence in plain words ("The request too
 `userMessage(error)` (`lib/util/user_message.dart`); the raw text goes to the debug log only. Wording rules are in
 [docs/glossary.md](glossary.md).
 
+**Database check.** The database is checked for damage before the app opens when the last run did not end properly or an update
+changed it, and otherwise once a week after the start. A phone that stopped the app while it was out of sight does not count as
+such a run. A damaged database found by the weekly check is said in a note at the bottom of
+the window, with the advice to export a backup: the next start does not open a damaged file.
+
+**Tidying the database, once.** Deleted content is overwritten in the database file. In a library with a locked note the file is also
+written anew one time, at a moment when nothing is open or syncing; a note at the bottom of the window says so. It takes seconds, in a
+very large library minutes, during which opening and saving notes wait, and needs free space of about twice the database; without it,
+or when the app is closed meanwhile, it is done at a later start.
+
 **The crash log** (`lib/util/error_log.dart`) is on by default. When something goes wrong, a short note (time, version, platform, the error
 and where it happened, never what a note says) is kept in two small files on the device (256 KB at most, 20 lines to an entry). *Settings >
 General > About > Keep a crash log on this device* turns it off: nothing is written then and the existing log is cleared. While it is on, the
@@ -385,6 +396,9 @@ The Automations tab holds rules: *when* something happens, *do* something. The w
   a task, a text box, a title, a reminder, flashcards, a note that was made), a *Take back* button.
 * **Describe a rule**: say in your own words what should happen; the assistant writes the rule, which comes switched off, with a sentence that says
   what it does and what it would have touched among your notes now. Needs the assistant.
+* Rules travel with the sync profile one by one, so rules made on two devices at once are all kept. A device with version 0.3 or older can
+  still add, change and delete rules; where it cannot be told what it meant, the rule is kept (a changed one may show up twice, the older
+  copy switched off).
 * Code: `lib/automations/` (rules, the service, `todo_finder.dart`, `meeting.dart`, `rule_writer.dart`), `lib/events/event_sources.dart` (where events come from),
   UI in `lib/screens/automations_view.dart`, `automation_log.dart`, `rule_writer_dialog.dart` and `ask_card.dart`.
 
@@ -666,6 +680,10 @@ app (`libjsf.so` on Linux); under `flutter test` it is not there, so the tests t
   on an isolate of their own and are given up on after a few seconds, so one that backtracks without end cannot freeze the app.
   Handwriting is searched too, once it was read: a note's writing is read while the note is open (*Make handwriting searchable*
   in the settings), and notes not opened since can be read all at once by an automation (`InkIndexer`).
+  Where the notes from before are still being indexed for the search (once, after an update), the page says how far
+  it is; titles are found at once.
+  A search index that was damaged (nothing else being wrong) is made again when the app starts; other damage to the database is
+  still reported, and the app does not open it.
 - **Favourites**: the star on a note (dashboard, folders, the note itself). They have a row of their own in the folders and come first.
 - **Templates**: "New note from a template" on the dashboard and in the folders, with a few pages that come with the app (an infinite canvas,
   lined and graph paper, lecture, Cornell, meeting, daily plan, to-do) and the notes you saved as templates ("Save as a template" in a
@@ -718,6 +736,8 @@ page, so there is no sketch clean-up by the assistant; nothing of the note is se
 
 **Filling in PDF forms.** The form fields of an imported PDF (AcroForm: text, checkboxes, radio buttons, drop-downs and lists) are read apart from the page's picture (a `PageJobKind.forms` job; `lib/pdf/pdf_forms.dart`, which reads the file with `pdf_overlay`'s `readFormFields`, since pdfrx has no form API; not on the web) and shown over the page by `PdfFormLayer`, with their state in `PdfFormsController`. In the select mode a tap fills a field in (a text field is written in where it is, a checkbox or radio button is switched, a choice opens a menu); what was filled in is drawn over the field in every mode, and the pen always writes (the layer is below the one the pen writes through). The values are the note's (`NoteData.formValues`, column `notes.form_values` from schema version 71, `formValues` in the note file, element kind `field` in `Replica` so they sync and merge per field), by a key that is the field's name in the first file and `<file>:<name>` in the others of a note with several PDFs. The PDF export writes them into the file's fields (`mergeOverlay(formValues:)`, appearances included, the fields stay fillable); the menu beside the export button (shown for a PDF with fields) has *Flatten form fields*, which draws every widget into its page and removes the form (`flattenForms:`). A note made of several PDFs loses the fields of every file but the first when PDFium puts the pages together, so there what was filled in is written into the pages as plain content (`formMarks:`) and the form is flattened. Not done: free text in an editable drop-down, filling in while the pen mode is on (switch to select), signature and push-button fields.
 
+**Files in the web version.** With the browser's private file system (OPFS), opening the app reads only the names and sizes of the notes' PDFs, pictures and sounds; each is read when it is first used, and about 150 MB stay in memory. Browsers without OPFS read everything at the start.
+
 **Publish a note.** *Publish...* in the menu of a note (dashboard and folder view; not for a locked note) makes one web page of it: the written document as text, every page with handwriting as a picture in the file, its own CSS with a dark mode and a phone-sized layout, no script and no request to the web. *Save the page to a folder...* writes the `.html` where you choose; *Upload to my Nextcloud* puts it in the `Notation published` folder of the connected Nextcloud and makes a read-only public link with the Share API (copy it from the dialog). Publishing again overwrites the same file and keeps the link; *Unpublish* deletes the link and the file. A server without the Share API keeps the file and the dialog says where it is. Nothing goes anywhere but your own account. The logic is in `lib/export/note_publisher.dart` and `lib/export/published_page.dart`.
 
 **Export as pictures.** *Export as pictures* in the note's *Export…* sheet (the *Export as pictures* tool in Settings → Tools; it works on an infinite canvas
@@ -729,7 +749,7 @@ PNG per page. *See-through background* leaves out the white paper and its ruling
 put on the page shows. A page is drawn out of sight the way the editor shows it: the paper and its ruling or the page of the PDF (as sharp as
 the picture is), the written document and the text boxes (formulas, lists and code included, drawn by the same widgets as on the page and
 taken as pictures), pictures, highlights and lines, in the order of the layers (`PageStacking`); hidden layers are left out, see-through
-layers keep their opacity. The size and the drawing are in `lib/export/image_export.dart` (`ImagePreset`, `planImage`, `drawImage`), the
+layers keep their opacity. The sizes are in `lib/models/image_preset.dart` (`ImagePreset`), the drawing in `lib/export/image_export.dart` (`planImage`, `drawImage`), the
 widgets-to-pictures in `lib/export/widget_pictures.dart`, the page in `lib/export/note_pictures.dart`. An infinite canvas is one
 picture of the part that has something on it.
 
@@ -1037,10 +1057,11 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
 
 The lock button of a note offers two ways, chosen per note. Both encrypt the note; they differ in the secret and in how the note behaves:
 
-- **Passcode**: a short code, quick to type. The note is encrypted like an encrypted note (below), but a short code can be guessed
+- **Passcode**: a code of at least 6 characters, quick to type. (A lock made with a shorter one goes on opening; the length is only asked
+  of a new or changed secret.) The note is encrypted like an encrypted note (below), but a short code can be guessed
   by someone who has the app's files and time, which the lock dialog says. Failed guesses make the next try wait longer, also after a restart.
-- **Encrypted**: a passphrase. The whole note, its title too, is a note file encrypted with AES-256-GCM under a random key of its own
-  (the *data key*); the passphrase only wraps that key (Argon2id, 19 MiB and 2 passes, with a salt of its own;
+- **Encrypted**: a passphrase of at least 8 characters. The whole note, its title too, is a note file encrypted with AES-256-GCM under a random key of its own
+  (the *data key*); the passphrase only wraps that key (Argon2id, 46 MiB and 2 passes, 19 MiB for a lock made in a browser, with a salt of its own;
   a lock from before it, made with PBKDF2-HMAC-SHA256, is made again with Argon2id when its secret is next entered), and both are kept in `note_locks`. Nothing of it is in the other tables, its picture and PDF files are overwritten and
   deleted, and its earlier versions are removed. Opening it (`NoteLockService.unlock`) puts it back for as long as it is open; while it
   is open its encrypted copy is written again after a save (at most every 20 seconds, and at once when the app goes out of sight), so if
@@ -1190,6 +1211,8 @@ pictures and highlights that changed are framed (green, red, orange). Above it a
 that changed (title, page setup, written document). *Restore* makes the note what it was, after keeping the note as it is now as a
 version, so a restore can be undone. In a live session the others get the restore like any other change.
 
+A note locked with a passcode gets no version by itself: those you make in the panel are kept only while it is open (an encrypted note has none).
+
 **Who added what.** Every stroke, text box, picture and highlight carries the name of the person who made it (the
 name in the live settings, `lib/models/authorship.dart`; nothing if there is none, as for everything from before). It is
 kept in all three places a note lives: in the database (an `author` column on `strokes`, `text_boxes`, `highlights` and
@@ -1263,9 +1286,15 @@ other sources (Anki decks, decks written by hand, the graph) are kept.
 
 The "Assistant" page in the left menu ("Ask your notes", it takes the whole page; it is gone while the AI is off) answers questions from every note. The passages of all notes are compared with the question by
 their words and by their meaning, the notes with the best ones are chosen, and their passages are given to the assistant; the answer names the notes and pages
-(tap to open). Without the sentence model the words alone find the passages. `lib/ai/note_knowledge.dart`.
+(tap to open). Without the sentence model the words alone find the passages, and words of another language are not matched. `lib/ai/note_knowledge.dart`.
 
-- **Every note takes part in every question.** Vectors are made in the background only (`note_chunks`; of a changed note only the passages that changed). A note
+The search of the assistant's tools and of extensions (`notes.search`) without the model, or without the passages, goes by the words: small words do not
+count, notes with all the other words come first and then those with some of them, a word that few notes have counting more.
+
+- **Large libraries.** Of each passage only its words as numbers and a small form of its vector are held in memory; the text is read for the passages a
+  question comes to. There is a bound, the newest notes first: past 100,000 passages (40,000 in a browser and on phones and tablets) older ones are found by their words only, and
+  past 400,000 (150,000) they are left out.
+- **Every note takes part in every question** (up to those bounds). Vectors are made in the background only (`note_chunks`; of a changed note only the passages that changed). A note
   the model has not read yet, or not as it is now, is found by its words, and the line under the answer says how many notes that were.
 - **Passages** (`lib/ai/search_passages.dart`): the handwriting of a page together in reading order (in pieces of about 320 characters), its text boxes together, the written document on its real page,
   the PDF by page, the title with the name of the PDF. The model reads each with the title of the note and the heading it is under. `chunksOfNote` is another cut of the
@@ -1335,7 +1364,7 @@ The conversation then holds a checklist that follows the job: open or start what
 
 ## Web, for one question
 
-Beside the Tutor switch, **Web** lets the next question be looked up (with an AI service that can use tools and takes a lot of text). It is off by default and switches itself off when the question is sent. When the assistant wants to search, a card shows the search words and where they go; you can change them, and nothing is sent until you tap **Search** (or press Enter in that field). **Search freely for this question** lets the assistant pick the later words itself, up to five searches in all, for that one answer. While it reads, the pages are listed; only pages from the list are opened. The answer keeps *From your notes* and *From the web* apart, each web source with its server and *Open page*, which shows where it leads first. The line above the answer keeps the exact words of every search. Once web pages were read, every change is asked about, one at a time, until you start a new conversation. Pictures in answers are never loaded from the web.
+Beside the Tutor switch, **Web** lets the next question be looked up (with an AI service that can use tools and takes a lot of text). It is off by default and switches itself off when the question is sent. When the assistant wants to search, a card shows the search words and where they go; you can change them, and nothing is sent until you tap **Search** (or press Enter in that field). **Search freely for this question** lets the assistant pick the later words itself, up to five searches in all, for that one answer. While it reads, the pages are listed; only pages from the list are opened. The answer keeps *From your notes* and *From the web* apart, each web source with its server and *Open page*, which shows where it leads first. The line above the answer keeps the exact words of every search. Once web pages were read, every change is asked about, one at a time, until you start a new conversation. A conversation that has read other text somebody else may have written (an imported PDF or file, a shared note or live session, a page saved from the web, a calendar event) still changes the open note when you ask it to, where Undo takes it back, and still makes new notes and study material; before anything further (deleting a page, other notes, folders and tags, tasks, calendar, reminders, the clipboard, extension tools, jobs) it asks each time, and the card says why. Pictures in answers are never loaded from the web.
 
 *Settings → AI and models → Web search*: your AI service (OpenRouter, OpenAI, ollama.com and Groq can search), else Wikipedia; or Wikipedia only; and whether the button is offered at all. (`lib/web_search/`, `lib/screens/web_view.dart`, `web_settings.dart`)
 
@@ -1427,6 +1456,10 @@ with the words of the note it was taken from, so check it there. Nobody has meas
 * ask **What do I need first?** and get what it rests on, in order, coloured by what you already know;
 * take out a link that is wrong (it stays out when the graph is made again), or merge two concepts that are one;
 * make flashcards and a quiz from a topic, or ask the assistant, which can also look up how two concepts are connected.
+
+**Questions that connect several notes.** Once you have a graph of concepts, asking the assistant how things are connected also takes it to the
+notes that the graph links to them. It is on at first; *Settings > AI and models > Let the assistant follow connections between concepts*
+switches it off. Other questions, and the search of your notes, are answered as without it.
 
 **Finding your way.** A big graph opens as one bubble per topic. Tap a node to see only what is around it. Only the strongest lines of
 likeness are drawn unless you ask for all.
@@ -1612,7 +1645,7 @@ For law and similar subjects there is a **Case brief** template (facts, issue, r
 
 The *Learning hub* in the sidebar (`lib/screens/learning_hub.dart`, `lib/screens/hub/`) is sorted by kind of thing, in tabs: **Today** (the
 study session, the cards due, what is weakest), **Cards** (the decks), **Quizzes**, **Exams** (study plans and practice exams) and **Maps**
-(the kept graphs). The tabs of a tool that is switched off are not there. Once there is a course, a filter above the tabs narrows all of
+(the kept graphs). Edits of one course, timetable or practice exam made on two devices are both kept: they are put together part by part, slot by slot and answer by answer when the devices sync (removing the whole course or exam goes by which was done later). The tabs of a tool that is switched off are not there. Once there is a course, a filter above the tabs narrows all of
 them to it; courses are made and managed from there too (*Manage courses*: terms, grades, the average by credits; a course whose folder is
 gone is only removed by hand). The tabs other than *Today* have a search, and a *New* button where there is something to make.
 
@@ -1732,7 +1765,7 @@ stay theirs; the header says *Shared course from <name> · your grades and answe
 `lib/nativeshare/shared_extras.dart`.
 
 **Locked notes.** The flashcards of a locked note, the saved quiz questions that name it (with the answers typed to them) and the
-questions a practice exam kept of its pages are locked with it: when the note is put away they go into its encrypted block and out of the
+questions a practice exam kept of its pages (with the answers to them and to its cards) are locked with it: when the note is put away they go into its encrypted block and out of the
 database, and opening it brings them back. Meanwhile they are not listed, reviewed or counted. Your edits of knowledge graphs on the
 note and the summary points study plans hold of its parts go with it. Three things do not come back: the note's points are taken out of the
 saved graphs and their earlier versions (they return when the lock is taken off and the graph is made again); its parts in study plans are
@@ -1773,7 +1806,7 @@ before keep what they had.
 
 Quick notes and clipped pages land in an *Inbox* folder, to be sorted later.
 
-* **Home-screen widgets and quick capture** (phones): on Android a 2x1 widget (New note, Quick capture), a 4x2 widget with today's open to-dos, a *New note* quick-settings tile, and the icon shortcuts New note, Quick note and Search; on iOS small and medium widgets (`ios/NotationWidgets`, added to Xcode by hand, see `docs/ios-widget.md`). Taps open `notation://widget/...` links (`lib/navigation_requests.dart`); `lib/home_widgets/widget_data.dart` hands the to-dos to the platform.
+* **Home-screen widgets and quick capture** (phones): on Android a 2x1 widget (New note, Quick capture), a 4x2 widget with today's open to-dos, a *New note* quick-settings tile, and the icon shortcuts New note, Quick note and Search; on iOS small and medium widgets (`ios/NotationWidgets`, added to Xcode by hand, see `docs/ios-widget.md`). Taps open `notation://widget/...` links (`lib/navigation/navigation_requests.dart`); `lib/home_widgets/widget_data.dart` hands the to-dos to the platform.
 * **Quick note** (the bolt on the dashboard, or the *Quick note* shortcut on the Android icon) and **Keep a web page** (the globe: the article
   of a page, without menus and ads, with its source). It fetches the page HTML directly without browser login cookies or JavaScript execution (so paywalled or JS-rendered pages cannot be clipped) and strips images.
 * **Web clipper**: a bookmark in a browser with the bookmarklet shown under *Keep a web page* → *From your browser* sends the page and the text

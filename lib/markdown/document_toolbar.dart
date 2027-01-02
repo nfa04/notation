@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
-import '../app_services.dart' show AppScope;
 import '../editor/rich_text_controller.dart';
 import '../features/feature.dart';
 import '../l10n/language.dart';
@@ -536,7 +535,7 @@ class DocumentToolbar extends StatelessWidget {
               (TableAction.sortAscending, Symbols.arrow_upward, 'Sort by this column, lowest first'),
               (TableAction.sortDescending, Symbols.arrow_downward, 'Sort by this column, highest first'),
               (TableAction.totals, Symbols.functions, 'Add a row of totals'),
-              if (AppScope.maybeOf(context)?.features?.on(Feature.plots) ?? true) (TableAction.plot, Symbols.show_chart, 'Plot this table'),
+              if (FeatureScope.maybeOf(context)?.on(Feature.plots) ?? true) (TableAction.plot, Symbols.show_chart, 'Plot this table'),
             ])
               PopupMenuItem(key: ValueKey('doc-table-${action.name}'), value: action, child: _item(icon, label, physical: action == TableAction.columnLeft || action == TableAction.columnRight)),
           ],

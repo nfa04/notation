@@ -96,10 +96,10 @@ classDiagram
 
 ## 2. Vendored `packages/flutter_onnxruntime/` & Execution Providers
 
-Notation overrides `flutter_onnxruntime` (base v1.9.0) via `pubspec.yaml` to add:
+Notation overrides `flutter_onnxruntime` (base v1.9.0) via `pubspec.yaml`. The full list of changes against upstream is in [`PATCHES.md`](../../packages/flutter_onnxruntime/PATCHES.md); the main ones:
 1. **ORT 1.28.0 downloads:** Linux and Windows CMake (x64 and arm64) and the Flathub manifest fetch Microsoft's GitHub release, pinned by SHA-256; iOS and macOS use the `masicai` SPM fork `1.28.1`.
 2. **Android arm64 QNN split:** Uses `com.microsoft.onnxruntime:onnxruntime-android-qnn:1.28.0` on `android-arm64`, standard `onnxruntime-android:1.28.0` elsewhere.
-3. **Linux dynamic runtime packs (`linux/src/ort_runtime.cc`):** `dlopen()`s a user-installed `libonnxruntime.so` (`FLUTTER_ONNXRUNTIME_LIBRARY` or `~/.config/flutter_onnxruntime/library`), negotiates OrtApi `>= 22`, sets `ORT_DISABLE_TELEMETRY=1`, and leaks `Ort::Env` on exit when a pack is active to prevent HIP/CUDA teardown segfaults.
+3. **Dynamic runtime packs (`linux/src/ort_runtime.cc`, `windows/src/ort_runtime.cc`):** Linux `dlopen()`s a user-installed `libonnxruntime.so` (`~/.config/flutter_onnxruntime/library` or `FLUTTER_ONNXRUNTIME_LIBRARY`) and Windows `LoadLibraryExW()`s a user-installed `onnxruntime.dll` + sibling `DirectML.dll` (`%LOCALAPPDATA%\flutter_onnxruntime\library` or `FLUTTER_ONNXRUNTIME_LIBRARY`). Both negotiate OrtApi `>= 22`, set `ORT_DISABLE_TELEMETRY=1`, and expose `getRuntimeInfo` / `chooseRuntime`. Windows appends DirectML via `OrtSessionOptionsAppendExecutionProvider_DML` (falling back to generic `"DML"`) with `DisableMemPattern()` and `ORT_SEQUENTIAL`. Linux leaks `Ort::Env` on exit when a pack is active to prevent HIP/CUDA teardown segfaults.
 4. **Linux `ScopedCLocale` (`session_manager.cc`):** Forces `LC_NUMERIC="C"` during `Ort::Env` / `Ort::Session` creation so comma-decimal locales (`de_DE`, `fr_FR`) never parse operator constants as `0`.
 5. **Linux multi-worker threading (`worker.h`):** Dedicated `normal_worker`, `low_worker` (nice 19), and per-session `own_workers` (`ownThread`) so multi-minute MIGraphX compiles never starve other models.
 6. **Extended `OrtSessionOptions`:** Adds `lowPriority`, `ownThread`, `providerOptions`, `logSeverityLevel`, `profile` + `endProfiling()` (Android, Linux), `freeDimensions`, and global `OrtSession.onRun` callback.
@@ -113,7 +113,8 @@ Notation overrides `flutter_onnxruntime` (base v1.9.0) via `pubspec.yaml` to add
 | **iOS / macOS** | `CORE_ML`, `CPU` | MLProgram, `MLComputeUnits: ALL`, cached in `cache/coreml/...`. `coreMlDropConvertedWeights()` removes duplicate `model/Data` once `compiled_model.mlmodelc` exists (1.6 GB -> 0.8 GB). |
 | **Android** | `QNN`, `NNAPI`, `CPU` | QNN probes `htp` (NPU, fp16) then `gpu` using `assets/diagnostics/accelerator_check.onnx`. Caches contexts in `<modelDir>/qnn_cache/`. `onnxCompileLimit = 90s`, runtime profiling populates `onnxSplits`. |
 | **Linux** | `CUDA`, `MIGRAPHX`, `OPEN_VINO`, `CPU` | Only providers present in the downloaded runtime pack (`lib/llm/onnx_runtime_packs.dart`: `cuda13`, `cuda12`, `migraphx` ROCm 7.1, `openvino`). Bundled ORT is CPU-only. |
-| **Windows / other** | `[]` (CPU-only) | `DIRECT_ML`, `ROCM`, `XNNPACK` exist in enum but are not requested. |
+| **Windows** | `DIRECT_ML`, `CPU` | Enabled via a DirectML runtime pack (`onnxruntime.dll` + `DirectML.dll`, built by `tool/gpu_runtime/make_pack_windows.ps1`). Bundled ORT is CPU-only. |
+| **Other** | `[]` (CPU-only) | `ROCM`, `XNNPACK` exist in enum but are not requested. |
 
 - **Settings (`onnx_acceleration_setting.dart`):** `onnx_acceleration` (`'cpu'` disables globally), `onnx_pad_fixed_sizes` (forced on for MIGraphX).
 - **FP16 gating & CUDA int8 rewrite:** `onnxFp16Files = {'encoder-gpu.onnx', 'vision-gpu.onnx'}`. `onnxTakesOnlyFp16Files()` is true for `MIGRAPHX` and `CORE_ML`; `onnxPrefersFp16Files()` adds `CUDA`. Only when `onnxReportedAccelerator() == OrtProvider.CUDA` and opening a non-fp16 model, `onnxPrepareForCuda()` (`lib/llm/onnx_cuda_quant.dart`) caches an automatic protobuf rewrite of legacy dynamic-int8 `MatMulInteger`/`ConvInteger` graphs into `com.microsoft::MatMulNBits` (8-bit) + `DequantizeLinear` + `Conv` under `<appCache>/cuda_nb8/` (no-op for `MatMulNBits`, fp16, or fp32 models; CPU fallback and all other runtimes always load the original file untouched).
@@ -156,7 +157,7 @@ stateDiagram-v2
 
 - **`OnnxQwen` (`onnx_qwen.dart`):** Always runs on CPU (`accelerate: false`, `useArena: false`, `threads = clamp(cores ~/ 2, 2, 8)`). Auto-discovers `past_*` inputs to support both standard KV caches (Qwen2.5/3) and Qwen3.5 hybrid linear-attention states (`past_conv.*`). Supports split `embed_tokens_q4.onnx` with 3-row M-RoPE `position_ids` (`[3, 1, T]`), feeds prompts in 48-token slices with 8 ms `_breathe()` yields, caches shared system prefixes, and uses Dart `_argmax()` with optional repetition penalty.
 - **10 `ChatModelSpec`s (`chat_models.dart`, smallest first):** `qwen3.5-0.8b` (526+18 MB), `qwen2.5-0.5b` (786+7 MB), `qwen3-0.6b` (919+9 MB), `qwen2.5-1.5b` (1787+7 MB), `qwen3.5-2b` (1536+20 MB, embedFile), `qwen3-1.7b` (2147+9 MB), `qwen3.5-4b` (3109+20 MB, embedFile), `qwen3-4b-2507` (3962+9 MB, no thinking), `qwen3-8b` (6077+11 MB), `qwen3-14b` (9982+11 MB). Web caps at `<= 1000 MB`. `contextChars`: `3500` (<1 GB), `6000` (<2.5 GB), `10000` (>=2.5 GB).
-- **`LlmService` (`llm_service.dart`):** Dedicated Qwen3-0.6B (`model_int8.onnx`) for `shortTitle()` with `acceptTitle()` anti-hallucination word/date check (`keepLoaded = 30s`). Accepts an optional `fallbackTitle` callback wired in `lib/bootstrap/service_wiring.dart` to reuse the local `OnnxChatProvider` when the dedicated title model is not installed (still validated with `acceptTitle()`).
+- **`LlmService` (`llm_service.dart`):** Dedicated Qwen3-0.6B (`model_int8.onnx`) for `shortTitle()` with `acceptTitle()` anti-hallucination word/date check (`keepLoaded = 30s`). Accepts an optional `fallbackTitle` callback wired in `lib/bootstrap/modules/ai_module.dart` to reuse the local `OnnxChatProvider` when the dedicated title model is not installed (still validated with `acceptTitle()`).
 - **`EmbeddingService` (`embedding_service.dart`):** 384-dim L2-normalized mean-pooled embeddings, always on CPU (4 threads, `keepLoaded = 60s`, `memoryFactor = 2.0`): `multilingual-minilm` (118+17 MB, default, Unigram tokenizer) or `minilm-l6` (23+1 MB, WordPiece tokenizer).
 - **`ModelMemoryCoordinator` (`model_memory.dart` + `lib/ai/device_memory.dart`) & `ModelRegistry` (`model_registry.dart`):** Coordinates 7 models within `0.7 * usableRamMb()`, evicting largest idle model first. `ModelRegistry` (`AiServices.models`) catalogs those 7 downloadable models with installation status, disk footprint (`totalDiskBytes()`), memory estimates, and isolated `unloadAll()`. Android usable RAM = `min(total*0.6, max(largeClassMb, total*0.4))` via `MethodChannel('notation/device')`; iOS = `0.7 * total` (with `increased-memory-limit` entitlement).
 - **Pinned downloads (`model_pins.dart`, `model_pins_data.dart`):** Rewrites Hugging Face `resolve/main` URLs for **18 repos** to pinned commit SHAs and enforces exact SHA-256 checksums.
@@ -183,7 +184,7 @@ sequenceDiagram
     alt focused or broad
         RG->>NK: rewriteQuery() / comparedSides()
         NK->>NK: Exclude lock_mode != 0 & trashed notes
-        NK->>NK: In-memory BM25 (rankTerms) + 384-dim cosine
+        NK->>NK: BM25 over hashed words + cosine by 8 bits, then exact for the best
         NK->>NK: Reciprocal Rank Fusion (_rrfK = 60, top 100 each)
         Note over NK: Passages without vectors scaled 2x; rare-term top-3 bypass weak-fit pruning; citation-link boost (+1.0 score / +0.5 rank)
         NK-->>LLM: Top passages labeled [Page 3] or [Title - Page 3]
@@ -196,7 +197,13 @@ sequenceDiagram
     CV-->>U: Verified answer with [¹](cite:1) links
 ```
 
-*(Note: RAG does **not** use SQLite FTS5 — it runs pure in-memory BM25 + vector cosine + RRF in `runApart()` when large. `conceptBoostOn` is currently `false` pending benchmark.)*
+*(Note: RAG does **not** use SQLite FTS5 — it runs its own BM25 + vector cosine + RRF, in `runApart()` when large. For the assistant, a question about how things are connected also follows the relations of the kept concepts, as a third order beside words and vectors: `_connected`, setting `assistant_follow_concepts` (`conceptBoostSetting`, on unless `0`, `ConceptBoostSwitch` in the settings). The search, the place finder and extensions ask without it (`connect: false`).)*
+
+**What is held for a search (`lib/ai/passage_index.dart`).** Of a kept passage memory holds its place, the 32-bit hashes of its words with their counts (`note_chunks.terms`, `PassageTerms`) and its vector in 8 bits (`SmallVector`); no text and no word. The text and exact vector are read from `note_chunks` for the 600 passages closest by the 8 bits, the 100 best by words and those a question goes on to give; the cosine of those is exact. A note whose passages are behind (`dirty`), have no words yet or were read by another model is cut up from its text for the question, with the same result.
+
+Bounds, the newest notes first: 100,000 passages compared by meaning and 400,000 looked in at all (40,000 and 150,000 in a browser and on phones and tablets). Past the first a passage is found by its words; past the second older notes are left out. A locked note leaves the index at once (`noteLockChangedStream`); its rows, with the words and vectors, are deleted by the purge.
+
+While the app is idle `NoteKnowledge.indexInBackground` makes the passages of the notes that changed, a few at a time. A note it has seen as it is (its time, the version of its read text and the model) is not looked at again in that run of the app, and notes are not held in memory to find that out; once all are done, the newest ones are taken into memory.
 
 ---
 
@@ -223,6 +230,8 @@ sequenceDiagram
     AC->>AP: _needsLeave(tool)
     alt _webRead == true & non-read-only tool
         AP-->>U: MANDATORY approval (never persisted to _allowFor)
+    else other foreign text was read & the tool reaches beyond the open note
+        AP-->>U: approval that says why (never persisted to _allowFor)
     else asksForChange(userText) & tool in agentFreeInNote / agentFreeAnywhere
         AP->>ED: Execute without prompting
     else startEditing or privileged/destructive tool
@@ -295,6 +304,16 @@ flowchart TD
 - **`WikipediaSearch`:** MediaWiki API in the language of the question (`WebSearchByLanguage`), then the app language, then English (`explaintext=1`, 429 retries max 20s).
 - **`ServiceSearch`:** Strictly allowlisted to `openrouter.ai` (Exa plugin), `api.openai.com` (`/v1/responses`, `store: false`), and `ollama.com` (`/api/web_search`). Sends **only** the approved query — zero note content or history.
 - **Safety (`web_fetch.dart`, `page_text.dart`):** `checkPublicHost` + `publicPinnedHttpClient`, max 3 MB, max 5 redirects, strips all links/URLs, isolates article parsing (`> 100 KB`), max 20k chars, caps `maxWebHits = 8`, `maxWebPages = 3`, `maxFreeSearches = 5`, `maxFreePages = 8`.
+
+### Foreign text (`foreign_text.dart`, `assistant_foreign.dart`)
+
+Text that somebody else may have written reaches the model from more places than web search. `TextSource` (`lib/core/text_source.dart`) names them: `imported`, `shared`, `web`, `unknown`; no source means written here.
+
+- **Where a note's text is from** (`textSourcesOf`, `lib/data/text_sources.dart`): an imported PDF (`pdf_path` / `pdf_files`: `imported`); an entry in `native_share_items`, or anything on strokes, text boxes or pictures by somebody else (`shared`: an id that is neither `profile_id` nor in `profile_ids_before`, or, without an id, a name other than `collab_name`; a matching name never makes another id one's own; ids replaced before `profile_ids_before` existed are not known, so notes written under them count as shared, as does what was written without an id under an earlier name); a `Source: <url>` line near the start (`web`); an origin record written over MCP, or the mark every MCP tool that puts words into a note leaves, whether the note is open or not (`mcpTextTools`; `unknown`); and the marks `markTextSource` keeps as `note_ai` rows of kind `origin` with the key `foreign:<source>`. Every mark carries the same fixed time, so that the same mark made on two devices compares equal; a mark that only one side has survives a merge and reaches the other device.
+- **Who marks:** `CaptureService` (clips: `web`; shared text, pictures, text files: `imported`), note files opened by the person, the app importers, transcripts, extension importers (`imported`), shared copies and live sessions with other people (`shared`; not the sessions between one person's own devices), and the assistant when it saves into a note after reading foreign text (the open one, one it made, or another one it wrote into: `writesInOtherNote`). A lookup that fails counts as `unknown`. Older notes with none of these records count as written here: asking about every old note would teach people to approve without reading.
+- **What a conversation has read** (`AssistantChat.foreignRead`): looked up before the calls of each reply and at the end of each turn, from the open note, the notes named, read or drawn on, `calendar.events` (`shared`) and extension tools (`unknown`). It is kept with the chat (`from` beside `web`) and cleared and restored as `webRead` is.
+- **What is asked** (`asksAfterForeignText`): changes in `changesKeptInNote` (the open note, taken back by its undo) follow the usual rules. Study material and a new note that the person asked for do too. Everything else that changes something (pages deleted, tags, folders, other notes, tasks, calendar, reminders, clipboard, extension tools, jobs) is asked about each time, with the reason on the card; "for this chat" is not offered. Web text read in the conversation keeps its stricter rule.
+- **Not covered:** text the person pasted themselves; MCP clients and extensions have their own approvals and permissions; an extension's `ai.complete` and the automations' AI actions only return or add text.
 
 ---
 

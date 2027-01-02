@@ -52,7 +52,7 @@ import '../../models/pdf_models.dart';
 import '../../models/rich_text.dart';
 import '../../models/said_around.dart';
 import '../../models/spoken.dart';
-import '../../navigation_requests.dart';
+import '../../navigation/navigation_requests.dart';
 import '../../pdf/open_pdf.dart';
 import '../../pdf/pdf_content_editor.dart';
 import '../../pdf/pdf_forms.dart';
@@ -218,7 +218,7 @@ class EditorMediaCoordinator {
 
   final EditorMediaHost host;
 
-  StreamSubscription<String>? _recordingOfferSub;
+  StreamSubscription<Destination>? _recordingOfferSub;
   final Map<int, ({int signature, List<InkCluster> clusters})> _saidClusters = {};
   int _docWordsSignature = 0;
   int _docWordsRun = 0;
@@ -579,18 +579,19 @@ class EditorMediaCoordinator {
   void listenForRecordingOffer() {
     final nav = host.navigation;
     if (nav == null) return;
-    _recordingOfferSub = nav.recordingOffers.listen((id) {
-      if (id == host.noteId) unawaited(_offerRecording());
+    _recordingOfferSub = nav.destinations.listen((d) {
+      if (d is AtRecordingOffer && d.noteId == host.noteId) unawaited(_offerRecording());
     });
-    if (nav.recordingOffered(host.noteId)) unawaited(_offerRecording());
+    if (nav.pending<AtRecordingOffer>(host.noteId) != null) unawaited(_offerRecording());
   }
 
   Future<void> _offerRecording() async {
     final context = host.context;
     final nav = host.navigation;
     await host.readyFuture;
-    if (!host.mounted || !context.mounted || nav == null || !nav.recordingOffered(host.noteId)) return;
-    nav.recordingOfferDone(host.noteId);
+    final asked = nav?.pending<AtRecordingOffer>(host.noteId);
+    if (!host.mounted || !context.mounted || nav == null || asked == null) return;
+    nav.done(asked);
     if (host.audioRepo == null || _lecture != null) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       key: const ValueKey('record-offer'),
@@ -1151,7 +1152,7 @@ class EditorMediaCoordinator {
       );
       if (!host.mounted || !context.mounted) return;
       host.setLoadingPdf(false);
-      await PrintPreview.show(context, pdf: bytes, title: host.titleController.text.trim(), onSave: () => unawaited(_saveDocumentFile(bytes, 'pdf')));
+      await PrintPreview.show(context, noteId: host.noteId, pdf: bytes, title: host.titleController.text.trim(), onSave: () => unawaited(_saveDocumentFile(bytes, 'pdf')));
     } catch (e) {
       if (host.mounted && context.mounted) {
         host.setLoadingPdf(false);

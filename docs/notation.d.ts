@@ -77,6 +77,7 @@ interface Notation {
     search(query: string, options?: { id?: string }): Promise<{ page: number; snippet: string }[]>;
   };
   notes: {
+    /** Notes with the words of `query`, those with all the telling ones first. */
     search(query: string, options?: { limit?: number }): Promise<{ id: string; title: string; snippet: string }[]>;
     read(id: string, options?: { page?: number }): Promise<{ id: string; title: string; text: string; pages?: number; page?: number }>;
     create(title: string, text: string, options?: { folder?: string }): Promise<{ id: string }>;

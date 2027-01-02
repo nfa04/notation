@@ -1,12 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' show BuildContext;
+import 'package:flutter/widgets.dart' show BuildContext, InheritedWidget;
 
-import 'models/editor_handles.dart';
-import 'reminders/reminder.dart' show ReminderKind;
-
-/// What a note was asked to be gone through with (see [NavigationRequests.requestCoach]).
-typedef CoachRequest = ({(int, int)? range, String? focusTopic, bool? autoSkip, void Function(BuildContext context, bool finished)? back});
+import '../models/editor_handles.dart';
+import '../reminders/reminder.dart' show ReminderKind;
 
 /// Something a service wants the window to show: a note, the calendar, a study session. Services publish these to
 /// [NavigationRequests]; the shell (the frame of the app) is the only one that knows how to show them.
@@ -60,6 +57,55 @@ LaunchActionRequest? parseLaunchAction(Uri uri) {
   }
 }
 
+/// A note, and a place in it (or something to do there) that its editor takes once it has the note: see [NavigationRequests.go]. The
+/// shell puts the note on screen; a new kind of jump is a new subclass.
+sealed class Destination {
+  final String noteId;
+
+  const Destination(this.noteId);
+}
+
+/// A block or heading: [fragment] is `^id` for a block of the written document, else the words of a heading (or a quote's place).
+class AtFragment extends Destination {
+  final String fragment;
+
+  const AtFragment(super.noteId, this.fragment);
+}
+
+/// What an answer cites: the editor lights up [quote] (a few words of it, on [page]) and, with [correct], asks what the handwriting there
+/// really says.
+class AtCitation extends Destination {
+  final int? page;
+  final String quote;
+  final bool correct;
+
+  const AtCitation(super.noteId, this.page, this.quote, {this.correct = false});
+}
+
+/// Going through the note with the coach, on the pages [range] only when given; [back] leads back to what asked for it, told whether the
+/// walk got to its end. [autoSkip] says whether non-important slides are skipped (null: as the person left it).
+class AtCoach extends Destination {
+  final (int, int)? range;
+  final String? focusTopic;
+  final bool? autoSkip;
+  final void Function(BuildContext context, bool finished)? back;
+
+  const AtCoach(super.noteId, {this.range, this.focusTopic, this.autoSkip, this.back});
+}
+
+/// A moment of a recording of the note, to play from [ms] (a citation of something that was said).
+class AtMoment extends Destination {
+  final String audioId;
+  final int ms;
+
+  const AtMoment(super.noteId, this.audioId, this.ms);
+}
+
+/// The offer to record the lecture: a message with a button, once the note is open. Nothing is recorded until the person presses it.
+class AtRecordingOffer extends Destination {
+  const AtRecordingOffer(super.noteId);
+}
+
 /// Where services publish what they want shown, and what the shell can be asked while it is on screen.
 ///
 /// * Requests: [publish] hands a request to the shell's listener ([requests]). While there is no listener (the app is starting,
@@ -100,111 +146,28 @@ class NavigationRequests {
 
   // ---- going to a place in a note
 
-  final Map<String, String> _fragments = {};
-  late final StreamController<String> _fragmentController = StreamController<String>.broadcast();
+  /// What waits for an editor: of each kind the latest one asked of each note.
+  final Map<(String, Type), Destination> _pending = {};
+  late final StreamController<Destination> _destinations = StreamController<Destination>.broadcast();
 
-  /// The ids of the notes that were asked to be shown at a place (see [showFragment]); editors listen and look at [fragmentFor].
-  Stream<String> get fragmentRequests => _fragmentController.stream;
+  /// The destinations as they are asked for; editors listen, and look at what is [pending] for their note.
+  Stream<Destination> get destinations => _destinations.stream;
 
-  /// The place (`^id` or a heading) that note [noteId] was asked to be shown at and has not been yet, or null.
-  String? fragmentFor(String noteId) => _fragments[noteId];
-
-  /// Whether any note waits to be shown at a place.
-  bool get hasFragments => _fragments.isNotEmpty;
-
-  /// The editor of [noteId] went there (or the place is not in the note).
-  void fragmentDone(String noteId) => _fragments.remove(noteId);
-
-  /// Asks the editor of note [noteId] to scroll to [fragment]: an editor that is open does so at once, one that is still loading when
-  /// it has the text. Call it once the note is on screen.
-  void showFragment(String noteId, String fragment) {
-    _fragments[noteId] = fragment;
-    if (!_fragmentController.isClosed) _fragmentController.add(noteId);
+  /// Asks the editor of the note to go to [destination]: one that is open does so at once, one that is still loading when it has the
+  /// note. Call it once the note is on screen (or about to be).
+  void go(Destination destination) {
+    _pending[(destination.noteId, destination.runtimeType)] = destination;
+    if (!_destinations.isClosed) _destinations.add(destination);
   }
 
-  // ---- showing what an answer cites
+  /// The destination of kind [T] that note [noteId] was asked to go to and has not yet, or null.
+  T? pending<T extends Destination>(String noteId) => _pending[(noteId, T)] as T?;
 
-  final Map<String, ({int? page, String quote, bool correct})> _citations = {};
-  late final StreamController<String> _citationController = StreamController<String>.broadcast();
+  /// Whether any note has a destination of kind [T] waiting.
+  bool waiting<T extends Destination>() => _pending.values.any((d) => d is T);
 
-  /// The ids of the notes that were asked to show a cited passage (see [showCitation]).
-  Stream<String> get citationRequests => _citationController.stream;
-
-  /// The passage note [noteId] was asked to show and has not yet, or null.
-  ({int? page, String quote, bool correct})? citationFor(String noteId) => _citations[noteId];
-
-  /// The editor of [noteId] showed it.
-  void citationDone(String noteId) => _citations.remove(noteId);
-
-  /// Asks the editor of note [noteId] to light up [quote] (a few words of it, on [page]) and, with [correct], to ask what the handwriting
-  /// there really says. Call it once the note is on screen.
-  void showCitation(String noteId, int? page, String quote, {bool correct = false}) {
-    _citations[noteId] = (page: page, quote: quote, correct: correct);
-    if (!_citationController.isClosed) _citationController.add(noteId);
-  }
-
-  // ---- walking through a note with the coach
-
-  final Map<String, CoachRequest> _coaching = {};
-  late final StreamController<String> _coachController = StreamController<String>.broadcast();
-
-  /// The ids of the notes that were asked to be gone through with the coach (see [requestCoach]).
-  Stream<String> get coachRequests => _coachController.stream;
-
-  /// What note [noteId] was asked to be gone through and has not yet, or null.
-  CoachRequest? coachFor(String noteId) => _coaching[noteId];
-
-  /// The editor of [noteId] opened the coach.
-  void coachDone(String noteId) => _coaching.remove(noteId);
-
-  /// Asks the editor of [noteId] to open the coach, on the pages [range] only when given; [back] leads back to what asked for it, told
-  /// whether the walk got to its end. [autoSkip] says whether non-important slides are skipped (null: as the person left it). Call it
-  /// before the note is put on screen.
-  void requestCoach(String noteId, {(int, int)? range, String? focusTopic, bool? autoSkip, void Function(BuildContext context, bool finished)? back}) {
-    _coaching[noteId] = (range: range, focusTopic: focusTopic, autoSkip: autoSkip, back: back);
-    if (!_coachController.isClosed) _coachController.add(noteId);
-  }
-
-
-  final Map<String, ({String audioId, int ms})> _moments = {};
-  late final StreamController<String> _momentController = StreamController<String>.broadcast();
-
-  /// The ids of the notes that were asked to play a moment (see [showMoment]).
-  Stream<String> get momentRequests => _momentController.stream;
-
-  /// The moment note [noteId] was asked to play and has not yet, or null.
-  ({String audioId, int ms})? momentFor(String noteId) => _moments[noteId];
-
-  /// The editor of [noteId] played it.
-  void momentDone(String noteId) => _moments.remove(noteId);
-
-  /// Asks the editor of note [noteId] to play the recording [audioId] from [ms] (a citation of something that was said). Call it once the
-  /// note is on screen.
-  void showMoment(String noteId, String audioId, int ms) {
-    _moments[noteId] = (audioId: audioId, ms: ms);
-    if (!_momentController.isClosed) _momentController.add(noteId);
-  }
-
-  // ---- offering to record a lecture
-
-  final Set<String> _recordingOffers = {};
-  late final StreamController<String> _offerController = StreamController<String>.broadcast();
-
-  /// The ids of the notes whose editor was asked to offer a recording (see [offerRecording]).
-  Stream<String> get recordingOffers => _offerController.stream;
-
-  /// Whether the editor of [noteId] was asked to offer a recording and has not yet.
-  bool recordingOffered(String noteId) => _recordingOffers.contains(noteId);
-
-  /// The editor made the offer (or cannot).
-  void recordingOfferDone(String noteId) => _recordingOffers.remove(noteId);
-
-  /// Asks the editor of [noteId] to offer to record the lecture: a message with a button, once the note is open. Nothing is recorded until
-  /// the person presses that button.
-  void offerRecording(String noteId) {
-    _recordingOffers.add(noteId);
-    if (!_offerController.isClosed) _offerController.add(noteId);
-  }
+  /// The editor went to [destination] (or cannot: it is not in the note).
+  void done(Destination destination) => _pending.remove((destination.noteId, destination.runtimeType));
 
   ({String id, String title})? Function()? _activeNote;
 
@@ -262,10 +225,19 @@ class NavigationRequests {
 
   void dispose() {
     _controller.close();
-    _fragmentController.close();
-    _citationController.close();
-    _coachController.close();
-    _momentController.close();
-    _offerController.close();
+    _destinations.close();
   }
+}
+
+/// The [NavigationRequests] of the app, for the widgets below it that are asked to go somewhere.
+class NavigationScope extends InheritedWidget {
+  final NavigationRequests navigation;
+
+  const NavigationScope({super.key, required this.navigation, required super.child});
+
+  /// Without a dependency: they never change for a running app.
+  static NavigationRequests? maybeOf(BuildContext context) => context.getInheritedWidgetOfExactType<NavigationScope>()?.navigation;
+
+  @override
+  bool updateShouldNotify(NavigationScope old) => !identical(old.navigation, navigation);
 }

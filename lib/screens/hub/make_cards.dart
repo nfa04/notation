@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 
 import '../../ai/ai_service.dart';
+import '../../app/app_services.dart';
 import '../../ai/flashcards.dart';
 import '../../ai/text_provider.dart';
 import '../../data/card_repository.dart';
@@ -23,6 +24,12 @@ Future<bool> makeCardsFromNote(BuildContext context, {required NoteRepository re
   final note = notes.where((n) => n.id == picked).firstOrNull;
   if (note == null || !context.mounted) return false;
   final ai0 = ai;
+  // (right after the start the assistant may only not be read yet: it is waited for, not said to be missing)
+  final loading = AppScope.maybeOf(context)?.loadingOf(ai0?.provider);
+  if (ai0?.provider?.state != ProviderState.ready && loading != null && !loading.isDone) {
+    await loading.done.timeout(const Duration(seconds: 8), onTimeout: () {});
+    if (!context.mounted) return false;
+  }
   if (ai0?.provider?.state != ProviderState.ready) {
     final by = await showDialog<bool>(
       context: context,

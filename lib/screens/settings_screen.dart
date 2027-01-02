@@ -1,12 +1,13 @@
 
 import '../ai/ai_texts.dart';
 import 'background_reading_settings.dart';
+import 'concept_boost_switch.dart';
 import '../web_search/web_search_settings.dart';
 import 'web_settings.dart';
 import 'dart:async';
 import 'first_win_screen.dart';
 import '../util/user_message.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../widgets/paper.dart';
@@ -388,6 +389,7 @@ class SettingsScreen extends StatelessWidget {
               ),
             if (ai != null) _AiSettings(ai: ai!),
             if (!kIsWeb && ai != null && repository != null) BackgroundReadingSettings(settings: repository!.settings, ai: ai!),
+            if (ai != null && repository != null) ConceptBoostSwitch(settings: repository!.settings),
             if (ai != null && web != null) WebSearchSection(settings: web!),
             if (llm != null)
               AdvancedSection(changed: llm!.installed, children: [_ModelSettings(

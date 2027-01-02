@@ -8,6 +8,7 @@ import '../core/new_id.dart';
 import '../util/whole_number.dart';
 import 'cited_places_repository.dart';
 import 'note_data.dart';
+import 'repo_write.dart';
 
 /// One piece of study content the person made or changed: a deck, a quiz, one of its questions or attempts, or an edit of a graph (table
 /// `learning_items`). Each row is merged on its own between devices (see `LearningSync`).
@@ -177,7 +178,7 @@ class LearningRepository {
     final text = encodeData(data);
     if (text == null || !kindsOf(grp).contains(kind) || id.length > maxId) return;
     var wrote = false;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       if ((await txn.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [noteId])).isEmpty) return;
       if ((await txn.query('note_locks', columns: ['note_id'], where: 'note_id = ? AND open = 0', whereArgs: [noteId])).isNotEmpty) return;
       final old = await txn.query('learning_items', columns: ['hlc'], where: 'id = ?', whereArgs: [id]);
@@ -188,8 +189,8 @@ class LearningRepository {
         await _write(txn, id, grp, kind, text, old.isEmpty ? null : wholeNumber(old.single['hlc']), false);
       }
       wrote = true;
+      if (wrote) changes.after(() => announce(_db, {grp}));
     });
-    if (wrote) announce(_db, {grp});
   }
 
   /// Lets go of what is kept with [noteId] alone, what the coach kept and the state of its problem sheet (the note is deleted, or taken
@@ -268,14 +269,14 @@ class LearningRepository {
     final text = encodeData(data);
     if (text == null) return;
     var wrote = false;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final note = await txn.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [noteId]);
       if (note.isEmpty || note.single['lock_mode'] != 0) return;
       final old = await txn.query('learning_items', columns: ['hlc'], where: 'id = ?', whereArgs: [id]);
       await _write(txn, id, grp, kind, text, old.isEmpty ? null : wholeNumber(old.single['hlc']), false);
       wrote = true;
+      if (wrote) changes.after(() => announce(_db, {grp}));
     });
-    if (wrote) announce(_db, {grp});
   }
 
   /// Writes a row (a new one without [id]), replacing its content as a whole; a removed one is back. Throws [ArgumentError] for a kind that
@@ -287,12 +288,12 @@ class LearningRepository {
     final text = encodeData(data);
     if (text == null) throw ArgumentError('the content cannot be kept');
     late LearningItem out;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final old = await txn.query('learning_items', columns: ['grp', 'hlc'], where: 'id = ?', whereArgs: [key]);
       if (old.isNotEmpty && old.single['grp'] != grp) throw ArgumentError.value(key, 'id', 'is a row of another group');
       out = await _write(txn, key, grp, kind, text, old.isEmpty ? null : wholeNumber(old.single['hlc']), false);
+      changes.after(() => announce(_db, {grp}));
     });
-    announce(_db, {grp});
     return out;
   }
 
@@ -308,7 +309,7 @@ class LearningRepository {
     }
     if (rows.isEmpty) return;
     var written = false, cited = false;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final there = hlc == null
           ? const <Object?>{}
           : {for (final r in await txn.query('learning_items', columns: ['id'], where: 'id IN (${List.filled(rows.length, '?').join(', ')})', whereArgs: [for (final r in rows) r.id])) r['id']};
@@ -326,16 +327,16 @@ class LearningRepository {
         }
       }
       await batch.commit(noResult: true);
+      if (written) changes.after(() => announce(_db, {grp}));
+      if (cited) changes.after(() => CitedPlacesRepository.announce(_db));
     });
-    if (written) announce(_db, {grp});
-    if (cited) CitedPlacesRepository.announce(_db);
   }
 
   /// Changes some keys of the content of the row [id] (a null value removes the key); the keys that are not named stay, also the ones this
   /// version does not know. Null: there is no such row that is not removed.
   Future<LearningItem?> update(String id, Map<String, Object?> changed) async {
     LearningItem? out;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final rows = await txn.query('learning_items', where: 'id = ? AND removed = 0', whereArgs: [id]);
       if (rows.isEmpty) return;
       final old = LearningItem.fromRow(rows.single);
@@ -343,8 +344,8 @@ class LearningRepository {
       final text = encodeData(data);
       if (text == null) throw ArgumentError('the content cannot be kept');
       out = await _write(txn, id, old.grp, old.kind, text, old.hlc, false);
+      if (out != null) changes.after(() => announce(_db, {out!.grp}));
     });
-    if (out != null) announce(_db, {out!.grp});
     return out;
   }
 
@@ -357,24 +358,20 @@ class LearningRepository {
   Future<void> _remove(String where, List<Object?> args) async {
     final groups = <String>{};
     var cited = false;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final batch = txn.batch();
       for (final r in await txn.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc'], where: '$where AND removed = 0', whereArgs: args)) {
         final id = r['id'] as String, grp = r['grp'] as String, kind = r['kind'] as String;
         final hlc = Hlc.tick(wholeNumber(r['hlc']));
-        batch.insert('learning_items', {'id': id, 'grp': grp, 'kind': kind, 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
-        // (a row written over another is not a delete for the triggers: what it cited is taken away here)
-        final madeKind = _madeKind(grp, kind);
-        if (madeKind != null) {
-          batch.delete('cited_places', where: 'made_kind = ? AND made_id = ?', whereArgs: [madeKind, id]);
-          cited = true;
-        }
+        // (an update, not a row written over another: the trigger takes away what it cited)
+        batch.update('learning_items', {'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, where: 'id = ?', whereArgs: [id]);
+        if (_madeKind(grp, kind) != null) cited = true;
         groups.add(grp);
       }
       await batch.commit(noResult: true);
+      changes.after(() => announce(_db, groups));
+      if (cited) changes.after(() => CitedPlacesRepository.announce(_db));
     });
-    announce(_db, groups);
-    if (cited) CitedPlacesRepository.announce(_db);
   }
 
   Future<LearningItem> _write(Transaction txn, String id, String grp, String kind, String text, int? previous, bool removed) async {
@@ -407,14 +404,14 @@ class LearningRepository {
   Future<void> _setMeta(Iterable<String> cardIds, Map<String, Object?> set) async {
     final ids = [for (final id in cardIds) if (id.isNotEmpty && id.length <= maxId) id];
     if (ids.isEmpty) return;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       for (final id in ids) {
         final old = await txn.query('card_meta', where: 'card_id = ?', whereArgs: [id]);
         final hlc = Hlc.tick(old.isEmpty ? null : wholeNumber(old.single['hlc']));
         await txn.insert('card_meta', {'card_id': id, 'deck_id': null, 'suspended': 0, if (old.isNotEmpty) ...old.single, ...set, 'hlc': hlc, 'updated_at': Hlc.ms(hlc)},
             conflictAlgorithm: ConflictAlgorithm.replace);
       }
+      changes.after(() => announce(_db, {for (final id in ids) cardGroup(id)}));
     });
-    announce(_db, {for (final id in ids) cardGroup(id)});
   }
 }

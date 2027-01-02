@@ -1,8 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show IconData;
+import 'package:flutter/widgets.dart';
 
 /// The groups the tools are listed in.
 enum FeatureGroup {
@@ -291,4 +290,16 @@ class FeatureSettings extends ChangeNotifier {
 
   /// Every tool on.
   Future<void> showAll() => apply(FeaturePresets.everything);
+}
+
+/// The tools that are on, for the widgets below it (null: all of them).
+class FeatureScope extends InheritedWidget {
+  final FeatureSettings? features;
+
+  const FeatureScope({super.key, required this.features, required super.child});
+
+  static FeatureSettings? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<FeatureScope>()?.features;
+
+  @override
+  bool updateShouldNotify(FeatureScope old) => !identical(old.features, features);
 }

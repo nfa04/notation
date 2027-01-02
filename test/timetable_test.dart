@@ -3,14 +3,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/app_services.dart';
+import 'package:notes/app/app_services.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/audio_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/devicesync/sync_library.dart' show syncedSetting;
-import 'package:notes/navigation_requests.dart';
+import 'package:notes/navigation/navigation_requests.dart';
 import 'package:notes/review/timetable.dart';
 import 'package:notes/screens/calendar_view.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
@@ -144,7 +144,7 @@ void main() {
       await repo.load();
       expect(repo.of('f1')!.remind, isFalse, reason: 'the personal key wins over the old flag');
       await repo.save(repo.of('f1')!.copyWith(remind: true, remindMinutes: 10));
-      expect(await settings.get('timetable:f1'), isNot(contains('remind')));
+      expect(jsonDecode((await settings.get('timetable:f1'))!), isNot(contains('remind')));
     });
 
     test('two devices end up with the same timetable', () async {
@@ -210,7 +210,7 @@ void main() {
       final id = await openLectureNote(repo, nav, timetable, o);
       await Future<void>.delayed(Duration.zero);
       expect(((queued.single) as OpenNoteRequest).noteId, id);
-      expect(nav.recordingOffered(id), isTrue);
+      expect(nav.pending<AtRecordingOffer>(id) != null, isTrue);
       expect((await repo.noteInfo(id))!.title, 'Algebra – 2026-12-14');
     });
   });
@@ -248,7 +248,7 @@ void main() {
       await tester.pump();
       expect(asked.single, isA<OpenNoteRequest>());
       final id = (asked.single as OpenNoteRequest).noteId;
-      expect(nav.recordingOffered(id), isTrue);
+      expect(nav.pending<AtRecordingOffer>(id) != null, isTrue);
       expect((await tester.runAsync(() => notes.noteInfo(id)))!.title, 'Algebra – 2026-12-14');
 
       // a slot is added in the editor of the course
@@ -379,7 +379,7 @@ void main() {
         id = await repo.createNote();
       });
       addTearDown(() => deleteTree(dir));
-      nav.offerRecording(id); // (asked before the editor exists, as when the note is opened for the first time)
+      nav.go(AtRecordingOffer(id)); // (asked before the editor exists, as when the note is opened for the first time)
       await tester.pumpWidget(MaterialApp(
         home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, audio: audio, soundPlayer: () => FakePlayer(), lectureMic: () => mic, navigation: nav),
       ));
@@ -388,7 +388,7 @@ void main() {
       expect(find.byKey(const ValueKey('record-offer')), findsOneWidget);
       expect(find.text('Start recording'), findsOneWidget);
       expect(mic.recording, isFalse, reason: 'no automatic recording');
-      expect(nav.recordingOffered(id), isFalse, reason: 'the offer is made once');
+      expect(nav.pending<AtRecordingOffer>(id) != null, isFalse, reason: 'the offer is made once');
       await tester.tap(find.text('Start recording'));
       await tester.pumpAndSettle();
       expect(mic.recording, isTrue, reason: 'the tap starts it');

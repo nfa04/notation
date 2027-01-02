@@ -296,7 +296,7 @@ void main() {
     addTearDown(sub.cancel);
 
     var inConflicts = 0;
-    final afterCommit = await notes.inTransaction((txn) => notes.saveNoteIn(
+    final afterCommit = await notes.inTransaction((txn, _) => notes.saveNoteIn(
           txn,
           stale,
           expectedUpdatedAt: t1,

@@ -8,9 +8,11 @@ import '../ai/text_provider.dart' show ProviderState;
 import '../citations/citation_service.dart';
 import '../cloudsync/cloud_sync_service.dart' show CloudProvider;
 import '../data/app_secure_storage.dart' show appSecureStorage;
+import '../data/automation_rules.dart';
 import '../data/card_repository.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
+import '../data/settings_repository.dart';
 import '../data/tag_repository.dart';
 import '../data/task_repository.dart';
 import '../events/event_bus.dart';
@@ -58,12 +60,17 @@ class AutomationService extends ChangeNotifier implements AutomationHub {
   final NoteRepository _notes;
   final TaskRepository _tasks;
   final DateTime Function() _now;
-  static const _key = 'automations';
+  /// The settings the device sync writes through: what arrives there is announced there.
+  final SettingsRepository _settings;
+  late final AutomationRules _store = AutomationRules(_settings);
+  StreamSubscription<String>? _restoreWatch;
   static const _firedKey = 'automations_fired';
 
-  /// When each rule last ran here and what came of it (`id` -> `{t, r}`): per device, so it is not in [_key], which travels.
+  /// When each rule last ran here and what came of it (`id` -> `{t, r}`): per device, so it is not in the rules, which travel.
   static const _statusKey = 'automations_status';
-  String? _written;
+
+  /// The rules as they were last read or written (`id` -> what is kept), so that only what changed here is written.
+  Map<String, String> _written = {};
   StreamSubscription<String>? _syncWatch;
   static const _seenKey = 'automations_seen';
 
@@ -154,6 +161,7 @@ class AutomationService extends ChangeNotifier implements AutomationHub {
     ExtensionService? extensions,
     AiService? ai,
     CardRepository? cards,
+    SettingsRepository? settings,
     bool Function()? aiReady,
     TagRepository? tags,
     CitationService? citations,
@@ -166,6 +174,7 @@ class AutomationService extends ChangeNotifier implements AutomationHub {
     Authorship? authorship,
     NoteExportService? exporter,
   })  : bus = bus ?? EventBus(),
+        _settings = settings ?? _notes.settings,
         _exporter = exporter,
         _backupSecret = backupSecret ?? ((id) => KeystoreSecretStore(appSecureStorage, 'backup_passphrase_$id')),
         authorship = authorship ?? Authorship(),
@@ -297,9 +306,10 @@ class AutomationService extends ChangeNotifier implements AutomationHub {
   List<AutomationEvent> get events => [for (final t in bus.types) if (!t.internal) AutomationEvent.of(t)];
 
   Future<void> load() async {
-    _syncWatch ??= _notes.settings.changedBySync.listen((k) {
-      if (k == _key) unawaited(_reloadRules());
-    });
+    _syncWatch ??= _settings.changedBySync.listen(_onSetting);
+    // (a restore writes through the settings of the notes, which may be another object)
+    if (!identical(_settings, _notes.settings)) _restoreWatch ??= _notes.settings.changedBySync.listen(_onSetting);
+    await _store.takeStored(); // (the rules of an older version, and what such a device wrote since)
     await _reloadRules(first: true);
     try {
       _fired = {...((jsonDecode(await _notes.settings.get(_firedKey) ?? '[]') as List).cast<String>())};
@@ -364,10 +374,41 @@ class AutomationService extends ChangeNotifier implements AutomationHub {
 
   // The rules, and what was acted on.
 
+  /// Announces that a note is being closed ([event]: `noteClosed`, with its editor). The caller waits, so that the rules find the editor
+  /// still there. Right after the start the rules are not listening yet (see [EventBus.hold]) and closing must not wait for them: then the
+  /// event is kept without its editor and delivered later, unless a rule is going to read from that editor.
+  Future<void> noteClosing(AppEvent event) async {
+    if (bus.holding && !await _closingReadsEditor(event.folderId)) {
+      final id = event.noteId;
+      if (id != null) bus.forgetEditor(id); // (also what was said when it was opened)
+      unawaited(bus.emit(event.withoutEditor()));
+      return;
+    }
+    await bus.emit(event);
+  }
+
+  /// Whether a rule for closing a note reads from its editor: filing it by what it says takes the words of its PDF from there. Read from
+  /// the settings, since the rules may not be loaded yet.
+  Future<bool> _closingReadsEditor(String? folderId) async {
+    var rules = [for (final r in (await _store.all()).values) ...Automation.decodeAll('[$r]')];
+    if (rules.isEmpty) rules = Automation.decodeAll(await _settings.get(AutomationRules.listKey)); // (not yet taken over)
+    return rules.any((a) =>
+        a.enabled &&
+        a.event == AutomationEvent.noteClosed &&
+        (a.folderId == null || a.folderId == folderId) &&
+        (a.action == AutomationAction.sortIntoFolder || a.then.any((s) => s.action == AutomationAction.sortIntoFolder)));
+  }
+
+  void _onSetting(String key) {
+    // (what a list changes in the rules is announced rule by rule)
+    if (key == AutomationRules.listKey) unawaited(_store.takeStored());
+    if (key.startsWith(AutomationRules.prefix)) unawaited(_reloadRules());
+  }
+
   /// The rules came from another device (a sync) or are read at the start: the rules are the stored ones, the last runs the ones kept here.
   Future<void> _reloadRules({bool first = false}) async {
-    final stored = await _notes.settings.get(_key);
-    final rules = Automation.decodeAll(stored);
+    final stored = await _store.all();
+    final rules = [for (final r in stored.values) ...Automation.decodeAll('[$r]')];
     Map status = {};
     try {
       status = jsonDecode(await _notes.settings.get(_statusKey) ?? '{}') as Map;
@@ -382,18 +423,25 @@ class AutomationService extends ChangeNotifier implements AutomationHub {
           return o?.lastRun != null && a.lastRun == null ? a.copyWith(lastRun: o!.lastRun, lastResult: o.lastResult) : a;
         }(),
     ];
-    _written = stored == null ? null : Automation.encodeAll(rules, status: false);
+    _written = {for (final a in rules) a.id: AutomationRules.canonical(a.toJson(status: false))};
     if (!first) notifyListeners();
   }
 
-  /// The rules are written (and so travel) only when they changed; a run only changes the last runs, which stay on this device.
+  /// A rule is written (and so travels) only when it changed here; a run only changes the last runs, which stay on this device. A rule
+  /// this version cannot read is in neither [_all] nor [_written], and so is left as it is.
   @override
   Future<void> save() async {
-    final rules = Automation.encodeAll(_all, status: false);
-    if (rules != _written) {
-      _written = rules;
-      await _notes.settings.set(_key, rules);
+    final now = {for (final a in _all) a.id: a.toJson(status: false)};
+    final changed = [for (final e in now.entries) if (AutomationRules.canonical(e.value) != _written[e.key]) e.key];
+    final gone = [for (final id in _written.keys) if (!now.containsKey(id)) id];
+    _written = {for (final e in now.entries) e.key: AutomationRules.canonical(e.value)};
+    for (final id in changed) {
+      await _store.put(id, now[id]!);
     }
+    for (final id in gone) {
+      await _store.delete(id);
+    }
+    if (changed.isNotEmpty || gone.isNotEmpty) await _store.publish();
     await _notes.settings.set(_statusKey, jsonEncode({for (final a in _all) if (a.lastRun != null) a.id: {'t': a.lastRun!.millisecondsSinceEpoch, 'r': a.lastResult}}));
   }
 
@@ -436,6 +484,7 @@ class AutomationService extends ChangeNotifier implements AutomationHub {
   @override
   void dispose() {
     _syncWatch?.cancel();
+    _restoreWatch?.cancel();
     _unlisten?.call();
     super.dispose();
   }

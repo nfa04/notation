@@ -5,6 +5,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'note_repository.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
 
 /// One of the app's own calendars.
 class LocalCalendar {
@@ -115,9 +116,11 @@ class EventRepository {
 
   /// Fires after a calendar or an event was made, changed or deleted, or came from another device.
   Stream<void> get changes => _changes.stream;
-  void _changed() {
-    if (!_changes.isClosed) _changes.add(null);
-    RepoChanges.shared.announce(RepoKind.event);
+  void _changed(Changes changes) {
+    changes.after(() {
+      if (!_changes.isClosed) _changes.add(null);
+    });
+    changes.add(RepoKind.event);
   }
 
   static int _ms(DateTime t) => t.toUtc().millisecondsSinceEpoch;
@@ -219,12 +222,14 @@ class EventRepository {
   Future<String> createCalendar(String name, {int? color, String? id}) async {
     id ??= NoteRepository.newId();
     final order = ((await _db.rawQuery('SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM local_calendars')).first['n'] as int?) ?? 0;
-    await _db.insert(
-      'local_calendars',
-      {'id': id, 'name': name, 'color': color, 'sort_order': order, 'updated_at': DateTime.now().millisecondsSinceEpoch},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.insert(
+        'local_calendars',
+        {'id': id, 'name': name, 'color': color, 'sort_order': order, 'updated_at': DateTime.now().millisecondsSinceEpoch},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      _changed(changes);
+    });
     return id;
   }
 
@@ -233,18 +238,20 @@ class EventRepository {
     if (name != null) values['name'] = name;
     if (!identical(color, _keep)) values['color'] = color as int?;
     if (hidden != null) values['hidden'] = hidden ? 1 : 0;
-    await _db.update('local_calendars', values, where: 'id = ?', whereArgs: [id]);
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.update('local_calendars', values, where: 'id = ?', whereArgs: [id]);
+      _changed(changes);
+    });
   }
 
   /// Deletes the calendar with its events (kept as marks, so that the other devices delete them too).
   Future<void> deleteCalendar(String id) async {
     final now = DateTime.now().millisecondsSinceEpoch;
-    await _db.transaction((t) async {
+    await _db.write((t, changes) async {
       await t.update('local_events', {'deleted_at': now, 'updated_at': now}, where: 'calendar_id = ? AND deleted_at IS NULL', whereArgs: [id]);
       await t.update('local_calendars', {'deleted_at': now, 'updated_at': now}, where: 'id = ?', whereArgs: [id]);
+      _changed(changes);
     });
-    _changed();
   }
 
   // ---- events ----
@@ -255,21 +262,27 @@ class EventRepository {
       id: id, calendarId: e.calendarId, title: e.title, start: e.start, end: e.end, allDay: e.allDay, tz: e.tz, location: e.location,
       url: e.url, notes: e.notes, rrule: e.rrule, exdates: e.exdates, overrides: e.overrides, alarms: e.alarms, attendees: e.attendees,
     );
-    await _db.insert('local_events', _row(made, DateTime.now().millisecondsSinceEpoch), conflictAlgorithm: ConflictAlgorithm.replace);
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.insert('local_events', _row(made, DateTime.now().millisecondsSinceEpoch), conflictAlgorithm: ConflictAlgorithm.replace);
+      _changed(changes);
+    });
     return id;
   }
 
   Future<void> updateEvent(LocalEvent e) async {
-    await _db.update('local_events', _row(e, DateTime.now().millisecondsSinceEpoch), where: 'id = ?', whereArgs: [e.id]);
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.update('local_events', _row(e, DateTime.now().millisecondsSinceEpoch), where: 'id = ?', whereArgs: [e.id]);
+      _changed(changes);
+    });
   }
 
   /// Kept as a mark (not removed) until every device has seen it; [purgeDeleted] cleans up later.
   Future<void> deleteEvent(String id) async {
     final now = DateTime.now().millisecondsSinceEpoch;
-    await _db.update('local_events', {'deleted_at': now, 'updated_at': now}, where: 'id = ?', whereArgs: [id]);
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.update('local_events', {'deleted_at': now, 'updated_at': now}, where: 'id = ?', whereArgs: [id]);
+      _changed(changes);
+    });
   }
 
   Future<LocalEvent?> event(String id) async {

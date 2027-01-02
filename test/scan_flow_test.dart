@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/app_services.dart';
+import 'package:notes/app/app_services.dart';
 import 'package:notes/automations/automation.dart';
 import 'package:notes/automations/automation_service.dart';
 import 'package:notes/data/app_database.dart';
@@ -43,7 +43,7 @@ void main() {
     late Directory dir;
     await tester.runAsync(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
-      await db.delete('settings', where: "key LIKE 'automations%'");
+      await db.delete('settings', where: "key LIKE 'automation%'");
       await db.delete('tasks');
       dir = await Directory.systemTemp.createTemp('flow_');
       final doc = pw.Document();

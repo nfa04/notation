@@ -154,6 +154,8 @@ class GlmOcrService extends ModelFilesService {
     GlmWeights? weights,
     super.modelDirectory,
     super.download,
+    this.personalWords,
+    this.wordCheck,
   })  : _weights = weights ?? GlmWeights.platformDefault,
         _read = read == null
             ? ((a, b, c, d, bias, repick) => _onnx.readScored(a, b, c, d, bias: bias, repick: repick))
@@ -266,7 +268,7 @@ class GlmOcrService extends ModelFilesService {
 
   GlmVocabulary? _vocabulary;
 
-  /// The person's words, which the reading is steered to (see [GlmWordBias]): set by the app; null or nothing: not steered.
+  /// The person's words, which the reading is steered to (see [GlmWordBias]): handed over by the app; null or nothing: not steered.
   Future<Iterable<String>> Function()? personalWords;
 
   /// Whether the reading is steered to [personalWords] (the setting `handwriting_word_bias`, off unless turned on: with common
@@ -276,7 +278,7 @@ class GlmOcrService extends ModelFilesService {
   Future<GlmWordBias?>? _bias;
 
   /// What the dictionary says of a word the reading was unsure of (the letters of it, see [glmRepickLetters]): null when the dictionary
-  /// knows it or none is on, else the words it offers for it, likeliest first. Set by the app (the spell check); null: the reading is
+  /// knows it or none is on, else the words it offers for it, likeliest first. Handed over by the app (the spell check); null: the reading is
   /// not put right with a dictionary (see [GlmRepick]).
   Future<List<String>?> Function(String letters)? wordCheck;
 

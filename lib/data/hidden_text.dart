@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../core/lock_crypto.dart';
 import 'app_secure_storage.dart';
 import 'locked_study.dart';
+import 'scrub_checkpoint.dart';
 import 'settings_repository.dart';
 
 /// What keeps a conversation free of the text of locked notes (see [HiddenText.seal]).
@@ -95,10 +96,8 @@ class HiddenText {
     return result;
   }
 
-  /// The settings whose key starts with [prefix], by key. (Only those are read: the values of others may be large.)
-  Future<Map<String, String>> _under(String prefix) async => {
-        for (final r in await _db.query('settings', columns: ['key', 'value'], where: 'key >= ? AND key < ?', whereArgs: [prefix, '$prefix\uffff'])) r['key'] as String: r['value'] as String,
-      };
+  /// The settings whose key starts with [prefix], by key.
+  Future<Map<String, String>> _under(String prefix) => _settings.withPrefix(prefix);
 
   SettingsRepository get _settings => SettingsRepository(_db);
 
@@ -334,21 +333,12 @@ class HiddenText {
   Future<void> startup() async {
     final closed = await LockedStudy.closedNotes(_db);
     if (closed.isNotEmpty) {
-      await _db.rawQuery('PRAGMA secure_delete = ON');
-      try {
-        for (final id in closed) {
-          await putAwayStudy(id);
-          await _db.update('mastery_log', {'ref': null}, where: "note_id = ? AND kind = 'quiz' AND ref IS NOT NULL", whereArgs: [id]);
-        }
-        await sweepChats();
-      } finally {
-        await _db.rawQuery('PRAGMA secure_delete = OFF');
+      for (final id in closed) {
+        await putAwayStudy(id);
+        await _db.update('mastery_log', {'ref': null}, where: "note_id = ? AND kind = 'quiz' AND ref IS NOT NULL", whereArgs: [id]);
       }
-      try {
-        await _db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
-      } catch (_) {
-        // (not every platform has a log)
-      }
+      await sweepChats();
+      await ScrubCheckpoint.run(_db);
     }
     await restoreStudy();
     await _serial(() async {

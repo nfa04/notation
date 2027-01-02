@@ -5,13 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'app_services.dart';
+import 'app/app_services.dart';
 import 'bootstrap/platform_init.dart';
 import 'bootstrap/service_wiring.dart';
 import 'bootstrap/storage_init.dart';
 import 'citations/citation_service.dart';
 import 'features/feature.dart';
 import 'ink/adapter_auto_training.dart';
+import 'l10n/generated/app_localizations.g.dart';
 import 'l10n/language.dart';
 import 'llm/onnx_chat_provider.dart';
 import 'screens/dashboard_view.dart' show welcomeNoteKey;
@@ -131,7 +132,8 @@ class NotationApp extends StatelessWidget {
           title: 'Notation',
           locale: AppLanguage.instance.locale,
           supportedLocales: AppLanguage.supportedLocales,
-          localizationsDelegates: const [
+          localizationsDelegates: [
+            if (AppLocalizations.delegate.isSupported(AppLanguage.instance.locale)) AppLocalizations.delegate, // (it has no texts for the language that stands in for a right-to-left one)
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
@@ -185,7 +187,7 @@ IntroSmart? _introSmart(AppServices services) {
   final aiSwitch = services.aiSwitch;
   if (aiSwitch == null) return null;
   final chat = services.ai?.providers.whereType<OnnxChatProvider>().firstOrNull;
-  return IntroSmart(aiSwitch: aiSwitch, onMobileData: _onMobileData, models: [
+  return IntroSmart(aiSwitch: aiSwitch, onMobileData: _onMobileData, part: services.loads?.editor, models: [
     if (services.handwriting != null)
       IntroModel(
         id: 'handwriting',

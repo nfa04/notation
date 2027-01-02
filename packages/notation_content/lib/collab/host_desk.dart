@@ -243,6 +243,7 @@ class HostDesk {
     }
     _dropOldLinksOf(peer);
     hub.peers.add(peer);
+    hub.retryHeldPictures();
     hub.people.add(Participant(peer.site!, peer.name!, uid: peer.uid));
     hub.heartbeat.start(peer, hub.heartbeat.guestStats.putIfAbsent(peer.site!, () => LinkStats(timing: hub.timings.linkTiming)));
     hub.changed();

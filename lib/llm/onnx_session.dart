@@ -433,9 +433,9 @@ Future<List<OrtProvider>> _usableAccelerators({bool force = false}) async {
   return have.isEmpty ? const [] : [...have, OrtProvider.CPU];
 }
 
-/// The accelerators the runtime we ship can use on this platform (in the browser: WebGPU, vendored with the jsep files of web/ort), best first, the CPU last. On Linux the runtime bundled
-/// is the CPU build, so nothing is found until the user picks a runtime pack (lib/llm/onnx_runtime_packs.dart) with CUDA, MIGraphX or OpenVINO: what is asked here is then
-/// checked against what the pack says it has. Windows is empty: its bundled build is the CPU one too (WebGPU on the desktop was timed and is slower than the processor).
+/// The accelerators the runtime we ship can use on this platform (in the browser: WebGPU, vendored with the jsep files of web/ort), best first, the CPU last. On Linux and Windows the runtime bundled
+/// is the CPU build, so nothing is found until the user picks a runtime pack (lib/llm/onnx_runtime_packs.dart) with CUDA, MIGraphX, OpenVINO or DirectML: what is asked here is then
+/// checked against what the pack says it has.
 List<OrtProvider> onnxPlatformAccelerators() {
   if (kIsWeb) return const [OrtProvider.WEB_GPU, OrtProvider.CPU]; // the graphics card, through the browser (WebGPU)
   switch (defaultTargetPlatform) {
@@ -446,6 +446,8 @@ List<OrtProvider> onnxPlatformAccelerators() {
       return const [OrtProvider.QNN, OrtProvider.NNAPI, OrtProvider.CPU]; // Snapdragon NPU and GPU (QNN) / whatever the phone's driver offers (NNAPI)
     case TargetPlatform.linux:
       return const [OrtProvider.CUDA, OrtProvider.MIGRAPHX, OrtProvider.OPEN_VINO, OrtProvider.CPU]; // only those the runtime pack in use has
+    case TargetPlatform.windows:
+      return const [OrtProvider.DIRECT_ML, OrtProvider.CPU]; // enabled when a DirectML runtime pack is active
     default:
       return const [];
   }

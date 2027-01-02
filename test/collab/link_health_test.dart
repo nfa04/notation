@@ -186,10 +186,16 @@ void main() {
       host = CollabSession.host(invite, SlowHost(hub.host, random), hostScreen.binding, name: 'Anna', userId: uidOf(0), timings: timings);
       final ben = await join('Ben', watched: true);
       await waitUntil(() => hostSees(ben).samples >= 3, 'answers');
-      ben.link.silent = true;
+      // (and no new link meanwhile: one made in the last moment of the silence would have its first message swallowed and then look well, which
+      // a real connection never does, and the guest would wait on it for longer than this test does)
+      ben.link
+        ..silent = true
+        ..down = true;
       await waitUntil(() => host.participants.length == 1 && ben.session.state == SessionState.reconnecting, 'both ends gave the link up');
       expect(hostSees(ben).loss, greaterThan(0), reason: 'the unanswered questions count');
-      ben.link.silent = false;
+      ben.link
+        ..silent = false
+        ..down = false;
       await waitUntil(() => ben.session.state == SessionState.live && host.participants.length == 2, 'back by itself', timeout: const Duration(seconds: 15));
       await waitUntil(() => hostSees(ben).dropsTotal == 1, 'one drop');
     });

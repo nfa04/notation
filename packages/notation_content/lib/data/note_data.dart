@@ -66,7 +66,14 @@ class StoredChunk {
   final String label;
   final String text;
   final Float32List? vector;
-  const StoredChunk(this.page, this.label, this.text, this.vector);
+
+  /// Its words as the search holds them (see `PassageTerms` in the app); null: not worked out yet.
+  final Uint8List? terms;
+
+  /// For something that was said: the recording and the moment (in ms) it begins at.
+  final String audioId;
+  final int? at;
+  const StoredChunk(this.page, this.label, this.text, this.vector, {this.terms, this.audioId = '', this.at});
 }
 
 /// A place that something made (a kept answer, a summary, a card, a quiz question) rests on: a note, the page in it (from 0; null: the note

@@ -3,7 +3,7 @@ library;
 
 export 'src/aac_decoder.dart' show AacDecoder;
 export 'src/audio_file.dart' show openAudio;
-export 'src/bits.dart' show AudioFormatException;
+export 'src/bits.dart' show AudioFormatException, maxAudioSeconds, maxPieceBytes;
 export 'src/byte_source.dart';
 export 'src/flac.dart' show FlacSource;
 export 'src/mkv_demux.dart' show MkvAudio, openMkv;

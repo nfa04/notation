@@ -120,6 +120,9 @@ abstract class NativeShareProvider {
   /// not for long). Then [recognizes] and [addLink] read the link, and [ProviderShare.link] is what to give to the person.
   bool get acceptsLinks => false;
 
+  /// What the folders of this service's shares can do ([folderAt]).
+  CloudCapabilities get capabilities => CloudCapabilities.basic;
+
   /// Whether [text] is a link to a share of this service.
   bool recognizes(String text) => false;
 

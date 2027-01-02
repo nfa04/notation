@@ -23,7 +23,7 @@ class TaskCalendarMirror extends ChangeNotifier {
   final CalDavService? _caldav;
   final DeviceCalendarService? _device;
 
-  TaskCalendarMirror(this._settings, this._tasks, {CalDavService? caldav, DeviceCalendarService? device})
+  TaskCalendarMirror(this._settings, this._tasks, {CalDavService? caldav, DeviceCalendarService? device, this.keepOff})
       : _caldav = caldav,
         _device = device;
 

@@ -2,9 +2,6 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'advanced_section.dart';
 import 'package:flutter/services.dart';
-import 'dart:io' show File;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../util/error_log.dart';
@@ -12,8 +9,9 @@ import '../util/error_log.dart';
 import '../widgets/paper.dart';
 import '../l10n/text.dart';
 import '../widgets/notation_logo.dart';
+import '../export/shared_files.dart';
 import '../l10n/language.dart';
-import '../app_version.dart';
+import '../core/app_version.dart';
 import '../util/update_check.dart';
 import '../util/open_in_browser.dart';
 
@@ -144,9 +142,10 @@ class _CrashLogSettingState extends State<CrashLogSetting> {
   Future<void> _share(String report) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
-      final file = File(p.join((await getTemporaryDirectory()).path, 'notation-crash-report.txt'));
+      final file = await SharedFiles.file('notation-crash-report.txt');
       await file.writeAsString(report, flush: true);
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'text/plain')], subject: tr('Notation crash report')));
+      final result = await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'text/plain')], subject: tr('Notation crash report')));
+      await SharedFiles.shared(file, result.status);
     } catch (_) {
       // (no way to share a file here: the text goes to the clipboard, to be pasted where it is wanted)
       await Clipboard.setData(ClipboardData(text: report));

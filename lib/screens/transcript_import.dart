@@ -8,6 +8,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../data/note_repository.dart';
+import '../data/text_sources.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../speech/speech_to_text.dart';
@@ -21,6 +22,9 @@ import '../widgets/needs_model.dart';
 import 'note_file_actions.dart' show pickerFilter;
 
 const _largestCaptionFile = 8 * 1024 * 1024;
+
+/// The biggest audio or video file that is read into memory.
+const _maxInMemory = 512 * 1024 * 1024;
 
 /// "Note from a transcript": the person pastes captions or picks a caption file (SRT, VTT, YouTube's own formats), or has a source
 /// (an extension) fetch them from an address; a new note is made with the text, a time on each paragraph. [onOpenNote] opens it.
@@ -151,7 +155,13 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
     });
     ByteSource? source;
     try {
-      source = kIsWeb || picked.path == null ? MemoryByteSource(await picked.readAsBytes()) : await openFileSource(picked.path!);
+      if (kIsWeb || picked.path == null) {
+        // (the whole file is held in memory here; on disk it is read in pieces and any size will do)
+        if ((await picked.length() ?? 0) > _maxInMemory) throw const AudioFormatException('This file is too big to be read in the browser.');
+        source = MemoryByteSource(await picked.readAsBytes());
+      } else {
+        source = await openFileSource(picked.path!);
+      }
       final t = await transcribeMedia(
         speech,
         source,
@@ -246,6 +256,7 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
         note.documentText = '${before.isEmpty ? '' : '$before\n\n'}## $title\n\n$text';
       }
       await widget.repository.saveNote(note);
+      await markTextSource(widget.repository, id, TextSource.imported);
       if (mounted) Navigator.pop(context, id);
     } catch (e) {
       if (mounted) {

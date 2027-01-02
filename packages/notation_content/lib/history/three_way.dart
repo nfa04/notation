@@ -77,7 +77,9 @@ typedef _Element = ({ElementKind kind, String id, Map<String, Object?> data});
 /// Puts what [theirs] changed since [base] into [ours]. [only]: just the changes of these `kind:id` (to pick some of them).
 /// [choices]: how conflicts are settled, by `kind:id`; one that is not settled stays as it is in [ours]. [readImage] gives the bytes
 /// of a picture of [theirs] by its path. [pages]: where the PDF pages of the three are in the result (see `mergePages`); without
-/// it, a note from a PDF keeps the numbers of its pages.
+/// it, a note from a PDF keeps the numbers of its pages. [numbered]: the three already say the same number for the same page (the
+/// sync brings them to that first, see `alignPages`), so no pages are looked for. [otherwise]: how a conflict without a choice is
+/// settled.
 MergeResult threeWay(
   NoteData base,
   NoteData ours,
@@ -86,9 +88,11 @@ MergeResult threeWay(
   Map<String, MergeSide> choices = const {},
   Uint8List? Function(String path)? readImage,
   PageMergeResult? pages,
+  bool numbered = false,
+  MergeSide otherwise = MergeSide.ours,
 }) {
   final eb = Replica.elementsOf(base), eo = Replica.elementsOf(ours), et = Replica.elementsOf(theirs);
-  final map = pages?.map ?? (ours.pdfName != null || theirs.pdfName != null || base.pdfName != null ? const PageMap.same() : _pages(base, ours, theirs, eb, eo, et));
+  final map = pages?.map ?? (numbered || ours.pdfName != null || theirs.pdfName != null || base.pdfName != null ? const PageMap.same() : _pages(base, ours, theirs, eb, eo, et));
 
   Map<String, _Element> placed(Map<String, _Element> from, Map<int, int> pages) => {
         for (final e in from.entries) e.key: (kind: e.value.kind, id: e.value.id, data: _onPages(e.value, pages)),
@@ -138,7 +142,7 @@ MergeResult threeWay(
       if (print(value) == print(mine)) continue;
     }
     if (conflict) {
-      final take = choices[key] ?? MergeSide.ours;
+      final take = choices[key] ?? otherwise;
       Map<String, Object?>? together;
       if (element.kind == ElementKind.box) {
         together = mergeBoxData(was, mine, other);
@@ -165,7 +169,7 @@ MergeResult threeWay(
     changes.add(MergeChange(key, element.kind, element.id, type, (value?['p'] ?? mine?['p'] ?? was?['p']) as int? ?? 0, conflict: conflict, base: was, ours: mine, theirs: other));
     if (!picked) continue;
     if (conflict) {
-      final take = choices[key] ?? MergeSide.ours;
+      final take = choices[key] ?? otherwise;
       // (the settings and the document were put together above as the choice says)
       final whole = element.kind != ElementKind.note || (element.id != 'setup' && element.id != 'doc');
       if (whole && take == MergeSide.ours) continue;

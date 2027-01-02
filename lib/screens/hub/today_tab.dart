@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
-import '../../app_services.dart';
+import '../../app/app_services.dart';
 import '../../data/card_repository.dart';
 import '../../data/learning_repository.dart';
 import '../../data/note_repository.dart';

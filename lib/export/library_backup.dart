@@ -12,13 +12,15 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../history/history_archive.dart';
 import '../history/note_history.dart';
 import '../ai/text_provider.dart' show AiCancel;
-import '../app_version.dart';
+import '../core/app_version.dart';
+import '../data/automation_rules.dart';
 import '../data/content_store.dart';
 import '../data/learning_repository.dart';
 import '../data/lock_repository.dart';
 import '../data/note_file.dart' show noteFileExtension;
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
+import '../data/note_text_repository.dart';
 import '../data/open_notes_copy.dart';
 import '../data/repo_changes.dart';
 import '../core/hlc.dart';
@@ -106,13 +108,13 @@ class _Table {
 /// LEFT OUT, and why:
 ///  - `note_locks` is not a table of its own here: a locked note is its sealed record (see above), never its content.
 ///  - what is made from the notes and made again by the app: `note_chunks`, `note_chunk_state`, `note_embeddings`, `pdf_text`, `facts`,
-///    `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `graph_versions`, `ink_text`/`ink_reads`/`note_ai` (these travel inside each note's file), `event_cache`.
+///    `fact_state`, `note_search_rows`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `graph_versions`, `ink_text`/`ink_reads`/`note_ai` (these travel inside each note's file), `event_cache`.
 ///  - what belongs to this device: `sync_*` (the state of the device sync: marks, lineage, digests, tombstones, stubs), `native_shares`
 ///    and `native_share_items`, `task_events` (where a task was put on a calendar of this device), `graph_snapshots`.
 ///  - `note_versions`, `note_branches` and `note_refs` are not dumped as raw table JSONL: unlocked notes' histories travel via
 ///    `HistoryFiles.writeHistory` under `history/` (and are restored via `HistoryFiles.readHistory`).
 ///  - `citation_sources` (only a database upgraded from an old version has it; the sources are in the settings).
-///  - settings that are secrets or identity ([isSecretSetting]). Secrets themselves (CalDAV password, API keys, the data keys of locked
+///  - settings that are secrets or identity, or that no declaration covers ([isSecretSetting]). Secrets themselves (CalDAV password, API keys, the data keys of locked
 ///    notes, the keys and pairing of the device sync) live in the platform keystore and are never in the database, so are not here.
 ///    After a restore on a new device the sync has to be paired again and a locked note is opened with its passphrase.
 ///  - `audio_marks` and the sounds themselves travel in each note's file (as far as a note's file carries them).
@@ -143,9 +145,8 @@ const _tables = <_Table>[
   _Table('page_bookmarks', ['note_id', 'page_index'], time: ['created_at'], afterNotes: true),
 ];
 
-/// Whether a setting is a secret or says who this device is (it is not carried in a backup): a name with token, password, secret,
-/// credential, private, pairing, identity, verifier or key in it, the state of the device sync (`sync_`), the guesses at a lock, the
-/// ids of this device and profile and the links that cloud shares gave out.
+/// Whether a setting is not carried in a backup: a credential or token, what says who this device is, the state of the device sync, the
+/// guesses at a lock, the links that cloud shares gave out - and any key that is not declared (see `settingKeys`).
 bool isSecretSetting(String key) => SettingPolicy.excludedFromBackup(key);
 
 /// The whole library in one file, and back: every note (one `.notation` file each, written one at a time straight into the zip, so the
@@ -500,6 +501,7 @@ class LibraryBackup {
     var part = 0;
     final buffer = StringBuffer();
     var size = 0;
+    final unknown = <String>[];
     Future<void> flush() async {
       if (size == 0) return;
       await put('tables/${t.name}/${(part++).toString().padLeft(5, '0')}.jsonl', Uint8List.fromList(utf8.encode(buffer.toString())));
@@ -512,7 +514,10 @@ class LibraryBackup {
       if (rows.isEmpty) break;
       for (final r in rows) {
         last = r['_rid'] as int;
-        if (t.name == 'settings' && isSecretSetting(r['key'] as String)) continue;
+        if (t.name == 'settings' && isSecretSetting(r['key'] as String)) {
+          if (SettingPolicy.isUnknown(r['key'] as String)) unknown.add(r['key'] as String);
+          continue;
+        }
         if (lockedIds.isNotEmpty) {
           if ((t.name == 'note_tags' || t.name == 'page_bookmarks') && lockedIds.contains(r['note_id'])) continue;
           if (t.name == 'reminders' && r['kind'] == 'note' && lockedIds.contains(r['ref_id'])) continue;
@@ -536,6 +541,7 @@ class LibraryBackup {
       }
     }
     await flush();
+    if (unknown.isNotEmpty) warnings.add(tr('Settings this version does not know were left out ({names})', {'names': unknown.join(', ')}));
   }
 
   // ---- reading
@@ -744,6 +750,12 @@ class LibraryBackup {
     }
 
     rowCount += await applyTables(false);
+    // (a backup of a version that kept the automation rules in one list only: its rules become rules here)
+    if (columnsOf.containsKey('settings')) {
+      for (final r in _rowsOf(files, 'settings')) {
+        if (r['key'] == AutomationRules.listKey && r['value'] is String) await AutomationRules(_notes.settings).restore(r['value'] as String);
+      }
+    }
 
     var notes = 0, lockedNotes = 0, keptLocal = 0, copies = 0;
     final folderIds = {for (final r in await db.query('folders', columns: ['id'])) r['id'] as String};
@@ -884,6 +896,8 @@ class LibraryBackup {
         },
         where: 'id = ?',
         whereArgs: [id]);
+    // (what the replaced note said goes out of the full-text index whatever `note_search_rows` knows of it)
+    if (replace) await db.transaction((txn) => NoteTextRepository.reindexNoteFts(txn, id, scan: true));
     await _comeBack(id, m, over: here);
   }
 
@@ -939,7 +953,7 @@ class LibraryBackup {
   Future<int> _applyTable(Transaction txn, _Table t, Set<String> columns, Iterable<Map<String, Object?>> rows) async {
     var n = 0;
     for (final raw in rows) {
-      if (t.name == 'settings' && isSecretSetting('${raw['key']}')) continue;
+      if (t.name == 'settings' && SettingPolicy.excludedFromRestore('${raw['key']}')) continue;
       final row = {for (final e in raw.entries) if (columns.contains(e.key) && !t.skip.contains(e.key) && e.key != BlobColumn.forTable(t.name)?.sha) e.key: e.value};
       if (t.key.any((k) => row[k] == null)) continue;
       // (a blob is put where the app keeps them now: in the content store, with its name in the row)

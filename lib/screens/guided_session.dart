@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../coach/coach_state.dart';
 import '../data/learning_repository.dart';
 import '../review/focus.dart';

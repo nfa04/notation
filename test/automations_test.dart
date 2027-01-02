@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/app_services.dart';
+import 'package:notes/app/app_services.dart';
 import 'package:notes/automations/automation.dart';
 import 'package:notes/automations/automation_service.dart';
 import 'package:notes/cloudsync/cloud_sync_service.dart' show CloudProvider;
@@ -131,7 +131,7 @@ void main() {
 
     setUp(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
-      await db.delete('settings', where: "key = 'automations'");
+      await db.delete('settings', where: "key = 'automations' OR key LIKE 'automation:%'");
       await db.delete('settings', where: "key = 'workspace_tabs'");
       await db.delete('tasks');
       notes = NoteRepository(db);
@@ -312,7 +312,7 @@ void main() {
     late SettingsRepository settings;
     await tester.runAsync(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
-      await db.delete('settings', where: "key = 'automations'");
+      await db.delete('settings', where: "key = 'automations' OR key LIKE 'automation:%'");
       await db.delete('settings', where: "key = 'workspace_tabs'");
       notes = NoteRepository(db);
       tasks = TaskRepository(db);
@@ -376,7 +376,7 @@ void main() {
     late Directory dir;
     await tester.runAsync(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
-      await db.delete('settings', where: "key = 'automations'");
+      await db.delete('settings', where: "key = 'automations' OR key LIKE 'automation:%'");
       await db.delete('settings', where: "key = 'workspace_tabs'");
       dir = await Directory.systemTemp.createTemp('closing_');
       notes = NoteRepository(db);

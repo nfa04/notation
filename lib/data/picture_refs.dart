@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../core/setting_registry.dart';
 
 /// The pictures of `card_pictures` and what holds on to them. A picture is kept while one of these names it: the card of a part of a
 /// page (its `picture`), the card made from an answer written by hand (its [inkMediaKey]), an answer of a quiz attempt (its `pic`), and a
@@ -50,9 +51,17 @@ Iterable<String> examPictures(Object? value) {
   ];
 }
 
+/// The pictures a document of the kind [k] names.
+Iterable<String> _documentPictures(DocumentKind k, Object? value) => switch (k.holds) {
+      Embeds(what: Embedded.exam) => examPictures(value),
+      _ => throw StateError('no way to read the pictures of ${k.prefix}'),
+    };
+
 /// Every picture something in [db] names.
 Future<Set<String>> referencedPictures(DatabaseExecutor db) async => {
       for (final r in await db.query('review_cards', columns: ['media'], where: 'media IS NOT NULL')) ...mediaPictures(r['media']),
       for (final r in await db.query('learning_items', columns: ['data'], where: "kind = 'attempt' AND removed = 0")) ...answerPictures(r['data']),
-      for (final r in await db.query('settings', columns: ['value'], where: 'substr(key, 1, 10) = ?', whereArgs: ['mock_exam:'])) ...examPictures(r['value']),
+      for (final k in documentKinds)
+        if (k.namesPictures)
+          for (final r in await db.query('settings', columns: ['value'], where: 'substr(key, 1, ?) = ?', whereArgs: [k.prefix.length, k.prefix])) ..._documentPictures(k, r['value']),
     };

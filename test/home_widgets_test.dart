@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/repo_changes.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/home_widgets/widget_data.dart';
-import 'package:notes/navigation_requests.dart';
+import 'package:notes/navigation/navigation_requests.dart';
 
 class _FakeTasks implements TaskRepository {
   List<Task> all = [];

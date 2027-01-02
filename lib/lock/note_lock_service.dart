@@ -301,7 +301,7 @@ class NoteLockService extends ChangeNotifier {
   final Map<String, Future<void>> _queuedRefresh = {};
 
   NoteLockService(this.repository, this.files, {DeviceAuth? deviceAuth, PassphraseVault? vault, this.onSealed, int? iterations, LockKdf? kdf, int writtenAad = LockRow.writtenAad, DateTime Function()? clock, this.refreshEvery = const Duration(seconds: 20)})
-      : _kdf = kdf ?? (iterations != null ? LockKdf.pbkdf2(iterations) : LockKdf.standardArgon2id),
+      : _kdf = kdf ?? (iterations != null ? LockKdf.pbkdf2(iterations) : LockKdf.forNewLocks(web: kIsWeb)),
         _writtenAad = writtenAad,
         _clock = clock ?? DateTime.now,
         deviceAuth = deviceAuth ?? LocalDeviceAuth(),
@@ -331,7 +331,12 @@ class NoteLockService extends ChangeNotifier {
       debugPrint('NoteLockService.startup failed putting away what was left of locked notes: $e');
     }
     try {
-      final rows = await repository.settings.allWhere((k) => k.startsWith(_guessKey));
+      await repository.locks.finishCheckpoint();
+    } catch (e) {
+      debugPrint('NoteLockService.startup failed cutting off the log: $e');
+    }
+    try {
+      final rows = await repository.settings.under(_guessKey);
       for (final e in rows.entries) {
         final id = e.key.substring(_guessKey.length);
         final g = _decodeGuess(e.value.value);
@@ -370,6 +375,10 @@ class NoteLockService extends ChangeNotifier {
     repository.locks.unlocked.remove(noteId);
     notifyListeners();
   }
+
+  /// What is being done with the lock of [noteId], which completes without an error when it is through; null when it is nothing. Who
+  /// leaves a note waits for it before asking [isOpen]: a lock may just be being set.
+  Future<void>? underWay(String noteId) => _chain[noteId];
 
   Future<T> _serial<T>(String noteId, Future<T> Function() work) {
     final previous = _chain[noteId] ?? Future<void>.value();
@@ -559,12 +568,12 @@ class NoteLockService extends ChangeNotifier {
 
   /// Locks [noteId] with a passcode: the note is encrypted like an encrypted one, but stays open (readable) until it is put away. With
   /// [allowDevice] the device's fingerprint or face can open it too.
-  Future<void> lockWithPasscode(String noteId, String passcode, {bool allowDevice = false}) => _lock(noteId, 1, passcode, allowDevice);
+  Future<void> lockWithPasscode(String noteId, String passcode, {bool allowDevice = false}) => _serial(noteId, () => _lock(noteId, 1, passcode, allowDevice));
 
   /// Locks [noteId] and encrypts it under [passphrase]. The note is put away at once (so it should not be open in an editor
   /// that saves it again): its content is only in the encrypted block afterwards.
   Future<void> lockEncrypted(String noteId, String passphrase, {bool allowDevice = false}) async {
-    await _lock(noteId, 2, passphrase, allowDevice);
+    await _serial(noteId, () => _lock(noteId, 2, passphrase, allowDevice));
     await seal(noteId);
   }
 
@@ -573,12 +582,12 @@ class NoteLockService extends ChangeNotifier {
     if (packed == null) throw StateError('There is no such note.');
     final (row, dataKey) = await _newLock(noteId, mode, secret, packed.bytes, open: true);
     await repository.locks.putLock(noteId, row);
+    // the note is open now: the person has just set the lock
+    _setKey(noteId, dataKey);
+    repository.locks.unlocked.add(noteId);
     await repository.locks.study.record(noteId, packed.study);
     await repository.locks.touch(noteId); // (a new version: the other devices of the profile take the lock)
     if (allowDevice) await vault.write(noteId, _vaultValue(dataKey));
-    _setKey(noteId, dataKey);
-    // the note is open now: the person has just set the lock
-    repository.locks.unlocked.add(noteId);
     notifyListeners();
   }
 
@@ -671,6 +680,9 @@ class NoteLockService extends ChangeNotifier {
     if (!lock.open) {
       // marked open first: if the app stops half way, the start finds a note marked open and takes what is there out again
       await repository.locks.putLock(noteId, lock.copyWith(open: true));
+      // (nothing is written down yet of a block that came from another device: without it, putting the note away would take all of it for
+      // new, and count as an edit)
+      await repository.locks.study.record(noteId, decodeNoteFile(clear).study);
       await files.restoreInto(noteId, clear);
     }
     await _noteHeld(noteId, clear);
@@ -845,6 +857,7 @@ class NoteLockService extends ChangeNotifier {
 
   /// Puts away every note that is open.
   Future<void> sealAll() async {
+    if (_chain.isNotEmpty) await Future.wait(_chain.values.toList()); // (a lock that is just being set)
     for (final id in List.of(repository.locks.unlocked)) {
       await seal(id);
     }

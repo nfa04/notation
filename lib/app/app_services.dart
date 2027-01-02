@@ -1,72 +1,76 @@
-import 'ai/ai_service.dart';
-import 'ai/note_knowledge.dart';
-import 'ai/student_context.dart';
-import 'core/data_plot_blocks.dart';
-import 'ai/ai_switch.dart';
-import 'ai/study_makers.dart';
-import 'graph/graph_service.dart';
-import 'jobs/job_runner.dart';
-import 'web_search/web_search_settings.dart';
-import 'automations/automation_service.dart';
-import 'review/ai_role.dart';
-import 'review/course.dart';
-import 'review/focus.dart';
-import 'review/timetable.dart';
-import 'review/mastery_repository.dart';
-import 'review/mastery_service.dart';
-import 'review/mock_paper.dart';
-import 'review/study_planner.dart';
-import 'search/background_ink_reader.dart' show UserActivity;
-import 'citations/citation_service.dart';
-import 'collab/collab_service.dart';
-import 'data/bookmark_repository.dart';
-import 'capture/capture_service.dart';
-import 'review/weekly_review_service.dart';
-import 'data/audio_repository.dart';
-import 'data/card_repository.dart';
-import 'data/link_repository.dart';
-import 'data/tag_repository.dart';
-import 'data/note_file_service.dart';
-import 'data/note_repository.dart';
-import 'data/event_repository.dart';
-import 'data/task_repository.dart';
-import 'devicesync/device_sync_service.dart';
-import 'extensions/extension_service.dart';
-import 'features/feature.dart';
-import 'reminders/reminder_service.dart';
-import 'history/note_history.dart';
-import 'ink/handwriting_service.dart';
-import 'ink/math_service.dart';
-import 'llm/embedding_service.dart';
-import 'llm/llm_service.dart';
-import 'llm/model_memory.dart';
-import 'llm/model_registry.dart';
-import 'mcp/mcp_service.dart';
-import 'lock/note_lock_service.dart';
-import 'profile/user_profile.dart';
-import 'images/subject_service.dart';
-import 'scan/ocr_service.dart';
-import 'speech/speech_to_text.dart';
-import 'transcript/recording_transcription.dart';
-import 'spelling/spell_service.dart';
-import 'shortcuts/shortcut_service.dart';
-import 'style/accessibility.dart';
-import 'style/app_theme.dart';
-import 'export/note_export_service.dart';
-import 'export/note_publisher.dart';
-import 'style/style_service.dart';
+import '../ai/text_provider.dart';
+import '../ai/openai_provider.dart';
+import '../ai/ai_service.dart';
+import '../ai/note_knowledge.dart';
+import '../ai/student_context.dart';
+import '../core/data_plot_blocks.dart';
+import '../ai/ai_switch.dart';
+import '../ai/study_makers.dart';
+import '../graph/graph_service.dart';
+import '../jobs/job_runner.dart';
+import '../web_search/web_search_settings.dart';
+import '../automations/automation_service.dart';
+import '../review/ai_role.dart';
+import '../review/course.dart';
+import '../review/focus.dart';
+import '../review/timetable.dart';
+import '../review/mastery_repository.dart';
+import '../review/mastery_service.dart';
+import '../review/mock_paper.dart';
+import '../review/study_planner.dart';
+import '../search/background_ink_reader.dart' show UserActivity;
+import '../citations/citation_service.dart';
+import '../collab/collab_service.dart';
+import '../data/bookmark_repository.dart';
+import '../capture/capture_service.dart';
+import '../review/weekly_review_service.dart';
+import '../data/audio_repository.dart';
+import '../data/card_repository.dart';
+import '../data/link_repository.dart';
+import '../data/tag_repository.dart';
+import '../data/note_file_service.dart';
+import '../data/note_repository.dart';
+import '../data/event_repository.dart';
+import '../data/task_repository.dart';
+import '../devicesync/device_sync_service.dart';
+import '../extensions/extension_service.dart';
+import '../features/feature.dart';
+import '../reminders/reminder_service.dart';
+import '../history/note_history.dart';
+import '../ink/handwriting_service.dart';
+import '../ink/math_service.dart';
+import '../llm/embedding_service.dart';
+import '../llm/llm_service.dart';
+import '../llm/model_memory.dart';
+import '../llm/model_registry.dart';
+import '../mcp/mcp_service.dart';
+import '../lock/note_lock_service.dart';
+import '../profile/user_profile.dart';
+import '../images/subject_service.dart';
+import '../scan/ocr_service.dart';
+import '../speech/speech_to_text.dart';
+import '../transcript/recording_transcription.dart';
+import '../spelling/spell_service.dart';
+import '../shortcuts/shortcut_service.dart';
+import '../style/accessibility.dart';
+import '../style/app_theme.dart';
+import '../export/note_export_service.dart';
+import '../export/note_publisher.dart';
+import '../style/style_service.dart';
 import 'package:flutter/widgets.dart';
-import 'markdown/note_embeds.dart';
-import 'navigation_requests.dart';
-import 'previews/note_preview.dart';
-import 'review/study_material_reader.dart';
-import 'review/study_generate.dart';
-import 'review/study_topics.dart';
-import 'style/stylus_settings.dart';
-import 'sync/caldav_service.dart';
-import 'sync/device_calendar_service.dart';
-import 'sync/ics_service.dart';
-import 'sync/task_calendar_mirror.dart';
+import '../markdown/note_embed_view.dart' show EmbedScope;
+import '../markdown/note_embeds.dart';
+import '../navigation/navigation_requests.dart';
+import '../previews/note_preview.dart';
+import '../review/study_material_reader.dart';
+import '../review/study_generate.dart';
+import '../review/study_topics.dart';
+import '../style/stylus_settings.dart';
+import '../sync/caldav_service.dart';
+import '../sync/device_calendar_service.dart';
+import '../sync/ics_service.dart';
+import '../sync/task_calendar_mirror.dart';
+import '../util/startup_loads.dart';
 
 /// The notes and what is kept with them: repositories, files, history, locks, tags, links, audio, capture, automations, the profile and the tools that are on.
 class CoreServices {
@@ -335,6 +339,13 @@ class AppServices {
   /// Where services publish what the window should show, and what the window answers while it is there (see [NavigationRequests]).
   final NavigationRequests navigation;
 
+  /// What is still being loaded after the first frame; null: everything is there (tests).
+  final StartupLoads? loads;
+
+  /// What is waited for before [provider] is said to be missing: one in the cloud has its key in the system's keystore, one on the
+  /// device its files. Null: it is there (tests).
+  Loaded? loadingOf(TextModelProvider? provider) => provider is OpenAiProvider ? loads?.keystore : loads?.editor;
+
   AppServices.grouped({
     required this.coreServices,
     this.aiServices = const AiServices(),
@@ -343,6 +354,7 @@ class AppServices {
     required this.calendarServices,
     required this.platformServices,
     NavigationRequests? navigation,
+    this.loads,
   }) : navigation = navigation ?? NavigationRequests() {
     _connect();
   }
@@ -407,6 +419,7 @@ class AppServices {
     SpellService? spell,
     ExtensionService? extensions,
     NavigationRequests? navigation,
+    StartupLoads? loads,
   }) : this.grouped(
           coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, publisher: publisher, profile: profile, features: features, style: style, citations: citations, activity: activity),
           aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, models: models, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech, transcription: transcription, knowledge: knowledge),
@@ -415,6 +428,7 @@ class AppServices {
           calendarServices: CalendarServices(events: events, caldav: caldav, device: device, ics: ics, mirror: mirror, reminders: reminders),
           platformServices: PlatformServices(appTheme: appTheme, accessibility: accessibility, stylus: stylus, shortcuts: shortcuts, spell: spell, extensions: extensions),
           navigation: navigation,
+          loads: loads,
         );
 
   NoteRepository get repository => coreServices.repository;
@@ -535,7 +549,12 @@ class AppServices {
 class AppScope extends InheritedWidget {
   final AppServices services;
 
-  const AppScope({super.key, required this.services, required super.child});
+  AppScope({super.key, required this.services, required Widget child}) : super(child: _provide(services, child));
+
+  /// What the layers below the app read of the services, each only as far as it needs it.
+  static Widget _provide(AppServices services, Widget child) => NavigationScope(
+      navigation: services.navigation,
+      child: FeatureScope(features: services.features, child: EmbedScope.lazy(source: services, make: () => services.embeds, child: child)));
 
   static AppServices of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();

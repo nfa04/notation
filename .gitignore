@@ -59,3 +59,6 @@ app.*.map.json
 
 # the Google Drive app registrations for local builds (docs/google-drive-setup.md); never committed
 google_drive.json
+
+# PDFium, copied there by CI for the browser timing
+test/web/pdfium/

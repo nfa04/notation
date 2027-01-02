@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
-import 'package:notes/app_services.dart';
+import 'package:notes/app/app_services.dart';
+import 'package:notes/navigation/navigation_requests.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:notes/style/style_service.dart';
 import 'package:notes/sync/caldav_service.dart';
@@ -531,7 +532,7 @@ void main() {
       await tester.tap(key('guided-coach-${unit.id}'));
       await real(tester, 3);
       await tester.pumpAndSettle();
-      final asked = services.navigation.coachFor(noteId)!;
+      final asked = services.navigation.pending<AtCoach>(noteId)!;
       expect(asked.autoSkip, isFalse);
       expect(asked.focusTopic, isNull);
       asked.back!(tester.element(find.text('go')), finished);

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/app_services.dart';
+import 'package:notes/app/app_services.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
@@ -209,13 +209,13 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('lock-again')), '12');
     await tester.tap(find.byKey(const ValueKey('lock-go')));
     await tester.pump();
-    expect(find.text('Use at least 4 characters.'), findsOneWidget); // (too short)
-    await tester.enterText(find.byKey(const ValueKey('lock-secret')), '4321');
-    await tester.enterText(find.byKey(const ValueKey('lock-again')), '4320');
+    expect(find.text('Use at least 6 characters.'), findsOneWidget); // (too short)
+    await tester.enterText(find.byKey(const ValueKey('lock-secret')), '432156');
+    await tester.enterText(find.byKey(const ValueKey('lock-again')), '432150');
     await tester.tap(find.byKey(const ValueKey('lock-go')));
     await tester.pump();
     expect(find.text('The two entries are not the same.'), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('lock-again')), '4321');
+    await tester.enterText(find.byKey(const ValueKey('lock-again')), '432156');
     await tester.tap(find.byKey(const ValueKey('lock-go')));
     await settle();
     expect(await tester.runAsync(() => repo.locks.lockModeOf(id)), 1);
@@ -232,7 +232,7 @@ void main() {
     expect(find.text('Plain at first'), findsNothing);
     await tester.tap(find.ancestor(of: find.byKey(ValueKey('star-$id')), matching: find.byType(InkWell)).first);
     await settle();
-    await tester.enterText(find.byKey(const ValueKey('unlock-secret')), '4321');
+    await tester.enterText(find.byKey(const ValueKey('unlock-secret')), '432156');
     await tester.tap(find.byKey(const ValueKey('unlock-go')));
     await settle();
     await until(() => find.byType(FixedPageNoteEditor).evaluate().isNotEmpty);

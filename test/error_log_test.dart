@@ -31,6 +31,43 @@ void main() {
     expect(text, contains(RegExp(r'v\S+ testos')));
   });
 
+  test('lastRunClosedProperly tells whether the run before ended properly, and is false when that cannot be told', () async {
+    final first = make(enabled: null);
+    expect(first.lastRunClosedProperly, isFalse);
+    await first.start();
+    expect(first.lastRunClosedProperly, isTrue);
+    // (no cleanExit: the app was killed)
+    final second = make(enabled: null);
+    await second.start();
+    expect(second.lastRunClosedProperly, isFalse);
+    second.cleanExit();
+    final third = make(enabled: null);
+    await third.start();
+    expect(third.lastRunClosedProperly, isTrue);
+    await third.setEnabled(false);
+    final off = make(enabled: null);
+    await off.start();
+    expect(off.lastRunClosedProperly, isFalse);
+  });
+
+  test('a run that ended out of sight counts as closed properly, one that was back in front does not', () async {
+    final first = make(enabled: null);
+    first.setAway(true); // (before the start there is no marker to note it in)
+    await first.start();
+    await first.record(StateError('boom'), null);
+    first.setAway(true);
+    // (no cleanExit: the system stopped the app)
+    final second = make(enabled: null);
+    await second.start();
+    expect(second.lastRunClosedProperly, isTrue);
+    expect(second.pendingReport, contains('boom')); // (the report does not depend on where the app was)
+    second.setAway(true);
+    second.setAway(false);
+    final third = make(enabled: null);
+    await third.start();
+    expect(third.lastRunClosedProperly, isFalse);
+  });
+
   test('rotation keeps two files of at most the limit each', () async {
     final log = make(maxBytes: 2000);
     for (var i = 0; i < 60; i++) {

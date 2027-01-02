@@ -5,6 +5,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'note_repository.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
 
 /// A calendar day without a time; the time part is always zero.
 DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
@@ -82,9 +83,11 @@ class TaskRepository {
 
   /// Fires after a task was made, changed, done or deleted (or came from the server).
   Stream<void> get changes => _changes.stream;
-  void _changed() {
-    if (!_changes.isClosed) _changes.add(null);
-    RepoChanges.shared.announce(RepoKind.task);
+  void _changed(Changes changes) {
+    changes.after(() {
+      if (!_changes.isClosed) _changes.add(null);
+    });
+    changes.add(RepoKind.task);
   }
 
   static Task _task(Map<String, Object?> r) => Task(
@@ -107,27 +110,31 @@ class TaskRepository {
   /// Makes a to-do; with [id], under that id (the same to-do made on another device: it is then one to-do on the server too).
   Future<String> createTask(String title, {DateTime? dueDate, bool auto = false, String? id}) async {
     id ??= NoteRepository.newId();
-    await _db.insert('tasks', {
-      'id': id,
-      'title': title,
-      'due_date': dueDate == null ? null : _dayKey(dueDate),
-      'created_at': DateTime.now().millisecondsSinceEpoch,
-      'dirty': 1,
-      'auto': auto ? 1 : 0,
+    await _db.writeRow((db, changes) async {
+      await db.insert('tasks', {
+        'id': id,
+        'title': title,
+        'due_date': dueDate == null ? null : _dayKey(dueDate),
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+        'dirty': 1,
+        'auto': auto ? 1 : 0,
+      });
+      _changed(changes);
     });
-    _changed();
     return id;
   }
 
   /// Replaces title and due date (null = no date).
   Future<void> updateTask(String id, {required String title, DateTime? dueDate}) async {
-    await _db.update(
-      'tasks',
-      {'title': title, 'due_date': dueDate == null ? null : _dayKey(dueDate), 'dirty': 1},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.update(
+        'tasks',
+        {'title': title, 'due_date': dueDate == null ? null : _dayKey(dueDate), 'dirty': 1},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      _changed(changes);
+    });
   }
 
   final _completed = StreamController<Task>.broadcast();
@@ -138,29 +145,33 @@ class TaskRepository {
   /// Ticks the task off (or takes the tick back). With [announce] false, it is not said on [completed] (it was ticked off elsewhere).
   Future<void> setDone(String id, bool done, {bool announce = true}) async {
     final was = done ? (await _db.query('tasks', where: 'id = ? AND done_at IS NULL AND deleted_at IS NULL', whereArgs: [id])).map(_task).firstOrNull : null;
-    await _db.update(
-      'tasks',
-      {'done_at': done ? DateTime.now().millisecondsSinceEpoch : null, 'dirty': 1},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.update(
+        'tasks',
+        {'done_at': done ? DateTime.now().millisecondsSinceEpoch : null, 'dirty': 1},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      _changed(changes);
+    });
     if (announce && was != null && !_completed.isClosed) _completed.add(Task(id: was.id, title: was.title, dueDate: was.dueDate, done: true, doneAt: DateTime.now(), auto: was.auto));
   }
 
   /// A task that was uploaded before is only marked deleted, until the next
   /// sync has deleted it on the server too; one that never was is just removed.
   Future<void> deleteTask(String id) async {
-    final removed = await _db.delete('tasks', where: 'id = ? AND remote_href IS NULL', whereArgs: [id]);
-    if (removed == 0) {
-      await _db.update(
-        'tasks',
-        {'deleted_at': DateTime.now().millisecondsSinceEpoch, 'dirty': 1},
-        where: 'id = ?',
-        whereArgs: [id],
-      );
-    }
-    _changed();
+    await _db.writeRow((db, changes) async {
+      final removed = await db.delete('tasks', where: 'id = ? AND remote_href IS NULL', whereArgs: [id]);
+      if (removed == 0) {
+        await db.update(
+          'tasks',
+          {'deleted_at': DateTime.now().millisecondsSinceEpoch, 'dirty': 1},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
+      _changed(changes);
+    });
   }
 
   // ---- the trash (tasks an agent or the assistant deleted: kept for 30 days)
@@ -170,13 +181,17 @@ class TaskRepository {
 
   /// Puts a task in the trash: it is hidden everywhere, and [restoreTask] brings it back until [purgeTrashed] removes it.
   Future<void> trashTask(String id, {DateTime? now}) async {
-    await _db.update('tasks', {'trashed_at': (now ?? DateTime.now()).millisecondsSinceEpoch}, where: 'id = ? AND trashed_at IS NULL AND deleted_at IS NULL', whereArgs: [id]);
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.update('tasks', {'trashed_at': (now ?? DateTime.now()).millisecondsSinceEpoch}, where: 'id = ? AND trashed_at IS NULL AND deleted_at IS NULL', whereArgs: [id]);
+      _changed(changes);
+    });
   }
 
   Future<void> restoreTask(String id) async {
-    await _db.update('tasks', {'trashed_at': null}, where: 'id = ? AND deleted_at IS NULL', whereArgs: [id]);
-    _changed();
+    await _db.writeRow((db, changes) async {
+      await db.update('tasks', {'trashed_at': null}, where: 'id = ? AND deleted_at IS NULL', whereArgs: [id]);
+      _changed(changes);
+    });
   }
 
   /// The tasks in the trash, the last one put there first.
@@ -299,14 +314,16 @@ class TaskRepository {
     if (updated == 0) {
       await _db.insert('tasks', {...values, 'id': id, 'created_at': DateTime.now().millisecondsSinceEpoch});
     }
-    // keep the original completion time when it stays done
-    await _db.rawUpdate(
-      done
-          ? 'UPDATE tasks SET done_at = COALESCE(done_at, ?) WHERE id = ?'
-          : 'UPDATE tasks SET done_at = NULL WHERE id = ?',
-      done ? [DateTime.now().millisecondsSinceEpoch, id] : [id],
-    );
-    _changed();
+    await _db.writeRow((db, changes) async {
+      // keep the original completion time when it stays done
+      await db.rawUpdate(
+        done
+            ? 'UPDATE tasks SET done_at = COALESCE(done_at, ?) WHERE id = ?'
+            : 'UPDATE tasks SET done_at = NULL WHERE id = ?',
+        done ? [DateTime.now().millisecondsSinceEpoch, id] : [id],
+      );
+      _changed(changes);
+    });
   }
 
   /// Removes a task for good (it is gone on the server as well).

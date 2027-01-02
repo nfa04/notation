@@ -383,6 +383,42 @@ void main() {
       expect(await b.settings.get('app_accent'), 'blue');
     });
 
+    test('a course edited on both devices keeps both edits', () async {
+      Future<void> save(Device d, Map<String, Object?> course) => d.settings.set('course:f', jsonEncode({'folder': 'f', ...course}));
+      await save(a, {'term': 'one'});
+      await rounds();
+      await save(a, {'term': 'two'});
+      await tick();
+      await save(b, {'term': 'one', 'teacher': 'x'});
+      await rounds();
+      final kept = (await a.settings.get('course:f'))!;
+      expect(jsonDecode(kept), containsPair('term', 'two'));
+      expect(jsonDecode(kept), containsPair('teacher', 'x'));
+      expect(await b.settings.get('course:f'), kept);
+    });
+
+    test('an edit saved while a value from the other device is being taken is kept', () async {
+      Future<void> save(Device d, Map<String, Object?> course) => d.settings.set('course:f', jsonEncode({'folder': 'f', ...course}));
+      await save(a, {'term': 'one'});
+      await b.library.applySetting((await a.library.settingValue('course:f'))!);
+      await tick();
+      await save(b, {'term': 'one', 'teacher': 'x'});
+      final theirs = (await b.library.settingValue('course:f'))!;
+      // asked for after the value here was read and before the merged one is written
+      await Future.wait([a.library.applySetting(theirs), save(a, {'term': 'two'})]);
+      final kept = jsonDecode((await a.settings.get('course:f'))!);
+      expect(kept, containsPair('term', 'two'));
+      expect(kept, containsPair('teacher', 'x'));
+
+      // a value taken as a whole: what was saved here meanwhile is the later one and stays
+      await b.settings.set('app_accent', 'green');
+      final accent = (await b.library.settingValue('app_accent'))!;
+      await tick();
+      await Future.wait([a.library.applySetting(accent), a.settings.set('app_accent', 'red')]);
+      expect(await a.settings.get('app_accent'), 'red');
+      expect((await a.settings.versioned('app_accent'))!.value, 'red');
+    });
+
     test('a folder: the later version wins on both devices', () async {
       final f = await a.repo.createFolder('Old name');
       await rounds();

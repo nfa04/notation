@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Long-pressing the app icon offers a new note, the quick note dialog and the search; the links are handled by the app (lib/navigation_requests.dart). -->
+<!-- Long-pressing the app icon offers a new note, the quick note dialog and the search; the links are handled by the app (lib/navigation/navigation_requests.dart). -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="new_note"

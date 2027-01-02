@@ -40,6 +40,25 @@ abstract class CloudFolder {
   Future<Map<String, String>?> stamps(String dir);
 }
 
+/// What a backend can do, declared once next to its code (`static const capabilities`). The sync asks this and never which service it is.
+/// The conformance test (`test/cloudsync/backend_conformance_test.dart`) holds every declaration against what the folder really does.
+class CloudCapabilities {
+  /// Its folders are [ConditionalFolder]s: a file can be replaced only while it is still the one that was seen.
+  final bool conditionalWrites;
+
+  /// [CloudFolder.stamps] answers, also for directories: a run can see in one request that nothing changed, and taking in changes
+  /// made outside the app is possible.
+  final bool changeStamps;
+
+  /// A note in the folder can be edited live by several people (rooms of the Notation server).
+  final bool liveRooms;
+
+  const CloudCapabilities({this.conditionalWrites = false, this.changeStamps = false, this.liveRooms = false});
+
+  /// Read, write, list, move and delete only.
+  static const basic = CloudCapabilities();
+}
+
 /// A cloud folder that can say which folders a folder of the account holds, for a picker (not every service needs to: sync does not).
 abstract interface class BrowsableFolder {
   /// The names of the folders directly in [path], a folder of the whole account (`/` between the names, '' is the top), whatever

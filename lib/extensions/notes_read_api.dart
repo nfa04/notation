@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../ai/document_index.dart';
 import '../ai/note_knowledge.dart';
+import '../ai/rank_terms.dart';
 import '../ai/search_passages.dart';
 import '../data/note_repository.dart';
 import '../graph/concept_answer.dart';
@@ -19,7 +20,7 @@ mixin NotesReadApi on ExtensionApi implements ConceptApi {
   NoteRepository get notesRepository;
 
   /// Set by the assistant of all notes: what finds the passages that fit a question (the words and what they mean). Without it the
-  /// search only finds notes that have every word.
+  /// search goes by the words alone: the notes with all the words that say something first, then those with some of them.
   NoteKnowledge? notesKnowledge;
 
   /// Set by the assistant: told what a search or a read gave back, so that its citations can be checked against it.
@@ -71,7 +72,7 @@ mixin NotesReadApi on ExtensionApi implements ConceptApi {
     final knowledge = notesKnowledge;
     if (knowledge != null) {
       // (the passages that fit best, with their pages: a locked note has no passages)
-      final found = await knowledge.retrieve(query, notes: limit.clamp(3, 8), passages: limit, relevant: true, neighbours: false, only: notesScope);
+      final found = await knowledge.retrieve(query, notes: limit.clamp(3, 8), passages: limit, relevant: true, neighbours: false, connect: false, only: notesScope);
       final passages = [for (final p in found.passages) if (titles.containsKey(p.noteId)) p];
       if (passages.isNotEmpty || knowledge.ready()) {
         String snippet(String t) {
@@ -97,27 +98,49 @@ mixin NotesReadApi on ExtensionApi implements ConceptApi {
     for (final s in await repo.text.searchSources()) {
       (seen[s.noteId] ??= []).add(s);
     }
-    final found = <({String id, int score, String snippet})>[];
+    // the words that say something are looked for, without their accents; a query of none but small words is looked for as it is
+    final telling = questionWords(query);
+    final asked = telling.isEmpty ? [for (final w in words) (word: w, stem: w)] : telling;
+    final fold = telling.isEmpty ? (String t) => t.toLowerCase() : foldedText;
+    // of each note: where every word was found first, and how much the places count
+    final hits = <String, ({List<({String text, int at, int length})?> first, List<int> places})>{};
+    final notesWith = List<int>.filled(asked.length, 0);
     for (final e in seen.entries) {
       if (!titles.containsKey(e.key)) continue;
-      var score = 0;
-      var every = true;
-      String? snippet;
-      for (final w in words) {
-        var any = false;
-        for (final s in e.value) {
-          final low = s.text.toLowerCase();
-          final at = low.indexOf(w);
+      final first = List<({String text, int at, int length})?>.filled(asked.length, null);
+      final places = List<int>.filled(asked.length, 0);
+      for (final s in e.value) {
+        final low = fold(s.text);
+        for (final (i, w) in asked.indexed) {
+          var length = w.word.length, at = low.indexOf(w.word);
+          if (at < 0 && w.stem != w.word) {
+            length = w.stem.length;
+            at = low.indexOf(w.stem);
+          }
           if (at < 0) continue;
-          any = true;
-          score += s.place == SearchPlace.title ? 5 : 1;
-          snippet ??= s.text.substring((at - 50).clamp(0, s.text.length), (at + w.length + 70).clamp(0, s.text.length)).replaceAll(RegExp(r'\s+'), ' ').trim();
+          places[i] += s.place == SearchPlace.title ? 5 : 1;
+          first[i] ??= (text: s.text, at: at, length: length);
         }
-        if (!any) every = false;
       }
-      if (every) found.add((id: e.key, score: score, snippet: snippet ?? ''));
+      for (var i = 0; i < asked.length; i++) {
+        if (first[i] != null) notesWith[i]++;
+      }
+      hits[e.key] = (first: first, places: places);
     }
-    found.sort((a, b) => b.score.compareTo(a.score));
+    // (a word that few notes have tells more)
+    final weights = [for (final n in notesWith) math.log(1 + hits.length / (1 + n))];
+    final found = <({String id, bool all, double score, int places, String snippet})>[];
+    for (final e in hits.entries) {
+      final matched = [for (var i = 0; i < asked.length; i++) if (e.value.first[i] != null) i];
+      final all = matched.length == asked.length;
+      if (matched.isEmpty || (telling.isEmpty && !all)) continue;
+      final rarest = matched.reduce((a, b) => weights[b] > weights[a] ? b : a);
+      final s = e.value.first[rarest]!;
+      final snippet = s.text.substring((s.at - 50).clamp(0, s.text.length), (s.at + s.length + 70).clamp(0, s.text.length)).replaceAll(RegExp(r'\s+'), ' ').trim();
+      found.add((id: e.key, all: all, score: matched.fold(0.0, (sum, i) => sum + weights[i]), places: e.value.places.fold(0, (sum, n) => sum + n), snippet: snippet));
+    }
+    // notes with all the words first, then by the words they have, then by how often and where
+    found.sort((a, b) => a.all != b.all ? (a.all ? -1 : 1) : (b.score != a.score ? b.score.compareTo(a.score) : b.places.compareTo(a.places)));
     final out = [for (final f in found.take(limit)) {'id': f.id, 'title': titles[f.id], 'snippet': f.snippet}];
     onNotesSeen?.call([for (final m in out) (noteId: '${m['id']}', title: '${m['title']}', label: 'Title', page: null, text: '${m['snippet']}')]);
     for (final f in found.take(limit)) {

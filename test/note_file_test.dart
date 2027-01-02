@@ -476,7 +476,7 @@ void main() {
     group('as an automation', () {
       late AutomationService automations;
       setUp(() async {
-        await db.delete('settings', where: "key LIKE 'automations%'");
+        await db.delete('settings', where: "key LIKE 'automation%'");
         automations = AutomationService(repo, TaskRepository(db), noteFiles: service);
         await automations.load();
       });
@@ -514,7 +514,7 @@ void main() {
               }),
             ]);
         addTearDown(withCloud.dispose);
-        await db.delete('settings', where: "key LIKE 'automations%'");
+        await db.delete('settings', where: "key LIKE 'automation%'");
         await withCloud.load();
         await withCloud.add(const Automation(id: 'c', event: AutomationEvent.noteClosed, action: AutomationAction.saveNoteFile, params: {'dir': 'Notes/Files', 'cloud': 'nextcloud'}));
         final id = await richNote();

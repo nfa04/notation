@@ -19,7 +19,7 @@ somewhere safe: a lost key means no more updates under the same app id.
 
 The workflows in `.github/workflows/` (every action is pinned to a commit SHA, except `coreml-probe.yml` which uses tags; see [docs/architecture/12-tooling-testing-and-ci.md](architecture/12-tooling-testing-and-ci.md) for the full diagram and `tool/` catalog):
 
-- `ci.yml` (every push and pull request; skips same-repo PR duplicates): **blocking** jobs `analyze` (`flutter analyze`, `pdf_overlay`, `pure_audio`), `content` (`packages/notation_content` pure Dart VM analyze + test), `test` (Linux debug build + full suite), `test-desktop` (macOS & Windows, `--concurrency=2 --timeout=3x`), `web-tests` (Chrome `--concurrency=1` over `test/web_tests.txt`), and `android` (arm64 debug APK); **non-blocking** `startup-time` (Linux profile `tool/profile_app.dart` `PROFILE_ONLY=startup`, warns if first frame > 4 s).
+- `ci.yml` (every push and pull request; skips same-repo PR duplicates): **blocking** jobs `analyze` (`flutter analyze`, `dart tool/docs_inventory.dart --check`, `pdf_overlay`, `pure_audio`), `content` (`packages/notation_content` pure Dart VM analyze + test), `test` (Linux debug build + full suite), `test-desktop` (macOS & Windows, `--concurrency=2 --timeout=3x`), `web-tests` (Chrome `--concurrency=1` over `test/web_tests.txt`), and `android` (arm64 debug APK); **non-blocking** `startup-time` (Linux profile `tool/profile_app.dart` `PROFILE_ONLY=startup`, warns if first frame > 4 s).
 - `android-smoke.yml` (push to `main`, PRs): Android emulator (API 34, KVM) running `integration_test/android_smoke_test.dart`.
 - `ios_smoke.yml` (push to `main`, dispatch): macOS simulator smoke check (iPad blocking, iPhone advisory).
 - `builds.yml` (push to `main`, code/platform PRs, dispatch, `workflow_call`): release builds for Apple (unsigned iOS `.ipa`, optional signed App Store `.ipa` + TestFlight, macOS `.zip` + `.dmg`), Web (verifies `sqlite3.wasm`, `sqflite_sw.js`, `pdfium_sync.js`, `ort/`, `.htaccess`), Windows x64 and arm64 (optional `signtool` + Inno Setup installer; on arm64 the JavaScript engine is compiled from `packages/jsf`), Android (split + universal APKs), and Linux x64 and arm64 tarball -> Flatpak. Each desktop CPU has a runner of its own kind; `.github/actions/flutter` sets Flutter up there.
@@ -43,3 +43,34 @@ a feature that needs one is first used (Settings → AI and models); none is bun
 
 
 The reader benchmarks (what was measured, the numbers, how to repeat them) are written up in [benchmarks.md](benchmarks.md); the scripts are in `tool/handwriting_bench/`.
+
+## Bringing a branch over the removal of the re-export files
+
+The files of `lib/` that only exported another are taken out by `tool/no_reexports.dart`, as one commit on `main` (called R
+here). A branch that was made before it is brought over so that both sides make the same changes and git has nothing to ask:
+
+```sh
+git merge R^                         # everything on main up to just before it
+git checkout R -- tool/no_reexports.dart tool/no_reexports_table.txt
+dart run tool/no_reexports.dart      # your own new imports among them
+git commit -am "Name the real files instead of the re-export files"
+git merge R
+dart run tool/no_reexports.dart      # changes nothing, or what came with your side of the merge
+flutter analyze
+```
+
+Write `R` as the commit's hash. A warning `LEFT: ... is not what the table says` means that one of the files has got code of its
+own on your branch: it stays, and so do its imports; move that code to the real file first.
+
+### Running it the first time
+
+```sh
+dart run tool/no_reexports.dart --write-table   # the table from the tree as it is
+dart run tool/no_reexports.dart
+git commit -am "Name the real files instead of the re-export files"
+python3 tool/no_reexports_check.py HEAD           # lists every directive line that was added or dropped; nothing unexplained
+git apply tool/no_reexports_words.patch         # what docs/ and a comment say about these files in words
+dart run tool/layer_edges.dart --allow-new-edges   # imports the re-exports hid become visible
+dart tool/docs_inventory.dart
+flutter analyze
+```

@@ -16,6 +16,7 @@ import '../data/card_repository.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
 import '../data/tag_repository.dart';
+import '../data/text_sources.dart';
 import '../export/note_export_service.dart';
 import '../data/task_repository.dart';
 import '../extensions/extension_host.dart';
@@ -109,6 +110,9 @@ const Map<String, McpKind> mcpToolKinds = {
   'delete_task': McpKind.destructive,
   'remove_reminder': McpKind.destructive,
 };
+
+/// The tools that put words into a note: it is marked as having text from elsewhere (see `markTextSource`), open or not.
+const mcpTextTools = {'append_to_note', 'replace_in_note', 'set_note_title', 'set_note_text', 'add_text_box'};
 
 /// The tools an agent outside the app works on the notes with. Reading goes to the database; changing a note that is open goes through
 /// its editor (which would write over anything written behind its back), and a note that is not goes through the repository.
@@ -510,12 +514,13 @@ class McpNotes implements McpResources {
   }
 
   /// Does [change] to note [id], with a version of the note kept before and after. [open] is the editor that has the note open, if one
-  /// has; [change] has to go through it then.
-  Future<T> _edit<T>(String id, String what, Future<T> Function(NoteEditorHandle? open) change) async {
+  /// has; [change] has to go through it then. With [words] the change puts text into the note (see [mcpTextTools]).
+  Future<T> _edit<T>(String id, String what, Future<T> Function(NoteEditorHandle? open) change, {bool words = false}) async {
     await _usable(id);
     final open = editorOf?.call(id);
     if (open != null) await _saveOpen(open);
     await _keep(VersionReason.assistantBefore, id, what);
+    if (words) await markTextSource(repository, id, TextSource.unknown); // (first, so that the text is never there without the mark)
     final T out;
     try {
       out = await change(open);
@@ -608,7 +613,7 @@ class McpNotes implements McpResources {
         }
         Future<String> go(NoteEditorHandle? open) =>
             tool.run(open == null ? StoredNoteApi(repository, id, cards: cards, bookmarks: bookmarks, authorship: authorship) : _editable(open).agentApi, args);
-        if (changes) return _edit(id, what, go);
+        if (changes) return _edit(id, what, go, words: mcpTextTools.contains(name));
         await _usable(id);
         final open = editorOf?.call(id);
         if (open != null) await _saveOpen(open);
@@ -692,7 +697,7 @@ class McpNotes implements McpResources {
         await _editable(open).agentSetDocument(text);
       }
       return 'Replaced the text of the note.';
-    });
+    }, words: true);
   }
 
   Future<String> _createNote(Map<String, Object?> a) async {

@@ -167,7 +167,7 @@ void main() {
       await f.write('a/y z/é.txt', b('two'));
       expect(await f.read('a/x.txt'), b('one'));
       expect(await f.read('a/y z/é.txt'), b('two'));
-      expect(await f.list('a'), ['x.txt', 'y z']);
+      expect(await f.list('a'), ['x.txt'], reason: 'the files directly in it, not the directories');
       expect(await f.list('nothing'), isEmpty);
       final s = (await f.stamps('a'))!;
       expect(s.keys.toSet(), {'', 'x.txt', 'y z'});

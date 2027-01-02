@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -7,13 +8,18 @@ import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint, mapEqua
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/field_merge.dart';
 import '../core/setting_policy.dart';
+import '../core/setting_registry.dart';
 import '../data/knowledge_repository.dart' show SavedGraph;
+import '../data/automation_rules.dart';
 import '../data/brush_library.dart';
 import '../data/note_data.dart';
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
+import '../data/repo_write.dart';
+import '../data/text_sources.dart' show foreignMarkPrefix;
 import '../data/repo_changes.dart';
 import '../lock/lock_crypto.dart' show sameBytes;
 import '../data/safe_names.dart';
@@ -26,6 +32,7 @@ import 'sealed_lock.dart';
 import 'sync_peers.dart';
 import '../util/whole_number.dart';
 import '../data/locked_study.dart';
+import '../data/locked_outgoing.dart';
 import '../core/quote_keys.dart';
 import '../data/settings_repository.dart';
 import '../graph/graph_model.dart' show GraphMode, KnowledgeGraph;
@@ -588,7 +595,39 @@ class SyncLibrary {
   /// Whether a manifest may be sent to a peer with only what changed (a share's library says no: it is small and its scope moves).
   bool get sendsIncremental => true;
 
+  /// What holds now of what is left out of everything sent for locked notes.
+  Future<LockedOutgoing> outgoing() => LockedOutgoing.of(_db);
+
+  /// The deck of [source] as it is sent.
+  Future<List<Map<String, Object?>>> deckFor(String source) async => (await outgoing()).deck(cards, source);
+
+  /// The rows of the group [grp] of study content as they are sent.
+  Future<List<Map<String, Object?>>> learnRowsFor(String grp) async => (await outgoing()).learningRows(learning, grp);
+
+  /// The rows of the evidence log of [noteId] as they are sent.
+  Future<List<List<Object?>>> evidenceFor(String noteId) async => (await outgoing()).evidence(noteId, await mastery.rows(noteId));
+
+  /// Of the card pictures [ids], those that may be sent.
+  Future<Iterable<String>> picturesToSend(Set<String> ids) async {
+    final allowed = await (await outgoing()).pictures();
+    return allowed == null ? ids : ids.where(allowed.contains);
+  }
+
+  /// Study content of an open locked note goes out in its lock only, and cards or answers change no note: an encrypted copy that does
+  /// not have them is written again, which counts as an edit of the note.
+  Future<void> _sealStudy() async {
+    if (!carriesLocks) return;
+    for (final id in List.of(notes.locks.unlocked)) {
+      try {
+        if (await notes.locks.lockModeOf(id) != 0 && await notes.locks.study.stale(id)) await notes.locks.sealNow?.call(id);
+      } catch (e) {
+        debugPrint('[sync] the copy of a locked note could not be brought up to date: $e');
+      }
+    }
+  }
+
   Future<SyncManifest> manifest() async {
+    await _sealStudy();
     await _soundForOlderDevices();
     final folders = [
       for (final r in await _db.query('folders'))
@@ -609,7 +648,14 @@ class SyncLibrary {
     final lineage = await _lineage();
     final noteList = [for (final r in noteRows) await _syncNote(r, marks[r['id']] ?? const {}, lineage[r['id']])];
     final lockedList = [for (final r in lockedRows) await _syncNote(r, marks[r['id']] ?? const {}, lineage[r['id']], locked: true)];
-    final values = await settings.allWhere(syncedSetting);
+    final out = await outgoing();
+    final values = <SyncSettingValue>[];
+    for (final e in (await settings.allWhere(syncedSetting)).entries) {
+      final value = await out.setting(e.key, e.value.value);
+      if (value != null) values.add(SyncSettingValue(e.key, value, e.value.changedAt, hlc: e.value.hlc));
+    }
+    final allowed = await out.pictures();
+    final pictureIds = await cards.pictureIds();
     final tombs = [
       for (final r in await _db.query('sync_tombstones')) SyncTomb(r['kind'] as String, r['id'] as String, r['deleted_at'] as int),
     ];
@@ -617,8 +663,8 @@ class SyncLibrary {
       for (final g in await notes.knowledge.listGraphs()) SyncGraph.of(g),
     ];
     final transcripts = await audio.transcriptDigests();
-    return SyncManifest(folders, noteList, transcripts: transcripts == null || transcripts.isEmpty ? null : transcripts, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt, hlc: e.value.hlc)], tombs,
-      graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList(), mastery: await mastery.digests(), moves: await moves.digests(), learn: await learning.digests(), audio: await audio.digests());
+    return SyncManifest(folders, noteList, transcripts: transcripts == null || transcripts.isEmpty ? null : transcripts, lockedNotes: lockedList, values, tombs,
+      graphs: graphs, cards: await cards.digests(skip: out.notes), cardPictures: [for (final id in pictureIds) if (allowed?.contains(id) ?? true) id], mastery: await mastery.digests(), moves: await moves.digests(), learn: await learning.digests(withheld: await out.items()), audio: await audio.digests());
   }
 
   /// The line of the manifest for the note of row [r] (with its marks and what the sync knew of its versions, [line]).
@@ -681,6 +727,17 @@ class SyncLibrary {
     return body is Uint8List ? body : (body is List<int> ? Uint8List.fromList(body) : null);
   }
 
+  /// The base of the note [id] at [version], kept for any agreement or when the note passed through (null: none). Only the very version:
+  /// from an older one, what was added since and then erased on a side would come back.
+  Future<Uint8List?> _baseAt(String id, int version) async {
+    final rows = await _db.rawQuery(
+        "SELECT b.body FROM sync_bases b WHERE b.sha IN (SELECT base FROM sync_marks WHERE kind = 'note' AND id = ? AND version = ? "
+        'UNION SELECT base FROM sync_digest WHERE id = ? AND version = ?) LIMIT 1',
+        [id, version, id, version]);
+    final body = rows.isEmpty ? null : rows.single['body'];
+    return body is Uint8List ? body : (body is List<int> ? Uint8List.fromList(body) : null);
+  }
+
   /// The base the sync kept when the note [id] passed through it as [version] (null: none).
   Future<String?> _baseShaOf(String id, int version) async {
     final rows = await _db.query('sync_digest', columns: ['base'], where: 'id = ? AND version = ?', whereArgs: [id, version]);
@@ -735,12 +792,18 @@ class SyncLibrary {
   /// [peers], and what it is now is the base of that agreement - so that the copies in a cloud folder that follow are taken for what they
   /// are and not for a change made on both sides, and a change made on two devices after the session is merged from what the session ended on.
   Future<void> markNoteAgreed(String noteId, Iterable<String> peers) async {
-    final now = await noteInfo(noteId);
-    if (now == null) return;
-    // (the content as it is now is kept as the base: reading it sets it down against the version it has, see [noteBytes])
-    if (!now.locked) await noteBytes(noteId);
-    for (final peer in peers) {
-      await _setMark(peer, now);
+    // (the editor may save while this runs, as the host does when a session ends: the version and the content kept for it must be of the
+    // same moment, or the mark would be on a version without a base. A note that is changed again and again is left unmarked)
+    for (var i = 0; i < 5; i++) {
+      final now = await noteInfo(noteId);
+      if (now == null) return;
+      // (the content as it is now is kept as the base: reading it sets it down against the version it has, see [noteBytes])
+      if (!now.locked) await noteBytes(noteId);
+      if ((await noteInfo(noteId))?.version != now.version) continue;
+      for (final peer in peers) {
+        await _setMark(peer, now);
+      }
+      return;
     }
   }
 
@@ -818,6 +881,9 @@ class SyncLibrary {
   /// With [lazy] (a browser that is here for a while only, see `DeviceSyncService.temporary`) a note that is not here yet is only listed
   /// (title, place and times, no content - see [applyNote]), and its content is asked for when the person opens it ([request]).
   /// The note [asked] is planned for although an editor has it open (the editor asked for it itself, see [applyNote]).
+  /// Whether documents are merged field by field with what another sends (a shared place is not: see `ScopedSyncLibrary`).
+  bool get mergesDocuments => true;
+
   Future<SyncPlan> plan(String peer, String me, SyncManifest theirs, {bool lazy = false, String? asked}) async {
     final mine = await manifest();
     final stubs = lazy ? await stubIds() : const <String>{};
@@ -929,8 +995,10 @@ class SyncLibrary {
     // the decks of cards that differ (both devices ask for each other's and merge them: see CardSync)
     final myCards = mine.cards, theirCards = theirs.cards;
     if (myCards != null && theirCards != null) {
+      // (the deck of a locked note that is put away is not taken in, so it is not asked for again and again)
+      final closed = await LockedStudy.closedNotes(_db);
       for (final MapEntry(key: source, value: digest) in theirCards.entries) {
-        if (myCards[source] != digest) plan.cardDecks.add(source);
+        if (myCards[source] != digest && !closed.contains(source)) plan.cardDecks.add(source);
       }
     }
 
@@ -971,17 +1039,31 @@ class SyncLibrary {
       }
     }
 
-    // (words of a note that is locked and put away stay out, also when another device still has them in its settings)
-    final putAway = await LockedStudy.closedNotes(_db);
+    // (both sides are compared as this device would send them: what only a locked note's block brings is neither asked for, nor does it
+    // make two values differ)
+    final out = await outgoing();
     for (final r in theirs.settings) {
-      if (putAway.contains(quoteContentNote(r.key))) continue;
+      final value = await out.setting(r.key, r.value);
+      if (value == null) continue;
       final l = mySettings[r.key];
       if (l == null) {
         plan.settings.add(r.key);
         continue;
       }
       final c = Hlc.compare(r.hlc, l.hlc);
-      if (c > 0 || (c == 0 && r.value != l.value && theirWin)) plan.settings.add(r.key);
+      // (a document that is merged field by field may hold something new also when it is the older one)
+      final shape = mergesDocuments ? documentKindFor(r.key)?.shape : null;
+      if (shape != null && value != l.value && mergeDocuments(shape, l.value, l.hlc, value, r.hlc) != null) {
+        plan.settings.add(r.key);
+        continue;
+      }
+      // (the list of automation rules is read into the rules, never put in their place: also an older one may hold a rule that is not
+      // here, from a device that knows only the list)
+      if (r.key == AutomationRules.listKey) {
+        if (r.value != l.value && await AutomationRules(settings).brings(r.value, r.hlc)) plan.settings.add(r.key);
+        continue;
+      }
+      if (c > 0 || (c == 0 && value != l.value && theirWin)) plan.settings.add(r.key);
     }
     return plan;
   }
@@ -1094,13 +1176,23 @@ class SyncLibrary {
         : await notes.knowledge.loadGraphByUid(uid);
     return info == null || payload == null
         ? null
-        : (info: SyncGraph.of(info), payload: payload);
+        : (info: SyncGraph.of(info), payload: (await outgoing()).graph(payload));
+  }
+
+  /// What says that the graph [g] is up in a folder as it is sent now.
+  Future<Object> graphStamp(SyncGraph g) async {
+    final out = await outgoing();
+    if (out.notes.isEmpty) return g.at;
+    final payload = await notes.knowledge.loadGraphByUid(g.uid);
+    return payload == null ? g.at : out.graphStamp(g.at, payload);
   }
 
   Future<SyncSettingValue?> settingValue(String key) async {
     if (!syncedSetting(key)) return null;
-    final v = (await settings.allWhere((k) => k == key))[key];
-    return v == null ? null : SyncSettingValue(key, v.value, v.changedAt, hlc: v.hlc);
+    final v = await settings.versioned(key);
+    if (v == null) return null;
+    final value = await (await outgoing()).setting(key, v.value);
+    return value == null ? null : SyncSettingValue(key, value, v.changedAt, hlc: v.hlc);
   }
 
   // ---- taking
@@ -1135,7 +1227,7 @@ class SyncLibrary {
     }
     await _db.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['folder', f.id]);
     await _applyFolderImage(f, image);
-    RepoChanges.shared.announce(RepoKind.folder, [f.id]);
+    _db.tellWritten((changes) => changes.add(RepoKind.folder, [f.id]));
   }
 
   Future<void> _applyFolderImage(SyncFolder f, ({String ext, Uint8List bytes})? image) async {
@@ -1168,18 +1260,37 @@ class SyncLibrary {
       return;
     }
     await notes.knowledge.applySyncedGraph(g.toSaved(), payload);
-    RepoChanges.shared.announce(RepoKind.graph, [g.uid]);
+    _db.tellWritten((changes) => changes.add(RepoKind.graph, [g.uid]));
   }
 
   Future<void> deleteGraph(String uid, {required int at}) async {
     await notes.knowledge.deleteGraphByUid(uid, at: at);
-    RepoChanges.shared.announce(RepoKind.graph, [uid]);
+    _db.tellWritten((changes) => changes.add(RepoKind.graph, [uid]));
   }
 
   Future<void> applySetting(SyncSettingValue s) async {
     if (!syncedSetting(s.key)) return;
     if (quoteContentNote(s.key) case final note? when (await LockedStudy.closedNotes(_db)).contains(note)) return;
-    await settings.setFromSync(s.key, s.value, s.at, hlc: s.hlc);
+    if (s.key == AutomationRules.listKey) return AutomationRules(settings).take(s.value, s.at, hlc: s.hlc);
+    final shape = documentKindFor(s.key)?.shape;
+    // Written only over what it was made from: a save between the read and the write is read and merged again.
+    while (true) {
+      final mine = await settings.versioned(s.key);
+      final merged = shape == null || mine == null ? null : mergeDocuments(shape, mine.value, mine.hlc, s.value, s.hlc);
+      // (what is not merged is taken as a whole: what was saved here later than it stays)
+      if (merged == null && mine != null && mine.hlc > s.hlc) return;
+      final out = await outgoing();
+      final value = await out.keepLocal(s.key, merged?.value ?? s.value, mine?.value);
+      var hlc = s.hlc;
+      if (merged != null) {
+        // A version after both only when this takes something in. A side that keeps what it had takes on the later of the two: what
+        // it keeps back from the other (entries of locked notes) would otherwise make each meeting count up, without an end.
+        hlc = value == mine!.value ? math.max(mine.hlc, s.hlc) : merged.hlc;
+        if (value == mine.value && hlc == mine.hlc) return;
+      }
+      if (await settings.setFromSyncOver(s.key, mine, value, merged == null ? s.at : Hlc.ms(hlc), hlc: hlc)) break;
+    }
+    if (s.key.startsWith(AutomationRules.prefix)) await AutomationRules(settings).publish();
     // (a brush that came from another device is drawn with from now on)
     if (s.key.startsWith(BrushLibrary.keyPrefix)) await BrushLibrary(settings).load();
   }
@@ -1207,7 +1318,7 @@ class SyncLibrary {
           if (await noteInfo(info.id) case final now? when now.version == info.version) await _setMark(peer, now);
         } finally {
           _st.applying.remove(info.id);
-          RepoChanges.shared.announce(RepoKind.note, [info.id]);
+          _db.tellWritten((changes) => changes.add(RepoKind.note, [info.id]));
         }
       });
 
@@ -1279,7 +1390,7 @@ class SyncLibrary {
           // changed on both devices: put together from what each changed since they agreed (the base), where there is one; what both changed
           // in different ways takes the other device's side, and what is here is kept as a copy then. Without a base the other's note
           // replaces this one, which is kept as a copy.
-          final merge = info.legacy ? null : await _mergeWithBase(peer, info.id, bytes);
+          final merge = info.legacy ? null : await _mergeWithBase(peer, info.id, bytes, [for (final v in line?.anc ?? const <int>[]) if (info.ancestors.contains(v)) v]);
           if (merge == null || merge.conflicts > 0) {
             await _keepCopy(info.id, here, existing.single['title'] as String, existing.single['folder_id'] as String?, line?.anc ?? const []);
           }
@@ -1346,10 +1457,11 @@ class SyncLibrary {
   }
 
   /// [theirs] (a note file of the other device) put together with the note here, from what both grew from: the base of the last agreement
-  /// with [peer]. Null when there is no base, or a merge is not possible (see [NoteMerge.merge]).
-  Future<NoteMergeResult?> _mergeWithBase(String peer, String id, Uint8List theirs) async {
+  /// with [peer], or without one (the two never met, or not about this note) the base kept of the latest of [common], the versions both
+  /// say they grew from. Null when there is no base, or a merge is not possible (see [NoteMerge.merge]).
+  Future<NoteMergeResult?> _mergeWithBase(String peer, String id, Uint8List theirs, List<int> common) async {
     try {
-      final base = await baseOf(peer, id);
+      final base = await baseOf(peer, id) ?? (common.isEmpty ? null : await _baseAt(id, common.reduce(math.max)));
       if (base == null) return null;
       final local = await files.exportBytes(id, recordings: false);
       if (local == null) return null;
@@ -1361,14 +1473,15 @@ class SyncLibrary {
   }
 
   /// Whether the note here has something of the AI's that the note file [bytes] of another device lacks: the same text written later here, or
-  /// something the person wrote here after the two last agreed ([since]; a text removed there after that is not brought back).
+  /// something the person wrote here after the two last agreed ([since]; a text removed there after that is not brought back). A mark of
+  /// where text came from counts whenever it is missing there: it has no time of its own, and none is ever removed.
   Future<bool> _aiAhead(String id, Uint8List bytes, {required int since}) async {
     final mine = await notes.ai.of(id);
     if (mine.isEmpty) return false;
     final theirs = {for (final r in decodeNoteFile(bytes).ai) (r.kind, r.key): r.createdAt.millisecondsSinceEpoch};
     return mine.any((r) {
       final at = r.createdAt.millisecondsSinceEpoch, other = theirs[(r.kind, r.key)];
-      return other != null ? at > other : r.userMade && at > since;
+      return other != null ? at > other : r.userMade && (at > since || r.kind == NoteAiRow.originKind && r.key.startsWith(foreignMarkPrefix));
     });
   }
 
@@ -1424,12 +1537,7 @@ class SyncLibrary {
     await notes.locks.putLock(info.id, lock.copyWith(open: !lockedHere));
     if (!lockedHere) {
       // (there is no key here to write the note's block with: what was made from it is kept apart until it is opened)
-      await _db.rawQuery('PRAGMA secure_delete = ON'); // (what is taken out is zeroed, as what [LockRepository.purgeContent] takes)
-      try {
-        await notes.locks.hidden.putAwayStudy(info.id);
-      } finally {
-        await _db.rawQuery('PRAGMA secure_delete = OFF');
-      }
+      await notes.locks.hidden.putAwayStudy(info.id);
       await NoteLockService.wipePurged(notes, files, await notes.locks.purgeContent(info.id));
       await notes.locks.markClosed(info.id);
       await onLockChanged?.call(info.id, locked: true);
@@ -1563,7 +1671,7 @@ class SyncLibrary {
         if (_isBusy(id)) return false;
         await files.restoreDeliberately(id, bytes);
         await _db.update('notes', {'updated_at': DateTime.now().millisecondsSinceEpoch}, where: 'id = ?', whereArgs: [id]); // (the trigger moves the version on)
-        RepoChanges.shared.announce(RepoKind.note, [id]);
+        _db.tellWritten((changes) => changes.add(RepoKind.note, [id]));
         return true;
       });
 

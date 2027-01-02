@@ -8,6 +8,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/lock_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/tag_repository.dart';
+import 'package:notes/data/text_sources.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/extensions/extension_host.dart';
@@ -84,7 +85,7 @@ class _Versions extends NoteHistory {
   final kept = <String>[];
 
   @override
-  Future<NoteVersion?> snapshot(String noteId, {VersionReason reason = VersionReason.edit, bool manual = false, String? label, String? who}) async {
+  Future<NoteVersion?> snapshot(String noteId, {VersionReason reason = VersionReason.edit, bool manual = false, bool asked = false, String? label, String? who}) async {
     kept.add('${reason.name}: $label');
     return null;
   }
@@ -278,6 +279,37 @@ void main() {
     expect(note.documentText, 'in the database');
     expect(note.title, 'Open');
   });
+
+  for (final inEditor in [true, false]) {
+    test('words written into a note that is ${inEditor ? 'open' : 'not open'} are marked as from elsewhere, other changes are not', () async {
+      // (written by the person: `make` goes through a tool, which marks the note already)
+      Future<String> mine() async {
+        final id = await repo.createNote(title: 'Mine');
+        final note = (await repo.loadNote(id))!..documentText = 'text';
+        await repo.saveNote(note);
+        return id;
+      }
+
+      for (final (tool, args) in [
+        ('append_to_note', {'text': 'new'}),
+        ('replace_in_note', {'find': 'text', 'replacement': 'b'}),
+        ('set_note_title', {'title': 'New'}),
+        ('set_note_text', {'text': 'whole'}),
+        ('add_text_box', {'text': 'box'}),
+      ]) {
+        expect(mcpTextTools, contains(tool));
+        final id = await mine();
+        if (inEditor) open[id] = _OpenEditor();
+        expect(await textSourcesOf(repo, id), isEmpty);
+        await call(tool, {'note_id': id, ...args});
+        expect(await textSourcesOf(repo, id), {TextSource.unknown}, reason: tool);
+      }
+      final id = await mine();
+      if (inEditor) open[id] = _OpenEditor();
+      await call('format_note_text', {'note_id': id, 'target': 'all', 'italic': true});
+      expect(await textSourcesOf(repo, id), isEmpty);
+    });
+  }
 
   test('reading a note that is open saves it first', () async {
     final id = await make('Open', 'x');

@@ -71,7 +71,7 @@ flowchart LR
     DART -->|"notation/widgets"| WG["Android HomeWidgets.kt\niOS App Group UserDefaults"]
     DART -->|"notation/pencil"| PN["iOS PencilInteraction.swift\n(doubleTap / squeeze)"]
     DART -->|"notation/window"| WN["Linux my_application.cc (hide)"]
-    DART -->|"Web IOOverrides"| WEB["MemoryFileSystem -> IndexedDB\n(32MB AtomicChunkStore)\nsqflite_common_ffi_web + sqlite3.wasm\npdfium_sync.js + ort-wasm-simd-threaded"]
+    DART -->|"Web IOOverrides"| WEB["MemoryFileSystem -> OPFS (OpfsFileStore)\nMigratingWebFileStore / IndexedDB fallback\nsqflite_common_ffi_web + sqlite3.wasm\npdfium_sync.js + ort-wasm-simd-threaded"]
 ```
 
 ### Android (`android/`)
@@ -92,15 +92,37 @@ flowchart LR
 ### Linux (`linux/`), macOS (`macos/`) & Windows (`windows/`)
 - **Linux:** `CMakeLists.txt` (`$ORIGIN/lib` RPATH, `-Wall -Werror`, dereferences symlinked native libs like `libonnxruntime.so.1.28.3`); `my_application.cc` (`GtkApplication` single-instance, `GtkHeaderBar` on Wayland/GNOME, `notation/window` hide). Flatpak on `org.gnome.Platform//50` builds `zenity 4.2.2`. Flathub offline template uses `flatpak-flutter` (note: template pins `tag: v0.0.1` / ORT `1.28.0` while `flathub/README.md` cites ORT `1.28.3`).
 - **macOS:** `MACOSX_DEPLOYMENT_TARGET = 14.0`, thin `FlutterAppDelegate` / `NSWindow`, App Sandbox (`audio-input`, `network.client/server`, `files.user-selected.read-write`). No custom native channels or FastInk.
-- **Windows:** C++17 `/W4 /WX`, Win32 runner, Inno Setup 6 installer (`windows/installer/notation.iss`, per-user default, `/DArch=x64` or `arm64`, optional `vc_redist.<arch>.exe`, registers `notation://`). Loads bundled Mozilla CA roots (`assets/certs/ca-bundle.pem`) at runtime via `lib/net/extra_roots.dart`.
+- **Windows:** C++17 `/W4 /WX`, Win32 runner, Inno Setup 6 installer (`windows/installer/notation.iss`, per-user default, `/DArch=x64` or `arm64`, optional `vc_redist.<arch>.exe`, registers `notation://`). Loads bundled Mozilla CA roots (`assets/certs/ca-bundle.pem`) at runtime via `lib/net/extra_roots.dart`. Dynamic DirectML GPU packs (x64 only) load via `LoadLibraryExW` + `ORT_API_MANUAL_INIT` from `%LOCALAPPDATA%\flutter_onnxruntime\library` (or `FLUTTER_ONNXRUNTIME_LIBRARY`), dynamically resolving `OrtSessionOptionsAppendExecutionProvider_DML` in `packages/flutter_onnxruntime/windows/src/ort_runtime.{h,cc}`.
 
 ### Web (`lib/web/`, `web/`)
-- **Virtual File System (`web_files_web.dart`):** `MemoryFileSystem` installed via `IOOverrides.global` + `PathProviderPlatform` (**not OPFS**), persisted into **IndexedDB** (`notation-files`) via `AtomicChunkStore` (32 MB chunks with `chunks2:<gen>:<count>:<totalBytes>` atomic markers), synced every 2s + `visibilitychange` + `BroadcastChannel('notation-files')`. Model weights load lazily (`ensureWebFile`/`releaseWebFile`).
+
+```mermaid
+flowchart TD
+    IO["IOOverrides.global + PathProviderPlatform"] --> MFS["LazyFileSystem over MemoryFileSystem (lazy_file_system.dart)"]
+    MFS --> DT["WebFileDirtyTracker (2s, visibilitychange, pagehide)"]
+    MFS --> LAZY["Content loaded when wanted: user files with OPFS, model weights always"]
+    DT --> MIG["MigratingWebFileStore (web_storage_backend.dart)"]
+    LAZY --> MIG
+    MIG -->|"primary (if createWritable probe succeeds)"| OPFS["OpfsFileStore (opfs_store_web.dart)\nOPFS notation-files/ (atomic createWritable)"]
+    MIG -->|"legacy / fallback"| IDB["IndexedDbFileBackend\n(AtomicChunkStore, IndexedDB notation-files)"]
+    TMP["wipeEndedTemporarySession (temporary_session_web.dart)"] --> WIPE["OpfsFileStore.wipeAll() + IndexedDB + local/sessionStorage"]
+```
+
+- **Storage Backends (`lib/web/web_storage_backend.dart`, `opfs_store_web.dart`, `web_files_web.dart`):**
+  - `WebFileBackend` defines `backendName`, `read`, `write`, `delete`, `listKeys`, and `clearAll`; `normalizeWebStoragePath` canonicalizes paths and rejects `..` traversal.
+  - `OpfsFileStore.tryOpen()` opens `navigator.storage.getDirectory()` -> `notation-files/` and verifies `createWritable()` using a `.probe` file so browsers without writable OPFS (e.g., older Safari or restricted private mode) degrade cleanly to IndexedDB. A store that has files in it is opened without that write, so a full disk does not hide them. Files are written directly with atomic `createWritable()` commits and aborted on error (zero 32 MB chunking). Exposes `listKeys()`, `size()`, `delete()`, `clearAll()`, and static `OpfsFileStore.wipeAll()`.
+  - `MigratingWebFileStore` runs an idempotent, crash-safe first-open migration from legacy IndexedDB (`notation-files` / `AtomicChunkStore`) into OPFS: each legacy file is written to OPFS, checked by its size, and deleted from IndexedDB only after that. Existing OPFS entries are preserved on resume, except empty ones: OPFS makes a file before its bytes are committed, so an empty one may be a copy that was cut off. What was not moved is still read from IndexedDB, and model weights stay there until they are downloaded anew (moving them would read hundreds of MB at the start).
+  - **`LazyFileSystem` (`lazy_file_system.dart`)** wraps the `MemoryFileSystem` that `IOOverrides.global` hands to all `dart:io` code. With OPFS, the restore before the first frame asks only for names and sizes (`_restore`, 16 at a time); a file's content is fetched when it is first wanted. With the IndexedDB fallback user files are read at the start as before (IndexedDB cannot tell a size without reading); model weights (`/support/models/.*\.(onnx|onnx_data(_\d+)?|ort|bin)$`) are lazy with either.
+  - *Not loaded is never empty or gone.* `length`, `stat` and listings answer from the size. Asynchronous reads, `copy`, `rename`, append and `open` load first. A synchronous content read of a file that is not loaded throws `ContentNotLoadedError` (an `Error`, not a `FileSystemException`, so no `on FileSystemException` takes it for a missing file), records it and starts the load. What the store returns must have the announced size, else the same error.
+  - *Synchronous reads* are listed with their reason in `test/web_sync_reads_test.dart`. An open note holds its pictures loaded (`holdWebFiles`).
+  - *Memory:* `trim` keeps loaded files within 150 MB, dropping the ones used longest ago, and only those whose current content the store has (`WebFileDirtyTracker` signature), never one being read, held, or ever opened with a handle.
+  - `WebFileDirtyTracker` flushes dirty and deleted paths every 2 s and on `visibilitychange` and `pagehide`. Tabs tell each other over `BroadcastChannel('notation-files')`: a file replaced elsewhere gets its new size here and stays unloaded; until that message arrives, loading it fails (other size, or not in the store). A temporary session is wiped as before; nothing new is stored.
+  - Still in memory as a whole in a browser: a backup zip being written or read, and what an export builds. `webStorageBackendName` is `'opfs'` or `'indexeddb'` on web, `'disk'` in `web_files_io.dart`.
 - **SQLite (`database_factory_web.dart`):** `sqflite_common_ffi_web` fallback chain (`WebWorker` -> `BasicWebWorker` -> `NoWebWorker`) with `web/sqlite3.wasm` + `web/sqflite_sw.js`.
 - **PDFium (`web/pdfium_sync.js`):** Evaluates pdfrx's worker script inside `new Function(...)` to run PDFium WASM synchronously on the main thread.
 - **ONNX Runtime (`web/ort/`, `web/index.html`):** Self-hosted `ort-wasm-simd-threaded` (+ `.jsep` WebGPU). Uses `cores/2` threads when `crossOriginIsolated` (else 1). Zero-copy `window.__ortBytes` shelf (`handOverBytes` / `forgetBytes`).
 - **Headers (`web/.htaccess`):** COOP `same-origin`, COEP `credentialless` (enables `SharedArrayBuffer` on Chromium/Firefox; Safari falls back to single-threaded), CSP (`'wasm-unsafe-eval'`), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, self-hosted `web/fallback_fonts/`.
-- **Ephemeral Sessions (`temporary_session_web.dart`):** `localStorage['notation_temporary_session']` + `sessionStorage['notation_temporary_alive']` ensure closed temporary tabs wipe all IndexedDB databases on next load.
+- **Ephemeral Sessions (`temporary_session_web.dart`):** `localStorage['notation_temporary_session']` + `sessionStorage['notation_temporary_alive']` ensure closed temporary tabs call `OpfsFileStore.wipeAll()`, delete all IndexedDB databases, and clear `localStorage`/`sessionStorage` on next load.
 
 ---
 

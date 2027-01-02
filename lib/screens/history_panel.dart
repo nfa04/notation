@@ -156,9 +156,17 @@ class _HistoryPanelState extends State<HistoryPanel> {
     super.initState();
     widget.history.addListener(_reload);
     _loadBranches();
+    _loadLocked();
     widget.history.showsAdvanced().then((on) {
       if (mounted && on) setState(() => _advanced = true);
     });
+  }
+
+  bool _onlyAsked = false; // (a locked note: see [NoteHistory.onlyWhenAsked])
+
+  Future<void> _loadLocked() async {
+    final on = await widget.history.onlyWhenAsked(widget.noteId);
+    if (mounted && on != _onlyAsked) setState(() => _onlyAsked = on);
   }
 
   Future<void> _loadBranches() async {
@@ -181,6 +189,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
       widget.history.addListener(_reload);
       _shown = null;
       _reload();
+      _loadLocked();
     }
   }
 
@@ -331,7 +340,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
       if (operation == HistoryOperation.merge && choice.only == null) {
         await widget.history.completeMerge(widget.noteId, source!, ready.version);
       } else if (!result.isEmpty) {
-        await widget.history.snapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.picked : reason, who: what ?? source);
+        await widget.history.snapshot(widget.noteId, asked: true, reason: operation == HistoryOperation.merge ? VersionReason.picked : reason, who: what ?? source);
       }
       if (!mounted) return;
       setState(() => _shown = null);
@@ -593,6 +602,11 @@ class _HistoryPanelState extends State<HistoryPanel> {
             ),
           ),
         ),
+        if (_onlyAsked)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            child: Text(tr('Versions of a locked note are kept only while it is open, and none are made by themselves.'), key: const ValueKey('history-locked'), style: Theme.of(context).textTheme.bodySmall),
+          ),
         if (_canBranch) _branchBar(context),
         FutureBuilder<({int total, int? budget, bool manualOverBudget})>(
           future: _usage,

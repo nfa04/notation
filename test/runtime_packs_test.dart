@@ -2,11 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
+import 'package:flutter_onnxruntime/flutter_onnxruntime.dart' show OrtProvider;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/llm/device_setup.dart';
 import 'package:notes/llm/onnx_runtime_packs.dart';
+import 'package:notes/llm/onnx_session.dart';
 import 'package:notes/screens/acceleration_settings.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -157,5 +161,60 @@ void main() {
     expect(await suggestedRuntimeDownloads(sys: sys.path), ['cuda13', 'migraphx', 'openvino']);
     await File(p.join(sys.path, 'proc/driver/nvidia/version')).writeAsString('NVRM version: NVIDIA UNIX x86_64 Kernel Module  535.54.03  Tue\n');
     expect((await suggestedRuntimeDownloads(sys: sys.path)).first, 'cuda12');
+  });
+
+  test('Windows DirectML runtime packs: DLL discovery, manifest download, suggestions, and provider wiring', () async {
+    final root = await Directory.systemTemp.createTemp('winpacks');
+    addTearDown(() => deleteTree(root));
+
+    await File(p.join(root.path, 'directml-ort-1.28.0', 'onnxruntime.dll')).create(recursive: true);
+    await File(p.join(root.path, 'directml-ort-1.28.0', 'DirectML.dll')).create(recursive: true);
+    final found = await findOnnxRuntimePacks(root);
+    expect([for (final k in found) k.name], ['directml-ort-1.28.0']);
+    expect(found.single.library, p.join(root.path, 'directml-ort-1.28.0', 'onnxruntime.dll'));
+
+    final dlRoot = await Directory.systemTemp.createTemp('winpackdl');
+    addTearDown(() => deleteTree(dlRoot));
+    const ortBytes = 'ORT-DLL';
+    const dmlBytes = 'DML-DLL';
+    final ortSum = sha256.convert(utf8.encode(ortBytes)).toString();
+    final dmlSum = sha256.convert(utf8.encode(dmlBytes)).toString();
+    final manifest = {
+      'name': 'directml-ort-1.28.0',
+      'files': [
+        {'path': 'onnxruntime.dll', 'bytes': ortBytes.length, 'sha256': ortSum},
+        {'path': 'DirectML.dll', 'bytes': dmlBytes.length, 'sha256': dmlSum},
+      ],
+    };
+    final dmlDownload = windowsRuntimeDownloads.single;
+    final pack = await downloadOnnxRuntimePack(
+      dmlDownload,
+      folder: dlRoot,
+      download: (url, path, progress) async {
+        if (url.endsWith('manifest.json')) {
+          await File(path).writeAsString(jsonEncode(manifest));
+        } else if (url.endsWith('DirectML.dll')) {
+          await File(path).writeAsString(dmlBytes);
+        } else {
+          await File(path).writeAsString(ortBytes);
+        }
+        progress(1);
+      },
+    );
+    expect(pack.name, 'directml-ort-1.28.0');
+    expect(p.basename(pack.library), 'onnxruntime.dll');
+    expect(await File(p.join(dlRoot.path, 'directml-ort-1.28.0', 'DirectML.dll')).readAsString(), dmlBytes);
+
+    expect(await suggestedRuntimeDownloads(platform: TargetPlatform.windows), ['directml']);
+    expect(platformRuntimeDownloads(platform: TargetPlatform.windows).map((d) => d.id).toList(), ['directml']);
+    expect(platformRuntimeDownloads(platform: TargetPlatform.linux).length, 4);
+    expect(acceleratorName(OrtProvider.DIRECT_ML), 'the graphics card (DirectML)');
+    expect(packCardName('directml'), 'a DirectX 12 graphics card');
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    // (the packs are for x64 processors: on a computer with an arm64 one there are none)
+    expect(onnxRuntimePacksSupported, !Platform.version.contains('arm64'));
+    expect(onnxPlatformAccelerators(), const [OrtProvider.DIRECT_ML, OrtProvider.CPU]);
   });
 }

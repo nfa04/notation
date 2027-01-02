@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/note_knowledge.dart';
@@ -22,6 +23,7 @@ import 'package:notes/graph/graph_edits.dart';
 import 'package:notes/mcp/mcp_notes.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/review/review_agent_api.dart';
+import 'package:notes/screens/concept_boost_switch.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_model.dart';
@@ -271,7 +273,7 @@ void main() {
       return (a, b);
     }
 
-    NoteKnowledge knowledge({bool boost = false}) {
+    NoteKnowledge knowledge({bool? boost = false}) {
       const none = NoEmbedder();
       return NoteKnowledge(repo, none, NoteSorter(repo, none, ready: () => false), ready: () => false, conceptBoost: boost);
     }
@@ -289,6 +291,47 @@ void main() {
       expect(on.render(3500), contains('- Heapsort requires Heap [Alpha - Page 1]'));
       // (a tenth of the room is not enough for any: then nothing is said about them)
       expect(on.render(200), isNot(contains('requires')));
+    });
+
+    test('the setting: on when nothing was chosen, off when it is switched off, and only where connections are asked for', () async {
+      final (a, b) = await library();
+      final found = knowledge(boost: null);
+      Future<Set<String>> notes({bool connect = true}) async => {for (final p in (await found.retrieve(question, relevant: true, connect: connect)).passages) p.noteId};
+      expect(await notes(), {a, b});
+      expect(await notes(connect: false), {a});
+      await repo.settings.set(conceptBoostSetting, '0');
+      expect(await notes(), {a});
+      await repo.settings.set(conceptBoostSetting, '1');
+      expect(await notes(), {a, b});
+    });
+
+    testWidgets('its switch is on at first, and keeps what is chosen', (tester) async {
+      final shown = find.byKey(const ValueKey('assistant-follow-concepts'));
+      bool on() => tester.widget<SwitchListTile>(shown).value;
+      Future<void> open() => tester.pumpWidget(MaterialApp(home: Scaffold(body: ConceptBoostSwitch(key: UniqueKey(), settings: repo.settings))));
+      // (the database answers in real time, and its answer arrives with a pump)
+      Future<void> until(bool Function() done) async {
+        for (var i = 0; i < 200 && !done(); i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+          await tester.pump();
+        }
+      }
+
+      await open();
+      expect(on(), isTrue);
+      await tester.tap(shown);
+      await tester.pump();
+      expect(on(), isFalse);
+      String? kept;
+      await until(() {
+        repo.settings.get(conceptBoostSetting).then((v) => kept = v);
+        return kept == '0';
+      });
+      expect(kept, '0');
+      // opened again, it shows what was kept (it starts as on until it has read that)
+      await open();
+      await until(() => !on());
+      expect(on(), isFalse);
     });
 
     test('any other question is answered the same with the boost on', () async {

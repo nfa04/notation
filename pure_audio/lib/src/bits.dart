@@ -11,6 +11,13 @@ class AudioFormatException implements Exception {
 /// The highest sampling rate (Hz) and number of channels that are read: what a file declares beyond this is damage, not sound.
 const maxSampleRate = 768000, maxChannels = 64;
 
+/// The biggest single piece of a file (the description of a video, one frame, one packet) that is held in memory: a file of many
+/// gigabytes is read in pieces, and none of them is anywhere near this unless the file is damaged.
+const maxPieceBytes = 128 * 1024 * 1024;
+
+/// The longest sound that is decoded, in seconds (a day): a small file can be made to say it holds far more.
+const maxAudioSeconds = 24 * 60 * 60;
+
 /// Throws an [AudioFormatException] when the sampling rate or the number of channels a file declares cannot be a real sound.
 void checkFormat(int sampleRate, int channels) {
   if (sampleRate < 1 || sampleRate > maxSampleRate) throw AudioFormatException('This audio has a sampling rate of $sampleRate Hz, which is not possible.');

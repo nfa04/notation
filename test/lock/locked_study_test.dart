@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/flashcards.dart';
@@ -85,7 +86,7 @@ void main() {
     ]);
     final q = (await quizzes.load(own))!.questions.single.id;
     await quizzes.addAttempt(own, QuizAttempt(at: DateTime(2026), answers: [QuizAnswer(questionId: q, correct: false, answer: 'SECRETTYPED')]));
-    await settings.set('mock_exam:e1', jsonEncode({'id': 'e1', 'title': 'Exam', 'min': 10, 'cards': ['m1'], 'answers': {'m1': 'SECRETEXAMANSWER'}, 'q': {'m1': {'src': note, 'f': 'SECRETEXAM', 'b': 'b', 'k': 'basic'}}}));
+    await settings.set('mock_exam:e1', jsonEncode({'id': 'e1', 'title': 'Exam', 'min': 10, 'cards': ['m1', card], 'answers': {'m1': 'SECRETEXAMANSWER', card: 'SECRETBAREANSWER'}, 'q': {'m1': {'src': note, 'f': 'SECRETEXAM', 'b': 'b', 'k': 'basic'}}}));
     return (note: note, card: card, own: own, mixed: mixed);
   }
 
@@ -105,7 +106,8 @@ void main() {
     final own = (await quizzes.load(m.own))!;
     expect((own.quiz.name, own.questions.single.prompt, own.attempts.single.answers.single.answer), ('SECRETNAME', 'SECRETPROMPT', 'SECRETTYPED'));
     expect((await quizzes.load(m.mixed))!.questions, hasLength(2));
-    expect(await settings.get('mock_exam:e1'), allOf(contains('SECRETEXAM'), contains('SECRETEXAMANSWER')));
+    // (the answer typed to the card goes too, though the exam keeps no question for it)
+    expect(await settings.get('mock_exam:e1'), allOf(contains('SECRETEXAM'), contains('SECRETEXAMANSWER'), contains('SECRETBAREANSWER')));
 
     // a second round, with a card made while it was open: the note counts as changed, so that other devices take the new block
     final before = (await repo.noteTimes(m.note))!.edited;
@@ -144,6 +146,46 @@ void main() {
     await repo.locks.purgeLeftOpen();
     expect([for (final c in await cards.all()) c.card.front], ['later card']);
     expect(await plain(), isNot(contains('SECRET')));
+  });
+
+  for (final earlier in [false, true]) {
+    test('the order of the fields of an exam question does not count${earlier ? ', nor against a digest written when it did' : ''}', () async {
+      final m = await make();
+      await locks.lockWithPasscode(m.note, '1234');
+      final db = cards.database;
+      final exam = (jsonDecode((await settings.get('mock_exam:e1'))!) as Map).cast<String, Object?>();
+      final questions = (exam['q'] as Map).cast<String, Object?>();
+      final answers = exam['answers'] as Map;
+      if (earlier) {
+        for (final MapEntry(key: card, value: q) in questions.entries) {
+          final part = {'q': q, if (answers[card] != null) 'a': answers[card]};
+          await db.update('locked_study', {'hash': sha1.convert(utf8.encode(jsonEncode(part))).toString()}, where: "kind = 'exam' AND id = ?", whereArgs: ['e1/$card']);
+        }
+      } else {
+        exam['q'] = {for (final MapEntry(key: card, value: q) in questions.entries) card: Map.fromEntries((q as Map).entries.toList().reversed)};
+        await settings.set('mock_exam:e1', jsonEncode(exam));
+      }
+      expect(await repo.locks.study.stale(m.note), isFalse);
+      await repo.locks.purgeLeftOpen();
+      expect(await plain(), isNot(contains('SECRET')));
+    });
+  }
+
+  test('who leaves a note while its lock is being set waits for it, and then it is put away', () async {
+    final m = await make();
+    final locking = locks.lockWithPasscode(m.note, '1234');
+    expect(locks.isOpen(m.note), isFalse);
+    await locks.underWay(m.note);
+    expect(locks.isOpen(m.note), isTrue);
+    await locking;
+    await locks.seal(m.note);
+    expect(locks.underWay(m.note), isNull);
+
+    final other = await repo.createNote(title: 'Other');
+    final second = locks.lockWithPasscode(other, '1234');
+    await locks.sealAll();
+    await second;
+    expect(locks.isOpen(other), isFalse);
   });
 
   /// Every row of every table, as text.

@@ -24,6 +24,7 @@ import 'note_pdfs.dart';
 import 'note_file.dart';
 import '../search/search_query.dart' show InkText;
 import 'note_repository.dart';
+import 'text_sources.dart';
 import 'note_text_repository.dart' show InkRead;
 import '../l10n/language.dart';
 
@@ -48,7 +49,7 @@ class NoteFileService {
   /// The folder the app keeps its own files in (pictures, PDFs).
   Future<Directory> supportDirectory() => _support();
 
-  NoteFileService(this._notes, {Future<Directory> Function()? supportDirectory})
+  NoteFileService(this._notes, {Future<Directory> Function()? supportDirectory, this.audio, this.history})
       : _support = supportDirectory ?? getApplicationSupportDirectory;
 
   // ---- one note
@@ -112,6 +113,9 @@ class NoteFileService {
 
   /// Whether the note is locked and not open now (what is in it cannot be written out).
   Future<bool> isLocked(String noteId) async => !await _notes.locks.isReadable(noteId);
+
+  /// Records that note [noteId], made from a file the person was given or opened, is not all their own writing.
+  Future<void> markSource(String noteId, TextSource source) => markTextSource(_notes, noteId, source);
 
   /// The note file of [noteId] as bytes; null if there is no such note. With [recordings] false the lecture recordings (not the sound of a
   /// note read aloud) are left out: that is the note file of a sync between devices that sync the recordings themselves (see `AudioSync`),
@@ -543,9 +547,9 @@ class NoteFileService {
       final oldFiles = await _notes.filesOf(id);
       late void Function() saved;
       var readingsLost = false;
-      var propertiesChanged = false;
-      await _notes.inTransaction((txn) async {
+      await _notes.inTransaction((txn, changes) async {
         saved = await _notes.saveNoteIn(txn, copy);
+        changes.after(() => saved()); // (committed: the screens are told)
         for (final a in staged) {
           await sounds!.insertStaged(txn, a, forget: deliberate);
           final marks = marksFor[a.audio.id];
@@ -570,14 +574,12 @@ class NoteFileService {
             readingsLost = true;
           }
         }
-        if (parsed.properties.isNotEmpty) propertiesChanged = await _notes.properties.mergeInTxn(txn, id, parsed.properties);
+        if (parsed.properties.isNotEmpty) await _notes.properties.mergeIn(id, parsed.properties); // (joins this transaction)
         if (themePath != null) await _notes.setNoteThemeImage(id, themePath, txn);
         await beforeRestoreCommit?.call();
       });
       if (readingsLost) warnings.add(tr('The readings of the handwriting in the file were left out'));
-      // committed: now the screens are told, and the old files that nothing points to any more are deleted
-      saved();
-      if (propertiesChanged) _notes.properties.announceMerged(id);
+      // the old files that nothing points to any more are deleted
       for (final a in staged) {
         sounds!.announce(a, fromFile: true);
       }

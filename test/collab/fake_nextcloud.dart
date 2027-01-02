@@ -30,6 +30,10 @@ class FakeNextcloud {
   /// When true PROPFIND gives the ETag of every file (it changes with each write) and of every directory (it changes with anything below
   /// it), and a PUT with `If-Match` is refused with 412 when the file's ETag is another one (or the file is not there).
   bool etags = false;
+
+  /// When true PROPFIND lists only what is directly in the directory (files and directories), as `Depth: 1` asks, and a DELETE with
+  /// `If-Match` is refused with 412 when what is there has another ETag.
+  bool depthOne = false;
   final _versions = <String, int>{};
   int _tick = 0;
   int conflicts = 0;
@@ -102,8 +106,13 @@ class FakeNextcloud {
         var folder = '/${path.substring(base.length)}';
         if (etags && folder.length > 1 && folder.endsWith('/')) folder = folder.substring(0, folder.length - 1);
         if (!folders.contains(folder) && !(etags && madeDirs.contains(folder))) return reply(404);
-        final entries = ['$folder/', ...files.keys.where((k) => k.startsWith('$folder/'))];
-        final xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${[for (final e in entries) '<d:response><d:href>/remote.php/dav/files/$user${Uri.encodeFull(e)}</d:href>${etags ? '<d:propstat><d:prop><d:getetag>${e.endsWith('/') ? _dirEtag(folder) : etagOf(e)}</d:getetag></d:prop></d:propstat>' : ''}</d:response>'].join()}</d:multistatus>';
+        final below = files.keys.where((k) => k.startsWith('$folder/'));
+        final entries = [
+          '$folder/',
+          if (!depthOne) ...below,
+          if (depthOne) ...{for (final k in below) k.indexOf('/', folder.length + 1) < 0 ? k : k.substring(0, k.indexOf('/', folder.length + 1) + 1)},
+        ];
+        final xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${[for (final e in entries) '<d:response><d:href>/remote.php/dav/files/$user${Uri.encodeFull(e)}</d:href>${etags ? '<d:propstat><d:prop><d:getetag>${e.endsWith('/') ? _dirEtag(depthOne ? e.substring(0, e.length - 1) : folder) : etagOf(e)}</d:getetag></d:prop></d:propstat>' : ''}</d:response>'].join()}</d:multistatus>';
         return reply(207, xml, 'application/xml');
       }
       if (req.method == 'GET' && path.startsWith(base)) {
@@ -116,6 +125,11 @@ class FakeNextcloud {
       }
       if (req.method == 'DELETE' && path.startsWith(base)) {
         deletes.add(path.substring(base.length - 1));
+        final ifMatch = req.headers.value('if-match');
+        if (depthOne && ifMatch != null) {
+          final there = path.substring(base.length - 1);
+          if (ifMatch != (files.containsKey(there) ? etagOf(there) : _dirEtag(there))) return reply(412);
+        }
         return reply(files.remove(path.substring(base.length - 1)) == null ? 404 : 204);
       }
       if (req.method == 'MOVE' && path.startsWith(base)) {

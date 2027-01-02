@@ -4,10 +4,11 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../data/card_repository.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
-import '../app_services.dart';
+import '../app/app_services.dart';
 import '../features/feature.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import '../navigation/navigation_requests.dart';
 import '../review/session_flow.dart';
 import '../review/study_edits.dart';
 import '../review/study_generate.dart';
@@ -247,7 +248,7 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
             onOpenNote: widget.onOpenNoteAt,
             onWalkThrough: widget.onOpenNoteAt != null && (AppScope.maybeOf(context)?.features?.on(Feature.coach) ?? false)
                 ? (noteId, range, {focusTopic}) {
-                    AppScope.of(context).navigation.requestCoach(noteId, range: range, focusTopic: focusTopic);
+                    AppScope.of(context).navigation.go(AtCoach(noteId, range: range, focusTopic: focusTopic));
                     Navigator.popUntil(context, (r) => r.isFirst);
                     widget.onOpenNoteAt!(noteId, range?.$1);
                   }
@@ -404,7 +405,7 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
                   tooltip: tr('Coach me through it'),
                   icon: const Icon(Symbols.co_present),
                   onPressed: () {
-                    AppScope.of(context).navigation.requestCoach(n.id);
+                    AppScope.of(context).navigation.go(AtCoach(n.id));
                     Navigator.popUntil(context, (r) => r.isFirst);
                     widget.onOpenNoteAt!(n.id, null);
                   },

@@ -30,15 +30,15 @@ class CloudProvider {
   /// What connects the account (its login), for the screen that signs in to a profile on a device that has no account yet.
   final Widget Function(BuildContext context)? setup;
 
-  /// Whether the service says what changed in a folder ([CloudFolder.stamps]), which taking in changes made outside the app needs.
-  final bool seesFolderChanges;
+  /// What the service's folders can do; what the sync and its screens go by.
+  final CloudCapabilities capabilities;
 
   /// Done before every run through this service, before the list of devices is read (the Notation server: the devices signed in to
   /// the account find each other, see `ServerDeviceDirectory`). A failure is logged and the run goes on.
   final Future<void> Function()? beforeRun;
 
   const CloudProvider({required this.id, required this.label, required this.available, required this.folderFor, required this.changes,
-    this.setup, this.seesFolderChanges = false, this.beforeRun,});
+    this.setup, this.capabilities = CloudCapabilities.basic, this.beforeRun,});
 }
 
 /// The sync of the library through a folder on cloud storage (see [FolderSync]), for devices that are not online at the same time.
@@ -144,7 +144,7 @@ class CloudSyncService extends ChangeNotifier {
 
   /// Whether a note can be edited live on the Notation server from here (see [serverRoomsOffered]); whether it is up there yet is
   /// [serverPathOf].
-  bool serverRoomsOfferedNow({required bool roomsPossible}) => serverRoomsOffered(providerId: _on ? _providerId : null, encrypted: _encrypted, roomsPossible: roomsPossible);
+  bool serverRoomsOfferedNow({required bool roomsPossible}) => serverRoomsOffered(liveRooms: _on && (provider?.capabilities.liveRooms ?? false), roomsPossible: roomsPossible);
 
   /// The path of the note [noteId] in the store of the Notation server account [storage] (`Notation Sync/Biology/Cell.notation`), for
   /// opening its live room; null when this note is not there: the sync is off or goes to another service, the files are sealed, the
@@ -152,6 +152,7 @@ class CloudSyncService extends ChangeNotifier {
   Future<String?> serverPathOf(String noteId, {required bool roomsPossible}) => serverPathOfNote(
         noteId,
         providerId: _on ? _providerId : null,
+        liveRooms: provider?.capabilities.liveRooms ?? false,
         encrypted: _encrypted,
         folder: _folder,
         roomsPossible: roomsPossible,

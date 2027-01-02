@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'note_data.dart';
 
+import '../core/field_merge.dart';
 import '../core/fsrs.dart';
 import '../core/hlc.dart';
 import '../core/quote_keys.dart';
@@ -18,6 +19,7 @@ import 'learning_sync.dart';
 import 'note_ai_repository.dart';
 import 'picture_refs.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
 import 'settings_repository.dart';
 
 /// The study content made from one note, which a locked note takes into its encrypted block (as `study.json` of its note file) and out of
@@ -78,7 +80,7 @@ class LockedStudy {
 
   /// Deletes the items [held] back, as a removal that the other devices and the other blocks that have them take too.
   Future<void> discard(Map<String, List<Object?>> held) async {
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       for (final MapEntry(key: grp, value: rows) in held.entries) {
         for (final r in rows) {
           final m = r as Map;
@@ -86,11 +88,17 @@ class LockedStudy {
           await txn.insert('learning_items', {'id': m['id'], 'grp': grp, 'kind': m['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       }
+      changes.after(() => LearningRepository.announce(_db, held.keys.toSet()));
     });
-    LearningRepository.announce(_db, held.keys.toSet());
   }
 
   static String _hash(Object? o) => sha1.convert(utf8.encode(jsonEncode(o))).toString();
+
+  /// The digest of a part of an exam or a plan, whatever the order of its fields: a merge with another device writes them in its own.
+  static String _partHash(Object? o) => sha1.convert(utf8.encode(canonicalJson(o))).toString();
+
+  /// Whether [listed] is the digest of the part [o], also as it was written before the order stopped counting.
+  static bool _isPart(String? listed, Object? o) => listed != null && (listed == _partHash(o) || listed == _hash(o));
 
   /// A card without what it cites: those rows are purged before the card is compared (see [purge]).
   static String _cardHash(Map card) => _hash({...card}..remove('x'));
@@ -116,49 +124,64 @@ class LockedStudy {
       (await _db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [name])).isNotEmpty;
 
   /// The `learning_items` rows that go with [noteId].
-  Future<List<Map<String, Object?>>> _items(String noteId) async {
+  Future<List<Map<String, Object?>>> _items(String noteId) async => itemsOf(await _db.query('learning_items', where: 'removed = 0', orderBy: 'grp, id'), {noteId});
+
+  /// Of the rows [live] (those of `learning_items` that are not removed, by group and id), the ones that belong to [notes].
+  static List<Map<String, Object?>> itemsOf(List<Map<String, Object?>> live, Set<String> notes) {
+    Iterable<Map<String, Object?>> under(String prefix) => live.where((r) => (r['grp'] as String).startsWith(prefix));
     final quizzes = <String, List<Map<String, Object?>>>{};
-    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 2) = 'q:'", orderBy: 'grp, id')) {
+    for (final r in under('q:')) {
       (quizzes[r['grp'] as String] ??= []).add(r);
     }
     final out = <Map<String, Object?>>[];
     for (final rows in quizzes.values) {
       final questions = [for (final r in rows) if (r['kind'] == 'question') r];
-      final mine = {for (final r in questions) if (LearningRepository.decodeData(r['data'])['noteId'] == noteId) r['id'] as String};
+      final mine = {for (final r in questions) if (notes.contains(LearningRepository.decodeData(r['data'])['noteId'])) r['id'] as String};
       if (mine.isEmpty) continue;
       if (mine.length == questions.length) {
         out.addAll(rows);
         continue;
       }
       for (final r in rows) {
-        if (mine.contains(r['id']) || (r['kind'] == 'attempt' && _answers(LearningRepository.decodeData(r['data']), mine))) out.add(r);
+        if (mine.contains(r['id']) || (r['kind'] == 'attempt' && answers(LearningRepository.decodeData(r['data']), mine))) out.add(r);
       }
     }
-    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 2) = 'g:'", orderBy: 'grp, id')) {
-      if (namesNote(LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
+    for (final r in under('g:')) {
+      if (namesNote(LearningRepository.decodeData(r['data']), notes)) out.add(r);
     }
-    // (the lines of an exam sheet taken from this note)
-    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 3) = 'xs:'", orderBy: 'grp, id')) {
-      if (LearningRepository.decodeData(r['data'])['noteId'] == noteId) out.add(r);
+    // (the lines of an exam sheet taken from such a note)
+    for (final r in under('xs:')) {
+      if (notes.contains(LearningRepository.decodeData(r['data'])['noteId'])) out.add(r);
     }
-    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 3) IN ('mc:', 'mn:')", orderBy: 'grp, id')) {
-      if (madeFrom(r['grp'] as String, LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
+    for (final r in [...under('mc:'), ...under('mn:')]) {
+      if (madeFrom(r['grp'] as String, LearningRepository.decodeData(r['data']), notes)) out.add(r);
     }
-    out.addAll(await _db.query('learning_items', where: 'removed = 0 AND grp = ?', whereArgs: [LearningRepository.sheetGroup(noteId)], orderBy: 'id'));
+    final sheets = {for (final id in notes) LearningRepository.sheetGroup(id)};
+    out.addAll(live.where((r) => sheets.contains(r['grp'])));
     return out;
   }
 
   /// Whether the attempt [data] holds an answer to one of [questions].
-  static bool _answers(Object? data, Set<String> questions) {
+  static bool answers(Object? data, Set<String> questions) {
     final answers = data is Map ? data['answers'] : null;
     return answers is List && answers.any((a) => a is Map && questions.contains(a['q']));
   }
 
+  /// Whether the database holds study content of [noteId] that its block does not have, or has in another form. (What was taken away
+  /// since does not count: deletions are told on their own, and the block loses it when it is next written.)
+  Future<bool> stale(String noteId) async {
+    final study = await collect(noteId);
+    final rows = _rowsOf(noteId, study);
+    final old = {for (final r in await _db.query('locked_study', where: 'note_id = ?', whereArgs: [noteId])) (r['kind'] as String, r['id'] as String): r['hash'] as String};
+    return _differs(old, rows, study);
+  }
+
   /// The exams that keep something of [noteId]: id -> card id -> the question it keeps (`q`), the answer typed to it (`a`) and the
-  /// picture of the answer written to it (`p`). Of [cards], the note's cards, only a written answer goes with the note.
+  /// picture of the answer written to it (`p`). Of [cards], the note's cards, an answer (typed or written) goes with the note also
+  /// where the exam keeps no question for it.
   Future<Map<String, Map<String, Object?>>> _exams(String noteId, Set<String> cards) async {
     final out = <String, Map<String, Object?>>{};
-    final rows = await SettingsRepository(_db).allWhere((k) => k.startsWith(_examPrefix));
+    final rows = await SettingsRepository(_db).under(_examPrefix);
     for (final MapEntry(:key, :value) in rows.entries) {
       final exam = _json(value.value);
       if (exam == null) continue;
@@ -168,8 +191,8 @@ class LockedStudy {
       final mine = <String, Object?>{
         for (final e in questions.entries)
           if (e.value is Map && (e.value as Map)['src'] == noteId) e.key as String: {'q': e.value, if (answers[e.key] != null) 'a': answers[e.key], if (pics[e.key] != null) 'p': pics[e.key]},
-        for (final e in pics.entries)
-          if (cards.contains(e.key) && !questions.containsKey(e.key)) e.key as String: {'p': e.value, if (answers[e.key] != null) 'a': answers[e.key]},
+        for (final id in {...pics.keys, ...answers.keys})
+          if (cards.contains(id) && !questions.containsKey(id)) id as String: {if (pics.containsKey(id)) 'p': pics[id], if (answers[id] != null) 'a': answers[id]},
       };
       if (mine.isNotEmpty) out[key.substring(_examPrefix.length)] = mine;
     }
@@ -179,7 +202,7 @@ class LockedStudy {
   /// The study plans that hold summary points of parts of [noteId]: plan id -> part id -> them.
   Future<Map<String, Map<String, Object?>>> _plans(String noteId) async {
     final out = <String, Map<String, Object?>>{};
-    final rows = await SettingsRepository(_db).allWhere((k) => k.startsWith(_planPrefix));
+    final rows = await SettingsRepository(_db).under(_planPrefix);
     for (final MapEntry(:key, :value) in rows.entries) {
       final plan = _json(value.value);
       final units = plan?['units'], material = plan?['material'];
@@ -195,7 +218,9 @@ class LockedStudy {
 
   /// The settings that hold words of [noteId] said about quotes: key -> value.
   Future<Map<String, String>> _quotes(String noteId) async => {
-        for (final e in (await SettingsRepository(_db).allWhere((k) => quoteContentNote(k) == noteId)).entries) e.key: e.value.value,
+        for (final prefix in const [quoteHeadingsPrefix, quoteTextPrefix])
+          for (final e in (await SettingsRepository(_db).under('$prefix$noteId')).entries)
+            if (quoteContentNote(e.key) == noteId) e.key: e.value.value,
       };
 
   static Map<String, Object?>? _json(String text) {
@@ -349,12 +374,12 @@ class LockedStudy {
     }
     for (final MapEntry(key: exam, value: kept) in ((study['exams'] as Map?) ?? const {}).entries) {
       for (final MapEntry(key: card, value: v) in (kept as Map).entries) {
-        rows[('exam', '$exam/$card')] = _hash(v);
+        rows[('exam', '$exam/$card')] = _partHash(v);
       }
     }
     for (final MapEntry(key: plan, value: kept) in ((study['plans'] as Map?) ?? const {}).entries) {
       for (final MapEntry(key: unit, value: v) in (kept as Map).entries) {
-        rows[('plan', '$plan/$unit')] = _hash(v);
+        rows[('plan', '$plan/$unit')] = _partHash(v);
       }
     }
     for (final MapEntry(key: key, value: v) in ((study['quotes'] as Map?) ?? const {}).entries) {
@@ -374,13 +399,26 @@ class LockedStudy {
     return rows;
   }
 
+  /// Whether [rows] (from [_rowsOf], of [study]) has a row that is not in [old], or is there with another content.
+  static bool _differs(Map<(String, String), String> old, Map<(String, String), String> rows, Map<String, Object?> study) => rows.entries.any((e) {
+        if (old[e.key] == e.value) return false;
+        final (kind, id) = e.key;
+        if (kind != 'exam' && kind != 'plan') return true;
+        for (final MapEntry(key: whole, value: kept) in ((study['${kind}s'] as Map?) ?? const {}).entries) {
+          for (final MapEntry(key: part, value: v) in (kept as Map).entries) {
+            if ('$whole/$part' == id) return !_isPart(old[e.key], v);
+          }
+        }
+        return true;
+      });
+
   /// Writes down what the block of [noteId] now holds ([study], from [collect]); true when that is not what it held before.
   Future<bool> record(String noteId, Map<String, Object?> study) async {
     final rows = _rowsOf(noteId, study);
     var changed = false;
     await _db.transaction((txn) async {
       final old = {for (final r in await txn.query('locked_study', where: 'note_id = ?', whereArgs: [noteId])) (r['kind'] as String, r['id'] as String): r['hash'] as String};
-      changed = old.length != rows.length || rows.entries.any((e) => old[e.key] != e.value);
+      changed = old.length != rows.length || _differs(old, rows, study);
       if (!changed) return;
       await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [noteId]);
       for (final MapEntry(key: (kind, id), value: hash) in rows.entries) {
@@ -411,11 +449,11 @@ class LockedStudy {
     final gone = <String, Map<String, Object?>>{};
     for (final MapEntry(key: exam, value: kept) in exams.entries) {
       for (final MapEntry(key: card, value: v) in kept.entries) {
-        if (listed[('exam', '$exam/$card')] == _hash(v)) (gone[exam] ??= {})[card] = v;
+        if (_isPart(listed[('exam', '$exam/$card')], v)) (gone[exam] ??= {})[card] = v;
       }
     }
     for (final MapEntry(key: plan, value: kept) in (await _plans(noteId)).entries) {
-      final units = [for (final MapEntry(key: unit, value: v) in kept.entries) if (listed[('plan', '$plan/$unit')] == _hash(v)) unit];
+      final units = [for (final MapEntry(key: unit, value: v) in kept.entries) if (_isPart(listed[('plan', '$plan/$unit')], v)) unit];
       if (units.isNotEmpty) await _changePlan(plan, (material) => units.forEach(material.remove));
     }
     final settings = SettingsRepository(_db);
@@ -428,7 +466,7 @@ class LockedStudy {
     final groups = <String>{};
     final items = <Map<String, Object?>>[];
     var removedTags = false, removedBookmarks = false, removedReminders = false;
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       for (final c in cards) {
         await txn.delete('review_cards', where: 'id = ?', whereArgs: [c['id']]);
         await txn.delete('review_log', where: 'card_id = ?', whereArgs: [c['id']]);
@@ -460,10 +498,10 @@ class LockedStudy {
         groups.add(rows.single['grp'] as String);
         items.add(rows.single);
       }
+      if (removedTags) changes.add(RepoKind.tag);
+      if (removedBookmarks) changes.add(RepoKind.bookmark);
+      if (removedReminders) changes.add(RepoKind.reminder);
     });
-    if (removedTags) RepoChanges.shared.announce(RepoKind.tag);
-    if (removedBookmarks) RepoChanges.shared.announce(RepoKind.bookmark);
-    if (removedReminders) RepoChanges.shared.announce(RepoKind.reminder);
     for (final MapEntry(key: exam, value: kept) in gone.entries) {
       await _changeExam(exam, (questions, answers, pics) {
         for (final card in kept.keys) {
@@ -518,16 +556,16 @@ class LockedStudy {
     }
     final tags = study['tags'];
     if (tags is List && tags.isNotEmpty && await _hasTable('note_tags')) {
-      await _db.transaction((txn) async {
+      await _db.write((txn, changes) async {
         for (final t in tags) {
           if (t is String) await txn.insert('note_tags', {'note_id': noteId, 'tag': t}, conflictAlgorithm: ConflictAlgorithm.ignore);
         }
+        changes.add(RepoKind.tag);
       });
-      RepoChanges.shared.announce(RepoKind.tag);
     }
     final bookmarks = study['bookmarks'];
     if (bookmarks is List && bookmarks.isNotEmpty && await _hasTable('page_bookmarks')) {
-      await _db.transaction((txn) async {
+      await _db.write((txn, changes) async {
         for (final b in bookmarks) {
           if (b is Map && b['page_index'] is int) {
             await txn.insert(
@@ -542,13 +580,13 @@ class LockedStudy {
             );
           }
         }
+        changes.add(RepoKind.bookmark);
       });
-      RepoChanges.shared.announce(RepoKind.bookmark);
     }
     final reminders = study['reminders'];
     if (reminders is List && reminders.isNotEmpty && await _hasTable('reminders')) {
       final columns = {for (final r in await _db.rawQuery('PRAGMA table_info(reminders)')) r['name'] as String};
-      await _db.transaction((txn) async {
+      await _db.write((txn, changes) async {
         for (final r in reminders) {
           if (r is Map && r['id'] is String && r['title'] is String && r['at'] is int) {
             final row = <String, Object?>{
@@ -566,8 +604,8 @@ class LockedStudy {
             await txn.insert('reminders', row, conflictAlgorithm: ConflictAlgorithm.ignore);
           }
         }
+        changes.add(RepoKind.reminder);
       });
-      RepoChanges.shared.announce(RepoKind.reminder);
     }
     final exams = study['exams'];
     if (exams is! Map) return;
@@ -592,7 +630,9 @@ class LockedStudy {
     if (exam == null || exam['removed'] == true) return;
     Map<String, Object?> part(String key) => {...?(exam[key] as Map?)?.cast<String, Object?>()};
     final questions = part('q'), answers = part('answers'), pics = part('pics');
+    final before = jsonEncode([questions, answers, pics]);
     change(questions, answers, pics);
+    if (jsonEncode([questions, answers, pics]) == before) return;
     for (final (key, value) in [('q', questions), ('answers', answers), ('pics', pics)]) {
       if (value.isEmpty) {
         exam.remove(key);
@@ -600,8 +640,8 @@ class LockedStudy {
         exam[key] = value;
       }
     }
-    final next = jsonEncode(exam);
-    if (next != text) await settings.set('$_examPrefix$id', next);
+    // (taking a locked note's part out, or putting it back, is no edit of the exam)
+    await settings.setWithoutStamp('$_examPrefix$id', exam);
   }
 
   /// Changes the summary points kept in the study plan [id], if it is there and not deleted.

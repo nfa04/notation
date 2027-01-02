@@ -5,12 +5,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Text;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../export/shared_files.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 
@@ -24,22 +23,25 @@ class PrintPreview extends StatelessWidget {
   /// Saves the PDF (asks where).
   final VoidCallback onSave;
 
-  const PrintPreview({super.key, required this.pdf, required this.title, required this.onSave});
+  /// The note the pages are of.
+  final String noteId;
 
-  static Future<void> show(BuildContext context, {required Uint8List pdf, required String title, required VoidCallback onSave}) =>
+  const PrintPreview({super.key, required this.pdf, required this.title, required this.onSave, required this.noteId});
+
+  static Future<void> show(BuildContext context, {required Uint8List pdf, required String title, required VoidCallback onSave, required String noteId}) =>
       Navigator.of(context).push(MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => PrintPreview(pdf: pdf, title: title, onSave: onSave),
+        builder: (_) => PrintPreview(pdf: pdf, title: title, onSave: onSave, noteId: noteId),
       ));
 
   Future<void> _print(BuildContext context) async {
     try {
-      final dir = await getTemporaryDirectory();
       final name = '${title.isEmpty ? 'Document' : title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}.pdf';
-      final file = File(p.join(dir.path, name));
+      final file = await SharedFiles.file(name, noteId: noteId);
       await file.writeAsBytes(pdf);
       if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-        await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'application/pdf')], title: title));
+        final result = await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'application/pdf')], title: title));
+        await SharedFiles.shared(file, result.status);
       } else if (!await launchUrl(Uri.file(file.path))) {
         throw StateError(tr('No program to open PDFs with was found.'));
       }

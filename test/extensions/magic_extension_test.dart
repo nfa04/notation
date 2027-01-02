@@ -173,7 +173,7 @@ void main() {
 
     setUp(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
-      await db.delete('settings', where: "key = 'automations'");
+      await db.delete('settings', where: "key = 'automations' OR key LIKE 'automation:%'");
       notes = NoteRepository(db);
       tasks = TaskRepository(db);
       automations = AutomationService(notes, tasks, extensions: extensions);

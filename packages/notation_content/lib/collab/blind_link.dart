@@ -204,6 +204,7 @@ class BlindLink {
           }
           final mine = replica.localChanges(headless, readImage: hub.imageReader);
           hub.setState(SessionState.live);
+          hub.retryHeldPictures();
           if (mine.isNotEmpty) {
             unawaited(sendOps([for (final o in mine) o.toJson()]));
           }
@@ -370,7 +371,13 @@ class BlindLink {
     _snapshotInFlight = true;
     final targetSeq = lastSeq;
     try {
+      hub.flushAny(); // (what was changed just now is in the state only once it has gone out: see [Replica.state])
       final ops = replica.state(note, readImage: hub.imageReader, includeDeleted: true);
+      // a snapshot takes the place of the log, which may still have a picture that cannot be read here: none is made then
+      if (replica.picturesHeld || replica.picturesMissing) {
+        hub.retryHeldPictures();
+        return;
+      }
       final pdf = await hub.pdfs.provider?.call();
       final body = <String, Object?>{
         'ops': [for (final o in ops) o.toJson()],

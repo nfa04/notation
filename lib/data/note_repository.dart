@@ -39,6 +39,7 @@ import 'note_pdfs.dart';
 import 'note_sort.dart';
 import 'note_text_repository.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
 import 'settings_repository.dart';
 import 'template_repository.dart';
 import 'point_codec.dart';
@@ -90,7 +91,7 @@ class NoteRepository {
         ai = NoteAiRepository(db),
         cited = CitedPlacesRepository(db),
         properties = PropertyRepository(db) {
-    knowledge.onChange = _changed;
+    knowledge.onChange = (id) => _db.tellWritten((changes) => _changed(changes, id));
   }
 
   /// The database itself, for what has to read or write every table (the whole-library backup, see `LibraryBackup`).
@@ -109,12 +110,12 @@ class NoteRepository {
   /// kept for a note that is locked and closed (its text must not lie about in the open) or that is not there.
   Future<void> keepAi(NoteAiRow row) async {
     if (!await locks.isReadable(row.noteId)) return;
-    final written = await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       if (await txn.update('notes', {'updated_at': _now()}, where: 'id = ?', whereArgs: [row.noteId]) == 0) return false;
       await ai.put(row, txn);
+      _changed(changes, row.noteId);
       return true;
     });
-    if (written) _changed(row.noteId);
   }
 
   /// The banner image of a note (null removes it). Kept apart from [saveNote]:
@@ -337,8 +338,10 @@ class NoteRepository {
 
   /// Stars a note, or takes the star away. (Not an edit: the note keeps its place in the list of recent ones.)
   Future<void> setFavorite(String id, bool favorite) async {
-    await _db.update('notes', {'favorite': favorite ? 1 : 0}, where: 'id = ?', whereArgs: [id]);
-    _changed(id);
+    await _db.writeRow((db, changes) async {
+      await db.update('notes', {'favorite': favorite ? 1 : 0}, where: 'id = ?', whereArgs: [id]);
+      _changed(changes, id);
+    });
   }
 
   Future<bool> isFavorite(String id) async {
@@ -411,7 +414,7 @@ class NoteRepository {
     TextBoxWidgetModel box, {
     String? replacePrefix,
   }) async {
-    final written = await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final touched = await txn.update('notes', {'updated_at': _now()}, where: 'id = ?', whereArgs: [noteId]);
       if (touched == 0) return false; // (no such note: no rows for it)
       if (replacePrefix != null) {
@@ -450,24 +453,26 @@ class NoteRepository {
           conflictAlgorithm: ConflictAlgorithm.replace);
       await NoteTextRepository.reindexNoteFts(txn, noteId);
       await LinkRepository.reindexNoteLinks(txn, noteId);
+      _changed(changes, noteId);
       return true;
     });
-    if (written) _changed(noteId);
   }
 
   Future<String> createNote({String title = '', String? folderId, String? id}) async {
     id ??= newId();
     final now = _now();
-    await _db.insert('notes', {
-      'id': id,
-      'title': title,
-      'folder_id': folderId,
-      'created_at': now,
-      'updated_at': now,
+    await _db.writeRow((db, changes) async {
+      await db.insert('notes', {
+        'id': id,
+        'title': title,
+        'folder_id': folderId,
+        'created_at': now,
+        'updated_at': now,
+      });
+      if (title.isNotEmpty) await NoteTextRepository.reindexNoteFts(db, id!);
+      changes.after(() => _createdNotes.add(id!));
+      changes.add(RepoKind.note, [id!]);
     });
-    if (title.isNotEmpty) await NoteTextRepository.reindexNoteFts(_db, id);
-    _createdNotes.add(id);
-    RepoChanges.shared.announce(RepoKind.note, [id]);
     return id;
   }
 
@@ -487,13 +492,15 @@ class NoteRepository {
   /// Moves a note into [folderId], or out of all folders when null. Moving is
   /// not an edit, so `updated_at` stays as it was.
   Future<void> moveNote(String noteId, String? folderId) async {
-    await _db.update(
-      'notes',
-      {'folder_id': folderId},
-      where: 'id = ?',
-      whereArgs: [noteId],
-    );
-    _changed(noteId);
+    await _db.writeRow((db, changes) async {
+      await db.update(
+        'notes',
+        {'folder_id': folderId},
+        where: 'id = ?',
+        whereArgs: [noteId],
+      );
+      _changed(changes, noteId);
+    });
   }
 
   // ---- folders -------------------------------------------------------------
@@ -522,60 +529,65 @@ class NoteRepository {
   Future<String> createFolder(String name, {String? parentId}) async {
     final id = newId();
     final now = _now();
-    await _db.insert('folders', {
-      'id': id,
-      'parent_id': parentId,
-      'name': name,
-      'created_at': now,
-      'updated_at': now,
+    await _db.writeRow((db, changes) async {
+      await db.insert('folders', {
+        'id': id,
+        'parent_id': parentId,
+        'name': name,
+        'created_at': now,
+        'updated_at': now,
+      });
+      _changed(changes, id, RepoKind.folder);
     });
-    _changed(id, RepoKind.folder);
     return id;
   }
 
   /// Sets (or with null clears) the folder's banner image path.
   Future<void> setFolderThemeImage(String id, String? path) async {
-    await _db.update(
-      'folders',
-      {'theme_image': path, 'updated_at': _now()},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-    _changed(id, RepoKind.folder);
+    await _db.writeRow((db, changes) async {
+      await db.update(
+        'folders',
+        {'theme_image': path, 'updated_at': _now()},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      _changed(changes, id, RepoKind.folder);
+    });
   }
 
   /// Takes the text box [id] of page [page] out of note [noteId] without touching the rest of it (what an automation put there). For a
   /// note that is not open.
   Future<void> removeTextBox(String noteId, int page, String id) async {
-    final removed = await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final n = await txn.delete('text_boxes', where: 'note_id = ? AND page_index = ? AND id = ?', whereArgs: [noteId, page, id]);
       if (n > 0) {
         await txn.update('notes', {'updated_at': _now()}, where: 'id = ?', whereArgs: [noteId]); // (an edit, as in [putTextBox])
         await NoteTextRepository.reindexNoteFts(txn, noteId);
         await LinkRepository.reindexNoteLinks(txn, noteId);
+        _changed(changes, noteId);
       }
-      return n > 0;
     });
-    if (removed) _changed(noteId);
   }
 
   /// Gives note [id] the title [title] without touching the rest of it. For a note that is not open: an open one is named through its editor.
   Future<void> renameNote(String id, String title) async {
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       await txn.update('notes', {'title': title, 'updated_at': _now()}, where: 'id = ?', whereArgs: [id]);
       await NoteTextRepository.reindexNoteFts(txn, id);
+      _changed(changes, id);
     });
-    _changed(id);
   }
 
   Future<void> renameFolder(String id, String name) async {
-    await _db.update(
-      'folders',
-      {'name': name, 'updated_at': _now()},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-    _changed(id, RepoKind.folder);
+    await _db.writeRow((db, changes) async {
+      await db.update(
+        'folders',
+        {'name': name, 'updated_at': _now()},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      _changed(changes, id, RepoKind.folder);
+    });
   }
 
   /// Moves [id] under [parentId] (null = top level). Throws [ArgumentError]
@@ -587,30 +599,32 @@ class NoteRepository {
       final rows = await _db.query('folders', columns: ['parent_id'], where: 'id = ?', whereArgs: [p]);
       p = rows.isEmpty ? null : rows.single['parent_id'] as String?;
     }
-    await _db.update(
-      'folders',
-      {'parent_id': parentId, 'updated_at': _now()},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-    _changed(id, RepoKind.folder);
+    await _db.writeRow((db, changes) async {
+      await db.update(
+        'folders',
+        {'parent_id': parentId, 'updated_at': _now()},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      _changed(changes, id, RepoKind.folder);
+    });
   }
 
   /// Puts at the top level what [folderCuts] says, as a change made now, so that every device gets the same tree. To be run after a sync
   /// took folders in, and at the start (for a library that has a circle from before). Gives how many folders were moved.
   Future<int> cutFolderCircles() async {
-    final cuts = await _db.transaction((txn) async {
+    final cuts = await _db.write((txn, changes) async {
       final rows = await txn.query('folders', columns: ['id', 'parent_id', 'updated_at']);
       final cuts = folderCuts({for (final r in rows) r['id'] as String: r['parent_id'] as String?});
       for (final r in rows) {
         if (!cuts.contains(r['id'])) continue;
         await txn.update('folders', {'parent_id': null, 'updated_at': max(_now(), (r['updated_at'] as int) + 1)}, where: 'id = ?', whereArgs: [r['id']]);
       }
+      for (final id in cuts) {
+        _changed(changes, id, RepoKind.folder);
+      }
       return cuts;
     });
-    for (final id in cuts) {
-      _changed(id, RepoKind.folder);
-    }
     return cuts.length;
   }
 
@@ -618,7 +632,7 @@ class NoteRepository {
   /// up in no folder. [deletedAt]: when it was deleted, if that was somewhere else and this is the news of it (see [_tombstone]).
   Future<void> deleteFolder(String id, {int? deletedAt}) async {
     // (the folders, saved_graphs cleanup and their tombstones in one go: a folder that went without its tombstone would come back from the other devices)
-    final images = await _db.transaction((txn) async {
+    final images = await _db.write((txn, changes) async {
       final rows = await txn.query('folders', columns: ['id', 'parent_id', 'theme_image']);
       final gone = <String>{id};
       for (var grew = true; grew;) {
@@ -643,10 +657,10 @@ class NoteRepository {
       for (final g in gone) {
         await _tombstone(txn, 'folder', g, deletedAt);
       }
+      _changed(changes, id, RepoKind.folder);
+      changes.add(RepoKind.note); // (the notes in it moved up)
       return images;
     });
-    _changed(id, RepoKind.folder);
-    RepoChanges.shared.announce(RepoKind.note); // (the notes in it moved up)
     for (final path in images) {
       await File(path).delete().catchError((Object _) => File(path)); // (waited for: a caller that goes on at once finds the pictures gone)
     }
@@ -683,24 +697,24 @@ class NoteRepository {
 
   /// Puts the note in the trash (it can be brought back until the trash is emptied, see [purgeTrash]).
   Future<void> trashNote(String id) async {
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       await txn.update('notes', {'deleted_at': _now()}, where: 'id = ? AND deleted_at IS NULL', whereArgs: [id]);
       await NoteTextRepository.deleteNoteFts(txn, id);
       await LinkRepository.deleteNoteLinks(txn, id);
+      _changed(changes, id);
     });
-    _changed(id);
   }
 
   /// Brings the note back from the trash. Its version moves on past the time it was put there (the time it was edited stays), so that
   /// another device that empties its trash without having heard of this does not delete it (see [_deletionOf]).
   Future<void> restoreNote(String id) async {
-    await _db.transaction((txn) async {
+    await _db.write((txn, changes) async {
       final row = (await txn.query('notes', columns: ['deleted_at', 'hlc'], where: 'id = ?', whereArgs: [id])).firstOrNull;
       await txn.update('notes', {'deleted_at': null, if (row?['deleted_at'] != null) 'hlc': Hlc.tick(Hlc.fromMs(_deletionOf(row!)))}, where: 'id = ?', whereArgs: [id]);
       await NoteTextRepository.reindexNoteFts(txn, id);
       await LinkRepository.reindexNoteLinks(txn, id);
+      _changed(changes, id);
     });
-    _changed(id);
   }
 
   /// The notes in the trash, the last thrown away first.
@@ -757,7 +771,7 @@ class NoteRepository {
   /// news of it (see [_tombstone]).
   Future<void> deleteNote(String id, {int? deletedAt}) async {
     // (the note, its study/aux rows and its tombstone in one go: a note that went without its tombstone would come back from the other devices)
-    final result = await _db.transaction((txn) async {
+    final result = await _db.write((txn, changes) async {
       final rows = await txn.query('notes', columns: ['theme_image', 'deleted_at', 'hlc'], where: 'id = ?', whereArgs: [id]);
       final trashed = rows.isNotEmpty && rows.single['deleted_at'] != null;
       final at = deletedAt ?? (trashed ? max(_deletionOf(rows.single), _now() - _oldestDeletion.inMilliseconds) : _afterLastChange(rows.firstOrNull));
@@ -803,6 +817,7 @@ class NoteRepository {
       final pendingBlobs = <String>[];
       final study = await _forgetStudy(id, txn, pendingBlobs);
       await _tombstone(txn, 'note', id, at);
+      _changed(changes, id);
       return (
         image: rows.isEmpty ? null : rows.single['theme_image'] as String?,
         dataSha: dataSha,
@@ -812,7 +827,6 @@ class NoteRepository {
         pendingBlobs: pendingBlobs,
       );
     });
-    _changed(id);
     locks.hidden.announce(); // (a conversation may hold a placeholder for what drew on it)
     if (result.goneMastery) masteryChangedElsewhere();
     if (result.cardsRemoved) cardsChangedElsewhere();
@@ -856,9 +870,8 @@ class NoteRepository {
       final line = (r['grp'] as String).startsWith(LearningRepository.examSheetPrefix) && data['noteId'] == id;
       if (!line && r['grp'] != '${LearningRepository.noteMadePrefix}$id' && !(cites.isNotEmpty && cites.every((c) => c.noteId == id))) continue;
       final hlc = Hlc.tick(wholeNumber(r['hlc']));
-      await txn.insert('learning_items', {'id': r['id'], 'grp': r['grp'], 'kind': r['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
-      // (a row replaced fires no trigger)
-      await txn.delete('cited_places', where: "made_kind = 'course' AND made_id = ?", whereArgs: [r['id']]);
+      // (an update, not a row written over another: the trigger takes away what it cited)
+      await txn.update('learning_items', {'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, where: 'id = ?', whereArgs: [r['id']]);
       announcedGroups.add(r['grp'] as String);
     }
     for (final r in await txn.query('learning_items', columns: ['grp', 'data'], where: "kind = 'question' AND removed = 0 AND data LIKE ?", whereArgs: ['%${id.replaceAll('%', '').replaceAll('_', '')}%'])) {
@@ -1040,10 +1053,10 @@ class NoteRepository {
   /// only the strokes that are new or changed instead of all of them.
   final Expando<_StoredStroke> _stored = Expando('stored strokes');
 
-  /// Writes the note. The note row, its text boxes, pictures and highlights (a few small
-  /// rows) are written afresh each time; the strokes, which are by far the most, only where
-  /// they differ from what is stored: new ones are added, changed ones updated, removed
-  /// ones deleted.
+  /// Writes the note. The note row is written each time; its strokes, text boxes, pictures
+  /// and highlights only where they differ from what is stored: new ones are added, changed
+  /// ones updated, removed ones deleted. What is stored is read from the database, as another
+  /// writer may have changed it since the note was loaded.
   ///
   /// When [expectedUpdatedAt] is provided, the update is guarded by `updated_at = expectedUpdatedAt`;
   /// if another writer updated the note in the meantime, [onConflict] is invoked and the write
@@ -1062,7 +1075,7 @@ class NoteRepository {
   }
 
   /// Runs [action] in one transaction (all its writes happen or none do).
-  Future<T> inTransaction<T>(Future<T> Function(Transaction txn) action) => _db.transaction(action);
+  Future<T> inTransaction<T>(Future<T> Function(Transaction txn, Changes changes) action) => _db.write(action);
 
   /// Like [saveNote], but inside the transaction [txn] of the caller, who writes other rows in it too. Returns what is to be run once the
   /// transaction has committed (tells the screens that the note is saved); never run it if the transaction fails.
@@ -1185,8 +1198,9 @@ class NoteRepository {
       final pdfCleared = before?['pdf_files'] != newPdfFiles || before?['pdf_sha256'] != n.pdfSha256;
       if (pdfCleared) await txn.delete('pdf_text', where: 'note_id = ?', whereArgs: [n.id]);
 
+      final storedBoxes = await txn.query('text_boxes', where: 'note_id = ?', whereArgs: [n.id], orderBy: 'page_index, seq');
       final beforeBoxes = [
-        for (final r in await txn.query('text_boxes', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [n.id], orderBy: 'page_index, seq'))
+        for (final r in storedBoxes)
           if ((r['text'] as String).isNotEmpty) (r['page_index'] as int, r['text'] as String),
       ];
       final afterBoxes = <(int, String)>[];
@@ -1210,10 +1224,6 @@ class NoteRepository {
         }
       });
       final inkLinksChanged = beforeInkLinks.length != afterInkLinks.length || !beforeInkLinks.containsAll(afterInkLinks);
-
-      for (final table in const ['text_boxes', 'highlights', 'images']) {
-        await txn.delete(table, where: 'note_id = ?', whereArgs: [n.id]);
-      }
 
       // ---- strokes: what is there, then what differs. Everything about a stroke that gets
       // written (its bytes and its stamp) is taken in one go, after the reading and before the
@@ -1286,11 +1296,11 @@ class NoteRepository {
         }
       }
 
-      final batch = txn.batch();
+      final boxRows = <Map<String, Object?>>[];
       n.textBoxes.forEach((page, list) {
         for (var i = 0; i < list.length; i++) {
           final b = list[i];
-          batch.insert('text_boxes', {
+          boxRows.add({
             'id': b.id,
             'note_id': n.id,
             'page_index': page,
@@ -1311,10 +1321,11 @@ class NoteRepository {
           });
         }
       });
+      final imageRows = <Map<String, Object?>>[];
       n.images.forEach((page, list) {
         for (var i = 0; i < list.length; i++) {
           final m = list[i];
-          batch.insert('images', {
+          imageRows.add({
             'id': m.id,
             'note_id': n.id,
             'page_index': page,
@@ -1330,22 +1341,12 @@ class NoteRepository {
           });
         }
       });
-      n.highlights.forEach((page, list) {
-        for (final h in list) {
-          batch.insert('highlights', {
-            'uid': h.id,
-            'note_id': n.id,
-            'page_index': page,
-            'left': h.rect.left,
-            'top': h.rect.top,
-            'right': h.rect.right,
-            'bottom': h.rect.bottom,
-            'color': h.color.toARGB32(),
-            'comment_box': h.commentBox,
-            'author': h.author,
-          });
-        }
-      });
+      final storedImages = await txn.query('images', where: 'note_id = ?', whereArgs: [n.id]);
+      final storedHighlights = await txn.query('highlights', where: 'note_id = ?', whereArgs: [n.id], orderBy: 'id');
+      final batch = txn.batch();
+      _writeRows(batch, 'text_boxes', n.id, storedBoxes, boxRows);
+      _writeRows(batch, 'images', n.id, storedImages, imageRows);
+      _writeHighlights(batch, n, storedHighlights);
       await batch.commit(noResult: true);
       final titleChanged = before?['title'] != n.title;
       final pdfNameChanged = before?['pdf_name'] != n.pdfName;
@@ -1369,6 +1370,87 @@ class NoteRepository {
     }
   }
 
+  /// Whether the row [stored] holds what [wanted] would write.
+  static bool _sameRow(Map<String, Object?> stored, Map<String, Object?> wanted) => wanted.entries.every((e) => stored[e.key] == e.value);
+
+  /// Makes the rows of [table] (keyed by note and `id`) of note [noteId], which are [stored], into [wanted], writing only what differs.
+  /// Two wanted rows with one id fail the save, as the key asks.
+  static void _writeRows(Batch batch, String table, String noteId, List<Map<String, Object?>> stored, List<Map<String, Object?>> wanted) {
+    final left = {for (final r in stored) r['id']: r};
+    for (final row in wanted) {
+      final was = left.remove(row['id']);
+      if (was == null) {
+        batch.insert(table, row);
+      } else if (!_sameRow(was, row)) {
+        batch.update(table, row, where: 'note_id = ? AND id = ?', whereArgs: [noteId, row['id']]);
+      }
+    }
+    for (final id in left.keys) {
+      batch.delete(table, where: 'note_id = ? AND id = ?', whereArgs: [noteId, id]);
+    }
+  }
+
+  /// The highlights of [n] against the rows [stored] (in the order of their row ids, which is the order they are read back in): a
+  /// highlight keeps its row, found by its `uid`. When the order of a page no longer follows the row ids, all are written again.
+  static void _writeHighlights(Batch batch, NoteData n, List<Map<String, Object?>> stored) {
+    final left = <Object?, List<Map<String, Object?>>>{};
+    for (final r in stored) {
+      (left[r['uid']] ??= []).add(r);
+    }
+    final all = <Map<String, Object?>>[];
+    final added = <Map<String, Object?>>[];
+    final changed = <(int, Map<String, Object?>)>[];
+    final kept = <int>{};
+    var inOrder = true;
+    n.highlights.forEach((page, list) {
+      var lastRow = -1;
+      var sawNew = false;
+      for (final h in list) {
+        final row = <String, Object?>{
+          'uid': h.id,
+          'note_id': n.id,
+          'page_index': page,
+          'left': h.rect.left,
+          'top': h.rect.top,
+          'right': h.rect.right,
+          'bottom': h.rect.bottom,
+          'color': h.color.toARGB32(),
+          'comment_box': h.commentBox,
+          'author': h.author,
+        };
+        all.add(row);
+        final same = left[h.id];
+        if (same == null || same.isEmpty) {
+          sawNew = true;
+          added.add(row);
+          continue;
+        }
+        final was = same.removeAt(0);
+        final rowId = was['id'] as int;
+        if (sawNew || rowId < lastRow) inOrder = false;
+        lastRow = rowId;
+        kept.add(rowId);
+        if (!_sameRow(was, row)) changed.add((rowId, row));
+      }
+    });
+    if (!inOrder) {
+      batch.delete('highlights', where: 'note_id = ?', whereArgs: [n.id]);
+      for (final row in all) {
+        batch.insert('highlights', row);
+      }
+      return;
+    }
+    for (final r in stored) {
+      if (!kept.contains(r['id'])) batch.delete('highlights', where: 'id = ?', whereArgs: [r['id']]);
+    }
+    for (final (rowId, row) in changed) {
+      batch.update('highlights', row, where: 'id = ?', whereArgs: [rowId]);
+    }
+    for (final row in added) {
+      batch.insert('highlights', row);
+    }
+  }
+
   void _savedAfterCommit(NoteData n, List<(DrawingStroke, _StoredStroke)> written, int updatedAt) {
     // only now, with the changes safely written, are the rows remembered
     _rememberSavedUpdatedAt(n.id, updatedAt);
@@ -1382,15 +1464,17 @@ class NoteRepository {
       if (added.any) _activity.add(added);
     }
     if (!_savedNotes.isClosed) _savedNotes.add(n.id);
-    _changed(n.id);
+    _db.tellWritten((changes) => _changed(changes, n.id));
   }
 
   final StreamController<String> _savedNotes = StreamController<String>.broadcast();
   final StreamController<String> _changes = StreamController<String>.broadcast();
 
-  void _changed(String id, [RepoKind kind = RepoKind.note]) {
-    if (!_changes.isClosed) _changes.add(id);
-    RepoChanges.shared.announce(kind, [id]);
+  void _changed(Changes changes, String id, [RepoKind kind = RepoKind.note]) {
+    changes.after(() {
+      if (!_changes.isClosed) _changes.add(id);
+    });
+    changes.add(kind, [id]);
   }
 
   /// The ids of notes and folders as something about them changes that the sync between the devices carries: a note saved (as in

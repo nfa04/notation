@@ -1,10 +1,12 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'concept_repository.dart';
 import 'note_ai_repository.dart';
 import 'note_pdfs.dart';
 import 'content_store.dart';
+import 'database_cleanup.dart';
 import 'hidden_text.dart';
 import 'link_repository.dart';
 import 'locked_graphs.dart';
@@ -12,6 +14,8 @@ import 'learning_repository.dart';
 import 'locked_study.dart';
 import 'note_text_repository.dart';
 import 'repo_changes.dart';
+import 'repo_write.dart';
+import 'scrub_checkpoint.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -119,8 +123,10 @@ class LockRepository {
     final rows = await _db.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [id]);
     if (rows.isEmpty) return;
     final now = DateTime.now().millisecondsSinceEpoch, was = rows.single['updated_at'] as int;
-    await _db.update('notes', {'updated_at': now > was ? now : was + 1}, where: 'id = ?', whereArgs: [id]);
-    RepoChanges.shared.announce(RepoKind.note, [id]);
+    await _db.writeRow((db, changes) async {
+      await db.update('notes', {'updated_at': now > was ? now : was + 1}, where: 'id = ?', whereArgs: [id]);
+      changes.add(RepoKind.note, [id]);
+    });
   }
 
   /// Marks the note closed (its content is out of the database).
@@ -172,6 +178,15 @@ class LockRepository {
     }
   }
 
+  /// Removes the copy of a damaged database (see `AppDatabase.repairSearchIndex`). It holds the notes as they were, so it goes when a
+  /// note is locked for the first time; it cannot be purged like the database.
+  static Future<void> dropDamagedCopy(String dbPath) async {
+    if (kIsWeb || dbPath == inMemoryDatabasePath) return;
+    for (final f in ['$dbPath.damaged', '$dbPath.damaged-wal', '$dbPath.damaged-shm']) {
+      await wipeFile(f);
+    }
+  }
+
   /// Keeps the lock of a note (and its mode, which the lists look at).
   Future<void> putLock(String id, LockRow lock) {
     if (_blobs == null) return _writeLock(id, lock, {'data': lock.data, 'data_sha': null}).then((_) => _lockChanged(id));
@@ -179,7 +194,8 @@ class LockRepository {
   }
 
   void _lockChanged(String id) {
-    RepoChanges.shared.announce(RepoKind.note, [id]);
+    noteLockChanged(id);
+    _db.tellWritten((changes) => changes.add(RepoKind.note, [id]));
     hidden.announce();
   }
 
@@ -190,46 +206,43 @@ class LockRepository {
     _lockChanged(id);
   }
 
+  /// Cuts off the log if a purge could not (see [ScrubCheckpoint]).
+  Future<void> finishCheckpoint() => ScrubCheckpoint.finishPending(_db);
+
   Future<void> _writeLock(String id, LockRow lock, Map<String, Object?> blob) async {
-    final secure = lock.mode != 0;
-    if (secure) await _db.rawQuery('PRAGMA secure_delete = ON');
-    try {
-      await _db.transaction((txn) async {
-        await txn.insert(
-          'note_locks',
-          {
-            'note_id': id,
-            'mode': lock.mode,
-            'salt': lock.salt,
-            'iterations': lock.iterations,
-            'verifier': lock.verifier,
-            'nonce': lock.nonce,
-            ...blob,
-            'open': lock.open ? 1 : 0,
-            'wrapped_key': lock.wrappedKey,
-            'kdf': lock.kdf,
-            'aad_version': lock.aadVersion,
-            'aad_note_id': lock.aadNoteId,
-            'aad_origin_ver': lock.aadOriginVersion,
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-        await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
-        if (lock.mode != 0) {
-          await NoteTextRepository.purgeNoteFts(txn, id);
-          await LinkRepository.deleteNoteLinks(txn, id);
-        } else {
-          await NoteTextRepository.reindexNoteFts(txn, id);
-          await LinkRepository.reindexNoteLinks(txn, id);
-        }
-      });
-    } finally {
-      if (secure) {
-        try {
-          await _db.rawQuery('PRAGMA secure_delete = OFF');
-        } catch (_) {}
+    // (before the lock is written, so that a stop in between leaves no copy with the note in it)
+    if (lock.mode != 0 && !await NoteTextRepository.lockedBefore(_db, id)) await dropDamagedCopy(_db.path);
+    await _db.transaction((txn) async {
+      final wasLocked = await NoteTextRepository.lockedBefore(txn, id); // (asked before the lock is written below)
+      await txn.insert(
+        'note_locks',
+        {
+          'note_id': id,
+          'mode': lock.mode,
+          'salt': lock.salt,
+          'iterations': lock.iterations,
+          'verifier': lock.verifier,
+          'nonce': lock.nonce,
+          ...blob,
+          'open': lock.open ? 1 : 0,
+          'wrapped_key': lock.wrappedKey,
+          'kdf': lock.kdf,
+          'aad_version': lock.aadVersion,
+          'aad_note_id': lock.aadNoteId,
+          'aad_origin_ver': lock.aadOriginVersion,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
+      if (lock.mode != 0) {
+        await NoteTextRepository.purgeNoteFts(txn, id, wasLocked: wasLocked);
+        await DatabaseCleanup.markDue(txn);
+        await LinkRepository.deleteNoteLinks(txn, id);
+      } else {
+        await NoteTextRepository.reindexNoteFts(txn, id);
+        await LinkRepository.reindexNoteLinks(txn, id);
       }
-    }
+    });
   }
 
   Future<void> removeLock(String id) async {
@@ -289,30 +302,20 @@ class LockRepository {
         files.add(r['path'] as String);
       }
     }
-    // (the rows are overwritten with zeros as they are deleted, for this purge only: the setting costs every other delete, and
-    // is per connection)
     // (what other conversations say of it goes too; from here on nothing of it is written back)
     hidden.closing(id);
-    await _db.rawQuery('PRAGMA secure_delete = ON');
-    try {
-      await _purge(id, tables, columns, hasMarksBase: hasMarksBase, hasDigestBase: hasDigestBase);
-      await study.purge(id);
-      await scrubGraphs(_db, {id});
-      // (not in a copy from before an upgrade whose settings have no place for what is written)
-      if (tables.contains('settings') && tables.contains('note_locks') && (await columnsOf('settings')).containsAll(const ['changed_at', 'hlc'])) await hidden.sweepChats();
-      if (extraPurge != null) await extraPurge();
-    } finally {
-      try {
-        await _db.rawQuery('PRAGMA secure_delete = OFF');
-      } catch (_) {}
-    }
-    try {
-      // the write-ahead log still holds the pages that were changed: fold it into the file and cut it short
-      await _db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
-    } catch (_) {
-      // (not every platform has a log; the rows are zeroed in the file all the same)
-    }
-    RepoChanges.shared.announce(RepoKind.note, [id]);
+    noteLockChanged(id);
+    await ScrubCheckpoint.markPending(_db); // (an app that stops before the end does it at the next start)
+    await _purge(id, tables, columns, hasMarksBase: hasMarksBase, hasDigestBase: hasDigestBase);
+    await study.purge(id);
+    await scrubGraphs(_db, {id});
+    // (not in a copy from before an upgrade whose settings have no place for what is written)
+    if (tables.contains('settings') && tables.contains('note_locks') && (await columnsOf('settings')).containsAll(const ['changed_at', 'hlc'])) await hidden.sweepChats();
+    if (extraPurge != null) await extraPurge();
+    // the write-ahead log still holds the pages that were changed: fold it into the file and cut it short
+    await ScrubCheckpoint.run(_db);
+    noteLockChanged(id);
+    _db.tellWritten((changes) => changes.add(RepoKind.note, [id]));
     return files;
   }
 

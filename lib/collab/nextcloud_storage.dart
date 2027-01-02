@@ -14,6 +14,8 @@ import '../util/user_agent.dart';
 /// Shares through the Nextcloud (or ownCloud) of the calendar connection: the sealed file is put in a folder
 /// by WebDAV and a public link is made with the sharing API. The server stores a file it cannot read.
 class NextcloudStorage extends ShareStorage {
+  static const capabilities = CloudCapabilities(conditionalWrites: true, changeStamps: true);
+
   final CalDavService _caldav;
   final Dio? _dio;
 
@@ -417,11 +419,9 @@ class _NextcloudFolder implements CloudFolder, BrowsableFolder, ConditionalFolde
     );
     if (r.statusCode == 404) return const {};
     if (r.statusCode != 207 && r.statusCode != 200) throw _fail(r);
-    final self = [
-      ..._name.split('/'),
-      ...dir.split('/'),
-    ].where((p) => p.isNotEmpty).toList();
-    final out = <String, String>{};
+    // The answers are the directory itself and what is directly in it: the directory has the shortest path. (Not told by its name: a
+    // file may be called like the directory it is in.)
+    final answers = <(List<String>, String?)>[];
     for (final m in RegExp(
       r'<(?:\w+:)?response>(.*?)</(?:\w+:)?response>',
       caseSensitive: false,
@@ -432,25 +432,18 @@ class _NextcloudFolder implements CloudFolder, BrowsableFolder, ConditionalFolde
         r'<(?:\w+:)?href>([^<]*)</(?:\w+:)?href>',
         caseSensitive: false,
       ).firstMatch(block)?.group(1);
+      if (href == null) continue;
       final etag = RegExp(
         r'<(?:\w+:)?getetag>([^<]*)</(?:\w+:)?getetag>',
         caseSensitive: false,
       ).firstMatch(block)?.group(1);
-      if (href == null || etag == null || etag.isEmpty) continue;
-      final parts = Uri.decodeFull(
-        href,
-      ).split('/').where((p) => p.isNotEmpty).toList();
-      // (the response for the directory itself ends with the parts of its path; an entry is one part further)
-      final isSelf =
-          parts.length >= self.length &&
-          [
-                for (var i = 0; i < self.length; i++)
-                  parts[parts.length - self.length + i],
-              ].join('/') ==
-              self.join('/');
-      out[isSelf ? '' : parts.last] = etag;
+      answers.add((Uri.decodeFull(href).split('/').where((p) => p.isNotEmpty).toList(), etag));
     }
-    return out;
+    final depth = answers.fold<int>(1 << 30, (d, a) => a.$1.length < d ? a.$1.length : d);
+    return {
+      for (final (parts, etag) in answers)
+        if (etag != null && etag.isNotEmpty) parts.length == depth ? '' : parts.last: etag,
+    };
   }
 
   @override
