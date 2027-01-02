@@ -99,6 +99,14 @@ void main() {
       await deleteTree(root);
     });
 
+    // (the keys, the database and the rooms answer in real time: waited for what they bring, not for a fixed time)
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: SyncSettings(service: service)))));
     expect(find.byKey(const ValueKey('sync-add')), findsOneWidget);
     expect(find.byKey(const ValueKey('sync-join')), findsOneWidget);
@@ -106,9 +114,8 @@ void main() {
 
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const ValueKey('sync-add')));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
     });
-    await tester.pump(const Duration(milliseconds: 200));
+    await until(() => find.byKey(const ValueKey('sync-link')).evaluate().isNotEmpty);
     expect(find.byKey(const ValueKey('sync-qr')), findsOneWidget); // (the same link, as a code to scan)
     final text = tester.widget<SelectableText>(find.byKey(const ValueKey('sync-link'))).data!;
     expect(SyncLink.parse(text), isNotNull);
@@ -116,9 +123,8 @@ void main() {
 
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const ValueKey('sync-add-close')));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
     });
-    await tester.pump(const Duration(milliseconds: 400));
+    await until(() => find.byKey(const ValueKey('sync-add-close')).evaluate().isEmpty && find.byKey(const ValueKey('sync-auto')).evaluate().isNotEmpty && server.rooms.values.every((r) => r.isEmpty));
     expect(find.byKey(const ValueKey('sync-no-peers')), findsOneWidget);
     expect(find.byKey(const ValueKey('sync-status-unknown')), findsNothing); // (no other device to be unsure about)
     expect(find.byKey(const ValueKey('sync-auto')), findsOneWidget);
@@ -127,16 +133,15 @@ void main() {
 
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const ValueKey('sync-auto')));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
     });
-    await tester.pump();
+    await until(() => service.auto && server.rooms.values.any((r) => r.isNotEmpty));
     expect(service.auto, isTrue);
     expect(server.rooms.values.any((r) => r.isNotEmpty), isTrue);
 
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const ValueKey('sync-auto')));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
     });
+    await until(() => !service.auto);
     expect(service.auto, isFalse);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
