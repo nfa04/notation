@@ -16,7 +16,7 @@ This volume catalogs Notation's developer tools (`tool/`), automated test suite 
 | `tool/chat_focus/` | Interactive live-model follow-through harness (Groq/OpenRouter/OpenAI/Ollama/Gemini/custom). |
 | `tool/concept_bench/` | Scores `ConceptExtractor`, `mergeConcepts`, and quote verification. |
 | `tool/coreml_probe/` | Python probes validating CoreML `vision-gpu.onnx` execution, FP32 islands, and fixed widths (`32/64/128`). |
-| `tool/cross_version/` | Orchestrates two-process sync compatibility (`test/cross_version/two_versions_sync_test.dart`) between checkouts. |
+| `tool/cross_version/` | Orchestrates two-process sync compatibility (`test/cross_version/two_versions_sync_test.dart`) between checkouts; the copy of the test in an older one gets the addresses its files had then. |
 | `tool/gpu_runtime/` | `make_pack.sh` builds Linux x86-64 GPU ORT packs (`cuda12`, `cuda13`, `migraphx`, `openvino`) with `patchelf`; `make_pack_windows.ps1` builds Windows x64 DirectML packs; both emit SHA-256 `manifest.json`. |
 | `tool/handwriting_bench/` | Full OCR benchmark & GLM-OCR conversion/quantization/LoRA scripts (`glm_onnx/`, `code/`, `score.py`, `error_breakdown.py`). |
 | `tool/ink_fixtures/` | Generates synthetic mixed ink pages (text, formulas, matrices, doodles) with ground truth. |
