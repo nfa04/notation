@@ -3,12 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
-import 'package:notes/data/ink_read.dart';
+import 'package:notation_content/data/ink_read.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/ink/glm_ocr_service.dart';
 import 'package:notes/ink/note_ink_reader.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'ink_prefetch_test.dart' show FakeReader, until, word;

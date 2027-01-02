@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import '../llm/model_files.dart';
 import '../models/brush.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'adapter_auto_training.dart';
 import 'glm_adapter_trainer.dart';
 import 'glm_ocr_service.dart';

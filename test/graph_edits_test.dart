@@ -5,7 +5,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/concept_repository.dart';
 import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/devicesync/learning_sync.dart';
+import 'package:notes/data/learning_sync.dart';
 import 'package:notes/graph/concept_model.dart';
 import 'package:notes/graph/graph_edit_store.dart';
 import 'package:notes/graph/graph_edits.dart';

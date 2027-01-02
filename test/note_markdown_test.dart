@@ -9,12 +9,12 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/export/note_markdown.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/image_item.dart';
-import 'package:notes/properties/note_property.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
+import 'package:notation_content/properties/note_property.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'support/temp_dir.dart';
 
 TextBoxWidgetModel box(String id, double x, double y, String text) => TextBoxWidgetModel(id: id, position: Offset(x, y), initialText: text);

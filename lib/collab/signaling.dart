@@ -4,11 +4,11 @@ import 'dart:math';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-import 'invite.dart';
+import 'package:notation_content/collab/invite.dart';
 import 'reconnecting_socket.dart';
 import 'relay_credentials.dart';
-import 'secure_box.dart';
-import 'transport.dart' show SignalChannel;
+import 'package:notation_content/collab/secure_box.dart';
+import 'package:notation_content/collab/transport.dart' show SignalChannel;
 import '../l10n/language.dart';
 
 /// The way to the signalling server for one session: messages that go to the other devices of the session, sealed with its key so that

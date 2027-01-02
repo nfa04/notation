@@ -3,7 +3,7 @@ import 'package:flutter/painting.dart' show Color, Offset, Size;
 import '../citations/source.dart';
 import '../l10n/language.dart';
 import '../data/note_activity.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../models/editor_handles.dart';
 import 'automation.dart';
 import 'automation_hub.dart';

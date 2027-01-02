@@ -2,15 +2,15 @@ import 'dart:math' as math;
 import 'dart:ui' show Color, Offset, Size;
 
 import '../ai/origin.dart';
-import '../collab/text_diff.dart';
+import 'package:notation_content/collab/text_diff.dart';
 import '../editor/origin_spans.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import '../ai/flashcards.dart' show Flashcard;
 import '../data/bookmark_repository.dart';
 import '../data/card_repository.dart';
 import '../data/page_move_repository.dart';
 import '../data/note_activity.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
 import '../editor/rich_text_controller.dart';
 import '../editor/text_box_editing.dart';
@@ -20,9 +20,9 @@ import '../extensions/extension_host.dart';
 import '../extensions/note_format.dart';
 import '../extensions/pdf_text.dart';
 import '../l10n/language.dart';
-import '../models/authorship.dart';
-import '../models/canvas_models.dart';
-import '../models/image_item.dart';
+import 'package:notation_content/models/authorship.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
 import 'note_writes.dart';
 
 /// The note was changed between reading and writing it.

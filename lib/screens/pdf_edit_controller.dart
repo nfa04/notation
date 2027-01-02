@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import '../pdf/note_pdf_editor.dart';
 import '../pdf/pdf_content_editor.dart';
 

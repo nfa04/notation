@@ -1,5 +1,5 @@
 import '../data/folder_circles.dart';
-import '../data/note_file.dart';
+import 'package:notation_content/data/note_file.dart';
 import '../devicesync/sync_library.dart';
 
 /// Where each note lives in the cloud folder when the folder is a readable tree (`Biology/Cell structure.notation`), worked out from nothing

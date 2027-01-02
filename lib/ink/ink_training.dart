@@ -2,9 +2,9 @@ import 'dart:typed_data';
 import 'dart:ui' show Color;
 
 import '../data/note_text_repository.dart' show InkTrainingPair, NoteTextRepository;
-import '../data/point_codec.dart';
+import 'package:notation_content/data/point_codec.dart';
 import '../models/brush.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../util/whole_number.dart';
 import 'glm_adapter_trainer.dart' show GlmTrainingPair, GlmTrainingPairs;
 import 'glm_ocr.dart' show GlmPicture;

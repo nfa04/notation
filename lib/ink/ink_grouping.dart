@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import '../models/canvas_models.dart';
-import '../models/stroke_bounds.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/stroke_bounds.dart';
 import 'ink_clusters.dart' show linesOfWriting;
 
-export '../models/stroke_bounds.dart' show strokeBounds;
+export 'package:notation_content/models/stroke_bounds.dart' show strokeBounds;
 
 /// A few words of one line, read by the model in one go.
 class InkChunk {

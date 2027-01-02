@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/block_editor/block_editor.dart';
 import 'package:notes/collab/collab_service.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/transport.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';

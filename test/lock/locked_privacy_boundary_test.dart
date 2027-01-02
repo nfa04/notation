@@ -8,7 +8,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/reminder_repository.dart';
 import 'package:notes/data/tag_repository.dart';
 import 'package:notes/lock/note_lock_service.dart';
-import 'package:notes/models/layers.dart';
+import 'package:notation_content/models/layers.dart';
 import 'package:notes/reminders/reminder.dart';
 import 'package:path/path.dart' as p;
 

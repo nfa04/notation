@@ -2,7 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ink/ink_clusters.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 DrawingStroke bar(double x, double y, double w) => DrawingStroke(color: const Color(0xFF000000), width: 2, points: [for (var i = 0; i <= 6; i++) Offset(x + w * i / 6, y + (i.isEven ? 0 : 0.5))]);
 

@@ -11,8 +11,8 @@ import 'package:notes/data/task_repository.dart';
 import 'package:notes/events/event_bus.dart';
 import 'package:notes/export/markdown_mirror.dart';
 import 'package:notes/export/note_export_service.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/image_item.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/temp_dir.dart';

@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-import 'backoff.dart';
-import 'keep_alive.dart';
+import 'package:notation_content/collab/backoff.dart';
+import 'package:notation_content/collab/keep_alive.dart';
 
 /// How a WebSocket is opened (a test gives a fake one).
 typedef SocketConnector = WebSocketChannel Function(Uri uri, Iterable<String>? protocols);

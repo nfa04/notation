@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/origin.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/editor/origin_spans.dart';
 import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/export/note_markdown.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 /// The span on text the assistant made: how it follows editing, what counts as changed, and what an export says of it.
 const made = 'Greece had many small city-states.';

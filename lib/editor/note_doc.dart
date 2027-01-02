@@ -1,14 +1,14 @@
 import 'package:flutter/widgets.dart';
 
-import '../data/note_data.dart';
-import '../data/note_pdfs.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import '../markdown/live_markdown.dart';
-import '../models/canvas_models.dart';
-import '../models/image_item.dart';
-import '../models/page_background.dart';
-import '../models/page_format.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
+import 'package:notation_content/models/page_background.dart';
+import 'package:notation_content/models/page_format.dart';
 import '../models/pdf_models.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'document_layout_controller.dart';
 import 'layer_controller.dart';
 

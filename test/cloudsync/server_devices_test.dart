@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/collab/notation_server_storage.dart';
 import 'package:notes/cloudsync/cloud_sync_service.dart';
 import 'package:notes/cloudsync/server_devices.dart';
-import 'package:notes/collab/secure_box.dart';
+import 'package:notation_content/collab/secure_box.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/device_sync_service.dart';
 import 'package:notes/devicesync/server_profile_adoption.dart';

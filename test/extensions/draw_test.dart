@@ -9,7 +9,7 @@ import 'package:notes/extensions/extension_manifest.dart';
 import 'package:notes/extensions/extension_service.dart';
 import 'package:notes/extensions/script_engine.dart';
 import 'package:notes/models/brush.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../support/temp_dir.dart';
 
 Map<String, Object?> valid([Map<String, Object?> more = const {}]) => {'id': 'inks', 'name': 'Inks', 'version': '1.0.0', ...more};

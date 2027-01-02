@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
-import 'package:notes/ai/spaced_repetition.dart';
+import 'package:notes/core/spaced_repetition.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';

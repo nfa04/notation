@@ -5,7 +5,7 @@ import 'dart:async';
 import 'package:flutter/painting.dart' show Color, Offset, Size;
 
 import '../l10n/language.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../models/editor_handles.dart';
 import '../search/ink_indexer.dart';
 import 'automation.dart';

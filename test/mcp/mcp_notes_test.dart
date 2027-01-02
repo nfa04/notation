@@ -16,7 +16,7 @@ import 'package:notes/history/note_history.dart';
 import 'package:notes/mcp/agent_editable.dart';
 import 'package:notes/mcp/mcp_notes.dart';
 import 'package:notes/mcp/mcp_protocol.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// An editor with a note open: what an agent changes goes through it, and the calls are written down.

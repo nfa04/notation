@@ -24,7 +24,7 @@ import 'package:notes/ink/onnx_texteller_model.dart';
 import 'package:notes/llm/accelerator_plans.dart';
 import 'package:notes/llm/onnx_session.dart';
 import 'package:notes/llm/warm_session.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 const gpuOn = String.fromEnvironment('MIGRAPHX_GPU') == '1';
 const modelDir = String.fromEnvironment('MODEL_DIR');

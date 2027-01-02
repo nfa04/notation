@@ -4,15 +4,15 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
 
 import '../ai/note_ai.dart';
 import '../data/learning_repository.dart';
-import '../data/note_data.dart' show NoteAiRow;
+import 'package:notation_content/data/note_data.dart' show NoteAiRow;
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../models/canvas_models.dart' show DrawingStroke;
+import 'package:notation_content/models/canvas_models.dart' show DrawingStroke;
 import '../models/free_transform.dart' show boundsOfPoints;
 import '../data/note_ai_repository.dart' show keptKind;
-import '../transcript/spoken.dart' show spokenMark;
-import '../transcript/transcript.dart' show clockText;
+import '../models/spoken.dart' show spokenMark;
+import '../models/transcript.dart' show clockText;
 import 'margin_marks.dart';
 
 /// Something that was made and cites a place of the open note.

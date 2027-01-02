@@ -4,10 +4,10 @@ import 'dart:ui' show Offset, Size;
 import '../editor/rich_text_controller.dart';
 import '../extensions/extension_host.dart';
 import '../markdown/markdown_formatting.dart' show decideChanges;
-import '../models/canvas_models.dart';
-import '../models/image_item.dart';
-import '../models/page_background.dart';
-import '../models/page_format.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
+import 'package:notation_content/models/page_background.dart';
+import 'package:notation_content/models/page_format.dart';
 
 /// The writes of the extension API that are the same on the note an editor has open and on one that is not ([StoredNoteApi]): they work
 /// on the collections of the note. Writing them to the database, or the step that takes them back, is the caller's.

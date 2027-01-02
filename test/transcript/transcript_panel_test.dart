@@ -8,7 +8,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/audio_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/screens/audio_panel.dart';
-import 'package:notes/transcript/recording_transcript.dart';
+import 'package:notes/models/recording_transcript.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../audio_ui_test.dart' show FakePlayer;

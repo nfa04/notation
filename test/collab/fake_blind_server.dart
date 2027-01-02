@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:notes/collab/blind_frame.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/blind_frame.dart';
+import 'package:notation_content/collab/transport.dart';
 
 class LoggedBlindOp {
   final int seq;

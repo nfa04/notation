@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
-import 'package:notes/ai/spaced_repetition.dart';
+import 'package:notes/core/spaced_repetition.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/review/quiz.dart';
 import 'package:notes/review/routine.dart';

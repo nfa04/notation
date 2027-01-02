@@ -7,7 +7,7 @@ import 'tex_formula.dart';
 
 import '../citations/citation_document.dart';
 import '../citations/citation_service.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'markdown_parser.dart';
 import 'markdown_table.dart' show emPerDash, minColumnEm;
 import '../algebra/data_plot.dart';

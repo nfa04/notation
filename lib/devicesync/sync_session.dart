@@ -7,9 +7,9 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-import '../collab/compression.dart';
-import '../collab/secure_box.dart';
-import '../collab/transport.dart';
+import 'package:notation_content/collab/compression.dart';
+import 'package:notation_content/collab/secure_box.dart';
+import 'package:notation_content/collab/transport.dart';
 import '../history/note_history.dart';
 import 'history_sync.dart';
 import '../l10n/language.dart';
@@ -19,7 +19,7 @@ import 'sync_diag.dart';
 import 'sync_keys.dart';
 import 'sync_library.dart';
 import 'audio_sync.dart';
-import 'card_sync.dart';
+import '../data/card_sync.dart';
 import '../data/picture_refs.dart';
 import '../review/mock_exam.dart' show MockExamRepository;
 import 'device_trust.dart';

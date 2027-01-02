@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ink/ink_clusters.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 DrawingStroke s(List<Offset> p) => DrawingStroke(color: const Color(0xFF000000), width: 2, points: p);
 List<Offset> line(Offset a, Offset b, {int n = 12, double wob = 0, int seed = 1}) {

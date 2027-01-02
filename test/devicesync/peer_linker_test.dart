@@ -2,8 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show RTCSessionDescription;
-import 'package:notes/collab/transport.dart';
-import 'package:notes/devicesync/peer_linker.dart';
+import 'package:notation_content/collab/transport.dart';
+import 'package:notes/collab/webrtc_linker.dart' show WebRtcLinker;
 
 import 'fake_rtc.dart';
 import 'fakes.dart';

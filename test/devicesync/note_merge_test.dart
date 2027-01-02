@@ -2,13 +2,13 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/replica.dart';
-import 'package:notes/data/note_data.dart';
-import 'package:notes/data/note_file.dart';
+import 'package:notation_content/collab/replica.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_file.dart';
 import 'package:notes/devicesync/note_merge.dart';
-import 'package:notes/models/page_background.dart';
-import 'package:notes/models/image_item.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/models/page_background.dart';
+import 'package:notation_content/models/image_item.dart';
+import 'package:notation_content/search/search_query.dart';
 
 void main() {
   NoteFileParts makeParts(

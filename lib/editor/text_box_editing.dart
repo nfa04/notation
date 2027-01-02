@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../markdown/live_markdown.dart' show LiveMarkdownController;
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// What the editor makes for a text box ([TextBoxWidgetModel] itself keeps plain data): kept with the box in
 /// [TextBoxWidgetModel.editorSide] and let go of by [TextBoxWidgetModel.dispose].

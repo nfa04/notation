@@ -3,7 +3,7 @@ import 'dart:ui';
 
 import '../algebra/checker.dart';
 import '../algebra/truth_table.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../diagram/advanced.dart';
 import '../diagram/diagram.dart';
 import '../diagram/diagram_layout.dart';
@@ -11,9 +11,9 @@ import '../diagram/graph_layout.dart' show GraphHighlight;
 import '../diagram/place_layout.dart';
 import '../features/feature.dart';
 import '../l10n/language.dart';
-import '../models/canvas_models.dart';
-import '../models/page_background.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/page_background.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 /// The note the intro offers to make: pages that show what the app does with real things, each made by the app's own code (the mind
 /// map from an outline, the truth table and the marks from the checker, the state machine, the tree and the graph from a few

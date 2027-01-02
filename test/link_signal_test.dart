@@ -1,7 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/link_stats.dart';
+import 'package:notation_content/collab/link_stats.dart';
 import 'package:notes/screens/link_signal.dart';
 
 void main() {

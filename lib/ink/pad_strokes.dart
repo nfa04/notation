@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../painters/canvas_painters.dart' show paintStrokes;
 
 /// The writing of one writing pad: its lines, what can be taken back, and whether the pen is down. The pad draws into it, what reads the

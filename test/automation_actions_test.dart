@@ -16,7 +16,7 @@ import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/events/event_bus.dart';
 import 'package:notes/events/event_sources.dart' show eventVars;
 import 'package:notes/export/image_export.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/reminders/notification_sink.dart';
 import 'package:notes/reminders/reminder.dart';
 import 'package:notes/reminders/reminder_service.dart';

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/link_stats.dart';
-import 'package:notes/collab/roster.dart';
-import 'package:notes/collab/succession.dart';
+import 'package:notation_content/collab/link_stats.dart';
+import 'package:notation_content/collab/roster.dart';
+import 'package:notation_content/collab/succession.dart';
 
 /// Who the host names to take over, on a clock of the test's own.
 void main() {

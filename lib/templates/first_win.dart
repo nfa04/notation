@@ -1,9 +1,9 @@
 import '../algebra/checker.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/settings_repository.dart';
 import '../features/feature.dart';
 import '../l10n/language.dart';
-import '../models/page_background.dart';
+import 'package:notation_content/models/page_background.dart';
 
 /// What a step of a first win asks the person to do, and what the screen can do for them.
 enum FirstWinAction {

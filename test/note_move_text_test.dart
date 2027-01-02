@@ -3,7 +3,7 @@ import 'package:notes/ai/note_agent.dart';
 import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/note_format.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 const _note = '# Databases\n\n## Joins\nA join combines rows.\nA **left join** keeps every row.\n\n## Keys\nA key names each row. It is never empty.\n\n## Views\nA stored query.';
 

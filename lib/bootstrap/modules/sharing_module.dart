@@ -1,5 +1,5 @@
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
-import '../../models/authorship.dart';
+import 'package:notation_content/models/authorship.dart';
 import 'dart:async';
 import 'dart:convert';
 

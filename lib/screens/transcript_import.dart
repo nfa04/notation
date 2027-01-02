@@ -15,7 +15,7 @@ import '../speech/speech_to_text.dart';
 import '../style/platform_dialog.dart';
 import '../transcript/media_source_io.dart' if (dart.library.js_interop) '../transcript/media_source_web.dart';
 import '../transcript/transcribe_media.dart';
-import '../transcript/transcript.dart';
+import '../models/transcript.dart';
 import '../transcript/transcript_source.dart';
 import '../util/user_message.dart';
 import '../widgets/needs_model.dart';

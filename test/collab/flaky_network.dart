@@ -6,11 +6,11 @@ import 'dart:typed_data';
 import 'package:notation_content/util/not_loaded.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/replica.dart';
-import 'package:notes/collab/session.dart';
-import 'package:notes/collab/transport.dart';
-import 'package:notes/data/note_data.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/collab/replica.dart';
+import 'package:notation_content/collab/session.dart';
+import 'package:notation_content/collab/transport.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 // ---- a network that misbehaves
 

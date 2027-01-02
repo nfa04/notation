@@ -21,7 +21,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ink/ink_clusters.dart';
 import 'package:notes/ink/ink_grouping.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 const _public = 'test/fixtures/ink_layout';
 const _private = 'test/fixtures/ink_layout_private';

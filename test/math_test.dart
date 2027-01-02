@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ink/ink_recognizer.dart';
 import 'package:notes/ink/math_decoder.dart';
 import 'package:notes/ink/math_service.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'support/temp_dir.dart';
 
 DrawingStroke stroke(double left, double top, double right, double bottom, {Color color = const Color(0xFF000000)}) =>

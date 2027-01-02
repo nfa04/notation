@@ -9,13 +9,13 @@ import 'package:notes/collab/inbox.dart';
 import 'package:notes/collab/live_marker.dart';
 import 'package:notes/collab/nextcloud_storage.dart';
 import 'package:notes/collab/share_storage.dart';
-import 'package:notes/collab/note_delta.dart';
+import 'package:notation_content/collab/note_delta.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/sync/caldav_service.dart';
 
 import '../support/temp_dir.dart';

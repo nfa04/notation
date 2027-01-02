@@ -10,7 +10,7 @@ import 'package:notes/ink/ink_image.dart';
 import 'package:notes/ink/onnx_paddle_vl.dart';
 import 'package:notes/ink/paddle_vl.dart';
 import 'package:notes/ink/paddle_vl_service.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:path/path.dart' as p;
 import 'support/temp_dir.dart';
 

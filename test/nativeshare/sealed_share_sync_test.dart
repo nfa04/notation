@@ -6,10 +6,10 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/cloudsync/cloud_folder.dart' show CloudCapabilities;
-import 'package:notes/collab/invite.dart';
+import 'package:notation_content/collab/invite.dart';
 import 'package:notes/collab/notation_server_account.dart';
 import 'package:notes/collab/notation_server_storage.dart' show NotationServerStorage;
-import 'package:notes/collab/session.dart';
+import 'package:notation_content/collab/session.dart';
 import 'package:notes/collab/share_crypto.dart' as share_crypto;
 import 'package:notes/collab/share_crypto.dart';
 import 'package:notes/data/app_database.dart';

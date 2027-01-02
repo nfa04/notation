@@ -1,5 +1,5 @@
 import 'link_repository.dart' show linkedNoteIds;
-import 'note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 
 /// What a note held when it was last loaded or saved: enough to tell, at the next save, what the save added.
 class NoteHeld {

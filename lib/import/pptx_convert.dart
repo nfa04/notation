@@ -7,8 +7,8 @@ import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:xml/xml.dart';
 
-import '../data/safe_zip.dart';
-import '../util/apart.dart';
+import 'package:notation_content/data/safe_zip.dart';
+import 'package:notation_content/util/apart.dart';
 
 /// What a PowerPoint file (.pptx) was turned into: a PDF with one page per slide (the text is real text, so it can be searched and
 /// selected), the speaker notes by slide, and what could not be drawn.

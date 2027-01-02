@@ -7,7 +7,7 @@ import 'package:notes/diagram/automaton.dart';
 import 'package:notes/diagram/graph.dart';
 import 'package:notes/diagram/ink_diagram.dart';
 import 'package:notes/diagram/tree.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// Draws like a hand: a little wobble, a different start, more or less than a full turn.
 class Pen {

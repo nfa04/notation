@@ -13,7 +13,7 @@ import '../ai/device_memory.dart' show totalRamMb;
 import '../collab/device_budget.dart' show DeviceBudget;
 import '../llm/onnx_qwen.dart' show onnxThreads;
 import '../llm/onnx_session.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'glm_adapter.dart';
 import 'glm_ocr.dart';
 import 'glm_ocr_service.dart';

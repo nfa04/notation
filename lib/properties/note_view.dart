@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../tags/tag_names.dart';
-import 'note_property.dart';
+import 'package:notation_content/properties/note_property.dart';
 
 /// How a saved view shows its notes.
 enum ViewKind { table, kanban }

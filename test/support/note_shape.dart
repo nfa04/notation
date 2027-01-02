@@ -1,5 +1,5 @@
-import 'package:notes/data/note_data.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 /// What a note holds as plain values, to compare two notes or a note with itself later: ids that are made anew each time are left out.
 Map<String, Object?> noteShape(NoteData n) {

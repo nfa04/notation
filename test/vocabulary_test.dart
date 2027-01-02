@@ -7,7 +7,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/screens/review_view.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/features/feature.dart';
 import 'package:notes/l10n/text.dart' as app;
 import 'package:notes/review/vocabulary.dart';

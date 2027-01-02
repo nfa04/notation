@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'graph_builder.dart' show telltaleWords;
 
 /// Two facts of different notes that are about the same thing and give different numbers for it: "the exam is on 20 June" and "the exam is

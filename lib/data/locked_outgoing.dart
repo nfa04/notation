@@ -11,7 +11,7 @@ import 'learning_repository.dart';
 import 'learning_sync.dart';
 import 'locked_graphs.dart';
 import 'locked_study.dart';
-import 'note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'picture_refs.dart';
 import 'settings_repository.dart';
 

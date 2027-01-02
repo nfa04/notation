@@ -7,7 +7,7 @@ import 'package:notes/extensions/extension_manifest.dart';
 import 'package:notes/extensions/extension_service.dart';
 import 'package:notes/extensions/script_engine.dart';
 import 'package:notes/transcript/script_result.dart';
-import 'package:notes/transcript/transcript.dart';
+import 'package:notes/models/transcript.dart';
 import 'package:notes/transcript/transcript_source.dart';
 import '../support/temp_dir.dart';
 

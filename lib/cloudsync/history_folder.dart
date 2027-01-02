@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
-import '../collab/secure_box.dart';
-import '../data/safe_zip.dart';
+import 'package:notation_content/collab/secure_box.dart';
+import 'package:notation_content/data/safe_zip.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/sync_devices.dart';
 import '../devicesync/sync_library.dart';

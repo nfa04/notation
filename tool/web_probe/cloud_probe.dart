@@ -8,9 +8,9 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
-import 'package:notes/collab/compression.dart';
-import 'package:notes/collab/secure_box.dart';
-import 'package:notes/data/note_file.dart';
+import 'package:notation_content/collab/compression.dart';
+import 'package:notation_content/collab/secure_box.dart';
+import 'package:notation_content/data/note_file.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

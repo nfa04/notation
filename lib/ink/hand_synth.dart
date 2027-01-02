@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show Color, Offset, Rect;
 
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// Writing typed text out in the person's own hand, from letters they wrote themselves on a calibration sheet. No learned model and no
 /// outside handwriting data is used: a letter is one of the person's own samples, scaled, leaned and moved a little by as much as they

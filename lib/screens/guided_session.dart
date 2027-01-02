@@ -11,7 +11,7 @@ import '../review/focus.dart';
 import 'focus_widgets.dart';
 
 import '../data/card_repository.dart';
-import '../data/note_file.dart';
+import 'package:notation_content/data/note_file.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/routine.dart';

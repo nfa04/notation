@@ -3,7 +3,7 @@ import 'dart:ui' show Size;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import 'package:notes/pdf/pdf_content_editor.dart';
 import 'package:notes/pdf/pdf_pages.dart';
 import 'package:pdf/pdf.dart' as pdf;

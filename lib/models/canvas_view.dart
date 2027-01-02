@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'canvas_models.dart';
-import 'image_item.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
 
 /// The side of the surface of a note that is an infinite canvas, in the units of a page (an A4 sheet is 800 across): some
 /// hundred sheets each way. Everything on the canvas is on page 0 of the note and has its place on this surface.

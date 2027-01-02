@@ -4,9 +4,9 @@ import 'package:flutter/rendering.dart';
 import '../../editor/text_box_editing.dart';
 import '../../ink/ink_clusters.dart';
 import '../../l10n/language.dart';
-import '../../models/canvas_models.dart';
-import '../../models/connector.dart';
-import '../../models/image_item.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/connector.dart';
+import 'package:notation_content/models/image_item.dart';
 
 /// Paints nothing: it only tells a screen reader what a page holds (see [EditorSemanticsCoordinator]).
 /// [build] is asked for only when semantics are on, so a page that nobody reads out costs nothing.

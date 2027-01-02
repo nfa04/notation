@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
-import 'secure_box.dart';
+import 'package:notation_content/collab/secure_box.dart';
 
 const _shareKeyPairInfo = 'notation-server share-key x25519 v1';
 const _wrapShareKeyInfo = 'notation-server wrap-share-key v1';

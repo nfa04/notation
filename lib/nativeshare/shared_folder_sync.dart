@@ -8,7 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../cloudsync/caching_folder.dart';
 import '../cloudsync/cloud_folder.dart';
 import '../cloudsync/folder_sync.dart';
-import '../collab/secure_box.dart';
+import 'package:notation_content/collab/secure_box.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/sync_library.dart';
 import 'native_share_provider.dart';

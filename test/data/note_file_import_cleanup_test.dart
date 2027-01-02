@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/export/backup_zip.dart';
+import 'package:notes/util/backup_zip.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../support/temp_dir.dart';
 

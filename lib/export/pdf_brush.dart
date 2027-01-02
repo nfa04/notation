@@ -4,7 +4,7 @@ import 'dart:ui' show Offset, Rect;
 import 'package:pdf/pdf.dart' as pw;
 
 import '../models/brush.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// Draws the line [stroke] of a brush, whose shape is [shape], on [canvas] of a page [pageHeight] tall (the PDF counts up from the
 /// bottom, the page down from the top).

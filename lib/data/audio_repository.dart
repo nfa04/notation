@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../audio/sound_marks.dart';
+import 'package:notation_content/audio/sound_marks.dart';
 import '../audio/wav.dart';
 import '../core/hlc.dart';
 import '../models/recording_transcript.dart';
@@ -17,7 +17,7 @@ import 'lock_repository.dart' show LockRepository;
 import 'note_repository.dart';
 import 'repo_changes.dart';
 import 'repo_write.dart';
-import 'safe_names.dart';
+import 'package:notation_content/data/safe_names.dart';
 
 /// Where a piece of sound comes from.
 enum AudioKind {

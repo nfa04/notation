@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import '../collab/text_diff.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/collab/text_diff.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 /// The text the assistant made keeps a span of its own ([AttributeType.origin], whose value names the record of what it was made from,
 /// see `lib/ai/origin.dart`). Here is what is done with those spans in a text: finding them, telling what of a change is new, and

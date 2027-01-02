@@ -4,9 +4,9 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/compression.dart';
-import 'package:notes/collab/secure_box.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/compression.dart';
+import 'package:notation_content/collab/secure_box.dart';
+import 'package:notation_content/collab/transport.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';

@@ -7,7 +7,7 @@ The full reference for what each feature does for the person using it, with the 
 A note can be saved as a single file: a ZIP archive with `manifest.json` (text, text boxes,
 highlights, page setup), `strokes.bin` (packed pen strokes), `source.pdf` for a note made from a
 PDF, and `media/` for pictures. The exact layout is documented at the top of
-`lib/data/note_file.dart`. Save one from a note (the save button in the top bar, or the note's
+`packages/notation_content/lib/data/note_file.dart`. Save one from a note (the save button in the top bar, or the note's
 menu), open one from the dashboard or a folder's menu, or add the automation "Save the note as a
 file" (Automations tab) to have a file written by itself, into a folder, when a note was changed.
 
@@ -110,7 +110,7 @@ who only has the room's invite is still asked. The storage provider sees a file 
 what is in it.
 
 **Edits made while the owner is away.** A copy remembers how it was when it was received (digests of its
-elements, `lib/collab/note_delta.dart`). What the guest changes since is sealed and left in the *inbox* of the
+elements, `packages/notation_content/lib/collab/note_delta.dart`). What the guest changes since is sealed and left in the *inbox* of the
 copy (a Nextcloud folder shared as a "file drop": guests can add files but not read or change any;
 `lib/collab/inbox.dart`). The owner's app looks in the inbox now and then and takes in what is new into the note
 (into the running session, the open editor or the saved note), once per change. When the owner comes online
@@ -274,7 +274,7 @@ counted up from all false or down from all true, `1 0` or `T F`; it says whether
 rows that are true and false, the shortest sum of products and product of sums (Quine-McCluskey, up to ten letters) and the canonical forms. *Copy as Markdown / LaTeX* copies the table, *Put on the
 page* makes a table text box (the written document: a Markdown table at the cursor; up to 64 rows).
 
-**Text that runs on from page to page** (`lib/screens/text_chain.dart`, `editor_text_chains.dart`, `TextBoxController`): *Continue on next page* in a text box's tools, or pulling the box's corner past the end of its page, splits it into linked frames (a page is added in a PDF when there is none). The text of a chain is the text of its first frame (chain id and order are stored on the boxes, schema 72, `.notation` `chain`; one text that merges between devices as before); later frames store no text and show the part that does not fit before them, cut at the end of a Markdown source line (not inside a fenced block or a table while another place fits), and an old version of the app shows them as empty boxes. Deleting a middle frame lets its text flow on, deleting the first frame moves the whole text into the next one; PDF and picture exports draw each frame's part on its page, Markdown, search and the handwriting layer see the text once.
+**Text that runs on from page to page** (`lib/editor/text_chain.dart`, `editor_text_chains.dart`, `TextBoxController`): *Continue on next page* in a text box's tools, or pulling the box's corner past the end of its page, splits it into linked frames (a page is added in a PDF when there is none). The text of a chain is the text of its first frame (chain id and order are stored on the boxes, schema 72, `.notation` `chain`; one text that merges between devices as before); later frames store no text and show the part that does not fit before them, cut at the end of a Markdown source line (not inside a fenced block or a table while another place fits), and an old version of the app shows them as empty boxes. Deleting a middle frame lets its text flow on, deleting the first frame moves the whole text into the next one; PDF and picture exports draw each frame's part on its page, Markdown, search and the handwriting layer see the text once.
 
 **Statistics** (`lib/algebra/statistics.dart`, the sample mean in `latex_parser.dart`):
 - *Values and their mean.* `x_i` inside a sum is the i-th value of some data (the same made-up data on both sides of a line), so
@@ -761,14 +761,14 @@ closed shape it starts at the top and goes clockwise (the top reads left to righ
 the top by default. Text longer than the line is made smaller to fit it. *Inside the shape* breaks the words into lines at the spaces,
 centres them in the shape (a round or pointed shape leaves less room than a box) and makes the letters smaller if there are too many for it.
 Size, bold and colour can be set; the colour is the line's for text along it and black or white, whichever shows on the fill, for text
-inside, unless one is chosen. The text belongs to the drawing (`DrawingStroke.label`, `lib/models/stroke_label.dart`): it moves, resizes,
+inside, unless one is chosen. The text belongs to the drawing (`DrawingStroke.label`, `packages/notation_content/lib/models/stroke_label.dart`): it moves, resizes,
 copies, hides with its layer, and is saved with the note (database column `strokes.label`, `labels` in a note file, `lb` in live work). It
 is drawn by `paintStrokes` right after its line, so the editor, the previews, the presentation and the picture export all show it; the PDF
 export writes it as real text in Helvetica, each letter placed and turned along the line (`lib/export/pdf_label.dart`), so letters outside
 Latin-1 (for example Chinese) are left out of the PDF. The layout (`layoutLabel`) takes the width of text as a function, so the canvas and
 the PDF each measure with their own font.
 
-**The pen for curves** (`ShapeTool.bezier`, `lib/models/bezier.dart`, `editor_pen_tool.dart`; the key B). Points are put on the page one
+**The pen for curves** (`ShapeTool.bezier`, `packages/notation_content/lib/models/bezier.dart`, `editor_pen_tool.dart`; the key B). Points are put on the page one
 by one; a drag at a new point pulls its two handles (the other goes the opposite way) and so bends the line through it, a plain tap is a
 corner. A point or a handle already there is pulled to another place by a drag; a tap on a point between the others makes it a corner. A tap
 on the last point finishes the line, a tap on the first point closes it, and four buttons beside the last point do the same (finish, close,
@@ -855,7 +855,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   always looks the same). The soft ones and the roller *paint*: they are left out when handwriting and formulas are read
   (`Brushes.writes`). A line keeps only the brush's id, so a note drawn with one still opens where the brush is missing (drawn as the pen).
   The brushes are in the menu of the brush button; the pen and the roller stay there with the tool off.
-- **Designed brushes** (`lib/models/brush_desc.dart`, `lib/models/brush_build.dart`, `lib/screens/brush_designer.dart`, [docs/strokedesc.md](strokedesc.md)): *Design a brush...* at the end
+- **Designed brushes** (`packages/notation_content/lib/models/brush_desc.dart`, `lib/models/brush_build.dart`, `lib/screens/brush_designer.dart`, [docs/strokedesc.md](strokedesc.md)): *Design a brush...* at the end
   of the brush menu. Every kind of brush - ink, roller, soft, charcoal, stamp (dabs of dots, stars, leaves...), and a *mix* of two of them - is a set of numbers with sliders (or typed in), an *Advanced* part under headings (pressure and speed as curves you drag, own start and end, hand wobble, colour that varies or runs along the line - gradient, rainbow, fade, shade by pressure - dashes and dots, shadow, glow and border, a darkening blend) and a live line; *Start from* takes the
   numbers of a brush the app comes with or a ready-made effect. A brush can also be copied as a line of text and pasted on another device, and saved as a copy of itself. A brush is a `.strokedesc` file (JSON: `format`, `version`, `name`, `kind`, `params`) that can be exported and
   imported. A line keeps the id of its brush, which is made of the numbers, so changing a brush makes a new one and old lines keep their look. The
@@ -872,7 +872,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   strong (up to about a centimetre of rope). Wobbles inside the rope never reach the line; on lifting the pen the line catches up with it.
   The strength is remembered (`stabiliser_strength`).
 - **Zoom writing box** (`lib/screens/zoom_box_controller.dart`, `editor_zoom_box.dart`): a magnified strip (2x-4x) at the bottom shows the target, a part of the page outlined on it (drag its grip, or use the arrows); what is written in the strip reaches the page through the page's own pen handling (same brush, undo, sync, live ink). After a line that ends in the last fifth of the strip the target moves on by half its width, to the next line (the ruling, else its height) at the end of a line, and to the next page at the bottom. Button in *More tools* of the drawing bar and the command *Zoom writing box*. The strip shows paper, ruling and ink, not a PDF's own picture.
-- **Layers** (`lib/models/layers.dart`, `layers_dialog.dart`, `editor_layers.dart`): the layers button opens a panel with the layers, the top one
+- **Layers** (`packages/notation_content/lib/models/layers.dart`, `layers_dialog.dart`, `editor_layers.dart`): the layers button opens a panel with the layers, the top one
   first: choose the one to draw on, show or hide, lock, rename, move up or down, set the opacity of the chosen one, add (above the chosen
   one) and delete. *Move the selected drawings here* (in a layer's menu) puts what the lasso or a tap selected onto it, as one step.
   A hidden or locked layer can be neither drawn on, nor erased, nor selected (the pen says so instead of drawing nothing). A
@@ -1038,7 +1038,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
 
 ## Paper and templates for creative work
 
-- **Papers** (`lib/models/page_background.dart`), next to blank, grid and lines in the page-background menu: a *dot grid*, an *isometric grid*
+- **Papers** (`packages/notation_content/lib/models/page_background.dart`), next to blank, grid and lines in the page-background menu: a *dot grid*, an *isometric grid*
   (a triangular lattice, 30 degrees up and down, all lines meeting in points), *music staff* (staves of five lines with a bar line at each
   end) and *guitar tab* (six lines). Staves are drawn darker than other ruling (`paperInk`). They are drawn on screen, in note previews
   and in the PDF export from the same `paperLines` / `paperDots`. An infinite canvas offers only the papers that go on for ever
@@ -1129,7 +1129,7 @@ The last step offers a note that shows the tools you have on (`lib/templates/wel
   time the app starts (16 random hex digits, kept). The id is not a secret or a login: it tells two people who call
   themselves "Ben" apart. It goes with the name in live sessions (the host sees it on a request to join, and the list of who is
   there shows "Ben (#2222)" and "Ben (#3333)" when two have one name) and on everything a person adds to a note: the
-  author of a thing is stored as `<id>:<name>` (`lib/models/authorship.dart`; older ones are just a name), so the history
+  author of a thing is stored as `<id>:<name>` (`packages/notation_content/lib/models/authorship.dart`; older ones are just a name), so the history
   tells people apart even when they have the same name.
 
 **Opening a note from the cloud folder.** A note opens from what is on the device at once; then, in the background, one small file per
@@ -1214,7 +1214,7 @@ version, so a restore can be undone. In a live session the others get the restor
 A note locked with a passcode gets no version by itself: those you make in the panel are kept only while it is open (an encrypted note has none).
 
 **Who added what.** Every stroke, text box, picture and highlight carries the name of the person who made it (the
-name in the live settings, `lib/models/authorship.dart`; nothing if there is none, as for everything from before). It is
+name in the live settings, `packages/notation_content/lib/models/authorship.dart`; nothing if there is none, as for everything from before). It is
 kept in all three places a note lives: in the database (an `author` column on `strokes`, `text_boxes`, `highlights` and
 `images`, added by the step from schema 16 to 17), in the note file (`author` on boxes, pictures and highlights; the
 strokes have `authors`, the names, and `by`, stroke id to number of its name, in the manifest) and in live sessions
@@ -1600,13 +1600,13 @@ counts for the note it comes from, in the plans and the recall figures. The dail
 
 **Decks on several devices.** The cards, their schedules and every answer given travel between devices, directly (device sync) and through the cloud folder, a deck (the cards of one note, Anki deck or graph) at a time. A card answered on two devices
 while they were apart counts both answers, worked out again in the order they were given; deleted cards are told by tombstones. The retention setting is synced too. A device of an older version is sent no cards.
-`lib/devicesync/card_sync.dart`, `lib/cloudsync/folder_sync.dart`.
+`lib/data/card_sync.dart`, `lib/cloudsync/folder_sync.dart`.
 
 Decks, suspensions, saved quizzes with their results and the hand edits of graphs travel the same two ways, and are in the library backup.
 Each deck, card setting, question, attempt and graph edit is merged on its own (the later change wins), so two devices that changed
 different questions keep both. A device with an older version of the app is sent none of this: it gets hand-written cards and changed card
 texts (hand-written ones under the name of a deleted note), but no named decks, suspensions, quizzes or graph edits, and a blank graph is
-empty there. `lib/data/learning_repository.dart`, `lib/devicesync/learning_sync.dart`.
+empty there. `lib/data/learning_repository.dart`, `lib/data/learning_sync.dart`.
 
 **Export to Anki.** The share button in the review's top bar saves the cards (all of them, or those of one note) as an Anki package, `.apkg`
 (`lib/export/anki_export.dart`, `lib/screens/review_export.dart`). The same button is on the *Cards* tab. One note type (Front, Back, Source), one Anki deck for each deck of cards below a deck *Notation*, the deck's
@@ -1617,7 +1617,7 @@ whether to include the scheduling information, which is what carries these over.
 built with the SQLite and ZIP libraries the app already has (no program is run), as the format of Anki's collection file up to 2.1.x, which every version imports; checked by importing a package into
 the real Anki library (notes, decks, tags, fields and schedule came through; a second import made no duplicates).
 
-**Study tape.** *Study tape* (Writing and drawing tools, on in the chemistry/biology/medicine, humanities, languages and law/business uses; on the draw bar as *Study tape: drag over an answer to hide it, tap the tape to peel it back*) covers an answer with an opaque strip: drag it on the page, or select something and use *Tape over this, to hide it*. A tap on the tape peels it back and another tap puts it on again; the menu *Study tape: hide or show all, make cards* has *Hide all* and *Show all* for every strip of the page. *Make cards from tape* turns each taped part into a flashcard of the page. The tape is left out of exports unless *Include study tape* is ticked in that menu. `lib/models/study_tape.dart`, `lib/screens/editor_study_tape.dart`.
+**Study tape.** *Study tape* (Writing and drawing tools, on in the chemistry/biology/medicine, humanities, languages and law/business uses; on the draw bar as *Study tape: drag over an answer to hide it, tap the tape to peel it back*) covers an answer with an opaque strip: drag it on the page, or select something and use *Tape over this, to hide it*. A tap on the tape peels it back and another tap puts it on again; the menu *Study tape: hide or show all, make cards* has *Hide all* and *Show all* for every strip of the page. *Make cards from tape* turns each taped part into a flashcard of the page. The tape is left out of exports unless *Include study tape* is ticked in that menu. `packages/notation_content/lib/models/study_tape.dart`, `lib/screens/editor_study_tape.dart`.
 
 **Vocabulary lists** (the *Vocabulary* tool, on in the languages use). The template *Vocabulary list* is a page with two columns, the word and what it means, written by hand or typed, one row per word. *Make vocabulary cards of this list* (over a selection of a list written by hand, which is read first) and *Make vocabulary cards from the tables of the note* make two cards of every row, one asking for the meaning and one for the word, in the note's deck, scheduled like any card; a table whose first columns are not a word and its meaning says "No vocabulary rows found". In the review, the cards of a list are answered by typing: the "Typing the answers of vocabulary cards" menu has *Type the answer* (on) and *Accents have to be right* (off at first: "cafe" is taken for "café"); the answer says "Right" or "Not quite: you typed ...". `lib/review/vocabulary.dart`, `lib/screens/editor_vocabulary.dart`.
 

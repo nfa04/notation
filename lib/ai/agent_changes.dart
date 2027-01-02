@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../editor/rich_text_controller.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 /// What the assistant changed in the open note and the person has not yet kept or taken back: the marks on the page and the bar that
 /// steps through them are drawn from this. It is of this session only: nothing of it is saved, synced, exported or read.

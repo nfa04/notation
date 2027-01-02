@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/audio/sound_marks.dart';
+import 'package:notation_content/audio/sound_marks.dart';
 import 'package:notes/audio/wav.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/audio_repository.dart';
@@ -13,7 +13,7 @@ import 'package:notes/speech/speech_to_text.dart';
 import 'package:notes/speech/whisper_timestamps.dart';
 import 'package:notes/transcript/recording_transcriber.dart';
 import 'package:notes/transcript/recording_transcription.dart';
-import 'package:notes/transcript/transcript.dart';
+import 'package:notes/models/transcript.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/temp_dir.dart';

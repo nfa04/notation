@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../l10n/language.dart';
-import 'invite.dart';
+import 'package:notation_content/collab/invite.dart';
 import 'rtc_channel.dart';
 import 'signaling.dart';
-import 'transport.dart';
+import 'package:notation_content/collab/transport.dart';
 import 'webrtc_linker.dart';
 
 export 'rtc_channel.dart';

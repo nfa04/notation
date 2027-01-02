@@ -19,7 +19,7 @@ import '../data/app_secure_storage.dart' show appSecureStorage;
 import '../sync/caldav_service.dart' show KeystoreSecretStore;
 import '../automations/automation_service.dart';
 import '../automations/note_sorter.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
 import '../templates/templates.dart';
 import '../style/motion.dart';

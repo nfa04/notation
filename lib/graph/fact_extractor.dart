@@ -8,7 +8,7 @@ import '../ai/document_index.dart';
 import '../ai/note_knowledge.dart';
 import '../ai/text_provider.dart';
 import '../automations/note_sorter.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../llm/embedding_service.dart';

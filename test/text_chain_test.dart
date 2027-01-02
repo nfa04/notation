@@ -1,15 +1,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/replica.dart';
+import 'package:notation_content/collab/replica.dart';
 import 'package:notes/data/app_database.dart';
-import 'package:notes/data/note_data.dart';
-import 'package:notes/data/note_file.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_file.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/editor/text_box_editing.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'package:notes/screens/text_box_controller.dart';
-import 'package:notes/screens/text_chain.dart';
+import 'package:notes/editor/text_chain.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// 20 pixels a line of the source (what the tests' measuring says), nothing for no text.

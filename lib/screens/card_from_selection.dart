@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
-import '../ai/cloze.dart';
+import '../core/cloze.dart';
 import '../ai/flashcards.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';

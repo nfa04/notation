@@ -23,7 +23,7 @@ import '../ink/ink_grouping.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../models/editor_handles.dart';
-import '../models/page_format.dart';
+import 'package:notation_content/models/page_format.dart';
 import '../review/ai_role.dart';
 import '../review/study_planner.dart';
 import '../review/exam_collect.dart';

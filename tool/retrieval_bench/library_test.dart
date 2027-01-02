@@ -20,8 +20,8 @@ import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/llm/embedding_service.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/search/search_query.dart';
 
 import 'concepts.dart'; // (concepts)
 

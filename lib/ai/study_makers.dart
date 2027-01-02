@@ -23,7 +23,7 @@ import '../review/quiz.dart';
 import '../review/quiz_generate.dart';
 import '../review/study_generate.dart';
 import '../review/study_planner.dart';
-import '../search/search_query.dart' show SearchPlace;
+import 'package:notation_content/search/search_query.dart' show SearchPlace;
 import 'ai_prompt.dart';
 import 'ai_service.dart';
 import 'citations.dart' show handwritingMark;

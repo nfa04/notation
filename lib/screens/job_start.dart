@@ -10,7 +10,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../ai/assistant_chat.dart';
 import '../ai/student_context.dart';
 import '../ai/study_makers.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../jobs/job.dart';
 import '../jobs/ready_jobs.dart';
 import '../l10n/language.dart';

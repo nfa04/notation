@@ -4,10 +4,10 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/invite.dart';
+import 'package:notation_content/collab/invite.dart';
 import 'package:notes/collab/relay_credentials.dart';
 import 'package:notes/collab/signaling_server.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/transport.dart';
 import 'package:notes/collab/webrtc_transport.dart';
 
 import '../devicesync/fake_rtc.dart';

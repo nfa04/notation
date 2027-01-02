@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/screens/transcript_import.dart';
-import 'package:notes/transcript/transcript.dart';
+import 'package:notes/models/transcript.dart';
 import 'package:notes/transcript/transcript_source.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import '../data/note_pdfs.dart';
-import 'session.dart';
+import 'package:notation_content/data/note_pdfs.dart';
+import 'package:notation_content/collab/session.dart';
 
 /// The PDFs of a note with several, as they go to the others in a live session: each file as it is, with the table of pages.
 Future<SharedPdf> sharedPdfOfTable(NotePdfs table) async {

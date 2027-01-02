@@ -2,8 +2,8 @@ import 'dart:ui';
 
 import 'package:notation_content/data/ink_look.dart';
 
-import '../models/canvas_models.dart';
-import '../models/stroke_bounds.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/stroke_bounds.dart';
 import 'ink_clusters.dart';
 
 /// Which handwriting of a page is shown as text now (see [InkLook]).

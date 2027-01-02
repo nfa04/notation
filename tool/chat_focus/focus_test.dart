@@ -25,7 +25,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/note_format.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/sync/caldav_service.dart' show SecretStore;
 import 'package:notes/web_search/web_search.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

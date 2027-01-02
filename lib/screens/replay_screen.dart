@@ -4,7 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../painters/canvas_painters.dart';
 import '../replay/replay_timeline.dart';
 

@@ -1,4 +1,4 @@
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 
 /// Another note that says something about what is being written: the terms that both have, and a page of that note where one of them is.
 class Echo {

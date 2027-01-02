@@ -4,8 +4,8 @@ library;
 
 import '../ai/note_knowledge.dart';
 import '../automations/note_sorter.dart';
-import '../data/note_data.dart';
-import '../data/note_file.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_file.dart';
 import '../data/note_repository.dart';
 import '../ink/ink_clusters.dart';
 

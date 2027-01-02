@@ -17,7 +17,7 @@ import '../data/automation_rules.dart';
 import '../data/content_store.dart';
 import '../data/learning_repository.dart';
 import '../data/lock_repository.dart';
-import '../data/note_file.dart' show noteFileExtension;
+import 'package:notation_content/data/note_file.dart' show noteFileExtension;
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
 import '../data/note_text_repository.dart';
@@ -26,11 +26,11 @@ import '../data/repo_changes.dart';
 import '../core/hlc.dart';
 import '../core/setting_policy.dart';
 import '../l10n/language.dart';
-import '../lock/lock_crypto.dart' show LockKdf;
+import '../core/lock_crypto.dart' show LockKdf;
 import '../util/user_message.dart';
 import '../util/whole_number.dart';
 import 'backup_seal.dart';
-import 'backup_zip.dart';
+import '../util/backup_zip.dart';
 
 export 'backup_seal.dart' show BackupException, BackupProblem;
 

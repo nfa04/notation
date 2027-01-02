@@ -4,7 +4,7 @@ import 'package:pure_audio/pure_audio.dart';
 
 import '../speech/speech_to_text.dart';
 import 'media_decode_io.dart' if (dart.library.js_interop) 'media_decode_web.dart';
-import 'transcript.dart';
+import '../models/transcript.dart';
 
 /// What Whisper heard in an audio or video file: decoded in plain Dart (AAC, MP3, FLAC, WAV; in MP4, M4A, MOV or alone), piece by
 /// piece, so a long recording needs little memory. The times come from the model. [progress] gets (seconds done, seconds in all or

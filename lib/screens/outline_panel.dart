@@ -1,6 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
 import '../util/user_message.dart';
-import '../data/note_data.dart' show isUntitled;
+import 'package:notation_content/data/note_data.dart' show isUntitled;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart' hide Text;
 

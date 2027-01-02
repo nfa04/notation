@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart' show Archive;
 import 'package:xml/xml.dart';
 
-import '../data/safe_zip.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/data/safe_zip.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'markdown_parser.dart';
 import 'markdown_writer.dart';
 

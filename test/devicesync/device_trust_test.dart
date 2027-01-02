@@ -3,10 +3,10 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/secure_box.dart';
+import 'package:notation_content/collab/secure_box.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/device_trust.dart';
-import 'package:notes/devicesync/hlc.dart';
+import 'package:notes/core/hlc.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_library.dart';

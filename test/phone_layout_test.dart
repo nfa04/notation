@@ -5,7 +5,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/devicesync/sync_library.dart' show syncedSetting;
 import 'package:notes/features/feature.dart';
 import 'package:notes/features/toolbar_profiles.dart' show toolbarPerDeviceFrom;
-import 'package:notes/screens/document_sheet.dart';
+import 'package:notes/widgets/document_sheet.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/shortcuts/shortcut_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

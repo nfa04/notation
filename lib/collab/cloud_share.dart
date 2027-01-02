@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import '../data/note_file.dart';
+import 'package:notation_content/data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../l10n/language.dart';
 import 'live_marker.dart';
-import 'invite.dart';
-import 'secure_box.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/secure_box.dart';
 import '../sync/caldav_service.dart' show SecretStore;
 import 'share_storage.dart';
 

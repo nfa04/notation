@@ -1,5 +1,5 @@
 import '../transcript/script_result.dart';
-import '../transcript/transcript.dart';
+import '../models/transcript.dart';
 import '../transcript/transcript_source.dart';
 import 'dart:typed_data' show BytesBuilder;
 import 'dart:async';
@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
-import '../data/safe_zip.dart';
+import 'package:notation_content/data/safe_zip.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:flutter/foundation.dart';
@@ -17,10 +17,10 @@ import 'package:path_provider/path_provider.dart';
 import '../events/event_bus.dart';
 import 'pinned_connection.dart';
 import '../models/brush.dart';
-import '../models/brush_desc.dart';
+import 'package:notation_content/models/brush_desc.dart';
 import 'extension_brush_desc.dart';
 import 'draw_result.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../data/app_secure_storage.dart';
 import '../import/import_source.dart';
 import 'door_results.dart';

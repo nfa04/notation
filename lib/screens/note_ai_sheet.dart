@@ -17,7 +17,7 @@ import 'markdown_editor_page.dart';
 import '../ai/note_ai.dart';
 import '../ai/text_provider.dart';
 import '../data/card_repository.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../l10n/language.dart';
 import '../l10n/dates.dart';
 import '../l10n/text.dart';

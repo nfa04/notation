@@ -1,14 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/note_delta.dart';
-import 'package:notes/collab/replica.dart';
+import 'package:notation_content/collab/note_delta.dart';
+import 'package:notation_content/collab/replica.dart';
 import 'package:notes/data/app_database.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/data/note_file_service.dart';
-import 'package:notes/data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/pdf/pdf_forms.dart';
 import 'package:pdf_overlay/pdf_overlay.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

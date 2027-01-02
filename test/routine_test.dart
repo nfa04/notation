@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/devicesync/learning_sync.dart';
+import 'package:notes/data/learning_sync.dart';
 import 'package:notes/l10n/language.dart';
 import 'package:notes/review/routine.dart';
 import 'package:notes/screens/hub/common.dart';

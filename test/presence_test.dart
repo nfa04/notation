@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/session.dart';
+import 'package:notation_content/collab/session.dart';
 import 'package:notes/screens/page_scrollbar.dart';
 import 'package:notes/screens/presence.dart';
 

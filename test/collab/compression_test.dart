@@ -3,8 +3,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/compression.dart';
-import 'package:notes/collab/inflate_web.dart' as web;
+import 'package:notation_content/collab/compression.dart';
+import 'package:notation_content/collab/inflate_web.dart' as web;
 
 void main() {
   Uint8List bytesOf(String s) => Uint8List.fromList(utf8.encode(s));

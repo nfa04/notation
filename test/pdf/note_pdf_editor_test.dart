@@ -2,7 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import 'package:notes/pdf/note_pdf_editor.dart';
 import 'package:notes/pdf/pdf_content_editor.dart';
 

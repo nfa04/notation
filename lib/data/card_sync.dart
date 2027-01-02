@@ -11,7 +11,7 @@ import 'card_repository.dart';
 import 'cited_places_repository.dart';
 import 'content_store.dart';
 import 'locked_study.dart';
-import 'note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'picture_refs.dart';
 
 /// [base] with the answers of [log] given in their order: where a card stands after them.

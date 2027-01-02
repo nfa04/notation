@@ -4,9 +4,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/collab/framing.dart';
-import 'package:notes/collab/keep_alive.dart';
+import 'package:notation_content/collab/keep_alive.dart';
 import 'package:notes/collab/rtc_channel.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/transport.dart';
 import 'package:notes/collab/webrtc_linker.dart';
 
 import '../devicesync/fake_rtc.dart';

@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show Listenable, ValueNotifier;
-import 'package:notes/collab/invite.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/transport.dart';
 import 'package:notes/devicesync/live_notes.dart';
 import 'package:notes/devicesync/sync_room.dart';
 

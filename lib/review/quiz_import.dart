@@ -4,9 +4,9 @@ import 'dart:math' as math;
 import 'package:crypto/crypto.dart';
 
 import '../ai/note_ai.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
-import '../devicesync/hlc.dart';
+import '../core/hlc.dart';
 import 'quiz.dart';
 
 /// The quizzes kept with notes (the `note_ai` rows of kind `quiz`, which older versions read) as saved quizzes. Ids and versions come from

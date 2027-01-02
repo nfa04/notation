@@ -3,7 +3,7 @@ import 'package:flutter/material.dart' hide Text;
 
 import '../automations/automation_service.dart';
 import '../automations/rule_writer.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 

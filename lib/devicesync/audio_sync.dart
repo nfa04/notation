@@ -6,10 +6,10 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../data/audio_repository.dart';
-import '../data/file_digest.dart';
-import '../data/safe_names.dart';
-import '../transcript/recording_transcript.dart';
-import 'hlc.dart';
+import 'package:notation_content/data/file_digest.dart';
+import 'package:notation_content/data/safe_names.dart';
+import '../models/recording_transcript.dart';
+import '../core/hlc.dart';
 
 /// The lecture recordings and their marks between devices, the recordings of one note at a time.
 ///

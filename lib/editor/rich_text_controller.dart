@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../markdown/code_highlight.dart';
 import 'origin_spans.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import '../spelling/spell_service.dart';
 
 

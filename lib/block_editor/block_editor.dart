@@ -16,7 +16,7 @@ import '../markdown/markdown_table.dart';
 import '../markdown/note_embed_view.dart' show embedResolverOf;
 import '../markdown/note_embeds.dart';
 import '../navigation/navigation_requests.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'block_column.dart';
 import 'document_lines.dart';
 import 'pen_gesture.dart';

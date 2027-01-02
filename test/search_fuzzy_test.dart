@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/search/fuzzy.dart';
+import 'package:notation_content/search/fuzzy.dart';
 import 'package:notes/search/search_filter.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 
 List<String> found(String text, String query) => [for (final r in fuzzyRanges(text, query)) text.substring(r.start, r.end)];
 

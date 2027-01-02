@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
-import 'package:notes/data/point_codec.dart';
+import 'package:notation_content/data/point_codec.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/temp_dir.dart';
 

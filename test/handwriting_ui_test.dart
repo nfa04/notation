@@ -11,7 +11,7 @@ import 'package:notes/features/feature.dart';
 import 'package:notes/ink/handwriting_service.dart';
 import 'package:notes/ink/math_decoder.dart';
 import 'package:notes/ink/math_service.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/style/app_theme.dart';

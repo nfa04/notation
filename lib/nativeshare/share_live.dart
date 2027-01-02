@@ -4,11 +4,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../collab/host_election.dart';
-import '../collab/invite.dart';
-import '../collab/transport.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/transport.dart';
 import '../collab/webrtc_transport.dart' show defaultIceServers;
 import '../devicesync/live_notes.dart';
-import '../devicesync/peer_linker.dart';
+import '../collab/webrtc_linker.dart' show WebRtcLinker;
 import '../devicesync/sync_devices.dart';
 import '../devicesync/sync_keys.dart';
 import '../devicesync/sync_library.dart';

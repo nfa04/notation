@@ -13,9 +13,9 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/devicesync/sealed_lock.dart';
 import 'package:notes/devicesync/sync_library.dart';
-import 'package:notes/lock/lock_crypto.dart';
+import 'package:notes/core/lock_crypto.dart';
 import 'package:notes/lock/note_lock_service.dart';
-import 'package:notes/lock/pbkdf2_native_io.dart';
+import 'package:notes/core/pbkdf2_native_io.dart';
 import 'package:notes/web/web_tab_guard.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

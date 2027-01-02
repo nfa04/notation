@@ -6,10 +6,10 @@ import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
-import 'package:notes/data/note_data.dart';
-import 'package:notes/data/note_file.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_file.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 /// A note file comes from anywhere (a download, a share, a sync folder): however it is damaged, reading it ends in a [NoteFileException]
 /// (or a note), quickly, and never in another kind of error or a huge allocation.

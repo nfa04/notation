@@ -2,8 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../models/brush.dart';
-import '../models/canvas_models.dart';
-import '../models/stroke_bounds.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/stroke_bounds.dart';
 import 'ink_clusters.dart' show largestStroke;
 
 /// A question mark written by hand beside something: the pen's way of saying "I want to ask about this". It is found in the strokes

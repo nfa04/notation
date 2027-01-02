@@ -6,12 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
 import 'package:notes/data/app_database.dart';
-import 'package:notes/data/note_data.dart';
-import 'package:notes/devicesync/hlc.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notes/core/hlc.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_library.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 import '../cloudsync/memory_cloud_folder.dart';
 import '../support/temp_dir.dart';

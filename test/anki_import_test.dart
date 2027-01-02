@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/ai/spaced_repetition.dart';
+import 'package:notes/core/spaced_repetition.dart';
 import 'package:notes/export/anki_export.dart';
 import 'package:notes/export/anki_import.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

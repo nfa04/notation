@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-import '../models/canvas_models.dart' show baseLayerId;
-import '../models/layers.dart';
+import 'package:notation_content/models/canvas_models.dart' show baseLayerId;
+import 'package:notation_content/models/layers.dart';
 
 /// The layers of the note and the one that is drawn on. The editor owns it; the layers' panel and the page tiles listen to it, so that
 /// dragging a layer's opacity builds those and not the whole editor.

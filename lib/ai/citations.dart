@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
-import '../search/search_query.dart' show InkText, SearchQuery;
-import '../transcript/spoken.dart' show spokenMark;
+import 'package:notation_content/search/search_query.dart' show InkText, SearchQuery;
+import '../models/spoken.dart' show spokenMark;
 import 'document_index.dart' show cosineOf, searchTerms;
 
 /// What starts a line that was read out of handwriting (or a formula in it) by the app, in the text the model is given: that reading

@@ -6,7 +6,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../l10n/language.dart';
 import 'rtc_channel.dart';
-import 'transport.dart';
+import 'package:notation_content/collab/transport.dart';
 
 /// How far a connection that is being made has got.
 enum LinkStep {

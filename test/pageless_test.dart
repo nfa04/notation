@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/block_editor/block_editor.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/screens/document_sheet.dart';
+import 'package:notes/widgets/document_sheet.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'support/temp_dir.dart';
 

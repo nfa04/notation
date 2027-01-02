@@ -8,7 +8,7 @@ import 'package:archive/archive.dart' show Archive, ArchiveFile, ZipEncoder;
 
 import '../citations/citation_document.dart';
 import '../l10n/language.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'markdown_parser.dart';
 
 /// The written document as a LaTeX file (`article` class) that compiles with the usual packages: headings, lists, tasks, quotes, tables,

@@ -14,7 +14,7 @@ import '../data/note_repository.dart';
 import '../data/pdf_note.dart';
 import '../data/text_sources.dart';
 import '../l10n/language.dart';
-import '../models/image_item.dart';
+import 'package:notation_content/models/image_item.dart';
 import '../util/public_host.dart';
 import 'article.dart';
 

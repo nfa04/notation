@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../collab/replica.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/collab/replica.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/page_move_repository.dart';
 
 /// Keeps the page moves of a note in step with its pages when a sync took in another device's version over what was changed here.

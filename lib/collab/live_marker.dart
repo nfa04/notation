@@ -5,8 +5,8 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../sync/caldav_service.dart' show SecretStore;
-import 'invite.dart';
-import 'secure_box.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/secure_box.dart';
 import 'share_storage.dart';
 
 /// What the marker file next to a shared copy says: the owner's app is running, and the invite to a live session

@@ -2,7 +2,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../ink/question_mark.dart';
 import '../l10n/language.dart' show tr;
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'margin_marks.dart';
 
 /// The mark of a "?" written by hand beside something (see [findQuestionMarks]): a tap asks about what is beside it. Found in the

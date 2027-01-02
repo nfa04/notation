@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
 import '../data/tag_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../properties/note_property.dart';
+import 'package:notation_content/properties/note_property.dart';
 import '../properties/note_view.dart';
 import '../properties/view_repository.dart';
 import '../style/paper_tokens.dart';

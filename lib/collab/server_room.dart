@@ -6,9 +6,9 @@ import 'package:cryptography/cryptography.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../l10n/language.dart';
-import 'backoff.dart';
+import 'package:notation_content/collab/backoff.dart';
 import 'notation_server_account.dart';
-import 'transport.dart';
+import 'package:notation_content/collab/transport.dart';
 
 /// The live session of a note that a Notation server hosts itself (a readable account): the guest side. The server's host worker is the
 /// host of the session; this device joins it like any guest, over one binary WebSocket per link to `<server>/api/room/<path>`. The frames

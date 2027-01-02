@@ -5,17 +5,17 @@ import 'dart:ui';
 import 'package:flutter/widgets.dart' show BuildContext;
 
 import '../citations/citation_document.dart';
-import '../data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import '../editor/text_box_editing.dart';
 import '../markdown/live_markdown.dart';
 import '../ink/ink_looks.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../models/canvas_view.dart';
-import '../models/image_item.dart';
+import 'package:notation_content/models/image_item.dart';
 import 'package:notation_content/data/ink_look.dart';
 
-import '../models/layers.dart';
-import '../models/page_background.dart';
+import 'package:notation_content/models/layers.dart';
+import 'package:notation_content/models/page_background.dart';
 import '../models/pdf_models.dart';
 import '../pdf/note_pdf_document.dart';
 import '../editor/board_controller.dart';

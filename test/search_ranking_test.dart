@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/search/search_filter.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 
 /// A fixed corpus of 30 synthetic notes, searched the way the search screen does (searchWithTypos), then put in order (rankNotes).
 final _now = DateTime(2026, 12, 18);

@@ -6,14 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/brush_library.dart';
-import 'package:notes/data/note_file.dart';
+import 'package:notation_content/data/note_file.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/extensions/extension_brush_desc.dart';
 import 'package:notes/models/brush.dart';
 import 'package:notes/models/brush_build.dart';
-import 'package:notes/models/brush_desc.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/brush_desc.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/temp_dir.dart';

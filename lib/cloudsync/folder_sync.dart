@@ -8,13 +8,13 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/foundation.dart' show debugPrint;
 
-import '../collab/compression.dart';
-import '../data/note_file.dart';
-import '../util/apart.dart';
-import '../collab/secure_box.dart';
+import 'package:notation_content/collab/compression.dart';
+import 'package:notation_content/data/note_file.dart';
+import 'package:notation_content/util/apart.dart';
+import 'package:notation_content/collab/secure_box.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/device_trust.dart';
-import '../devicesync/hlc.dart';
+import '../core/hlc.dart';
 import '../devicesync/sealed_lock.dart';
 import '../devicesync/sync_devices.dart';
 import '../devicesync/sync_library.dart';
@@ -23,7 +23,7 @@ import 'cloud_folder.dart';
 import 'outside_changes.dart';
 import 'outside_intake.dart';
 import 'readable_paths.dart';
-import '../devicesync/card_sync.dart';
+import '../data/card_sync.dart';
 
 // These run on another isolate. They are functions of their own, not closures made in a method: a closure carries what its method
 // captured - here the whole sync with the library and the database - and that is copied along with the call.

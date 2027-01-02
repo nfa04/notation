@@ -16,7 +16,7 @@ import 'package:notes/ink/ink_clusters.dart';
 import 'package:notes/ink/ink_grouping.dart';
 import 'package:notes/ink/ink_image.dart';
 import 'package:notes/ink/onnx_glm_ocr.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 const modelDir = String.fromEnvironment('MODEL_DIR');
 const selectPath = String.fromEnvironment('SELECT');

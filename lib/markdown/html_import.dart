@@ -1,7 +1,7 @@
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'docx_import.dart' show DocxImport;
 import 'markdown_parser.dart';
 import 'markdown_writer.dart';

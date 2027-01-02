@@ -13,7 +13,7 @@ import 'package:image/image.dart' as img;
 import 'package:notes/ink/ink_clusters.dart';
 import 'package:notes/ink/ink_grouping.dart';
 import 'package:notes/ink/ink_image.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 const selectPath = String.fromEnvironment('SELECT');
 const outDir = String.fromEnvironment('OUT');

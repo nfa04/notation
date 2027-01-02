@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import '../pdf/note_pdf_document.dart';
 import '../pdf/open_pdf.dart';
 import '../pdf/pdf_page_loader.dart';

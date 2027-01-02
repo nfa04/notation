@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../models/brush_desc.dart';
+import 'package:notation_content/models/brush_desc.dart';
 import 'settings_repository.dart';
 
 /// A designed brush as the library keeps it.

@@ -22,7 +22,7 @@ import '../l10n/text.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'mock_exam_screen.dart' show ExamTools;
 import '../previews/note_preview.dart';
 import '../data/note_file_service.dart';

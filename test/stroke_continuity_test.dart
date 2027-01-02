@@ -4,8 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/data/point_codec.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/data/point_codec.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/painters/canvas_painters.dart';
 
 Future<Uint8List> _render(DrawingStroke s, int w, int h) async {

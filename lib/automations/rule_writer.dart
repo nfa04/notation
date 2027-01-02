@@ -1,6 +1,6 @@
 import '../ai/ai_texts.dart';
 import '../ai/ai_prompt.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'automation.dart';
 
 /// What the actions take besides the settings that [AutomationActionFields.fields] describes (the older ones have inputs of their own).

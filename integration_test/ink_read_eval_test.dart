@@ -22,7 +22,7 @@ import 'package:notes/ink/ink_image.dart';
 import 'package:notes/ink/ink_prefetcher.dart' show onlyMaths;
 import 'package:notes/ink/math_service.dart';
 import 'package:notes/ink/onnx_glm_ocr.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 const modelDir = String.fromEnvironment('MODEL_DIR');
 const only = String.fromEnvironment('ONLY');

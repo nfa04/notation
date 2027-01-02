@@ -1,6 +1,6 @@
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../tags/tag_names.dart';
-import 'search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 
 /// What kind of note to look in.
 enum SearchKind { any, notes, pdfs }

@@ -6,13 +6,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../editor/text_chain.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../models/canvas_view.dart';
 import '../models/color_sample.dart';
-import '../models/connector.dart';
+import 'package:notation_content/models/connector.dart';
 import '../models/gradient.dart';
 import '../models/guides.dart';
-import '../models/image_item.dart';
+import 'package:notation_content/models/image_item.dart';
 import '../models/region_fill.dart';
 import '../models/shapes.dart';
 import '../models/symmetry.dart';

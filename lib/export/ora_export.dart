@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
-import '../models/layers.dart';
+import 'package:notation_content/models/layers.dart';
 
 /// The layers of a note as an OpenRaster file (.ora, the layered picture format Krita, GIMP, MyPaint and others open): a ZIP with a
 /// `stack.xml` that names the layers (their order, opacity, visibility and blend mode, groups as nested stacks), a PNG for each layer,

@@ -338,7 +338,7 @@ A jump is the note (put on screen by the shell) and, when there is a place in it
 | `setting_policy.dart` | `SettingPolicy` & `SettingScope` (`synced`, `local`, `secret`) — answers `syncedSetting()` and `isSecretSetting()` from the registry. An undeclared key never syncs and is not written into a backup. |
 | `content_text.dart` | 1-line re-export of `packages/notation_content/lib/core/content_text.dart` (`contentTr`, `contentTranslator`, `contentLog`). |
 
-Note: `lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `extensionOfEntry`, `isInside`), `lib/data/safe_zip.dart` (`decodeZipLimited`, `defaultMaxZipEntryBytes = 128 MiB`, `defaultMaxZipTotalBytes = 256 MiB`, `strict` header/CRC verification), and `lib/util/apart.dart` are also 1-line re-exports from `packages/notation_content/`.
+Note: `packages/notation_content/lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `extensionOfEntry`, `isInside`), `packages/notation_content/lib/data/safe_zip.dart` (`decodeZipLimited`, `defaultMaxZipEntryBytes = 128 MiB`, `defaultMaxZipTotalBytes = 256 MiB`, `strict` header/CRC verification), and `packages/notation_content/lib/util/apart.dart` are also 1-line re-exports from `packages/notation_content/`.
 
 ---
 
@@ -437,7 +437,7 @@ Notation avoids hidden mutable singletons. All deliberate process-level globals 
 | `appVersion` | `lib/core/app_version.dart` | Parsed `pubspec.yaml` name & build |
 | `TabVisibility.hidden` | `lib/util/tab_visibility.dart` | Web background-tab pause flag |
 | `ShortcutService.fallback` | `lib/shortcuts/shortcut_service.dart` | In-memory fallback shortcut store |
-| `CustomBrushes.keeper` / `extensionKeeper` | `lib/models/brush_desc.dart` | Persistence callbacks for learned brushes |
+| `CustomBrushes.keeper` / `extensionKeeper` | `packages/notation_content/lib/models/brush_desc.dart` | Persistence callbacks for learned brushes |
 | `ReconnectingSocket.tokenFor` | `lib/collab/notation_server_storage.dart` | Token lookup for Notation Server WS |
 | `currentHandProfile` | `lib/ink/hand_synth.dart` | Active synthetic-handwriting profile |
 | `chemistryChecking` | `lib/algebra/chemistry.dart` | Global toggle driven by `UseArea.sciences` |

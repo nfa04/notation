@@ -4,16 +4,16 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart' show IconData;
 
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../features/feature.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
-import '../models/canvas_models.dart';
-import '../models/page_background.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/page_background.dart';
 import '../markdown/document_templates.dart';
 import 'package:notation_content/properties/note_property.dart';
-import '../models/page_format.dart';
+import 'package:notation_content/models/page_format.dart';
 import 'template_documents.dart';
 
 /// A page to start a note from that comes with the app.

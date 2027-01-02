@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/export/backup_seal.dart';
-import 'package:notes/lock/lock_crypto.dart';
+import 'package:notes/core/lock_crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../support/quick_seal.dart';

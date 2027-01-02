@@ -8,7 +8,7 @@ import '../export/file_dialogs.dart';
 import 'package:flutter/material.dart' hide Text;
 import '../l10n/text.dart';
 
-import '../data/note_file.dart';
+import 'package:notation_content/data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/text_sources.dart';
 import '../l10n/language.dart';

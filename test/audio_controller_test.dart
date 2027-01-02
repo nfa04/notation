@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/audio/sound_marks.dart';
+import 'package:notation_content/audio/sound_marks.dart';
 import 'package:notes/audio/sound_player.dart';
 import 'package:notes/screens/audio_controller.dart';
 

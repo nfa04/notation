@@ -7,24 +7,24 @@ import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/text_provider.dart' show AiCancel;
-import 'package:notes/audio/sound_marks.dart';
+import 'package:notation_content/audio/sound_marks.dart';
 import 'package:notes/audio/wav.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/automation_rules.dart';
 import 'package:notes/data/audio_repository.dart';
 import 'package:notes/data/database_cleanup.dart';
-import 'package:notes/data/note_file.dart' show sameNoteContent;
+import 'package:notation_content/data/note_file.dart' show sameNoteContent;
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/tag_repository.dart';
 import 'package:notes/export/library_backup.dart';
 import 'package:notes/lock/note_lock_service.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/image_item.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../support/quick_seal.dart';
 import '../support/temp_dir.dart';
-import 'package:notes/export/backup_zip.dart';
+import 'package:notes/util/backup_zip.dart';
 
 /// Counts the note files that exist at once: one is made, then written into the backup and dropped.
 class _Counting extends NoteFileService {

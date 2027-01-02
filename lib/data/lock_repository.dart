@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'concept_repository.dart';
 import 'note_ai_repository.dart';
-import 'note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import 'content_store.dart';
 import 'database_cleanup.dart';
 import 'hidden_text.dart';

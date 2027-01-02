@@ -6,7 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../models/brush.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// Draws the soft layers of a line (see [SoftLayers]) in its colour, live: each blurred layer with a gaussian blur, then the sharp
 /// ones. A blur costs a lot more than a plain fill, which is why [paintSoft] keeps a picture of a line that stays as it is.

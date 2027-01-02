@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../export/pdf_ink_text.dart';
 import '../spelling/spell_checker.dart';
 import 'ink_clusters.dart';

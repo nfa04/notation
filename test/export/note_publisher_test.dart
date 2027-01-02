@@ -12,7 +12,7 @@ import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/export/note_export_service.dart';
 import 'package:notes/export/note_publisher.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/publish_dialog.dart';
 import 'package:notes/sync/caldav_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

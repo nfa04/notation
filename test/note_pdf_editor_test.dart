@@ -1,7 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import 'package:notes/pdf/note_pdf_editor.dart';
 
 NotePdf _file(String n, int pages) => NotePdf(name: '$n.pdf', path: '/x/$n.pdf', sha256: n, pages: pages);

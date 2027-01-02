@@ -6,8 +6,8 @@ import 'package:pdf/pdf.dart' as pw;
 import '../ink/ink_clusters.dart';
 import '../ink/ink_grouping.dart';
 import '../models/brush.dart';
-import '../models/canvas_models.dart';
-import '../search/search_query.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/search/search_query.dart';
 
 /// The setting that switches the text under the handwriting of an exported PDF off (`0`); it is on otherwise.
 const pdfInkTextSetting = 'pdf_handwriting_text';

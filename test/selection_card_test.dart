@@ -12,7 +12,7 @@ import 'package:notes/ai/selection_reading.dart';
 import 'package:notes/ai/text_provider.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/assistant_panel.dart' show ChatText;
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/own_actions_settings.dart';

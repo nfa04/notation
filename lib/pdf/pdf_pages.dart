@@ -4,12 +4,12 @@ import 'dart:ui' show Size;
 
 import 'package:path/path.dart' as p;
 
-import '../data/file_digest.dart';
-import '../data/note_pdfs.dart';
-import 'page_arrangement.dart';
+import 'package:notation_content/data/file_digest.dart';
+import 'package:notation_content/data/note_pdfs.dart';
+import 'package:notation_content/pdf/page_arrangement.dart';
 import 'pdf_content_editor.dart';
 
-export 'page_arrangement.dart';
+export 'package:notation_content/pdf/page_arrangement.dart';
 
 /// One PDF with the pages of a note that has several PDFs, in the order the note shows them (a blank page of the note is a new blank page
 /// as big as the first). The files of [table] are not changed. A file that cannot be read stops it, and the error names the file.

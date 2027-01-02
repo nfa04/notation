@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/backoff.dart';
+import 'package:notation_content/collab/backoff.dart';
 import 'package:notes/collab/reconnecting_socket.dart';
 
 /// A server that is told what to do with each connection: answer pings (or stop doing so without closing), and let a test send frames.

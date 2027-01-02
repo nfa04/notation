@@ -16,7 +16,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/pdf_note.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/devicesync/sync_library.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/web/web_files.dart';
 import 'package:pdfrx/pdfrx.dart';
 

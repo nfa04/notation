@@ -3,8 +3,8 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../l10n/language.dart' show tr;
 import '../l10n/text.dart';
-import '../transcript/said_around.dart';
-import '../transcript/transcript.dart' show clockText;
+import '../models/said_around.dart';
+import '../models/transcript.dart' show clockText;
 import 'margin_marks.dart';
 
 /// Something on a page that may have been written while a recording ran: a block of handwriting or a text box, with the ids of its

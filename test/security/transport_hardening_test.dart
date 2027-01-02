@@ -15,7 +15,7 @@ import 'package:notes/collab/google_drive_storage.dart';
 import 'package:notes/collab/notation_server_account.dart';
 import 'package:notes/collab/notation_server_storage.dart';
 import 'package:notes/collab/reconnecting_socket.dart';
-import 'package:notes/collab/secure_box.dart';
+import 'package:notation_content/collab/secure_box.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/devicesync/sync_devices.dart';

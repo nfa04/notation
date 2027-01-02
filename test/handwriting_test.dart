@@ -8,7 +8,7 @@ import 'package:notes/ink/math_decoder.dart' show formulaImageSize;
 import 'package:notes/ink/ink_recognizer.dart';
 import 'package:notes/ink/ink_grouping.dart';
 import 'package:notes/ink/ink_image.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'support/temp_dir.dart';
 
 DrawingStroke stroke(double left, double top, double right, double bottom, {Color color = const Color(0xFF000000)}) =>

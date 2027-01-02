@@ -3,8 +3,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/transport.dart';
-import 'package:notes/devicesync/peer_linker.dart';
+import 'package:notation_content/collab/transport.dart';
+import 'package:notes/collab/webrtc_linker.dart' show WebRtcLinker;
 
 import '../devicesync/fake_rtc.dart';
 

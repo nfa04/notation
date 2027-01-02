@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import '../speech/mic_recorder.dart';
 import '../speech/whisper_audio.dart';
-import 'sound_marks.dart';
+import 'package:notation_content/audio/sound_marks.dart';
 import 'wav.dart';
 
 /// What a lecture recording came to: the sound (a mu-law WAV, small enough for an hour), how long it is, and the elements written

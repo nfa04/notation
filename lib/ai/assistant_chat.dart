@@ -29,7 +29,7 @@ import 'search_passages.dart';
 import 'request_language.dart';
 import 'selection_reading.dart';
 import 'flashcards.dart';
-import '../transcript/spoken.dart' show spokenMark;
+import '../models/spoken.dart' show spokenMark;
 import 'text_provider.dart';
 import 'tutor.dart';
 import 'work_check.dart';

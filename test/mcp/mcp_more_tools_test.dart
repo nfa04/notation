@@ -9,7 +9,7 @@ import 'package:notes/data/reminder_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/mcp/mcp_notes.dart';
 import 'package:notes/mcp/mcp_protocol.dart';
-import 'package:notes/models/page_format.dart';
+import 'package:notation_content/models/page_format.dart';
 import 'package:notes/reminders/notification_sink.dart';
 import 'package:notes/reminders/reminder_service.dart';
 import 'package:notes/sync/calendar_access.dart';

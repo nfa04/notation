@@ -8,7 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../core/cloze.dart';
 import '../ai/flashcards.dart';
 import '../core/spaced_repetition.dart';
-import '../data/safe_zip.dart';
+import 'package:notation_content/data/safe_zip.dart';
 
 export '../core/cloze.dart' show clozeSides;
 

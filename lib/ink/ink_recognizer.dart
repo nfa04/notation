@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// Where a downloadable model stands: not on the device, being downloaded, or ready to use.
 enum HandwritingStatus { notInstalled, downloading, installed }

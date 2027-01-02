@@ -10,8 +10,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' hide Text;
 import 'package:pdfrx/pdfrx.dart';
 
-import '../data/note_data.dart';
-import '../data/note_file.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_file.dart';
 import '../data/note_repository.dart';
 import '../editor/rich_text_controller.dart';
 import '../editor/text_box_editing.dart';
@@ -19,12 +19,12 @@ import '../export/export_scene.dart' show documentPageOf;
 import '../ink/ink_looks.dart';
 import '../widgets/shown_ink_text.dart';
 import '../markdown/markdown_view.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../models/canvas_view.dart';
 import '../painters/canvas_painters.dart';
 import '../pdf/note_pdf_document.dart';
 import '../pdf/pdf_page_loader.dart';
-import 'document_sheet.dart';
+import '../widgets/document_sheet.dart';
 
 /// The width of a page in the editor's page space (as `basePageWidth` of the editor).
 const double _pdfPageWidth = 800;

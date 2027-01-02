@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import '../ai/cloze.dart';
+import '../core/cloze.dart';
 import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/page_move_repository.dart';

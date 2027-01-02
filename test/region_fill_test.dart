@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/models/region_fill.dart';
 
 DrawingStroke line(List<Offset> pts, {double width = 4}) => DrawingStroke(color: const Color(0xFF000000), width: width, points: pts);

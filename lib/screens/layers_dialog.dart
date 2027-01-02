@@ -2,8 +2,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/language.dart';
-import '../models/canvas_models.dart';
-import '../models/layers.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/layers.dart';
 import '../style/platform_dialog.dart';
 
 /// The layers of a note: choose the one to draw on, show, hide, lock, rename, reorder, make see-through, add and delete them, and

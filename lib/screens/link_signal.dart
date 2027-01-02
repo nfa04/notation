@@ -1,7 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
-import '../collab/link_stats.dart';
+import 'package:notation_content/collab/link_stats.dart';
 import '../l10n/language.dart';
 
 /// How good a device's link in a live session is, as bars (shown next to a name), with the words in a tooltip. A link through a relay

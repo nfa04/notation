@@ -3,10 +3,10 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/invite.dart';
-import 'package:notes/collab/link_stats.dart';
-import 'package:notes/collab/session.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/link_stats.dart';
+import 'package:notation_content/collab/session.dart';
+import 'package:notation_content/collab/transport.dart';
 
 import '../support/temp_dir.dart';
 import 'flaky_network.dart';

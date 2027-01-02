@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../audio/lecture_recorder.dart';
-import '../audio/sound_marks.dart';
+import 'package:notation_content/audio/sound_marks.dart';
 import '../audio/sound_player.dart';
 
 /// The sound of a note in the editor: the player (made when first needed), the recording that goes on while the note is written, where

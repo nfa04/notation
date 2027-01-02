@@ -20,7 +20,7 @@ import 'package:notes/ai/flashcards.dart';
 import 'package:notes/extensions/command_api.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/extension_manifest.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'note_sorting_test.dart' show FakeEmbedder;

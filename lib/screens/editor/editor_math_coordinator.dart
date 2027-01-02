@@ -33,7 +33,7 @@ import '../../lock/note_lock_service.dart';
 import '../../margin/margin_marks.dart';
 import '../../margin/margin_overlay.dart' show marginWarn;
 import '../../margin/margin_work.dart';
-import '../../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../../review/mastery_repository.dart' show MasteryEntry, MasteryRepository;
 import '../../style/job_colors.dart' show doneColor;
 import '../../widgets/chat_text.dart';

@@ -5,7 +5,7 @@ import 'package:pure_audio/pure_audio.dart' show MemoryByteSource;
 import '../speech/speech_to_text.dart';
 import '../speech/whisper_audio.dart' show whisperSampleRate;
 import 'media_decode_io.dart' if (dart.library.js_interop) 'media_decode_web.dart';
-import 'transcript.dart';
+import '../models/transcript.dart';
 
 /// What writes down a recording for `RecordingTranscription` (Whisper in the app, a script in the tests).
 abstract class RecordingTranscriber {

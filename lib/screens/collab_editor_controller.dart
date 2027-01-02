@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../collab/session.dart';
+import 'package:notation_content/collab/session.dart';
 
 /// The live session as the editor shows it: which session the editor takes part in, what it last told the others (how many were
 /// there, which page and sheet is in view) and who reads the handwriting as it was last seen. The editor owns it.

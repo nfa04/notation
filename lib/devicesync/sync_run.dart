@@ -6,7 +6,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
-import '../collab/transport.dart';
+import 'package:notation_content/collab/transport.dart';
 import 'sync_devices.dart';
 import 'sync_diag.dart';
 import 'sync_hub.dart';

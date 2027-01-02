@@ -4,7 +4,7 @@ import 'dart:ui';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/models/brush.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// A line that has everything a brush looks at: bends, a pressure for every point, a long run and a short one.
 DrawingStroke sampleStroke(String id, double width, {bool short = false}) {

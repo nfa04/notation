@@ -5,8 +5,8 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:pdf_overlay/pdf_overlay.dart';
 
-import '../data/note_pdfs.dart';
-import '../util/apart.dart';
+import 'package:notation_content/data/note_pdfs.dart';
+import 'package:notation_content/util/apart.dart';
 
 /// The key a field's value is kept under in a note: its full name in the first file, the file's place in the note's table and the name
 /// in any other. The name of a field is only its own in its file (two files of a note may both have a field "name"). The file's place

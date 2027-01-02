@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../core/profile_keys.dart';
-import '../models/authorship.dart';
+import 'package:notation_content/models/authorship.dart';
 
 /// Who uses this device: the name others see (in live sessions, in the history of a note, on what is added to a
 /// note), and an id of their own. The id is made the first time the app starts and never changes, so that two

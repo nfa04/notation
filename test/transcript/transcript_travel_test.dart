@@ -9,14 +9,14 @@ import 'package:notes/audio/wav.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/audio_repository.dart';
-import 'package:notes/data/note_file.dart' show sameNoteContent;
+import 'package:notation_content/data/note_file.dart' show sameNoteContent;
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/export/library_backup.dart';
 import 'package:notes/lock/note_lock_service.dart';
-import 'package:notes/transcript/recording_transcript.dart';
+import 'package:notes/models/recording_transcript.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../cloudsync/memory_cloud_folder.dart';

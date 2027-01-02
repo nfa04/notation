@@ -5,12 +5,12 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/invite.dart';
-import 'package:notes/collab/link_stats.dart';
-import 'package:notes/collab/secure_box.dart';
-import 'package:notes/collab/session.dart';
-import 'package:notes/collab/session_keys.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/link_stats.dart';
+import 'package:notation_content/collab/secure_box.dart';
+import 'package:notation_content/collab/session.dart';
+import 'package:notation_content/collab/session_keys.dart';
+import 'package:notation_content/collab/transport.dart';
 
 import '../support/temp_dir.dart';
 import 'flaky_network.dart';

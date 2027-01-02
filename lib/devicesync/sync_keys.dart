@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as hash;
 import 'package:cryptography/cryptography.dart';
 
-import '../collab/secure_box.dart';
+import 'package:notation_content/collab/secure_box.dart';
 
 final _ed25519 = Ed25519();
 

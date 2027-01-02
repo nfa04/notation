@@ -8,12 +8,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:path/path.dart' as p;
 
-import '../data/note_file.dart';
+import 'package:notation_content/data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/lock_repository.dart' show LockRepository, LockRow;
 import '../data/note_repository.dart';
 import '../data/open_notes_copy.dart';
-import 'lock_crypto.dart';
+import '../core/lock_crypto.dart';
 import '../data/app_secure_storage.dart';
 
 /// How a note is locked.

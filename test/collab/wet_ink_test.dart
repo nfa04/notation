@@ -3,8 +3,8 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/wet_ink.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/collab/wet_ink.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// A message as it arrives: through JSON.
 Map<String, Object?> wire(Map<String, Object?> m) => (jsonDecode(jsonEncode(m)) as Map).cast<String, Object?>();

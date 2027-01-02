@@ -1,4 +1,4 @@
-import 'transcript.dart';
+import '../models/transcript.dart';
 
 /// Something that can turn an address (or any text the person types) into a [Transcript]: an extension that talks to a video site.
 /// [fetch] throws a [TranscriptSourceError] with a sentence for the person when it cannot.

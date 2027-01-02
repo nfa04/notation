@@ -23,7 +23,7 @@ import '../devicesync/device_sync_service.dart';
 import '../cloudsync/cloud_sync_service.dart';
 
 import '../automations/automation_service.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../review/study_planner.dart';
 import 'ask_card.dart';
 import '../data/note_file_service.dart';

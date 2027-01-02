@@ -1,4 +1,4 @@
-import 'transcript.dart';
+import '../models/transcript.dart';
 import 'transcript_source.dart';
 
 const _mostSegments = 100000;

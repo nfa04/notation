@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/invite.dart';
+import 'package:notation_content/collab/invite.dart';
 import 'package:notes/collab/signaling.dart';
 import 'package:notes/collab/signaling_server.dart';
 

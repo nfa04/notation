@@ -2,18 +2,18 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
-import 'package:notes/ai/fsrs.dart';
+import 'package:notes/core/fsrs.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/cited_places_repository.dart';
 import 'package:notes/data/database_schema.dart';
 import 'package:notes/data/learning_repository.dart';
-import 'package:notes/data/note_data.dart';
-import 'package:notes/data/note_file.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_file.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/devicesync/card_sync.dart';
-import 'package:notes/devicesync/learning_sync.dart';
+import 'package:notes/data/card_sync.dart';
+import 'package:notes/data/learning_sync.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

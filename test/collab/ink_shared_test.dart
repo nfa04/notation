@@ -2,14 +2,14 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/invite.dart';
-import 'package:notes/collab/replica.dart';
-import 'package:notes/collab/session.dart';
-import 'package:notes/collab/transport.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/replica.dart';
+import 'package:notation_content/collab/session.dart';
+import 'package:notation_content/collab/transport.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/data/note_text_repository.dart' show InkRead;
 import 'package:notes/ink/note_ink_reader.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 import '../ink_prefetch_test.dart' show FakeReader, until, word;
 import '../support/temp_dir.dart';

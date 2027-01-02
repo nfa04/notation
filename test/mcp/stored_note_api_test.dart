@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/bookmark_repository.dart';
 import 'package:notes/data/card_repository.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/extensions/extension_host.dart';

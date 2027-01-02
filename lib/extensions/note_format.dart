@@ -6,7 +6,7 @@ import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
 import '../markdown/markdown_formatting.dart';
 import '../markdown/markdown_parser.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'extension_host.dart';
 
 /// How a piece of a note is to look: what `note.format` asks for, read and checked. It says how things should end up, so that asking

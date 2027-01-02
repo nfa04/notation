@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../data/settings_repository.dart';
 import 'search_filter.dart';
-import 'search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 
 /// A search kept under a name: what to find and where to look.
 class SavedSearch {

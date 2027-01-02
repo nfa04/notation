@@ -7,17 +7,17 @@ import 'dart:ui';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/blind_frame.dart';
+import 'package:notation_content/collab/blind_frame.dart';
 import 'package:notes/collab/collab_service.dart';
-import 'package:notes/collab/invite.dart';
+import 'package:notation_content/collab/invite.dart';
 import 'package:notes/collab/notation_server_account.dart';
 import 'package:notes/collab/notation_server_storage.dart';
 import 'package:notes/collab/server_room.dart';
-import 'package:notes/collab/session.dart';
+import 'package:notation_content/collab/session.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/image_item.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
 import 'package:notes/sync/caldav_service.dart' show SecretStore;
 import 'package:web_socket_channel/web_socket_channel.dart';
 

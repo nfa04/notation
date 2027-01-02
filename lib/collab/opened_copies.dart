@@ -8,8 +8,8 @@ import '../data/note_repository.dart';
 import '../sync/caldav_service.dart' show SecretStore;
 import 'cloud_share.dart';
 import 'inbox.dart';
-import 'note_delta.dart';
-import 'replica.dart';
+import 'package:notation_content/collab/note_delta.dart';
+import 'package:notation_content/collab/replica.dart';
 
 /// A copy of someone else's note that was opened from a link: what it looked like when it was received (so that
 /// what the person changed since can be found), and what has been sent back already.

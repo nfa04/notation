@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/replica.dart';
+import 'package:notation_content/collab/replica.dart';
 import 'package:notes/data/app_database.dart';
 
 import 'support/history_fixture.dart';

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../ink/ink_grouping.dart' show strokeBounds;
-import 'canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 // A table drawn by hand (the geometry only, no widgets): the long, nearly straight lines that go across and down are the rulings
 // (an outer box drawn as one stroke counts as its four sides), they are clustered into the rows' and columns' lines, and every other

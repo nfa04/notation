@@ -12,7 +12,7 @@ import 'package:notes/export/image_export.dart';
 import 'package:notes/export/pdf_page_cut.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'pdf_forms_fixture.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/export_dialog.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';

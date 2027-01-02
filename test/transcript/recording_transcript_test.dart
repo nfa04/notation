@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/audio/sound_marks.dart';
-import 'package:notes/transcript/recording_transcript.dart';
-import 'package:notes/transcript/said_around.dart';
+import 'package:notation_content/audio/sound_marks.dart';
+import 'package:notes/models/recording_transcript.dart';
+import 'package:notes/models/said_around.dart';
 
 /// A hearing of [count] lines of five seconds, one every ten.
 RecordingTranscript heard(int count, {String word = 'line', String model = 'm', int madeAt = 1000, bool complete = true}) => RecordingTranscript(

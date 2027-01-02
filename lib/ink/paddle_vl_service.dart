@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import '../llm/model_files.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'ink_image.dart';
 import 'onnx_paddle_vl.dart';
 import 'paddle_vl.dart';

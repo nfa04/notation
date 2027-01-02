@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/collab/collab_service.dart';
-import 'package:notes/collab/invite.dart';
+import 'package:notation_content/collab/invite.dart';
 import 'package:notes/screens/collab_ui.dart';
 
 void main() {
