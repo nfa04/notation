@@ -8,7 +8,7 @@ This volume covers Notation's visual and textual editing engines: pure-Dart docu
 
 ## 1. Document, Stroke, Brush & TextBox Model Hierarchy
 
-Core data models live in `packages/notation_content/lib/` and are re-exported 1-line from `lib/models/*.dart` so headless hosts share exact representations.
+Core data models live in `packages/notation_content/lib/` which the app imports directly, so headless hosts share exact representations.
 
 ```mermaid
 classDiagram

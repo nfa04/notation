@@ -1,6 +1,6 @@
 # Which directory of lib/ may import which: today's edges, checked by test/layer_imports_test.dart. The list may only get shorter.
 # Written by `dart run tool/layer_edges.dart`; "(lib)" is the files directly in lib/.
-largest cycle: 47
+largest cycle: 45
 (lib) -> app
 (lib) -> bootstrap
 (lib) -> citations
@@ -35,7 +35,6 @@ ai -> reminders
 ai -> review
 ai -> search
 ai -> sync
-ai -> transcript
 ai -> util
 ai -> web_search
 algebra -> ai
@@ -97,7 +96,6 @@ automations -> util
 block_editor -> algebra
 block_editor -> l10n
 block_editor -> markdown
-block_editor -> models
 block_editor -> navigation
 bootstrap -> ai
 bootstrap -> algebra
@@ -124,7 +122,6 @@ bootstrap -> legal
 bootstrap -> llm
 bootstrap -> lock
 bootstrap -> mcp
-bootstrap -> models
 bootstrap -> nativeshare
 bootstrap -> navigation
 bootstrap -> net
@@ -146,13 +143,12 @@ bootstrap -> util
 bootstrap -> web
 capture -> data
 capture -> l10n
-capture -> models
 capture -> util
 citations -> data
 citations -> export
 citations -> l10n
 citations -> style
-cloudsync -> collab
+cloudsync -> core
 cloudsync -> data
 cloudsync -> devicesync
 cloudsync -> history
@@ -171,7 +167,6 @@ collab -> data
 collab -> devicesync
 collab -> history
 collab -> l10n
-collab -> models
 collab -> nativeshare
 collab -> pdf
 collab -> profile
@@ -187,13 +182,10 @@ data -> markdown
 data -> models
 data -> palette
 data -> pdf
-data -> properties
 data -> reminders
-data -> search
 data -> style
 data -> tags
 data -> util
-devicesync -> ai
 devicesync -> cloudsync
 devicesync -> collab
 devicesync -> core
@@ -204,15 +196,11 @@ devicesync -> l10n
 devicesync -> lock
 devicesync -> models
 devicesync -> profile
-devicesync -> properties
 devicesync -> review
 devicesync -> sync
-devicesync -> transcript
 devicesync -> util
 devicesync -> web
 diagram -> ink
-diagram -> models
-editor -> collab
 editor -> data
 editor -> markdown
 editor -> models
@@ -228,14 +216,11 @@ export -> editor
 export -> history
 export -> ink
 export -> l10n
-export -> lock
 export -> markdown
 export -> models
 export -> nativeshare
 export -> painters
 export -> pdf
-export -> properties
-export -> search
 export -> style
 export -> util
 export -> widgets
@@ -254,7 +239,6 @@ extensions -> mcp
 extensions -> models
 extensions -> net
 extensions -> reminders
-extensions -> search
 extensions -> sync
 extensions -> templates
 extensions -> transcript
@@ -268,21 +252,19 @@ graph -> search
 graph -> util
 history -> ai
 history -> automations
-history -> collab
+history -> core
 history -> data
-history -> devicesync
 history -> ink
 history -> l10n
 history -> models
 history -> util
 home_widgets -> data
 images -> llm
+import -> core
 import -> data
-import -> devicesync
 import -> extensions
 import -> l10n
 import -> markdown
-import -> properties
 import -> util
 ink -> ai
 ink -> algebra
@@ -301,7 +283,6 @@ jobs -> ai
 jobs -> data
 jobs -> l10n
 jobs -> util
-l10n -> core
 l10n -> data
 llm -> ai
 llm -> data
@@ -319,7 +300,6 @@ margin -> ink
 margin -> l10n
 margin -> models
 margin -> review
-margin -> transcript
 margin -> widgets
 markdown -> algebra
 markdown -> citations
@@ -333,7 +313,6 @@ markdown -> style
 markdown -> util
 markdown -> widgets
 mcp -> ai
-mcp -> collab
 mcp -> core
 mcp -> data
 mcp -> editor
@@ -345,10 +324,8 @@ mcp -> l10n
 mcp -> markdown
 mcp -> models
 mcp -> reminders
-mcp -> search
 mcp -> sync
 mcp -> tags
-models -> audio
 models -> core
 models -> ink
 nativeshare -> cloudsync
@@ -366,7 +343,6 @@ pdf -> coach
 pdf -> data
 pdf -> models
 pdf -> review
-pdf -> util
 previews -> data
 previews -> editor
 previews -> export
@@ -377,19 +353,16 @@ previews -> painters
 previews -> pdf
 previews -> widgets
 profile -> core
-profile -> models
 properties -> data
 properties -> tags
 reminders -> data
 reminders -> l10n
-replay -> models
 review -> ai
 review -> algebra
 review -> automations
 review -> coach
 review -> core
 review -> data
-review -> devicesync
 review -> extensions
 review -> graph
 review -> l10n
@@ -403,7 +376,6 @@ review -> sync
 review -> templates
 review -> util
 scan -> llm
-scan -> util
 screens -> ai
 screens -> algebra
 screens -> app
@@ -467,7 +439,6 @@ screens -> widgets
 search -> collab
 search -> data
 search -> ink
-search -> models
 search -> pdf
 search -> tags
 shortcuts -> block_editor
@@ -478,7 +449,7 @@ speech -> data
 speech -> ink
 speech -> l10n
 speech -> llm
-speech -> transcript
+speech -> models
 spelling -> editor
 spelling -> l10n
 spelling -> llm
@@ -497,7 +468,6 @@ templates -> diagram
 templates -> features
 templates -> l10n
 templates -> markdown
-templates -> models
 transcript -> audio
 transcript -> data
 transcript -> ink
@@ -522,7 +492,6 @@ widgets -> l10n
 widgets -> markdown
 widgets -> models
 widgets -> painters
-widgets -> properties
 widgets -> review
 widgets -> spelling
 widgets -> style

@@ -16,9 +16,9 @@ flowchart TD
     UI --> DT
     DT --> CO["core/ (HLC, FSRS-6, LockKdf, PageMoves)"]
     NC["packages/notation_content/ (Pure Dart, zero Flutter/dart:ui)"]
-    CO -.re-exports.-> NC
-    DT -.re-exports.-> NC
-    SV -.re-exports.-> NC
+    CO -.imports.-> NC
+    DT -.imports.-> NC
+    SV -.imports.-> NC
 ```
 
 Automated guards enforce these rules on every push:

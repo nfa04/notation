@@ -336,9 +336,8 @@ A jump is the note (put on screen by the shell) and, when there is a place in it
 | `quote_keys.dart` | `quoteHeadingsPrefix` (`'quote_headings:'`), `quoteTextPrefix` (`'quote_text:'`), `quoteContentNote(key)`. |
 | `setting_registry.dart` | `settingKeys`: every `settings` key or prefix declared once as a `SettingKey` (`synced`, `SettingBackup` `kept` / `never` / `keptUnlessSecretName`, one line of what it is); `settingKeyFor(key)`. What a person made is a `DocumentKind` in `documentKinds` (see [volume 02](02-data-schema-and-storage.md)). A new key must be added here (`test/core/setting_registry_test.dart` searches `lib/`). |
 | `setting_policy.dart` | `SettingPolicy` & `SettingScope` (`synced`, `local`, `secret`) — answers `syncedSetting()` and `isSecretSetting()` from the registry. An undeclared key never syncs and is not written into a backup. |
-| `content_text.dart` | 1-line re-export of `packages/notation_content/lib/core/content_text.dart` (`contentTr`, `contentTranslator`, `contentLog`). |
 
-Note: `packages/notation_content/lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `extensionOfEntry`, `isInside`), `packages/notation_content/lib/data/safe_zip.dart` (`decodeZipLimited`, `defaultMaxZipEntryBytes = 128 MiB`, `defaultMaxZipTotalBytes = 256 MiB`, `strict` header/CRC verification), and `packages/notation_content/lib/util/apart.dart` are also 1-line re-exports from `packages/notation_content/`.
+Note: `packages/notation_content/lib/data/safe_names.dart` (`isSafeId`, `safeFileId`, `safeExtension`, `extensionOfEntry`, `isInside`), `packages/notation_content/lib/data/safe_zip.dart` (`decodeZipLimited`, `defaultMaxZipEntryBytes = 128 MiB`, `defaultMaxZipTotalBytes = 256 MiB`, `strict` header/CRC verification), and `packages/notation_content/lib/util/apart.dart` are in `packages/notation_content/` and imported from there, like `content_text.dart`.
 
 ---
 
@@ -459,9 +458,9 @@ flowchart TD
     EX --> DT
     DT --> CO["core/"]
     NC["packages/notation_content/ (pure Dart, zero Flutter/dart:ui)"]
-    CO -.re-exports.-> NC
-    DT -.re-exports.-> NC
-    SV -.re-exports.-> NC
+    CO -.imports.-> NC
+    DT -.imports.-> NC
+    SV -.imports.-> NC
 ```
 
 ### `test/layer_imports_test.dart`
