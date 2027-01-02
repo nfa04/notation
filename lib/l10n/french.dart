@@ -942,6 +942,8 @@ const frenchTexts = <String, String>{
   'Concepts: two that are not connected': 'Concepts : deux sans lien',
   '{from} and {to} are the two concepts': '{from} et {to} sont les deux concepts',
   'Concepts: connections given with a question': 'Concepts : liens joints à une question',
+  'Let the assistant follow connections between concepts': 'Laisser l’assistant suivre les liens entre les concepts',
+  'When you ask how things are connected, it also looks in the notes that your graph of concepts links to them. Without such a graph this changes nothing.': 'Quand vous demandez comment des choses sont liées, il cherche aussi dans les notes que votre graphe de concepts y relie. Sans un tel graphe, cela ne change rien.',
   'Read changed notes for the graph in the background': 'Lire les notes modifiées pour le graphe en arrière-plan',
   'Notes in a graph of concepts that were changed are read once they are left alone, so that updating the graph is quick. A phone or tablet does this only while charging.': 'Les notes modifiées d’un graphe de concepts sont lues une fois que vous n’y travaillez plus, pour que la mise à jour du graphe soit rapide. Un téléphone ou une tablette ne le fait que pendant la charge.',
   'The text of changed notes is sent to {service} without asking each time.': 'Le texte des notes modifiées est envoyé à {service} sans demander à chaque fois.',

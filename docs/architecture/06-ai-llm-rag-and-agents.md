@@ -196,7 +196,7 @@ sequenceDiagram
     CV-->>U: Verified answer with [¹](cite:1) links
 ```
 
-*(Note: RAG does **not** use SQLite FTS5 — it runs pure in-memory BM25 + vector cosine + RRF in `runApart()` when large. `conceptBoostOn` is currently `false` pending benchmark.)*
+*(Note: RAG does **not** use SQLite FTS5 — it runs pure in-memory BM25 + vector cosine + RRF in `runApart()` when large. For the assistant, a question about how things are connected also follows the relations of the kept concepts, as a third order beside words and vectors: `_connected`, setting `assistant_follow_concepts` (`conceptBoostSetting`, on unless `0`, `ConceptBoostSwitch` in the settings). The search, the place finder and extensions ask without it (`connect: false`).)*
 
 ---
 

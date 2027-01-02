@@ -1018,6 +1018,8 @@ const germanTexts = <String, String>{
   'Concepts: two that are not connected': 'Begriffe: Zwei ohne Verbindung',
   '{from} and {to} are the two concepts': '{from} und {to} sind die zwei Begriffe',
   'Concepts: connections given with a question': 'Begriffe: Verbindungen, die zu einer Frage mitgegeben werden',
+  'Let the assistant follow connections between concepts': 'Den Assistenten Verbindungen zwischen Begriffen folgen lassen',
+  'When you ask how things are connected, it also looks in the notes that your graph of concepts links to them. Without such a graph this changes nothing.': 'Wenn du fragst, wie etwas zusammenhängt, sucht er auch in den Notizen, die dein Begriffsgraph damit verbindet. Ohne einen solchen Graphen ändert das nichts.',
   'Read changed notes for the graph in the background': 'Geänderte Notizen für den Graphen im Hintergrund lesen',
   'Notes in a graph of concepts that were changed are read once they are left alone, so that updating the graph is quick. A phone or tablet does this only while charging.': 'Geänderte Notizen eines Begriffsgraphen werden gelesen, sobald du nicht mehr daran arbeitest, damit das Aktualisieren schnell geht. Ein Telefon oder Tablet tut das nur beim Laden.',
   'The text of changed notes is sent to {service} without asking each time.': 'Der Text geänderter Notizen wird ohne erneute Rückfrage an {service} gesendet.',

@@ -1428,6 +1428,10 @@ with the words of the note it was taken from, so check it there. Nobody has meas
 * take out a link that is wrong (it stays out when the graph is made again), or merge two concepts that are one;
 * make flashcards and a quiz from a topic, or ask the assistant, which can also look up how two concepts are connected.
 
+**Questions that connect several notes.** Once you have a graph of concepts, asking the assistant how things are connected also takes it to the
+notes that the graph links to them. It is on at first; *Settings > AI and models > Let the assistant follow connections between concepts*
+switches it off. Other questions, and the search of your notes, are answered as without it.
+
 **Finding your way.** A big graph opens as one bubble per topic. Tap a node to see only what is around it. Only the strongest lines of
 likeness are drawn unless you ask for all.
 

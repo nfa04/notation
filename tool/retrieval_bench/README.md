@@ -15,14 +15,26 @@ Run it on Colab (`colab new --high-mem`), not on a laptop on battery: it needs `
 
 ## The boost by the relations between concepts
 
-`conceptBoostOn` (`lib/ai/note_knowledge.dart`) is off. It is turned on only if it gains at least 5 points on multi-hop questions ("multi-hop:
-every step reaches") and loses at most 0.5 on any line of the questions above. Run each set twice, `BENCH_BOOST=0` and `1`, and compare with
-`score.py off=FILE on=FILE`. The boost needs concepts: `concepts-SET.json` in `BENCH_DIR`, which the first run with `BENCH_BOOST=1` makes with the
+The setting `assistant_follow_concepts` (`conceptBoostSetting` in `lib/ai/note_knowledge.dart`) is on unless switched off. Run each set twice,
+`BENCH_BOOST=0` and `1`, and compare with `score.py off=FILE on=FILE`. The boost needs concepts: `concepts-SET.json` in `BENCH_DIR`, which the first run with `BENCH_BOOST=1` makes with the
 model at `BENCH_LLM` (an OpenAI-compatible address; `BENCH_LLM_MODEL`, `BENCH_LLM_KEY`, `BENCH_PARALLEL` for several requests at a time, and `BENCH_ANSWERS`, a file that keeps every answer, so that a run that was broken off goes on where it was). Without concepts the two runs are the same by construction.
 
 For the multi-hop set, `make_multihop.py MUSIQUE.jsonl DIR` makes `multihop.json` from a MuSiQue file (not downloaded by it, never committed);
 run with `BENCH_SET=multihop`. Its questions are in English only and written to need several paragraphs, unlike most that people ask.
 MuSiQue ([official repository](https://github.com/StonyBrookNLP/musique)) says: "MuSiQue is distributed under a CC BY 4.0 License".
+
+Results (2027-01-01, concepts read by qwen3.5 4B, MiniLM). The limits set beforehand were at least +5 points on "every step reaches" and at most
+0.5 lost on any line of the ordinary questions. Both were missed by a little; it is on by the decision of the app's author, as a setting.
+
+| in %, room 3 500 / 48 000 | without | with | |
+|---|---|---|---|
+| multi-hop: every step reaches (200) | 13.5 / 18.5 | 18.0 / 23.0 | +4.5 (about ±3.5); 10 won and 1 lost / 11 won and 2 lost |
+| multi-hop: share of the steps (200) | 47.1 / 53.4 | 50.3 / 56.7 | +3.2 / +3.3 |
+| the text with the answer reaches the model (400) | 96.5 / 96.5 | 96.2 / 96.2 | one question lost |
+| of these, answers in handwriting (140) | 92.1 / 91.4 | 91.4 / 90.7 | the same question |
+| at least half of the right passage, question in another language (200) | 51.0 / 57.0 | 51.5 / 57.5 | one question won |
+
+All other lines were the same, and so was the time.
 
 ## Results (2026-12-25)
 

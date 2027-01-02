@@ -86,9 +86,10 @@ final _recent = RegExp(
 /// recently they changed, not only by what they say.
 bool asksAboutRecent(String question) => _recent.hasMatch(question);
 
-/// Whether a question about how things are connected also follows the relations between the concepts of the notes (see
-/// [NoteKnowledge.retrieve]). Off until tool/retrieval_bench says it is worth it.
-const conceptBoostOn = false;
+/// The setting: whether a question to the assistant about how things are connected also follows the relations between the concepts of
+/// the notes (see [NoteKnowledge.retrieve]). On unless it is '0'; what it gains and costs is in tool/retrieval_bench/README.md. Without a
+/// graph of concepts it changes nothing.
+const conceptBoostSetting = 'assistant_follow_concepts';
 
 /// A relation between two concepts, and where a note states it.
 typedef ConnectionLine = ({String noteId, int? page, String text});
@@ -108,7 +109,7 @@ class Retrieval {
   /// The passages are only the closest there are: they may well have nothing to do with the question.
   final bool weak;
 
-  /// How what the question names is connected, told beside the passages (see [conceptBoostOn]).
+  /// How what the question names is connected, told beside the passages (see [conceptBoostSetting]).
   final List<ConnectionLine> connections;
 
   const Retrieval(this.notes, this.passages, {this.byWords = 0, this.total = 0, this.left = const [], this.weak = false, this.connections = const []});
@@ -226,10 +227,12 @@ class NoteKnowledge {
   /// Maximum number of notes retained in [_index] for this instance.
   final int maxCachedNotes;
 
-  /// See [conceptBoostOn].
-  final bool conceptBoost;
+  /// Whether the relations between the concepts are followed whatever [conceptBoostSetting] says; null: as the setting says.
+  final bool? conceptBoost;
 
-  NoteKnowledge(this._notes, this._embedder, this._sorter, {required this.ready, this.citations, this.maxCachedNotes = defaultMaxCachedNotes, this.conceptBoost = conceptBoostOn});
+  Future<bool> _followsConcepts() async => conceptBoost ?? await _notes.settings.get(conceptBoostSetting) != '0';
+
+  NoteKnowledge(this._notes, this._embedder, this._sorter, {required this.ready, this.citations, this.maxCachedNotes = defaultMaxCachedNotes, this.conceptBoost});
 
   /// The notes that cite a source the question names, each with those sources. A source is named by its key, by the family name of
   /// one of its authors, or by two of the telling words of its title.
@@ -724,8 +727,10 @@ class NoteKnowledge {
   /// least [minPassage] and [passageShare] of the best, so a question that the notes say nothing about finds nothing, and a narrow one
   /// finds few notes (a question about time is ranked by recency instead, with no such cut). The best matches of a rare word of the
   /// question are kept whatever they score. Without a sentence model the share of the question's words that a passage has is what is cut by.
+  ///
+  /// With [connect] a question about how things are connected also follows the relations between the concepts (see [conceptBoostSetting]).
   Future<Retrieval> retrieve(String question,
-      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, double noteShare = 0.5, int perNote = 3, Set<String> prefer = const {}, Set<String>? only, bool neighbours = true, void Function(String status)? status}) async =>
+      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, double noteShare = 0.5, int perNote = 3, Set<String> prefer = const {}, Set<String>? only, bool neighbours = true, bool connect = true, void Function(String status)? status}) async =>
       (await _retrieveWithHeld(
         question,
         notes: notes,
@@ -739,6 +744,7 @@ class NoteKnowledge {
         prefer: prefer,
         only: only,
         neighbours: neighbours,
+        connect: connect,
         status: status,
       )).$1;
 
@@ -782,7 +788,7 @@ class NoteKnowledge {
     final checkWeak = relevant && !recent && citing.isEmpty && !byNote.values.any((h) => h.titleOv >= 0.5);
     final limits = qv == null ? null : _fits[_embedder.modelId];
     // (a third order beside words and meaning, for a question about how things are connected)
-    final linked = conceptBoost && connect && !recent ? await _connected(question, only) : null;
+    final linked = connect && !recent && await _followsConcepts() ? await _connected(question, only) : null;
     final graphRank = <int, int>{};
     final graphBest = <int>[]; // the passage that stands for each of the first pages
     for (final (r, page) in (linked?.pages ?? const <_GraphPage>[]).indexed) {
