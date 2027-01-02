@@ -200,6 +200,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   /// Models that think at length even when asked for "low": they are asked for "none".
   final Set<String> _longThinkers = {};
 
+  /// The models whose service says when an answer is at its end: one of theirs that stops without that was broken off on the way.
+  final Set<String> _saysEnd = {};
+
   static bool _isCutOffReason(Object? reason) {
     if (reason is! String) return false;
     final r = reason.toLowerCase();
@@ -639,7 +642,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         if (prompt.user.isNotEmpty || prompt.images.isNotEmpty) _userMessage(prompt.user, prompt.images),
       ];
 
-  Future<AiToolReply> _ask(AiPrompt prompt, List<AiToolSpec> tools, String limitName, int maxTokens, void Function(String)? onPartial, AiCancel? cancel) async {
+  Future<AiToolReply> _ask(AiPrompt prompt, List<AiToolSpec> tools, String limitName, int maxTokens, void Function(String)? onPartial, AiCancel? cancel, {bool brokenOff = false}) async {
     // (whoever counts the requests is told before each one, and may stop it by throwing. Here, before anything of the service or its key
     // is read: nothing may be waited for between reading them and sending, or the key of one service could go to the address of another)
     await aiRequestSending();
@@ -675,6 +678,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     var sawThinking = false;
     var reasoned = 0; // characters of thinking in the reasoning field
     var hitLimit = false;
+    var streamed = false, ended = false;
     Object? streamError;
     // the calls come in pieces (a name, then the arguments bit by bit), by their place in the list
     final pieces = <int, ({String id, StringBuffer name, StringBuffer args, Object? extra})>{};
@@ -714,7 +718,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         return;
       }
       final data = l.substring(5).trim();
+      if (data == '[DONE]') ended = true;
       if (data.isEmpty || data == '[DONE]') return;
+      streamed = true;
       try {
         final json = jsonDecode(data) as Map<String, dynamic>;
         // (said at the end, outside of this try: an error in the middle of the stream must not pass for an empty answer)
@@ -722,6 +728,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         if (hasReasoningTokens(json)) sawThinking = true;
         final choices = json['choices'] as List?;
         final delta = (choices == null || choices.isEmpty ? null : (choices.first as Map)['delta']) as Map?;
+        if (choices != null && choices.isNotEmpty && (choices.first as Map)['finish_reason'] is String) ended = true;
         if (choices != null && choices.isNotEmpty && _isCutOffReason((choices.first as Map)['finish_reason'])) {
           hitLimit = true;
           cancel?.cutOff = true;
@@ -802,6 +809,13 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       }
       cancel?.cutOff = true;
       return AiToolReply(visible);
+    }
+    // (half an answer must not pass for a whole one: it is asked for once more, and after that can be gone on with)
+    if (ended) _saysEnd.add(stamp);
+    if (streamed && !ended && _saysEnd.contains(stamp) && (visible.isNotEmpty || calls.isNotEmpty) && !(cancel?.cancelled ?? false)) {
+      if (!brokenOff) return _ask(prompt, tools, limitName, maxTokens, onPartial, cancel, brokenOff: true);
+      cancel?.cutOff = true;
+      return AiToolReply(visible, [for (final c in calls) if (c.error == null) c]);
     }
     if (hitLimit && visible.isEmpty && calls.isEmpty) sawThinking = true;
     if (sawThinking) _thinking.add(_modelStamp);

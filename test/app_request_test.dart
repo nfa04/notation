@@ -146,6 +146,26 @@ void main() {
     expect(isTheQuestion(slides, 'Most human enzymes work best at 37 °C.'), isFalse);
   });
 
+  test('an event of the same name at another time still stands', () {
+    const listed = '- 2027-01-05T09:00 to 2027-01-05T10:00: "Dentist" (Home)\n- 2027-01-07T13:00 to 2027-01-07T17:00: "Lab course" (Home)';
+    expect(oldEventStands(listed, 'dentist', '2027-01-06T09:00'), contains('"Dentist" on 2027-01-05T09:00'));
+    expect(oldEventStands(listed, 'Dentist', '2027-01-05T09:00'), isEmpty);
+    expect(oldEventStands(listed, 'Study group', '2027-01-06T09:00'), isEmpty);
+    expect(oldEventStands('', 'Dentist', '2027-01-06T09:00'), isEmpty);
+  });
+
+  test('how something is done in the app, and the words of a reminder', () {
+    expect(asksHowInApp('How do I delete a page in this app?'), isTrue);
+    expect(asksHowInApp('Wie lösche ich in dieser App eine Seite?'), isTrue);
+    expect(asksHowInApp('Wie kann ich in der App eine Notiz teilen?'), isTrue);
+    expect(asksHowInApp('How do I solve this equation?'), isFalse);
+    expect(asksHowInApp('Delete page 2'), isFalse);
+    expect(isReminderRequest('Erinnere mich jeden Montag um 7 Uhr daran, die Karten zu wiederholen.'), isTrue);
+    expect(isReminderRequest('Remind me to drink'), isTrue);
+    expect(isReminderRequest('Karten wiederholen'), isFalse);
+    expect(isReminderRequest('Reminder: hand in the report'), isFalse);
+  });
+
   test('words typed in a hurry', () {
     expect(mended('mkae a taks: cal the dentits tomorow'), 'make a task: cal the dentits tomorow');
     expect(mended('Put it in my calender and set a remindr'), 'Put it in my calendar and set a reminder');

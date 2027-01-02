@@ -159,6 +159,29 @@ void main() {
       expect((await ask(['data: {"error": null, "choices": [{"delta": {"content": "Fine."}}]}\n\n'])).text, 'Fine.');
     });
 
+    test('an answer that breaks off is asked for once more, where the service says when it is at the end', () async {
+      String end(String t) => 'data: ${jsonEncode({'choices': [{'delta': {'content': t}, 'finish_reason': 'stop'}]})}\n\n';
+      final p = make((n, _) => n == 1 ? Stream.value(end('Whole.')) : n == 2 ? Stream.value(delta({'content': 'To find the derivative of the function \$f'})) : Stream.value(end('It is 2x.')));
+      await p.save(const OpenAiConfig(baseUrl: 'https://api.openai.com/v1', model: 'm'), 'k');
+      expect((await p.completeWithTools(prompt, tools)).text, 'Whole.');
+      final cancel = AiCancel();
+      expect((await p.completeWithTools(prompt, tools, cancel: cancel)).text, 'It is 2x.');
+      expect((sent.length, cancel.cutOff), (3, false));
+      // twice: it is kept, as one that can be gone on with
+      final second = make((n, _) => n == 1 ? Stream.value(end('Whole.')) : Stream.value(delta({'content': 'Half an'})));
+      await second.save(const OpenAiConfig(baseUrl: 'https://api.openai.com/v1', model: 'm'), 'k');
+      await second.completeWithTools(prompt, tools);
+      final again = AiCancel();
+      expect((await second.completeWithTools(prompt, tools, cancel: again)).text, 'Half an');
+      expect((sent.length, again.cutOff), (3, true));
+      // a service that never says it: taken as it is
+      final plain = make((_, _) => Stream.value(delta({'content': 'Fine.'})));
+      await plain.save(const OpenAiConfig(baseUrl: 'http://localhost:11434/v1', model: 'm'), '');
+      await plain.completeWithTools(prompt, tools);
+      expect((await plain.completeWithTools(prompt, tools)).text, 'Fine.');
+      expect(sent.length, 2);
+    });
+
     test('a server that takes no tools says so', () async {
       final p = make((_, _) => Stream.error(refusal('The service answered 400: registry.ollama.ai/library/gemma does not support tools')));
       await p.save(const OpenAiConfig(baseUrl: 'http://localhost:11434/v1', model: 'gemma'), '');

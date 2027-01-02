@@ -1105,6 +1105,9 @@ class AssistantChat extends ChangeNotifier {
   /// What reminders.list gave last: a reminder that is moved keeps the day it has there.
   String _reminders = '';
 
+  /// What calendar.events gave last: an event that is added may be one of them, moved.
+  String _events = '';
+
   /// The titles of the notes by their ids, as they were before the calls of a round that changes one of them.
   Map<String, String> _noteTitles = const {};
 

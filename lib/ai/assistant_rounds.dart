@@ -1188,6 +1188,9 @@ extension _Rounds on AssistantChat {
     if (tool.name == 'reminders.remove' && !endsReminder(turn.request) && !made.any((m) => m.$1 == 'reminders.add') && !turn.answer.steps.any((s) => s.tool?.name == 'reminders.add' && s.state == AgentStepState.done)) {
       return not(null, '${call.name}: not done. The user did not ask to be rid of this reminder. To move or change it, call reminders.update with its id and the new time (and the day it has, unless another was named).');
     }
+    if (const {'reminders.add', 'reminders.update'}.contains(tool.name) && isReminderRequest('${call.args['text'] ?? ''}') && done.add('reminder words')) {
+      return not(null, '${call.name}: not done. "text" is what the user reads when it rings: only what they are to do, in their language, without "remind me" and without the time.');
+    }
     if (tool.name == 'reminders.add' || tool.name == 'reminders.update') {
       final gone = {for (final s in turn.answer.steps) if (s.tool?.name == 'reminders.remove') '${s.args['id']}', if (tool.name == 'reminders.update') '${call.args['id']}'};
       final wrong = movedToOtherDay(turn.request, call.args['text'], call.args['at'], _reminders, gone, DateTime.now());
@@ -1544,6 +1547,8 @@ extension _Rounds on AssistantChat {
       // (something that needed leave changed something: the lists on screen are to show it)
       if (permission != null && !(turn.readOnly || permission == ExtensionPermission.noteRead || permission == ExtensionPermission.notesReadAll)) onChanged?.call();
       if (tool.name == 'reminders.list') _reminders = result;
+      if (tool.name == 'calendar.events') _events = result;
+      if (tool.name == 'calendar.addEvent') result = [result, oldEventStands(_events, '${call.args['title'] ?? ''}', '${call.args['start'] ?? ''}')].where((t) => t.isNotEmpty).join('\n');
       if (tool.name == 'calendar.events') result = [result, busyThen(turn.request, result)].where((t) => t.isNotEmpty).join('\n');
       // (the new name of a task is taken for the one it has, and no such task is found)
       if (tool.name == 'tasks.list' && !turn.readOnly && turn.directly) {

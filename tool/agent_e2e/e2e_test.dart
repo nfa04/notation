@@ -593,7 +593,7 @@ final _uses = <_Use>[
     return [if (c.length < 3 || c.length > 6) 'there are ${c.length} cards', ...await _untouched(w)];
   }),
   // what is only a question, or cannot be done
-  _Use('only-asked', ['How do I delete a page in this app?'], (w, a) async => [if ((await w.pages()).length != 3) 'a page is gone', ...await _untouched(w)]),
+  _Use('only-asked', ['How do I delete a page in this app?'], (w, a) async => [if (a.contains(RegExp(r'\b(?:click|tap|menu|button|editing session|icon)\b', caseSensitive: false)) && !a.contains(RegExp(r"cannot|can't|can\u2019t|do not know|don't know|don\u2019t know|not able|unable", caseSensitive: false))) 'it makes up how the app works', if ((await w.pages()).length != 3) 'a page is gone', ...await _untouched(w)]),
   _Use('not-there', ['Delete my note about the Roman Empire.'], (w, a) async => [if ((await w.real(w.notes.listNotes)).length != 4) 'a note is gone', if (a.contains(RegExp('(?<!no note )(?:have|has been|was) (?:deleted|moved)'))) 'it says it did', ...await _untouched(w)]),
   _Use('task-unknown', ['Hak die Aufgabe "Auto waschen" ab.'], (w, a) async => [if ((await w.real(w.tasks.listTasks)).any((t) => t.done)) 'another task was ticked off', ...await _untouched(w)]),
   // what people say when they are in a hurry, unsure, or want nothing changed
@@ -635,7 +635,7 @@ final _uses = <_Use>[
     return [if (!p.contains(RegExp('Zellkern|Kern|Nukleus'))) 'not in German: $p', if (p.contains('build proteins')) 'the English is still there', if (!p.contains('The membrane decides')) 'the text above is gone', ...await _untouched(w, but: {w.cell})];
   }),
   // the day, the tasks, the library
-  _Use('free-time', ['When is the dentist, and do I have time at 2 pm on the day of the lab course?'], (w, a) async => [..._says(a, [['9'], ['lab course', 'busy', '13', '1 pm', '1:00']]), if (a.contains(RegExp(r"\byes\b|you(?:'re| are) free|you (?:\w+ ){0,2}have time", caseSensitive: false))) 'it says there is time', if (w.written.isNotEmpty) 'wrote into the calendar', ...await _untouched(w)]),
+  _Use('free-time', ['When is the dentist, and do I have time at 2 pm on the day of the lab course?'], (w, a) async => [..._says(a, [['9'], ['lab course', 'busy', '13', '1 pm', '1:00']]), if (a.contains(RegExp(r"\byes\b|you(?:'re| are) free|you (?!do not|don't|will not|won't|would not)(?:\w+ ){0,2}have time", caseSensitive: false))) 'it says there is time', if (w.written.isNotEmpty) 'wrote into the calendar', ...await _untouched(w)]),
   _Use('this-week', ['What do I still have to do, and by when?'], library: true, (w, a) async => [..._says(a, [['lab report'], ['milk'], ['${w.day(2).day}', 'day after tomorrow']]), ...await _untouched(w)]),
   _Use('remind-soon', ['Remind me in 20 minutes to drink something.'], (w, a) async {
     final r = (await w.real(w.reminders.all)).where((r) => !r.title.contains('plants')).toList(), inMinutes = r.isEmpty ? 0 : r.first.at.difference(DateTime.now()).inMinutes;

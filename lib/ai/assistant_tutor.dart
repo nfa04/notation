@@ -258,6 +258,7 @@ extension AssistantTutor on AssistantChat {
       // (only in a turn that has these tools)
       if (_reading == null && !_tutoring && messages.last.edit != null)
         if (toLookUp(said, const {}) case final about?) AiTexts.lookUp.fill({'what': about.what, 'tools': about.tools.join(', ')}),
+      if (_reading == null && !_tutoring && asksHowInApp(said)) AiTexts.howInApp.fill(),
       if (openNote != null && _reading == null && asksToCheckWork(said)) AiTexts.checkOwnWork.fill(),
     ];
   }

@@ -222,6 +222,26 @@ String busyThen(String request, String listed) {
   return busy.isEmpty ? '' : '(At the time the user asks about, they are NOT free on these days: ${busy.join('; ')}.)';
 }
 
+/// What to say after an event called [title] was added at [start] although [listed] (what calendar.events gave) has one of that name at
+/// another time: the app cannot move or delete events, so the old one is still there. Empty when there is none.
+String oldEventStands(String listed, String title, String start) {
+  final name = plainWords(title);
+  for (final e in RegExp(r'^- (\d{4}-\d{2}-\d{2}\S*) to \S+: "(.*)" \(', multiLine: true).allMatches(listed)) {
+    final at = e[1]!.length > 16 ? e[1]!.substring(0, 16) : e[1]!;
+    if (name.isNotEmpty && plainWords(e[2]!) == name && !start.startsWith(at)) {
+      return '(The one from before, "${e[2]}" on $at, is STILL in the calendar: this app can add events, but not move or delete them. Nothing was moved. Tell the user that the new one is there, and that they have to delete the old one in their calendar.)';
+    }
+  }
+  return '';
+}
+
+/// Whether [request] asks how something is done in this app, and not for it to be done.
+bool asksHowInApp(String request) => RegExp(r'\b(?:how (?:do|can|could|would) (?:i|you|we)|where (?:do|can) i|wie (?:kann|konnte|koennte|muss) (?:ich|man)|wie (?:\w+ )?(?:ich|man)|comment (?:puis je|je peux|faire|on)|como (?:puedo|se)|come (?:posso|si))\b(?: \w+)*? (?:this app|the app|notation|(?:dieser|der|die) app|(?:cette|l) ?(?:app|appli|application)|(?:esta|la) (?:app|aplicacion)|(?:questa|l) ?app)\b')
+    .hasMatch(plainWords(request));
+
+/// Whether the text of a reminder is the request for it ("Remind me every Monday to ...") and not what to do.
+bool isReminderRequest(String text) => RegExp(r'^(?:please |bitte )?(?:remind me|erinner\w* mich|rappelle moi|recuerdame|ricordami)\b').hasMatch(plainWords(text));
+
 /// The last day to look at in the calendar when a model looks at [from] to [to] for [request]: a month on when it takes a single day that
 /// nobody named ("When is the dentist?" and today), [to] otherwise.
 String daysToLook(String request, String from, String to) {
