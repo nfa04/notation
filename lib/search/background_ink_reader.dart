@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../collab/device_budget.dart' show DeviceBudget;
 import '../data/note_repository.dart';
 import '../ink/note_ink_reader.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'ink_indexer.dart';
 
 /// When the person last touched the app (the screen, the pen, a key): the app is idle when it was a while ago.

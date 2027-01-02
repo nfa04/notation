@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:pdfrx/pdfrx.dart';
 
-import '../data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import '../data/note_repository.dart';
 
 /// Reads the text of the PDFs that are in the notes, so that the search can look in them. Reads one PDF after the other, each

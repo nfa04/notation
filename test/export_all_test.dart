@@ -9,7 +9,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/export/bulk_export.dart';
 import 'package:notes/export/note_export_service.dart';
 import 'package:notes/l10n/text.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/export_all_settings.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

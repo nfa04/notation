@@ -4,7 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../data/concept_repository.dart';
 import '../data/note_repository.dart';
-import '../util/apart.dart';
+import 'package:notation_content/util/apart.dart';
 import '../util/whole_number.dart';
 import 'concept_graph.dart';
 import 'concept_lookup.dart';

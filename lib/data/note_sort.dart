@@ -1,4 +1,4 @@
-import 'note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 
 /// How a list of notes is put in order.
 enum NoteSort { changed, oldest, titleAscending, titleDescending, type, created }

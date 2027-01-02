@@ -4,14 +4,14 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/audio/sound_marks.dart';
+import 'package:notation_content/audio/sound_marks.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/audio_repository.dart';
-import 'package:notes/data/file_digest.dart';
-import 'package:notes/data/note_file.dart';
+import 'package:notation_content/data/file_digest.dart';
+import 'package:notation_content/data/note_file.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/devicesync/hlc.dart';
+import 'package:notes/core/hlc.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_library.dart';

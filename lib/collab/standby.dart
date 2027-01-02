@@ -1,7 +1,7 @@
 import 'dart:async';
 
 
-import 'invite.dart';
+import 'package:notation_content/collab/invite.dart';
 import 'live_marker.dart';
 import 'signaling.dart';
 

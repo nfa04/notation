@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import '../models/brush.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'ink_grouping.dart';
 
 /// A block of pen strokes that lie close together on a page: a few words, a line, a paragraph or one formula.

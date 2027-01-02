@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/markdown/document_export.dart';
 import 'package:notes/markdown/pdf_text_fonts.dart';
-import 'package:notes/models/page_format.dart';
+import 'package:notation_content/models/page_format.dart';
 // ignore: implementation_imports
 import 'package:pdf/src/pdf/font/ttf_parser.dart' show TtfParser;
 import 'package:pdf/widgets.dart' as pw;

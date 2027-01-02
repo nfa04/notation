@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/history/note_history.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/image_item.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/temp_dir.dart';

@@ -7,8 +7,8 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/editor/text_box_editing.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/screens/automations_view.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

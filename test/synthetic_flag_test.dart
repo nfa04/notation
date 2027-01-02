@@ -8,8 +8,8 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/ink/glm_adapter_trainer.dart' show GlmTrainingPair;
 import 'package:notes/ink/ink_training.dart';
-import 'package:notes/models/authorship.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/authorship.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/models/stroke_cut.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

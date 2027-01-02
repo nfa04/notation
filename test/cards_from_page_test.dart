@@ -13,7 +13,7 @@ import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/export/anki_export.dart';
 import 'package:notes/export/anki_import.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/card_from_selection.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/review_export.dart';

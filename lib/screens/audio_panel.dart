@@ -8,15 +8,15 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../ai/selection_reading.dart';
 import '../ai/spoken_make.dart' show SpeechMake;
 import '../ai/text_provider.dart' show AiCancel;
-import '../audio/sound_marks.dart';
+import 'package:notation_content/audio/sound_marks.dart';
 import '../audio/sound_player.dart';
 import '../data/audio_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/platform_dialog.dart';
-import '../transcript/recording_transcript.dart';
+import '../models/recording_transcript.dart';
 import '../transcript/recording_transcription.dart';
-import '../transcript/transcript.dart' show clockText;
+import '../models/transcript.dart' show clockText;
 import 'selection_actions.dart';
 
 /// The sounds kept with a note: recordings made while writing it down, and the note read aloud into a file. Each can be played,

@@ -2,7 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ink/ink_clusters.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 DrawingStroke box(double l, double t, double r, double b) =>
     DrawingStroke(color: const Color(0xFF000000), width: 2, points: [Offset(l, t), Offset((l + r) / 2, (t + b) / 2 + 1), Offset(r, b)]);

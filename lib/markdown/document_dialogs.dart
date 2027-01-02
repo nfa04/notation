@@ -3,7 +3,7 @@ import 'package:flutter/material.dart' hide Text;
 
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'markdown_parser.dart';
 import '../style/platform_dialog.dart';
 

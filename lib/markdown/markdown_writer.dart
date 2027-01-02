@@ -1,4 +1,4 @@
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 /// Writing formatted text (read from a Word document or a web page) as the written document's Markdown: bold, italic,
 /// strikethrough, a yellow highlight, superscript, subscript and tracked changes as Markdown around the text, the rest (fonts,

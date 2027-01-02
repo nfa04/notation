@@ -5,8 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:notation_content/history/pdf_page_merge.dart';
 import 'package:pdfrx/pdfrx.dart';
 
-import '../data/note_data.dart';
-import '../data/note_pdfs.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 
 /// One PDF a note is given by a change from history.
 typedef PdfBytes = ({String name, String sha256, int pages, Uint8List bytes});

@@ -2,7 +2,7 @@ import 'ai_texts.dart';
 import 'dart:math' as math;
 
 
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
 import '../automations/note_sorter.dart';
 import '../l10n/language.dart';

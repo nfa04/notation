@@ -7,12 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:notation_content/collab/wet_ink.dart';
 import '../models/brush.dart';
 import '../models/pdf_models.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../models/canvas_view.dart';
 import '../models/gradient.dart';
-import '../models/layers.dart';
-import '../models/page_background.dart';
-import '../models/stroke_label.dart';
+import 'package:notation_content/models/layers.dart';
+import 'package:notation_content/models/page_background.dart';
+import 'package:notation_content/models/stroke_label.dart';
 import 'soft_strokes.dart';
 
 class HighlightsPainter extends CustomPainter {

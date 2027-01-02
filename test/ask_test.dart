@@ -8,7 +8,7 @@ import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/reminder_repository.dart';
 import 'package:notes/data/task_repository.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/reminders/notification_sink.dart';
 import 'package:notes/reminders/reminder.dart';
 import 'package:notes/reminders/reminder_service.dart';

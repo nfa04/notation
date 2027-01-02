@@ -11,7 +11,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/knowledge_repository.dart';
 import 'package:notes/data/learning_repository.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/graph/graph_model.dart';

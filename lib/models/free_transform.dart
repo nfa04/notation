@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// Free transform of drawings: the maths of distorting, perspective, skewing, rotating and warping a set of points. A transform is
 /// a [PointMap]; the editor applies it to the points of the selected lines.

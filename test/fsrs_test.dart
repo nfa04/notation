@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/ai/fsrs.dart';
-import 'package:notes/ai/spaced_repetition.dart';
+import 'package:notes/core/fsrs.dart';
+import 'package:notes/core/spaced_repetition.dart';
 
 /// One answer of a scenario and what py-fsrs 6.3.3 gives after it (learning and relearning steps of 10 minutes, no fuzz, 90 %
 /// retention): the stability, the difficulty, and the wait until the card comes back in minutes.

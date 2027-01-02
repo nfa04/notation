@@ -1,6 +1,6 @@
 import 'package:pdfrx/pdfrx.dart';
 
-import '../data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 
 /// The pages the editor shows for a note's PDF: those of one file, or, for a note with several PDFs, those of each file in the order the
 /// note's page table gives. Page `n` here is page `n` of the note.

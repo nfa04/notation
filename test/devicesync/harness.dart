@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'dart:math';
 
 import 'package:notes/history/note_history.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/transport.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/audio_repository.dart';
 import 'package:notes/data/note_file_service.dart';

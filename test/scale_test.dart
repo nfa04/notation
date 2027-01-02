@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
-import 'package:notes/collab/compression.dart';
+import 'package:notation_content/collab/compression.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';

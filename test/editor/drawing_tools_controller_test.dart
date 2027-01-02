@@ -2,9 +2,9 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/editor/drawing_tools_controller.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/connector.dart';
-import 'package:notes/models/image_item.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/connector.dart';
+import 'package:notation_content/models/image_item.dart';
 import 'package:notes/models/shapes.dart';
 
 DrawingStroke _stroke(List<Offset> points, {String layer = baseLayerId}) => DrawingStroke(

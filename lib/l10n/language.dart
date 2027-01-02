@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 
-import '../core/content_text.dart';
+import 'package:notation_content/core/content_text.dart';
 import '../data/settings_repository.dart';
 import 'french.dart';
 import 'german.dart';

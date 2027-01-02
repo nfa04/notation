@@ -2,15 +2,15 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart' show Colors;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/replica.dart';
-import 'package:notes/data/note_data.dart';
-import 'package:notes/data/note_file.dart';
+import 'package:notation_content/collab/replica.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_file.dart';
 import 'package:notes/export/export_scene.dart';
 import 'package:notes/models/brush.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/markdown/live_markdown.dart';
-import 'package:notes/models/layers.dart';
-import 'package:notes/models/page_background.dart';
+import 'package:notation_content/models/layers.dart';
+import 'package:notation_content/models/page_background.dart';
 
 void main() {
   group('the tape as a line of the page', () {

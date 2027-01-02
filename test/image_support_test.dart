@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/models/image_item.dart';
+import 'package:notation_content/models/image_item.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/image_item_widget.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

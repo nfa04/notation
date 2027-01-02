@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../collab/collab_service.dart';
-import '../collab/invite.dart';
-import '../collab/transport.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/transport.dart';
 
 /// What the sync services need of the live sessions of the app, to work on one note live on two devices of the same person.
 abstract class LiveNotes {

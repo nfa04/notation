@@ -14,12 +14,12 @@ import '../l10n/text.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../models/authorship.dart' show Author;
+import 'package:notation_content/models/authorship.dart' show Author;
 import '../collab/cloud_share.dart';
 import '../collab/collab_service.dart';
 import '../collab/share_storage.dart';
-import '../collab/invite.dart';
-import '../collab/session.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/session.dart';
 import '../nativeshare/share_model.dart' show ShareKind;
 import 'link_signal.dart';
 import 'presence.dart';

@@ -6,9 +6,9 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 
-import '../data/file_digest.dart';
-import '../data/note_file.dart';
-import '../util/apart.dart';
+import 'package:notation_content/data/file_digest.dart';
+import 'package:notation_content/data/note_file.dart';
+import 'package:notation_content/util/apart.dart';
 
 // These run on another isolate; they are functions of their own, not closures made in a method (a closure copies what its method
 // captured: the whole session, with the library and the database).

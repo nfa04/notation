@@ -3,9 +3,9 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/editor/canvas_arrange_ops.dart';
 import 'package:notes/models/arrange.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/connector.dart';
-import 'package:notes/models/image_item.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/connector.dart';
+import 'package:notation_content/models/image_item.dart';
 import 'package:notes/models/shape_ops.dart';
 
 DrawingStroke _stroke(List<Offset> points, {String group = noGroup, bool closed = false, StrokeLink? link, Color color = const Color(0xFF000000), double width = 2}) =>

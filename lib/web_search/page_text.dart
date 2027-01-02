@@ -1,7 +1,7 @@
 import '../ai/text_provider.dart' show AiCancel;
 import '../capture/article.dart';
 import '../l10n/language.dart';
-import '../util/apart.dart';
+import 'package:notation_content/util/apart.dart';
 import '../util/public_host.dart';
 import 'web_fetch.dart';
 import 'web_search.dart';

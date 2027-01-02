@@ -10,10 +10,10 @@ import 'package:notation_content/models/page_format.dart';
 import 'package:notation_content/models/pdf_models.dart';
 import 'package:notation_content/models/rich_text.dart';
 import 'package:notes/data/app_database.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/history/note_history.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/layers.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/layers.dart';
 
 import 'support/history_fixture.dart';
 

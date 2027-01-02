@@ -1,6 +1,6 @@
 import 'dart:ui' show Rect;
 
-import '../transcript/transcript.dart' show clockText;
+import '../models/transcript.dart' show clockText;
 
 /// What a selection is, so that the same actions can be offered on all of them.
 enum SelectionKind {

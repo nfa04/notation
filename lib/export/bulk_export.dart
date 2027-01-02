@@ -8,8 +8,8 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
-import '../data/note_data.dart';
-import '../data/note_file.dart' show noteFileExtension;
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_file.dart' show noteFileExtension;
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
 import '../l10n/language.dart';

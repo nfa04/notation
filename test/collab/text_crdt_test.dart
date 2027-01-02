@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/text_crdt.dart';
-import 'package:notes/collab/text_diff.dart';
+import 'package:notation_content/collab/text_crdt.dart';
+import 'package:notation_content/collab/text_diff.dart';
 
 /// What goes over a link: the changes as JSON text and back (so that nothing is shared between two devices by accident).
 Object? wire(Object? m) => m == null ? null : jsonDecode(jsonEncode(m));

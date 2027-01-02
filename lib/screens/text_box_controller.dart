@@ -4,9 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../editor/text_box_editing.dart';
-import '../models/canvas_models.dart';
-import '../models/rich_text.dart';
-import 'text_chain.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/rich_text.dart';
+import '../editor/text_chain.dart';
 
 /// What the editor keeps about its text boxes besides the boxes themselves (those are the note's): which one is being edited, the
 /// key of each box's drawing, a pull on a box's corner, the moment a box was made or grown, and the mouse clicks that count to the

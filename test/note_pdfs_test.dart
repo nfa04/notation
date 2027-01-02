@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/data/note_data.dart';
-import 'package:notes/data/note_file.dart';
-import 'package:notes/data/note_pdfs.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_file.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 
 NotePdf _f(String name, int pages) => NotePdf(name: name, path: '/x/$name', sha256: 'sha-$name', pages: pages);
 

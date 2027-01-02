@@ -9,7 +9,7 @@ import 'package:notes/data/task_repository.dart';
 import 'package:notes/features/feature.dart';
 import 'package:notes/l10n/language.dart';
 import 'package:notes/main.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/painters/canvas_painters.dart';
 import 'package:notes/screens/command_palette.dart';
 import 'package:notes/screens/dashboard_view.dart';

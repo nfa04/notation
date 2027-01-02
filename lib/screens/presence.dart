@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 
-import '../collab/session.dart';
+import 'package:notation_content/collab/session.dart';
 import '../l10n/text.dart';
 
 /// The colour that stands for a person in a live session, the same on every device (it comes from the id of the device in the

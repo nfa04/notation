@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/agent_changes.dart';
 import 'package:notes/editor/rich_text_controller.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 const _start = 'Alpha stays. Beta is old. Gamma stays.';
 

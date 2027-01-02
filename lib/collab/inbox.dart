@@ -6,9 +6,9 @@ import 'package:flutter/foundation.dart';
 import '../util/tab_visibility.dart';
 
 import 'live_marker.dart';
-import 'note_delta.dart';
-import 'replica.dart';
-import 'secure_box.dart';
+import 'package:notation_content/collab/note_delta.dart';
+import 'package:notation_content/collab/replica.dart';
+import 'package:notation_content/collab/secure_box.dart';
 
 /// What a guest leaves in the inbox of a copy: the changes they made to their copy since they received it, sealed
 /// with a key derived from the secret of the copy's link (so the storage and anyone without the link see nothing).

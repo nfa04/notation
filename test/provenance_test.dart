@@ -8,15 +8,15 @@ import 'package:notes/ai/origin.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/cited_places_repository.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/extensions/command_api.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/mcp/mcp_notes.dart';
 import 'package:notes/mcp/mcp_protocol.dart';
-import 'package:notes/models/rich_text.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/models/rich_text.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/temp_dir.dart';

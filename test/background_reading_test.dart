@@ -6,11 +6,11 @@ import 'package:notes/data/note_text_repository.dart' show InkRead;
 import 'package:notes/ink/ink_clusters.dart';
 import 'package:notes/ink/ink_prefetcher.dart';
 import 'package:notes/ink/note_ink_reader.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/unread_ink_line.dart';
 import 'package:notes/search/background_ink_reader.dart';
 import 'package:notes/search/ink_indexer.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'ink_prefetch_test.dart' show FakeReader, until, word;

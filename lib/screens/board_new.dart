@@ -1,6 +1,6 @@
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
-import '../models/page_format.dart';
+import 'package:notation_content/models/page_format.dart';
 
 /// A new, empty board (an infinite canvas for note cards and the connectors between them), in [folderId]. Returns its id.
 Future<String> createBoard(NoteRepository repository, {String? folderId}) async {

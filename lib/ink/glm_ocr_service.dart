@@ -10,7 +10,7 @@ import '../export/pdf_ink_text.dart' show plainI;
 import '../llm/model_files.dart';
 import '../llm/warm_session.dart' show WarmSession;
 import '../llm/onnx_session.dart' show onnxAccelerationEnabled, onnxAccelerationVersion, onnxCheckedForFp16, onnxPinsSizes, onnxPrefersFp16Files, padPicturesNow;
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'glm_adapter.dart';
 import 'glm_ocr.dart';
 import 'glm_repick.dart';

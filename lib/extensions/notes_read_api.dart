@@ -7,7 +7,7 @@ import '../ai/search_passages.dart';
 import '../data/note_repository.dart';
 import '../graph/concept_answer.dart';
 import '../graph/concept_index.dart';
-import '../search/search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'extension_host.dart';
 
 /// The calls of the extension API that read the person's other notes: searching, listing and reading them, and the text of their

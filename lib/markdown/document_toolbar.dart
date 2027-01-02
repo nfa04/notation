@@ -9,7 +9,7 @@ import '../editor/rich_text_controller.dart';
 import '../features/feature.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import '../style/tool_columns.dart';
 import 'data_plot_dialog.dart';
 import 'document_dialogs.dart';

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import '../ai/fsrs.dart';
-import '../ai/spaced_repetition.dart';
+import '../core/fsrs.dart';
+import '../core/spaced_repetition.dart';
 import '../data/card_repository.dart';
 import '../graph/graph_model.dart';
 import 'mastery_repository.dart';

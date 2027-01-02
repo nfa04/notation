@@ -10,7 +10,7 @@ import 'package:image/image.dart' as img;
 import 'package:integration_test/integration_test.dart';
 import 'package:notes/ink/ink_image.dart';
 import 'package:notes/ink/onnx_paddle_vl.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/ink/paddle_vl.dart';
 
 const dir = String.fromEnvironment('MODEL_DIR');

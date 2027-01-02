@@ -13,10 +13,10 @@ import 'package:notes/data/content_store.dart';
 import 'package:notes/data/hidden_text.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/tag_repository.dart';
-import 'package:notes/devicesync/hlc.dart';
+import 'package:notes/core/hlc.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
-import 'package:notes/export/backup_zip.dart';
+import 'package:notes/util/backup_zip.dart';
 import 'package:notes/export/library_backup.dart';
 import 'package:notes/lock/note_lock_service.dart';
 

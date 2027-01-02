@@ -9,7 +9,7 @@ import '../core/hlc.dart';
 import 'link_repository.dart';
 import 'locked_graphs.dart';
 import 'locked_study.dart';
-import 'note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../util/whole_number.dart';
 
 /// What is worked out from the text of notes and kept: the vector of a note, its passages (see `NoteKnowledge`), its facts and the

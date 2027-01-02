@@ -6,7 +6,7 @@ import 'package:notes/ai/flashcards.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/learning_repository.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/pdf/slide_mine.dart';
 import 'package:notes/pdf/slide_replace.dart';

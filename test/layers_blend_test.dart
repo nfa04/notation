@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/layers.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/layers.dart';
 import 'package:notes/painters/canvas_painters.dart';
 
 /// A thick horizontal line on [layer] from x [from] to [to].

@@ -6,14 +6,14 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../ai/flashcards.dart';
-import '../ai/fsrs.dart';
+import '../core/fsrs.dart';
 import '../core/deck_keys.dart';
 import '../data/card_repository.dart';
 import '../data/page_move_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/locked_outgoing.dart';
 import '../data/settings_repository.dart';
-import '../devicesync/card_sync.dart';
+import '../data/card_sync.dart';
 import '../data/picture_refs.dart';
 import '../util/whole_number.dart';
 

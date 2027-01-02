@@ -6,7 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../ai/ai_service.dart';
 import '../data/card_repository.dart';
 import '../nativeshare/native_share_service.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
 import '../data/repo_changes.dart';
 import '../graph/graph_service.dart';

@@ -7,7 +7,7 @@ import '../core/hlc.dart';
 import '../core/new_id.dart';
 import '../util/whole_number.dart';
 import 'cited_places_repository.dart';
-import 'note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'repo_write.dart';
 
 /// One piece of study content the person made or changed: a deck, a quiz, one of its questions or attempts, or an edit of a graph (table

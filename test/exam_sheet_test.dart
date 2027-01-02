@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/page_move_repository.dart';
-import 'package:notes/devicesync/learning_sync.dart';
+import 'package:notes/data/learning_sync.dart';
 import 'package:notes/review/exam_sheet.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

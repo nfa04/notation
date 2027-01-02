@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:cryptography/dart.dart' show DartPbkdf2;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/lock/lock_crypto.dart';
-import 'package:notes/lock/pbkdf2_native_io.dart';
+import 'package:notes/core/lock_crypto.dart';
+import 'package:notes/core/pbkdf2_native_io.dart';
 
 String hex(List<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
 

@@ -9,7 +9,7 @@ import '../l10n/language.dart';
 import '../search/background_ink_reader.dart' show UserActivity, backgroundReadingMayRun;
 import '../util/user_message.dart';
 import 'recording_transcriber.dart';
-import 'recording_transcript.dart';
+import '../models/recording_transcript.dart';
 
 /// The setting that switches writing recordings down without being asked on (`1`); it is off otherwise, as a recording may hold what other people said.
 const transcribeRecordingsSetting = 'transcribe_recordings';

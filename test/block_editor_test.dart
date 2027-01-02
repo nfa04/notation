@@ -10,8 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/block_editor/block_editor.dart';
 import 'package:notes/block_editor/block_column.dart';
 import 'package:notes/markdown/live_markdown.dart';
-import 'package:notes/models/rich_text.dart';
-import 'package:notes/screens/document_sheet.dart';
+import 'package:notation_content/models/rich_text.dart';
+import 'package:notes/widgets/document_sheet.dart';
 
 /// The editor in a scroll view, as it is in a note.
 class Host extends StatelessWidget {

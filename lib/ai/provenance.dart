@@ -1,11 +1,11 @@
 import 'dart:ui' show Offset;
 
 import '../data/learning_repository.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
 import '../editor/origin_spans.dart';
 import '../export/export_scene.dart' show documentPageOf;
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'origin.dart';
 
 /// What extensions and programs over MCP may look at, read only, of a note: its handwriting as read (with the person's corrections), where

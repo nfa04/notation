@@ -7,7 +7,7 @@ import 'package:notes/graph/graph_model.dart';
 import 'package:notes/graph/graph_service.dart';
 import 'package:notes/review/topic_places.dart';
 import 'package:notes/screens/graph_view.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const _area = Rect.fromLTRB(150, 300, 450, 320);

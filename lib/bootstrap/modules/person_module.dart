@@ -4,7 +4,7 @@ import '../../algebra/chemistry.dart' show chemistryChecking;
 import '../../citations/citation_repository.dart';
 import '../../citations/citation_service.dart';
 import '../../features/feature.dart';
-import '../../models/authorship.dart';
+import 'package:notation_content/models/authorship.dart';
 import '../../profile/user_profile.dart';
 import '../../data/settings_repository.dart';
 import '../../data/note_repository.dart';

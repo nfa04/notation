@@ -1,9 +1,9 @@
-import '../data/ink_read.dart' show InkRead;
+import 'package:notation_content/data/ink_read.dart' show InkRead;
 import '../data/note_repository.dart';
 import '../ink/ink_clusters.dart';
 import '../ink/ink_prefetcher.dart' show onlyMaths;
-import '../models/canvas_models.dart';
-import 'search_query.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/search/search_query.dart';
 
 /// The setting that switches reading the writing for the search off (`0`); it is on otherwise.
 const inkIndexSetting = 'index_handwriting';

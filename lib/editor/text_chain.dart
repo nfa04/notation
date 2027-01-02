@@ -4,8 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import '../editor/text_box_editing.dart';
 import '../markdown/live_markdown.dart';
-import '../models/canvas_models.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 // Text boxes that run on from page to page, as in a layout program.
 //

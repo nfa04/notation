@@ -5,7 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
-import 'file_digest.dart';
+import 'package:notation_content/data/file_digest.dart';
 import 'note_repository.dart';
 
 /// Makes a new note around the PDF at [source]: the file is copied to the app's own folder (the original may be moved or

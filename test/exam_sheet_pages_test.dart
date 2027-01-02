@@ -5,7 +5,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/export/exact_pdf.dart';
 import 'package:notes/export/note_export_service.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 import 'support/temp_dir.dart';
 

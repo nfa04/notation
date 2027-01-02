@@ -12,7 +12,7 @@ import 'package:notes/ink/ink_recognizer.dart';
 import 'package:notes/ink/math_decoder.dart';
 import 'package:notes/ink/math_service.dart';
 import 'package:notes/ink/texteller_decoder.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'support/temp_dir.dart';
 
 DrawingStroke pen(List<Offset> points, {String? id}) => DrawingStroke(id: id, color: const Color(0xFF000000), width: 3, points: points);

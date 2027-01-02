@@ -10,8 +10,8 @@ import 'package:notes/data/event_repository.dart';
 import 'package:notes/data/file_gc.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/ai/flashcards.dart';
-import 'package:notes/ai/spaced_repetition.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notes/core/spaced_repetition.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/temp_dir.dart';

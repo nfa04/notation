@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../l10n/language.dart';
-import 'hlc.dart';
+import '../core/hlc.dart';
 import 'sync_keys.dart';
 import 'sync_library.dart' show SyncManifest;
 

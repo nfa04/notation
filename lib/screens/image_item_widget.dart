@@ -4,7 +4,7 @@ import '../l10n/language.dart';
 
 import 'package:flutter/material.dart';
 
-import '../models/image_item.dart';
+import 'package:notation_content/models/image_item.dart';
 import '../widgets/bounded_image.dart';
 import 'element_drag_detector.dart';
 

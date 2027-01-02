@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// Why [regionAround] found nothing to fill.
 enum RegionProblem {

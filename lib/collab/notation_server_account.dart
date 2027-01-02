@@ -8,8 +8,8 @@ import 'package:dio/dio.dart';
 
 import '../cloudsync/cloud_folder.dart';
 import '../l10n/language.dart';
-import '../util/apart.dart';
-import 'secure_box.dart';
+import 'package:notation_content/util/apart.dart';
+import 'package:notation_content/collab/secure_box.dart';
 import 'share_crypto.dart';
 
 /// The account side of the Notation Server (see `docs/server/api.md` of the server and `docs/notation-server-sign-in.md` here): the check

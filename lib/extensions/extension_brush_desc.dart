@@ -1,5 +1,5 @@
 import '../models/brush.dart';
-import '../models/brush_desc.dart';
+import 'package:notation_content/models/brush_desc.dart';
 
 /// The look of the brush an extension offers, as a designed ink brush (the numbers an extension brush has are among those of an ink
 /// brush, so it draws the same): kept with the notes drawn with it, to look the same where the extension is not.

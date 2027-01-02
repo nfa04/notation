@@ -1,6 +1,6 @@
 import '../markdown/mention.dart';
 import 'markdown_convert.dart';
-import '../properties/note_property.dart';
+import 'package:notation_content/properties/note_property.dart';
 import 'obsidian_import.dart' show ConvertedPage, propertyFromLoose;
 
 /// A name of Notion's export without its ending and without the 32 digits it adds to tell two pages of one name apart:

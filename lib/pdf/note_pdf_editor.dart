@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui';
 
-import '../data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import 'pdf_content_editor.dart';
 
 /// Edits what the PDF of a note really contains, by the number of the page in the note: for a note with one PDF that is the file's page,

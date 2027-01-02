@@ -13,7 +13,7 @@ import '../ai/device_memory.dart' show usableRamMb;
 import '../data/settings_repository.dart';
 import '../ink/ink_recognizer.dart' show HandwritingStatus;
 import '../llm/model_files.dart';
-import '../transcript/transcript.dart' show TranscriptSegment;
+import '../models/transcript.dart' show TranscriptSegment;
 import 'whisper_audio.dart';
 import 'whisper_timestamps.dart';
 import 'whisper_tokenizer.dart';

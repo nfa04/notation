@@ -13,7 +13,7 @@ import '../cloudsync/folder_sync.dart';
 import '../collab/notation_server_account.dart';
 import '../collab/share_crypto.dart';
 import '../collab/shared_notes.dart' show NativeMarks, SharedKind;
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/live_notes.dart';
 import '../devicesync/sync_devices.dart';

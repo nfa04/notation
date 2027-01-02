@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import '../data/settings_repository.dart';
 import '../devicesync/device_trust.dart';
 import '../devicesync/sync_library.dart';
-import '../util/apart.dart';
+import 'package:notation_content/util/apart.dart';
 import 'cloud_folder.dart';
 import 'outside_changes.dart';
 import 'readable_paths.dart';

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// One line of a replay: which line, on which page, when it starts and how long it takes to draw (in milliseconds of replay time).
 class ReplayStep {

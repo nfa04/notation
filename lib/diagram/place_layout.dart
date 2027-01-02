@@ -1,7 +1,7 @@
 import 'dart:ui';
 
-import '../models/canvas_models.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'diagram_layout.dart';
 
 /// What a [DiagramLayout] becomes on a page: its boxes and labels as text boxes, its lines as strokes. [origin] is where the layout's

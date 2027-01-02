@@ -1,4 +1,4 @@
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 
 /// The note made for the meeting of a calendar event ("Standup") that came before this one: the note changed last among those whose title
 /// starts with the event's title (any case), leaving out [exceptId] (the note being made now) and locked notes. Null for the first

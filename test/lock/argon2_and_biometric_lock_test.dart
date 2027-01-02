@@ -9,7 +9,7 @@ import 'package:notes/data/lock_repository.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/devicesync/sealed_lock.dart';
-import 'package:notes/lock/lock_crypto.dart';
+import 'package:notes/core/lock_crypto.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

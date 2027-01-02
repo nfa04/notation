@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/audio/sound_player.dart';
 import 'package:notes/audio/wav.dart';
 import 'package:notes/collab/collab_service.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/transport.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/audio_repository.dart';
 import 'package:notes/data/note_repository.dart';

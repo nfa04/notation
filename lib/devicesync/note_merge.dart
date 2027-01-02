@@ -5,12 +5,12 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:notation_content/history/three_way.dart';
 
-import '../collab/note_delta.dart';
-import '../collab/replica.dart';
-import '../data/note_file.dart';
-import '../data/safe_zip.dart';
-import '../models/canvas_models.dart';
-import '../properties/note_property.dart';
+import 'package:notation_content/collab/note_delta.dart';
+import 'package:notation_content/collab/replica.dart';
+import 'package:notation_content/data/note_file.dart';
+import 'package:notation_content/data/safe_zip.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/properties/note_property.dart';
 import 'merge_pages.dart';
 
 /// What came of merging a note three ways: the note file to put in, and how many things were changed on both devices in different ways (and

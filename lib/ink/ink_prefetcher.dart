@@ -4,7 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'ink_clusters.dart';
 import 'ink_recognizer.dart';
 import 'math_service.dart';

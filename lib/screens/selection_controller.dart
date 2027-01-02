@@ -4,10 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import '../models/align_snap.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../models/free_transform.dart';
 import '../models/guides.dart';
-import '../models/image_item.dart';
+import 'package:notation_content/models/image_item.dart';
 import '../models/symmetry.dart';
 import '../models/undo_stack.dart';
 

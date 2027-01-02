@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 
 import '../data/card_repository.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
 import '../data/tag_repository.dart';

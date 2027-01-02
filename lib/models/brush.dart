@@ -4,14 +4,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'brush_build.dart' show BrushDescBuild, BuiltBrushes;
-import 'brush_desc.dart' show BrushDesc, CustomBrushes;
+import 'package:notation_content/models/brush_desc.dart' show BrushDesc, CustomBrushes;
 import 'brush_effects.dart';
-import 'canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'outline.dart';
 
 export 'brush_effects.dart';
 export 'outline.dart';
-export 'brush_ids.dart';
+export 'package:notation_content/models/brush_ids.dart';
 
 /// What a [Brush] makes of a line: a path, and whether it is to be filled (an outline the brush worked out itself) or stroked
 /// with the line's width, round at the ends; and how opaque it is drawn (on top of the colour's own opacity).

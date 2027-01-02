@@ -7,15 +7,15 @@ import 'package:crypto/crypto.dart';
 
 import '../data/audio_repository.dart';
 import '../data/learning_repository.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
 import '../editor/origin_spans.dart';
 import '../editor/rich_text_controller.dart';
 import '../export/export_scene.dart' show documentPageOf;
 import '../ink/ink_clusters.dart';
 import '../l10n/language.dart';
-import '../models/rich_text.dart';
-import '../transcript/spoken.dart';
+import 'package:notation_content/models/rich_text.dart';
+import '../models/spoken.dart';
 import 'ai_prompt.dart';
 import 'cite_places.dart';
 import 'citations.dart';

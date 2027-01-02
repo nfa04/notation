@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/automations/automation_service.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/models/pdf_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:pdf/widgets.dart' as pw;

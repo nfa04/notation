@@ -6,7 +6,7 @@ import 'package:crypto/crypto.dart' as hash;
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 
-import '../collab/secure_box.dart';
+import 'package:notation_content/collab/secure_box.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/device_sync_service.dart';
 import '../devicesync/device_trust.dart' show pendingWindow;

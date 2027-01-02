@@ -10,7 +10,7 @@ import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/note_format.dart';
 import 'package:notes/markdown/markdown_formatting.dart' show decideChanges;
-import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 import 'support/fake_model.dart';
 

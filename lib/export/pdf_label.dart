@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart' show Matrix4;
 import 'package:pdf/pdf.dart' as pw;
 
-import '../models/canvas_models.dart';
-import '../models/stroke_label.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/stroke_label.dart';
 
 /// The fonts the labels of a PDF page are written in (built in ones, made when the first label needs them): letters outside Latin-1
 /// are left out of a PDF.

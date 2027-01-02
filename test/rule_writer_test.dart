@@ -5,11 +5,11 @@ import 'package:notes/automations/automation.dart';
 import 'package:notes/automations/automation_service.dart';
 import 'package:notes/automations/rule_writer.dart';
 import 'package:notes/data/app_database.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/events/event_sources.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/rule_writer_dialog.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'advanced.dart';
 import 'graph_layout.dart';
 

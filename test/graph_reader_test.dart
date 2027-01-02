@@ -11,7 +11,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/graph/graph_model.dart';
 import 'package:notes/graph/graph_reader.dart';
 import 'package:notes/graph/graph_service.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/util/request_meter.dart';
 
 import 'fact_writer_fake.dart';

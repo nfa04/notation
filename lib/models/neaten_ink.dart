@@ -4,7 +4,7 @@ import 'dart:ui';
 import '../ink/ink_clusters.dart' show linesOfWriting;
 import '../ink/ink_grouping.dart' show strokeBounds;
 import 'brush.dart';
-import 'canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// Neatens handwriting (the geometry only, no widgets): each line of writing is turned level, its words are put back on one baseline,
 /// their sizes are drawn towards each other and the gaps between words towards the usual gap. Only the points move.

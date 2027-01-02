@@ -5,7 +5,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:path_provider/path_provider.dart';
 
 import '../ai/flashcards.dart' show CardKind, Flashcard, RegionCard;
-import '../ai/spaced_repetition.dart' show CardSchedule;
+import '../core/spaced_repetition.dart' show CardSchedule;
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
 import '../export/anki_export.dart';

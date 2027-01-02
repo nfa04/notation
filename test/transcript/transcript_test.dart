@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/transcript/transcript.dart';
+import 'package:notes/models/transcript.dart';
 
 void main() {
   test('SRT: times with commas, numbers, tags and entities', () {

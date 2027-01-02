@@ -10,7 +10,7 @@ import '../ink/pad_strokes.dart';
 import '../ink/palm.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../painters/canvas_painters.dart';
 import '../style/paper_tokens.dart';
 import '../style/stylus_settings.dart';

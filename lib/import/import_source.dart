@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
-import '../data/safe_zip.dart';
+import 'package:notation_content/data/safe_zip.dart';
 
 /// One file of something that is imported (a vault, an export): where it lies, relative to the root, with `/` between the parts, and
 /// a way to read it when it is needed (a vault is not held in memory).

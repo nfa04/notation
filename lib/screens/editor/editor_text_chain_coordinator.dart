@@ -7,7 +7,7 @@ import '../../editor/text_box_editing.dart';
 import '../../editor/text_chain.dart' show chainFrames;
 import '../../l10n/language.dart';
 import '../../markdown/markdown_table.dart' show isTableText;
-import '../../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../../models/note_card.dart' show noteCardId;
 import '../text_box_controller.dart';
 

@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'brush.dart';
-import 'brush_desc.dart';
+import 'package:notation_content/models/brush_desc.dart';
 
 /// The brushes made from designed brush descriptions (see [BrushDesc]): the part of them that needs the brush classes and their icons,
 /// which a program that only reads and writes notes does not have.

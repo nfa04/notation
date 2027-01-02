@@ -6,7 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_file_service.dart';
-import 'package:notes/data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import 'package:notes/data/note_repository.dart';
 import 'support/temp_dir.dart';
 

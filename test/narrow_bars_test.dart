@@ -6,11 +6,11 @@ import 'package:notes/ai/selection_reading.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/search_view.dart';
 import 'package:notes/screens/selection_actions.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'close_editor.dart';

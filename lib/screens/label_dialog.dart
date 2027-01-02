@@ -4,8 +4,8 @@ import 'package:flutter/material.dart' hide Text;
 
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../models/canvas_models.dart';
-import '../models/stroke_label.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/stroke_label.dart';
 import '../painters/canvas_painters.dart';
 import 'color_swatches.dart';
 import 'color_wheel_dialog.dart';

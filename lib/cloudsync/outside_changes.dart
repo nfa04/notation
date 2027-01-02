@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import '../data/note_file.dart' show noteFileExtensions;
-import '../data/safe_zip.dart';
+import 'package:notation_content/data/note_file.dart' show noteFileExtensions;
+import 'package:notation_content/data/safe_zip.dart';
 import '../data/settings_repository.dart';
 
 /// Taking in changes made in the cloud folder outside the app (a file dropped in, renamed, edited or deleted in the Nextcloud web page).

@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'framing.dart';
-import 'keep_alive.dart';
-import 'transport.dart';
+import 'package:notation_content/collab/keep_alive.dart';
+import 'package:notation_content/collab/transport.dart';
 
 /// Where devices find a way to each other through firewalls. Public STUN servers only tell a
 /// device its own address; add a TURN server for networks that block direct connections (it

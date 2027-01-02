@@ -11,7 +11,7 @@ import 'package:notes/graph/concept_model.dart';
 import 'package:notes/graph/graph_builder.dart';
 import 'package:notes/graph/graph_model.dart';
 import 'package:notes/graph/graph_service.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fact_writer_fake.dart';

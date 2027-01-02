@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'ink_clusters.dart' show linesOfWriting;
 import 'ink_prefetcher.dart' show InkReading, onlyMaths;
 import 'ink_recognizer.dart';

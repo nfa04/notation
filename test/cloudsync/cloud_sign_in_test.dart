@@ -9,7 +9,7 @@ import 'package:notes/cloudsync/cloud_folder.dart' show CloudFolderException, kS
 import 'package:notes/cloudsync/cloud_sign_in.dart';
 import 'package:notes/cloudsync/cloud_sync_service.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
-import 'package:notes/collab/secure_box.dart';
+import 'package:notation_content/collab/secure_box.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/device_sync_service.dart';
 import 'package:notes/devicesync/sync_devices.dart';

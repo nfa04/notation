@@ -2,8 +2,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/data/note_file.dart';
-import 'package:notes/data/safe_zip.dart';
+import 'package:notation_content/data/note_file.dart';
+import 'package:notation_content/data/safe_zip.dart';
 
 Uint8List _bytes(int n, int seed) => Uint8List.fromList(List.generate(n, (i) => (i * 31 + seed + i ~/ 7) & 255));
 

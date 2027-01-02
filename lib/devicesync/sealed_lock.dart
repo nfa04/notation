@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../data/lock_repository.dart' show LockRow;
-import '../lock/lock_crypto.dart' show LockKdf;
+import '../core/lock_crypto.dart' show LockKdf;
 
 /// What travels of a locked note between the devices of a profile: its lock row, as it is in the database, and never the note in plain.
 /// The note is in [LockRow.data], encrypted under the note's data key, which is in [LockRow.wrappedKey] wrapped under the secret; so a

@@ -22,7 +22,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/jobs/job.dart';
 import 'package:notes/jobs/job_runner.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/review/course.dart';
 import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/study_material.dart';

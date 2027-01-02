@@ -3,7 +3,7 @@ import '../style/color_names.dart';
 import 'package:flutter/material.dart' hide Text;
 import '../l10n/text.dart';
 
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'color_wheel_dialog.dart';
 import '../style/platform_dialog.dart';
 

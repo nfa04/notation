@@ -6,7 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/data/safe_zip.dart';
+import 'package:notation_content/data/safe_zip.dart';
 import 'package:notes/import/goodnotes_import.dart';
 import 'package:notes/import/import_source.dart';
 import 'package:notes/import/importer.dart';

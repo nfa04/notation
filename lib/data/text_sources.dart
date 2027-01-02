@@ -2,8 +2,8 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../core/profile_keys.dart';
 import '../core/text_source.dart';
-import '../models/authorship.dart' show Author;
-import 'note_data.dart';
+import 'package:notation_content/models/authorship.dart' show Author;
+import 'package:notation_content/data/note_data.dart';
 import 'note_repository.dart';
 
 export '../core/text_source.dart';

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import '../models/canvas_models.dart';
-import '../models/image_item.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
 import '../models/undo_stack.dart';
 import 'note_doc.dart';
 import 'note_saver.dart';

@@ -3,13 +3,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/collab/collab_service.dart';
-import 'package:notes/collab/invite.dart';
-import 'package:notes/collab/replica.dart';
-import 'package:notes/collab/session.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/replica.dart';
+import 'package:notation_content/collab/session.dart';
+import 'package:notation_content/collab/transport.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../support/temp_dir.dart';
 
 DrawingStroke line(String id, double y) => DrawingStroke(id: id, color: Colors.black, width: 3, points: [for (var i = 0; i < 6; i++) Offset(10.0 + i * 5, y + i)]);

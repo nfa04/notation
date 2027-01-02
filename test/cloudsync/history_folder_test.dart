@@ -12,7 +12,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/lock/note_lock_service.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 import '../devicesync/harness.dart';
 import '../support/temp_dir.dart';

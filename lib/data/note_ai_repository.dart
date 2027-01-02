@@ -5,7 +5,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'cited_places_repository.dart';
 import 'locked_study.dart';
-import 'note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../util/whole_number.dart';
 
 /// What a text kept with the note is stored as (see [NoteAiRepository]): the key is when it was kept.

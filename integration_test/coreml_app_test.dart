@@ -25,7 +25,7 @@ import 'package:notes/ink/texteller_decoder.dart';
 import 'package:notes/llm/onnx_session.dart';
 import 'package:notes/llm/token_picker.dart';
 import 'package:notes/llm/warm_session.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 const modelDir = String.fromEnvironment('MODEL_DIR');
 const outFile = String.fromEnvironment('OUT');

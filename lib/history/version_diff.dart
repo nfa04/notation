@@ -3,11 +3,11 @@ import 'dart:ui';
 
 import 'package:notation_content/history/line_match.dart';
 
-import '../collab/note_delta.dart';
-import '../collab/replica.dart';
-import '../data/note_data.dart';
-import '../models/canvas_models.dart';
-import '../models/image_item.dart';
+import 'package:notation_content/collab/note_delta.dart';
+import 'package:notation_content/collab/replica.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
 import '../models/pdf_models.dart';
 
 export 'package:notation_content/history/line_match.dart' show matchLines;

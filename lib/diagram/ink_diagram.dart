@@ -3,7 +3,7 @@ import 'dart:ui';
 
 import '../ink/ink_clusters.dart';
 import '../ink/ink_grouping.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'advanced.dart';
 
 // A drawing of circles and lines read as a diagram: a state diagram, a tree or a graph. Pure geometry: the circles are the nodes (two

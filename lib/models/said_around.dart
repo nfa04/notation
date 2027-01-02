@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import '../audio/sound_marks.dart';
+import 'package:notation_content/audio/sound_marks.dart';
 import 'recording_transcript.dart';
 
 /// One recording of a note, as [saidAround] needs it.

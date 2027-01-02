@@ -4,8 +4,8 @@ import 'dart:ui';
 
 import '../data/note_repository.dart';
 import '../models/arrange.dart';
-import '../models/canvas_models.dart';
-import '../models/image_item.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
 import '../models/neaten_ink.dart';
 import '../models/shape_ops.dart';
 import 'text_box_editing.dart';

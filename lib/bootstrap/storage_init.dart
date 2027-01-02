@@ -19,7 +19,7 @@ import '../l10n/dates.dart';
 import '../l10n/language.dart';
 import '../llm/onnx_acceleration_setting.dart' show applyOnnxAcceleration, applyOnnxPadding;
 import '../lock/note_lock_service.dart';
-import '../models/brush_desc.dart';
+import 'package:notation_content/models/brush_desc.dart';
 import '../navigation/navigation_requests.dart';
 import '../previews/note_preview.dart' show NotePreviews;
 import '../screens/advanced_section.dart';

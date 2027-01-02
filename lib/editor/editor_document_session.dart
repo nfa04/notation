@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart' show debugPrint, mapEquals;
 
-import '../collab/note_delta.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/collab/note_delta.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
 
 /// Outcome of persisting an editor snapshot with optimistic concurrency control.

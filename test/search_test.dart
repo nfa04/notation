@@ -8,8 +8,8 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/l10n/text.dart' as app;
 import 'package:notes/data/note_repository.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/search_view.dart';
 import 'package:notes/ink/ink_clusters.dart';
@@ -17,10 +17,10 @@ import 'package:notes/search/ink_indexer.dart';
 import 'package:notes/data/tag_repository.dart';
 import 'package:notes/search/search_filter.dart';
 import 'package:notes/search/search_memory.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'package:notes/ai/note_knowledge.dart';
 import 'package:notes/automations/note_sorter.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {

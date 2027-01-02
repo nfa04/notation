@@ -1,4 +1,4 @@
-import '../util/apart.dart';
+import 'package:notation_content/util/apart.dart';
 import '../llm/onnx_session.dart';
 import 'dart:async';
 import 'dart:io';

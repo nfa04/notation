@@ -2,11 +2,11 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 
 import '../data/audio_repository.dart';
-import '../transcript/spoken.dart';
+import '../models/spoken.dart';
 import '../widgets/paper.dart';
 import 'package:flutter/material.dart' hide Text;
 
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
 import '../data/tag_repository.dart';
 import '../l10n/language.dart';
@@ -16,7 +16,7 @@ import '../search/search_filter.dart';
 import '../search/search_memory.dart';
 import '../ai/citations.dart' show quoteQuery;
 import '../ai/note_knowledge.dart';
-import '../search/search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 import '../style/motion.dart';
 import '../style/platform_dialog.dart';
 import '../style/touch_size.dart';

@@ -12,7 +12,7 @@ import 'package:notes/data/migration_runner.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/template_repository.dart';
-import 'package:notes/export/backup_zip.dart';
+import 'package:notes/util/backup_zip.dart';
 import 'package:notes/export/library_backup.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

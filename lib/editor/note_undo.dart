@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/painting.dart';
 
-import '../models/canvas_models.dart';
-import '../models/image_item.dart';
-import '../models/layers.dart';
-import '../models/page_background.dart';
-import '../models/page_format.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/image_item.dart';
+import 'package:notation_content/models/layers.dart';
+import 'package:notation_content/models/page_background.dart';
+import 'package:notation_content/models/page_format.dart';
 import '../models/pdf_models.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import '../models/undo_stack.dart';
 import 'note_doc.dart';
 

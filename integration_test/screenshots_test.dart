@@ -24,7 +24,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/main.dart' as app;
-import 'package:notes/models/page_format.dart';
+import 'package:notation_content/models/page_format.dart';
 import 'package:notes/models/pdf_models.dart';
 import 'package:notes/screens/review_view.dart';
 import 'package:path/path.dart' as p;

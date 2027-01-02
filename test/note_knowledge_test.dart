@@ -17,10 +17,10 @@ import 'package:notes/extensions/extension_manifest.dart';
 import 'support/fake_model.dart';
 import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/tag_repository.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'note_sorting_test.dart' show FakeEmbedder;

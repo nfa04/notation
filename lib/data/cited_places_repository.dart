@@ -6,7 +6,7 @@ import '../core/page_moves.dart';
 import '../util/whole_number.dart';
 import 'learning_repository.dart';
 import 'locked_study.dart';
-import 'note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'page_move_repository.dart';
 
 /// One row of `cited_places`: the made item ([madeKind], [madeId]) and a place it rests on.

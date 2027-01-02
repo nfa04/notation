@@ -10,7 +10,7 @@ import '../llm/accelerator_plans.dart';
 import '../llm/model_files.dart';
 import '../llm/onnx_session.dart' show onnxNeedsFixedShapes, onnxTextellerPrefersFp16;
 import '../models/brush.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'ink_image.dart';
 import 'ink_recognizer.dart';
 import 'math_decoder.dart';

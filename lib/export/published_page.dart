@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import '../l10n/language.dart';
 import '../markdown/document_export.dart' show documentHtml;
-import '../models/rich_text.dart' show TextSpanAttribute;
+import 'package:notation_content/models/rich_text.dart' show TextSpanAttribute;
 import 'image_export.dart' show fileNameOf;
 
 const _esc = HtmlEscape(HtmlEscapeMode.element);

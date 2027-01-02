@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../editor/rich_text_controller.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'markdown_formatting.dart';
 
 /// The keys that format text, the same in the written document and in a text box on a page: bold, italic, underline, headings, lists,

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_symbols_icons/symbols.dart';
-import '../data/note_data.dart' show isUntitled;
+import 'package:notation_content/data/note_data.dart' show isUntitled;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart' show HardwareKeyboard;

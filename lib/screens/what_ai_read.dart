@@ -6,10 +6,10 @@ import '../ai/citations.dart';
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../models/canvas_models.dart' show DrawingStroke;
+import 'package:notation_content/models/canvas_models.dart' show DrawingStroke;
 import '../models/free_transform.dart' show boundsOfPoints;
 import '../painters/canvas_painters.dart' show paintStrokes;
-import '../search/search_query.dart' show InkText;
+import 'package:notation_content/search/search_query.dart' show InkText;
 import '../style/platform_dialog.dart';
 
 /// "What the AI read": the writing a citation rests on beside what was read of it, so that a misreading is seen (and put right). The answer

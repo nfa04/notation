@@ -7,7 +7,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 
-import '../data/note_data.dart' show NoteSummary;
+import 'package:notation_content/data/note_data.dart' show NoteSummary;
 import '../data/note_repository.dart';
 import 'bulk_export.dart';
 import 'image_export.dart' show fileNameOf;

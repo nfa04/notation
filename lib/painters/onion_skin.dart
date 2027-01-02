@@ -1,7 +1,7 @@
 import 'package:flutter/rendering.dart';
 
-import '../models/canvas_models.dart';
-import '../models/layers.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/layers.dart';
 import 'canvas_painters.dart';
 
 /// The lines of the pages next to the one being drawn, faint and in one colour each (earlier pages red, the next green), so that a

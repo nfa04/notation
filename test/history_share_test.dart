@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notation_content/search/search_query.dart';
 import 'package:notation_content/data/note_data.dart';
 import 'package:notes/data/app_database.dart';
-import 'package:notes/data/note_file.dart';
+import 'package:notation_content/data/note_file.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/screens/note_file_actions.dart';
 

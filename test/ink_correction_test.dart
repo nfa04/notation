@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/database_schema.dart';
-import 'package:notes/data/note_file.dart';
+import 'package:notation_content/data/note_file.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/note_text_repository.dart' show InkRead;
 import 'package:notes/ink/ink_prefetcher.dart';
 import 'package:notes/ink/ink_training.dart';
 import 'package:notes/ink/note_ink_reader.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'ink_prefetch_test.dart' show FakeReader, until, word;

@@ -8,7 +8,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
-import 'package:notes/devicesync/card_sync.dart';
+import 'package:notes/data/card_sync.dart';
 import 'package:notes/devicesync/sync_library.dart' show syncedSetting;
 import 'package:notes/review/course.dart';
 import 'package:notes/review/mock_exam.dart';

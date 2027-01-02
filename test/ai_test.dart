@@ -14,7 +14,7 @@ import 'package:notes/data/settings_repository.dart';
 import 'package:notes/llm/causal_lm.dart';
 import 'package:notes/llm/chat_models.dart';
 import 'package:notes/llm/onnx_chat_provider.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/style/app_theme.dart';

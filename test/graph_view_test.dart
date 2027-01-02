@@ -7,7 +7,7 @@ import 'fact_writer_fake.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/graph/graph_model.dart';
 import 'package:notes/graph/graph_service.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/graph_view.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

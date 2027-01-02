@@ -8,7 +8,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/page_move_repository.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_session.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/review/mastery_repository.dart';
 import 'package:flutter/painting.dart';
 

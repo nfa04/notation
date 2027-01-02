@@ -10,7 +10,7 @@ import 'package:notes/graph/concept_extractor.dart';
 import 'package:notes/graph/concept_model.dart';
 import 'package:notes/graph/concept_names.dart';
 import 'package:notes/graph/fact_extractor.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 import 'fact_writer_fake.dart';
 import 'support/temp_dir.dart';

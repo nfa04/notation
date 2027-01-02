@@ -1,7 +1,7 @@
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/note_repository.dart';
 import '../models/free_transform.dart' show boundsOfPoints;
-import '../search/search_query.dart' show InkText;
+import 'package:notation_content/search/search_query.dart' show InkText;
 import 'citations.dart';
 import 'document_index.dart' show searchTerms;
 

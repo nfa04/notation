@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'dart:ui' show Color, Offset, Rect, Size;
 
 import '../models/brush.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import '../models/gradient.dart';
-import '../models/layers.dart';
-import '../models/page_background.dart';
+import 'package:notation_content/models/layers.dart';
+import 'package:notation_content/models/page_background.dart';
 import '../painters/canvas_painters.dart' show brushShape;
 
 /// Pages as SVG: the lines stay lines (a pen line is a path with its width, a line drawn with pressure or a brush is its outline, a

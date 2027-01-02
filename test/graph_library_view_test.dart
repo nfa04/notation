@@ -7,7 +7,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/llm/embedding_service.dart';
 import 'package:notes/l10n/text.dart' as app;
 import 'package:notes/graph/graph_service.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/screens/graph_view.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

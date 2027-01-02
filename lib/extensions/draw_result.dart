@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../models/brush.dart';
-import '../models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'extension_host.dart';
 
 /// What a drawing tool of an extension is handed: the drag of the pen, in the coordinates of the page.

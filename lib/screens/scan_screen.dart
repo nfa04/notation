@@ -1,6 +1,6 @@
 import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import '../util/apart.dart';
+import 'package:notation_content/util/apart.dart';
 import 'dart:async';
 import 'dart:typed_data';
 

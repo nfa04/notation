@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import '../../models/authorship.dart';
+import 'package:notation_content/models/authorship.dart';
 import '../../ai/text_provider.dart' show ProviderState;
 import '../../automations/automation_service.dart';
 import '../../automations/note_sorter.dart';

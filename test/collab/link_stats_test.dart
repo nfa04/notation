@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/link_stats.dart';
-import 'package:notes/collab/transport.dart';
+import 'package:notation_content/collab/link_stats.dart';
+import 'package:notation_content/collab/transport.dart';
 
 void main() {
   final t0 = DateTime(2026, 11, 9, 12);

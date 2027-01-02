@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/roster.dart';
-import 'package:notes/collab/session_keys.dart';
+import 'package:notation_content/collab/roster.dart';
+import 'package:notation_content/collab/session_keys.dart';
 
 Uint8List seed(int n) => Uint8List.fromList(List.generate(32, (i) => (n * 7 + i) & 0xff));
 

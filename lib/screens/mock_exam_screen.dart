@@ -5,7 +5,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../ai/flashcards.dart';
-import '../ai/spaced_repetition.dart';
+import '../core/spaced_repetition.dart';
 import '../ink/pad_reading.dart';
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';

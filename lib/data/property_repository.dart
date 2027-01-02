@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/hlc.dart';
-import '../properties/note_property.dart';
+import 'package:notation_content/properties/note_property.dart';
 import '../util/whole_number.dart';
 import 'repo_changes.dart';
 import 'repo_write.dart';

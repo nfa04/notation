@@ -14,7 +14,7 @@ import '../review/quiz.dart';
 import '../review/quiz_generate.dart';
 import '../review/step_questions.dart';
 import '../review/study_practice.dart';
-import '../ai/spaced_repetition.dart';
+import '../core/spaced_repetition.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import 'quiz_launch.dart';

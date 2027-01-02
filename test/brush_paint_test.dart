@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/models/brush_desc.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/brush_desc.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/painters/canvas_painters.dart';
 
 /// The pixels (red channel) of [strokes] drawn on white, 200 x 80.

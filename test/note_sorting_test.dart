@@ -11,7 +11,7 @@ import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/task_repository.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/llm/embedding_service.dart';
 import 'package:notes/screens/automations_view.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

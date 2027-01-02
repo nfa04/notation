@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/data/note_file.dart';
+import 'package:notation_content/data/note_file.dart';
 import 'package:notes/cloudsync/readable_paths.dart';
 import 'package:notes/devicesync/sync_library.dart';
 

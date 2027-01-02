@@ -11,8 +11,8 @@ import 'package:notes/markdown/docx_import.dart';
 import 'package:notes/markdown/live_markdown.dart';
 import 'package:notes/markdown/markdown_formatting.dart';
 import 'package:notes/markdown/markdown_parser.dart';
-import 'package:notes/models/page_format.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/models/page_format.dart';
+import 'package:notation_content/models/rich_text.dart';
 
 TextEditingValue v(String text, [int? at]) => TextEditingValue(text: text, selection: TextSelection.collapsed(offset: at ?? text.length));
 

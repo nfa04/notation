@@ -7,7 +7,7 @@ import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/markdown/live_markdown.dart';
 import 'package:notes/markdown/markdown_formatting.dart';
 import 'package:notes/markdown/markdown_parser.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import 'package:notes/outline/outline.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

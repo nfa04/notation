@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ink/ink_clusters.dart';
 import 'package:notes/ink/ink_prefetcher.dart';
 import 'package:notes/ink/ink_recognizer.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// A scribble about [w] wide and [h] tall with its left edge at [x] and its top at [y].
 DrawingStroke scribble(String id, double x, double y, {double w = 14, double h = 22, Color color = Colors.black}) => DrawingStroke(

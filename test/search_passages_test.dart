@@ -10,8 +10,8 @@ import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/editor/text_box_editing.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/search/search_query.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'note_sorting_test.dart' show FakeEmbedder;

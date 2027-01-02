@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 /// The opacity the highlighter draws with (the colour of its lines is see-through by this much).
 const double highlighterOpacity = 0.35;

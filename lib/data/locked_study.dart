@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 
 import '../core/field_merge.dart';
 import '../core/fsrs.dart';

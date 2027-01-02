@@ -15,7 +15,7 @@ import 'package:notes/data/tag_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/events/event_bus.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/reminders/notification_sink.dart';
 import 'package:notes/reminders/reminder_service.dart';
 import 'package:notes/screens/automation_log.dart';

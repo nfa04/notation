@@ -14,7 +14,7 @@ import '../ai/ai_texts.dart';
 import '../ai/chat_scope.dart';
 import '../ai/text_provider.dart';
 import '../app/app_services.dart';
-import '../data/note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import '../data/note_repository.dart';
 import '../features/feature.dart';
 import '../l10n/dates.dart';

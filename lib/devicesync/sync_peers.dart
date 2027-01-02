@@ -4,7 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../util/whole_number.dart';
-import 'hlc.dart';
+import '../core/hlc.dart';
 import 'sync_library.dart' show SyncManifest;
 
 /// A manifest as it is sent to one peer: the manifest itself, the watermark it carries (a hybrid logical clock the peer repeats when it

@@ -5,7 +5,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
-import 'package:notes/devicesync/learning_sync.dart';
+import 'package:notes/data/learning_sync.dart';
 import 'package:notes/review/exam_sheet.dart';
 
 import 'support/temp_dir.dart';

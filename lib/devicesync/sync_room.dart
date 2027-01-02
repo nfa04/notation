@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import '../collab/backoff.dart';
+import 'package:notation_content/collab/backoff.dart';
 import '../collab/reconnecting_socket.dart';
 import '../collab/relay_credentials.dart';
-import '../collab/secure_box.dart';
-import '../collab/transport.dart' show SignalChannel;
+import 'package:notation_content/collab/secure_box.dart';
+import 'package:notation_content/collab/transport.dart' show SignalChannel;
 import '../l10n/language.dart';
 import 'sync_keys.dart';
 

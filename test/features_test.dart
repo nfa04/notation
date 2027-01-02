@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/features/feature.dart';
-import 'package:notes/models/authorship.dart';
+import 'package:notation_content/models/authorship.dart';
 import 'package:notes/profile/user_profile.dart';
 
 /// A place to keep settings, as strings.

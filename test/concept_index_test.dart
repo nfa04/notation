@@ -21,7 +21,7 @@ import 'package:notes/graph/graph_builder.dart';
 import 'package:notes/graph/graph_edit_store.dart';
 import 'package:notes/graph/graph_edits.dart';
 import 'package:notes/mcp/mcp_notes.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:notes/review/review_agent_api.dart';
 import 'package:notes/screens/concept_boost_switch.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

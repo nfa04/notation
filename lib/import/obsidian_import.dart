@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../properties/note_property.dart';
+import 'package:notation_content/properties/note_property.dart';
 import 'markdown_convert.dart';
 
 /// What was read from one page.

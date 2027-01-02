@@ -5,10 +5,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/invite.dart';
-import 'package:notes/collab/session.dart';
-import 'package:notes/collab/transport.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/session.dart';
+import 'package:notation_content/collab/transport.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 import '../support/temp_dir.dart';
 import 'flaky_network.dart';

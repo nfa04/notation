@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
-import 'package:notes/ai/spaced_repetition.dart';
+import 'package:notes/core/spaced_repetition.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/cited_places_repository.dart';
@@ -13,7 +13,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/page_move_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
-import 'package:notes/devicesync/card_sync.dart';
+import 'package:notes/data/card_sync.dart';
 import 'package:notes/devicesync/mastery_sync.dart';
 import 'package:notes/devicesync/page_move_sync.dart';
 import 'package:notes/devicesync/sync_library.dart';

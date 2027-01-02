@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/file_gc.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/extensions/extension_host.dart' show ExtensionError;
 import 'package:notes/mcp/agent_editable.dart';

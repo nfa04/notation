@@ -3,7 +3,7 @@ import '../core/data_plot_blocks.dart';
 import '../l10n/language.dart';
 import '../markdown/markdown_parser.dart' show withoutParagraphFormats;
 import '../outline/outline.dart' show headingsOf;
-import '../search/search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'citations.dart' show handwritingMark;
 import 'document_index.dart';
 import 'note_knowledge.dart' show spokenChunks;

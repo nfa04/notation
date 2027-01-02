@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notation_content/history/document_merge.dart';
 import 'package:notation_content/history/three_way.dart';
-import 'package:notes/collab/replica.dart';
-import 'package:notes/data/note_data.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/layers.dart';
+import 'package:notation_content/collab/replica.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/layers.dart';
 import 'package:notes/core/page_moves.dart';
 
 DrawingStroke line(String id, double y, {String? layer}) =>

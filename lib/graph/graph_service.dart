@@ -2,7 +2,7 @@ import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
-import '../util/apart.dart';
+import 'package:notation_content/util/apart.dart';
 
 import 'package:flutter/foundation.dart';
 
@@ -11,7 +11,7 @@ import '../ai/ai_service.dart';
 import '../ai/text_provider.dart';
 import '../automations/note_sorter.dart';
 import '../data/concept_repository.dart';
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../data/knowledge_repository.dart' show GraphVersion, NoteStamp, SavedGraph;
 import '../data/learning_repository.dart';
 import '../data/note_repository.dart';
@@ -33,7 +33,7 @@ import 'graph_model.dart';
 import 'topic_namer.dart';
 import '../ai/citations.dart' show inkSaying;
 import '../ai/note_knowledge.dart' show chunksOfNote;
-import '../search/search_query.dart' show InkText;
+import 'package:notation_content/search/search_query.dart' show InkText;
 
 /// Snapshot of an in-flight or idle graph build/refresh operation.
 class GraphBuildProgress {

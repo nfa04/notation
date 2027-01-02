@@ -6,7 +6,7 @@ import 'dart:ui' show Color, Offset;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ink/glm_adapter_trainer.dart';
 import 'package:notes/ink/glm_ocr.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 
 const _n = 8;
 

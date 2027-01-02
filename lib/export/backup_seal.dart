@@ -3,8 +3,8 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart' show SecretBoxAuthenticationError;
 
-import '../collab/secure_box.dart' show SecureBox;
-import '../lock/lock_crypto.dart';
+import 'package:notation_content/collab/secure_box.dart' show SecureBox;
+import '../core/lock_crypto.dart';
 
 /// Why a backup could not be made or read.
 enum BackupProblem {

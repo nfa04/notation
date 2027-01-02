@@ -11,7 +11,7 @@ import 'package:notes/ink/glm_vision_bench.dart' show glmSizesToPrepare;
 import 'package:notes/ink/handwriting_service.dart';
 import 'package:notes/ink/ink_grouping.dart';
 import 'package:notes/ink/ink_image.dart';
-import 'package:notes/models/canvas_models.dart';
+import 'package:notation_content/models/canvas_models.dart';
 import 'package:path/path.dart' as p;
 import 'support/temp_dir.dart';
 

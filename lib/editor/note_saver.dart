@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../data/note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import '../models/note_save_state.dart';
 import 'editor_document_session.dart';
 import 'editor_save_controller.dart';

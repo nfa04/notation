@@ -2,7 +2,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../l10n/language.dart' show tr;
 import '../markdown/note_embeds.dart';
-import '../models/ink_link.dart';
+import 'package:notation_content/models/ink_link.dart';
 import 'note_text_repository.dart';
 
 /// Where another note refers to a note.

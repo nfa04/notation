@@ -4,11 +4,11 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/replica.dart';
-import 'package:notes/data/note_data.dart';
+import 'package:notation_content/collab/replica.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/editor/text_box_editing.dart';
-import 'package:notes/models/canvas_models.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/models/rich_text.dart';
 import '../support/temp_dir.dart';
 
 /// A device with a note, as in replica_test.dart, but what it sends goes through JSON (as it does over a link).

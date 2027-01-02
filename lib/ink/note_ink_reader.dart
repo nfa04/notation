@@ -3,10 +3,10 @@ import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
 
-import '../data/ink_read.dart' show InkRead;
+import 'package:notation_content/data/ink_read.dart' show InkRead;
 import '../l10n/language.dart';
-import '../models/canvas_models.dart';
-import '../search/search_query.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'ink_prefetcher.dart';
 import 'ink_recognizer.dart';
 

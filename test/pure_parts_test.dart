@@ -13,7 +13,6 @@ const _pure = {
   'lib/core/argon2_native_web.dart',
   'lib/core/card_stats.dart',
   'lib/core/cloze.dart',
-  'lib/core/content_text.dart',
   'lib/core/data_plot_blocks.dart',
   'lib/core/deck_keys.dart',
   'lib/core/field_merge.dart',
@@ -71,13 +70,8 @@ const _pure = {
   'lib/ink/ink_grouping.dart',
   'lib/models/brush.dart',
   'lib/models/brush_build.dart',
-  'lib/models/brush_desc.dart',
   'lib/models/brush_effects.dart',
-  'lib/models/brush_ids.dart',
-  'lib/models/canvas_models.dart',
   'lib/models/outline.dart',
-  'lib/models/rich_text.dart',
-  'lib/models/stroke_bounds.dart',
 };
 
 /// The directories whose every file must be listed, so that a new one is covered.

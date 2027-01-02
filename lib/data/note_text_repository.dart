@@ -1,23 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'note_pdfs.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/data_plot_blocks.dart';
-import '../search/search_query.dart';
+import 'package:notation_content/search/search_query.dart';
 import 'document_page.dart';
-import 'ink_read.dart';
-import 'note_data.dart' show InkLook, inkLooksFromJson;
-import 'point_codec.dart';
+import 'package:notation_content/data/ink_read.dart';
+import 'package:notation_content/data/note_data.dart' show InkLook, inkLooksFromJson;
+import 'package:notation_content/data/point_codec.dart';
 import 'repo_changes.dart';
 import '../util/whole_number.dart';
 import 'repo_write.dart';
 
-export 'ink_read.dart';
+export 'package:notation_content/data/ink_read.dart';
 
 /// A reading of handwriting the person corrected, for training (see [NoteTextRepository.inkTrainingPairs]).
 typedef InkTrainingPair = ({String key, String noteId, List<String> strokeIds, String text});

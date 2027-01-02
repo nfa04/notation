@@ -7,7 +7,7 @@ import '../../export/note_export_service.dart';
 import '../../mcp/mcp_notes.dart';
 import '../../mcp/mcp_service.dart';
 import '../../mcp/mcp_support.dart';
-import '../../models/authorship.dart';
+import 'package:notation_content/models/authorship.dart';
 import '../../reminders/reminder_service.dart';
 import '../../sync/caldav_service.dart';
 import '../../sync/calendar_access.dart';

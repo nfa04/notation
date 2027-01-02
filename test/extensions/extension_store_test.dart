@@ -8,7 +8,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/extensions/extension_service.dart';
-import 'package:notes/data/safe_zip.dart';
+import 'package:notation_content/data/safe_zip.dart';
 import 'package:notes/extensions/extension_store.dart';
 import 'package:notes/extensions/store_defaults.dart';
 import 'package:notes/screens/extension_store.dart';

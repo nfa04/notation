@@ -5,14 +5,14 @@ import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
 import '../ai/origin.dart';
-import '../data/note_data.dart';
-import '../data/safe_names.dart';
+import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/safe_names.dart';
 import '../editor/origin_spans.dart';
-import '../models/rich_text.dart';
+import 'package:notation_content/models/rich_text.dart';
 import '../models/note_card.dart';
 import '../markdown/document_export.dart' show documentMarkdown;
-import '../properties/note_property.dart';
-import '../search/search_query.dart' show InkText;
+import 'package:notation_content/properties/note_property.dart';
+import 'package:notation_content/search/search_query.dart' show InkText;
 
 /// A note as Markdown: its written document, then every page in the order it is read (top to bottom, the things that lie side by side
 /// from left to right): text boxes as they are written, what the handwriting reader made of handwriting, formulas, and pictures (as

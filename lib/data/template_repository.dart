@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'content_store.dart';
-import 'note_data.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'note_repository.dart' show NoteRepository;
 
 /// Templates the person saved: a note file kept under a name, to start new notes from.

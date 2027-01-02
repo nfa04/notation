@@ -2,8 +2,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import '../models/canvas_models.dart';
-import '../util/apart.dart';
+import 'package:notation_content/models/canvas_models.dart';
+import 'package:notation_content/util/apart.dart';
 import 'glm_ocr.dart';
 import 'ink_grouping.dart';
 import 'onnx_paddle_vl.dart';

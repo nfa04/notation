@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/collab/invite.dart';
-import 'package:notes/collab/session.dart';
+import 'package:notation_content/collab/invite.dart';
+import 'package:notation_content/collab/session.dart';
 
 import '../support/temp_dir.dart';
 import 'fake_blind_server.dart';
