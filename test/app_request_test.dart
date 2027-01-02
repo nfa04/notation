@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/app_request.dart';
+import 'package:notes/ai/change_request.dart';
 import 'package:notes/ai/note_agent.dart';
 
 void main() {
@@ -76,6 +77,89 @@ void main() {
     expect(stillAsked('Write a line about how to make flashcards', {'note.insertText'}), isEmpty);
   });
 
+  test('a note named by its title, and what is in a calendar by its nature', () {
+    for (final q in ['Should I delete my note Old draft? What is in it?', 'What does my note "Cells" say?', 'Was steht in meiner Notiz Zellbiologie?']) {
+      expect(asksOtherNotes(q), isTrue, reason: q);
+    }
+    for (final q in ['Is my note good enough?', 'Make my note shorter.', 'Was fehlt in meiner Notiz noch?']) {
+      expect(asksOtherNotes(q), isFalse, reason: q);
+    }
+    for (final q in ['When is the dentist, and do I have time at 2 pm on the day of the lab course?', 'Wann ist die nächste Vorlesung?', 'Der Zahnarzt ist um 9. Bin ich danach frei?', 'Can we meet, or am I busy on Friday?']) {
+      expect(asksOwnPlans(q), isTrue, reason: q);
+    }
+    for (final q in ['When is the membrane permeable?', 'Why do I have to learn this?', 'When was the first lecture on genetics, according to this note?', 'Is the radical free?']) {
+      expect(asksOwnPlans(q), isFalse, reason: q);
+    }
+  });
+
+  test('what is to be written into another note', () {
+    for (final q in ['Add a line to my note Biology exercises: Exercise 5: label a plant cell.', 'Schreib in meine Notiz Biologie: Abgabe am Freitag.', 'Put that into my Biology exercises note.', 'Ajoute une ligne à ma note Chimie.', 'Add the definition to my note about osmosis.']) {
+      expect(writesIntoOther(q), isTrue, reason: q);
+      expect(toolsNamedIn(q), contains('notes.addText'), reason: q);
+    }
+    for (final q in ['Add a line to my note.', 'Add one line at the end of this note that says what I have to draw according to my Biology exercises note.', 'Add a line to my list: Golgi.', 'Add what my note Biology says about cells.']) {
+      expect(writesIntoOther(q), isFalse, reason: q);
+    }
+  });
+
+  test('how many were asked for, and which task is meant', () {
+    expect(countAsked('Add three tasks: read, print, and email.'), (count: 3, tool: 'tasks.add'));
+    expect(countAsked('Erstelle zwei Erinnerungen: eine um 8, eine um 9'), (count: 2, tool: 'reminders.add'));
+    expect(countAsked('Add a task to read 3 chapters'), isNull);
+    expect(countAsked('Add these tasks: a, b'), isNull);
+    const tasks = {'1': 'Hand in lab report', '2': 'Buy milk', '3': 'Read the lab rules'};
+    expect(titleMeant('Call the task about the lab report "Hand in lab report 2" and take its date away.', tasks), '1');
+    expect(titleMeant('Tick off the milk', tasks), isNull);
+    expect(titleMeant('Hak "Auto waschen" ab', tasks), isNull);
+  });
+
+  test('an event that runs at the time asked about is pointed out', () {
+    const events = '- 2027-01-04T09:00 to 2027-01-04T10:00: "Dentist" (Home)\n- 2027-01-06T13:00 to 2027-01-06T17:00: "Lab course" (Home)';
+    expect(busyThen('When is the dentist, and do I have time at 2 pm on the day of the lab course?', events), allOf(contains('"Lab course" on 2027-01-06'), isNot(contains('Dentist'))));
+    expect(busyThen('Habe ich am Mittwoch um 14 Uhr Zeit?', events), contains('Lab course'));
+    expect(busyThen('Do I have time at 5 pm?', events), isEmpty);
+    expect(busyThen('What is on at the dentist?', events), isEmpty);
+  });
+
+  test('an appointment that moves, with a reminder of it', () {
+    const ill = 'I am ill. Push the lab report back by a week, and remind me of it the evening before.';
+    expect(asksForChange(ill), isTrue);
+    expect(toolsNamedIn(ill), containsAll(['tasks.update', 'reminders.add']));
+    expect(asksForChange('Remind me of it the evening before.'), isTrue);
+    expect(asksForChange('Remind me of the three laws.'), isFalse);
+    expect(asksForChange('Remind me what osmosis is.'), isFalse);
+    expect(toLookUp('I have the exam in 9 days. Change that in my study plan.', {})?.tools, ['study.list']);
+  });
+
+  test('words typed in a hurry', () {
+    expect(mended('mkae a taks: cal the dentits tomorow'), 'make a task: cal the dentits tomorow');
+    expect(mended('Put it in my calender and set a remindr'), 'Put it in my calendar and set a reminder');
+    for (final right in ['She reminded me of the talks', 'He deleted the folded masks', 'I made two tasks', 'Die Aufgaben im Kalender', 'the area under the curve', 'the calendars of 2026', 'The remainder is 3', 'Reverse the order', 'remote sensing', 'Ich kann mich nicht erinnern']) {
+      expect(mended(right), right);
+    }
+    expect(toolsNamedIn('mkae a taks: cal the dentits tomorow'), contains('tasks.list'), reason: 'tasks.add is at hand anyway');
+    expect(asksForChange('mkae a taks: cal the dentits tomorow'), isTrue);
+  });
+
+  test('a calendar question without a day looks at more than today', () {
+    expect(toolsNamedIn('When is the dentist?'), containsAll(['calendar.events', 'tasks.list', 'study.list', 'reminders.list']));
+    expect(daysToLook('When is the dentist?', '2027-01-01', '2027-01-01'), '2027-01-31');
+    expect(daysToLook('What do I have today?', '2027-01-01', '2027-01-01'), '2027-01-01');
+    expect(daysToLook('What is on tomorrow?', '2027-01-02', '2027-01-02'), '2027-01-02');
+    expect(daysToLook('When is the dentist?', '2027-01-01', '2027-01-08'), '2027-01-08');
+  });
+
+  test('which notes a request may mean', () {
+    const titles = {'a': 'Cell biology', 'b': 'Biology exercises', 'c': 'French Revolution', 'd': 'Cells', 'e': 'Week 3: Latin verbs', 'f': 'Week 4: Latin verbs'};
+    expect(notesThatFit('Delete my biology note.', 'b', titles), ['Biology exercises', 'Cell biology']);
+    expect(notesThatFit('Delete my note Biology exercises.', 'b', titles), ['Biology exercises']);
+    expect(notesThatFit('Delete both biology notes.', 'b', titles), isEmpty);
+    expect(notesThatFit('Delete my note about the French Revolution.', 'c', titles), ['French Revolution']);
+    expect(notesThatFit('Lösch die Notiz über Latin verbs.', 'e', titles), hasLength(2));
+    expect(notesThatFit('Delete the one of week 4 on Latin verbs.', 'f', titles), ['Week 4: Latin verbs']);
+    expect(notesThatFit('The second one.', 'a', titles), isEmpty);
+  });
+
   test('questions about other notes than the open one', () {
     for (final q in const [
       'What does my note about the French Revolution say about the king?', 'In welcher meiner Notizen steht, was ich abgeben muss?', 'Which of my notes mention a year, and which years?', 'Which note has the formula for entropy?',
@@ -112,12 +196,12 @@ void main() {
   });
 
   test('an answer that says that something is not there', () {
-    for (final a in const [
+    for (final a in const ["The notes don't say anything about a talk on bees. The passage there is only exercise 4 [Biology exercise - page 1]. I couldn't find it.", 'Davon steht in deinen Notizen nichts [Zellen - Seite 2].', 'I couldn’t find that information in your notes.', 
       'I do not find the date of your biology exam in the note.', 'None of the notes I have access to mention a year.', "I can't see your calendar.", 'In den Notizen steht keine Information darüber.', 'Je ne trouve pas cette note.', 'No encuentro esa nota.', 'Non trovo questa nota.',
     ]) {
       expect(saysNotThere(a), isTrue, reason: a);
     }
-    for (final a in const ['The final exam is on 20 June.', 'Your note "French Revolution" says that the king was executed in 1793.', 'Das steht in Biology exercises.']) {
+    for (final a in const ['The final exam is on 20 June.', 'Your note "French Revolution" says that the king was executed in 1793.', 'Das steht in Biology exercises.', 'Exercise 4, on paper, no pencil [Biology exercises - Page 1].']) {
       expect(saysNotThere(a), isFalse, reason: a);
     }
   });
@@ -130,6 +214,19 @@ void main() {
     expect(daysAhead('Add a task to buy pens.', now), isEmpty);
   });
 
+  test('what time it is, where a request depends on it', () {
+    final now = DateTime(2027, 1, 1, 23, 50);
+    expect(clockFor('Remind me in 20 minutes to drink something.', now), 'It is 23:50 now. "in 20 minutes" is 2027-01-02T00:10.');
+    expect(clockFor('Erinnere mich in einer halben Stunde.', now), contains('2027-01-02T00:20'));
+    expect(clockFor('Erinnere mich in zwei Stunden ans Essen.', now), contains('2027-01-02T01:50'));
+    expect(clockFor('Rappelle-moi dans une heure.', now), contains('2027-01-02T00:50'));
+    expect(clockFor('Recuérdame en diez minutos.', now), contains('2027-01-02T00:00'));
+    expect(clockFor('Ricordami tra un\'ora di studiare.', now), contains('2027-01-02T00:50'));
+    expect(clockFor('Remind me in an hour and a half.', now), 'It is 23:50 now.');
+    expect(clockFor('Remind me at 6 to call Tom.', now), 'It is 23:50 now.');
+    expect(clockFor('What is osmosis?', now), isEmpty);
+    expect(clockFor('Make four flashcards from this note.', now), isEmpty);
+  });
   test('a date that is not the day of the week that was named', () {
     final now = DateTime(2026, 12, 31, 15);
     expect(wrongWeekday('Erinnere mich jeden Montag um 7 Uhr daran.', '2027-01-02T07:00', now), contains('the next one is 2027-01-04'));
@@ -139,5 +236,54 @@ void main() {
     expect(wrongWeekday('Add a task for Monday and one for Friday', '2027-01-01', now), isEmpty);
     expect(wrongWeekday('Add a task to buy pens', '2027-01-01', now), isEmpty);
     expect(wrongWeekday('Remind me on Monday', null, now), isEmpty);
+  });
+
+  test('all notes of a kind, and whether something can be done another way', () {
+    for (final q in const ['Put all my notes about biology into the School folder and tag them with biology.', 'Tagge alle meine Notizen zu Bio mit bio', 'Star every biology note', 'Range toutes mes notes de chimie dans École']) {
+      expect(meansAllNotes(q), isTrue, reason: q);
+    }
+    for (final q in const ['Tag this note with exam', 'Delete all the empty lines in this note', 'Accept all changes']) {
+      expect(meansAllNotes(q), isFalse, reason: q);
+    }
+    for (final q in const ['posso farlo senza uova?', 'Can I make it without eggs?', 'Kann ich Butter statt Öl nehmen?', 'Puis-je remplacer le beurre ?', '¿Puedo hacerlo sin huevos?']) {
+      expect(asksOtherWay(q), isTrue, reason: q);
+    }
+    for (final q in const ['can i use a calculator', 'What happens without oxygen?', 'Can you add a line instead of the last one']) {
+      expect(asksOtherWay(q), isFalse, reason: q);
+    }
+  });
+
+  test('a reminder that is moved to another time stays on its day', () {
+    final now = DateTime(2027, 1, 1, 15);
+    const listed = '- id r1: "Water the plants" at 2027-01-02T18:00';
+    expect(movedToOtherDay('Move the reminder about the plants to 8 pm.', 'Water the plants', '2027-01-01T20:00', listed, const {}, now), contains('2027-01-02'));
+    expect(movedToOtherDay('Move the reminder about the plants to 8 pm.', 'Plants', '2027-01-01T20:00', listed, const {'r1'}, now), contains('2027-01-02'));
+    expect(movedToOtherDay('Move the reminder about the plants to 8 pm.', 'Water the plants', '2027-01-02T20:00', listed, const {}, now), isEmpty);
+    for (final q in const ['Move the plants reminder to today at 8 pm.', 'Move it to Monday at 8.', 'Put it on the day after tomorrow.', 'Move it to 5 March.']) {
+      expect(movedToOtherDay(q, 'Water the plants', '2027-03-05T20:00', listed, const {}, now), isEmpty, reason: q);
+    }
+    expect(movedToOtherDay('Remind me at 8 pm to call Anna.', 'Call Anna', '2027-01-01T20:00', listed, const {}, now), isEmpty);
+  });
+
+  test('a day that belongs to another task', () {
+    const q = 'Add three tasks: read chapter 4 by tomorrow, print the lab sheet, and email Mr Keller by the day after tomorrow.';
+    expect(dayOfAnother(q, 'print the lab sheet'), isTrue);
+    expect(dayOfAnother(q, 'Read chapter 4'), isFalse);
+    expect(dayOfAnother(q, 'Email Mr Keller'), isFalse);
+    expect(dayOfAnother('For tomorrow: read chapter 4, print the lab sheet', 'print the lab sheet'), isFalse);
+    expect(dayOfAnother('Read chapter 4, print the lab sheet and email Mr Keller by tomorrow.', 'print the lab sheet'), isFalse);
+  });
+
+  test('what is asked back for no reason, sessions to plan, and a note named by its title', () {
+    expect(asksForDue('Look in my note Biology exercises for what I have to hand in and make a task of it.', 'I found exercise 4. When would you like this to be due?'), isTrue);
+    expect(asksForDue('Make a task of it.', 'Which of the two do you mean?'), isFalse);
+    expect(plansSessions('Plan learning sessions for this note until next Friday, 30 minutes a day.'), isTrue);
+    expect(plansSessions('Plane Lernsitzungen für diese Notiz.'), isTrue);
+    expect(plansSessions('Write a plan for the essay.'), isFalse);
+    expect(wantsItInNote('Plan learning sessions for this note until next Friday.'), isFalse);
+    expect(wantsItInNote('Plan learning sessions and write them into the note.'), isTrue);
+    expect(asksOtherNotes('Add one line at the end of this note that says what I have to draw according to my Biology exercises note.'), isTrue);
+    expect(asksOtherNotes('Make my whole note shorter.'), isFalse);
+    expect(asksOtherNotes('Add a line to my note.'), isFalse);
   });
 }

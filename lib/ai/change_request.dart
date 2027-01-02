@@ -22,8 +22,10 @@ bool _asksOfTheApp(String request) {
   final remind = RegExp(r'\b(?:remind me|erinner\w* mich|rappell?e moi|recuerdame|ricordami|avvisami|avisame|previens moi)\b(.*)|\bmich\b(.*)\berinnern\b').firstMatch(said);
   if (remind != null) {
     final rest = (remind[1] ?? remind[2] ?? '').trim();
-    if (RegExp(r'^(?:(?:again|nochmals?|noch|mal|once more|encore|please|bitte|kurz) )*(?:what|how|who|why|when|which|where|whether|if|of|was|wie|wer|warum|wann|wo|welche\w*|ob|ce qu\w*|comment|qui|pourquoi|quand|quel\w*|que es|como|quien|por que|cuando|cosa|come|chi|perche|quando|qual\w*)\b').hasMatch(rest)) return false;
-    return RegExp('\\b(?:$_dayWords|$_hoursBefore)\\b|^to \\w').hasMatch(rest);
+    if (RegExp(r'^(?:(?:again|nochmals?|noch|mal|once more|encore|please|bitte|kurz) )*(?:what|how|who|why|when|which|where|whether|if|of(?! (?:it|this|that|them)\b)|was|wie|wer|warum|wann|wo|welche\w*|ob|ce qu\w*|comment|qui|pourquoi|quand|quel\w*|que es|como|quien|por que|cuando|cosa|come|chi|perche|quando|qual\w*)\b').hasMatch(rest)) return false;
+    if (RegExp('\\b(?:$_dayWords|$_hoursBefore)\\b|^to \\w|\\b(?:evening|night|day|morning) before\\b|\\b(?:abend|tag|morgen) (?:vorher|davor|zuvor)\\b|\\bvorabend\\b|\\bla veille\\b').hasMatch(rest)) return true;
+    // (what stands before it may be for the app all the same: "Push the report back a week and remind me of it.")
+    if (remind.start < 12) return false;
   }
   if (request.contains('?')) return false;
   // ("I do not need the milk task any more, delete it.", "Look in my note for what to hand in and make a task of it.")
@@ -59,12 +61,18 @@ String plainWords(String request) => _words(_plain(request)).join(' ');
 
 /// Whether [request] is the person asking to change or make something.
 bool asksForChange(String request) {
+  request = mended(request);
   // ("do it", "mach das": that goes on with something, and says nothing of its own)
   if (goesOn(request) || onlyHere(request)) return false;
   if (asksOfTheApp(request)) return true;
   // ("Noch ein Fehler: der Faden dehnt sich.": it goes on with a list of the note. A question, or something said about the chat, does not)
   if (!request.contains('?') &&
       RegExp(r'^\W*(?:(?:and|und|et|y|e|oh|ah|ok) )?(?:one more|another|noch eine?n?|encore une?|une? autre|otr[oa]|un.?altr[oa])\s+(?!(?:question|thing|idea|problem|request|frage|sache|idee|problem|bitte|chose|id\u00e9e|probl\u00e8me|pregunta|cosa|idea|problema|domanda|time|try|mal|versuch)\b)[\p{L}-]+(?: [\p{L}-]+)?\s*:\s*\S', caseSensitive: false, unicode: true).hasMatch(request)) {
+    return true;
+  }
+  // ("Actually call the vacuole line "Vacuole: stores water and salts".")
+  if (!request.contains('?') &&
+      RegExp(r'^\W*(?:(?:actually|no|oh|ok|well|please|then|and|instead|rather|eigentlich|nein|doch|bitte|dann|und|en fait|non|en realidad|anzi)[, ]+)*(?:call|name|nenne?|appelle|llama|chiama) [^"“„«]{2,60}["“„«]', caseSensitive: false).hasMatch(request)) {
     return true;
   }
   // ("what is a kernel, one line under the dim line": a question whose answer is given a place)
@@ -212,6 +220,22 @@ bool _asksMisspelt(String said) {
   final first = said.split(' ').first;
   return first.length > 3 && !const {'wheat', 'wham', 'whey', 'compared', 'comments', 'explains', 'explained'}.contains(first) && const ['what', 'which', 'where', 'when', 'explain', 'describe', 'translate', 'summarize', 'summarise', 'compare', 'warum', 'welche', 'welcher', 'welches', 'erklare', 'erklaere', 'ubersetze', 'pourquoi', 'explique', 'comment', 'explica', 'perche', 'spiega'].any((w) => w[0] == first[0] && _nearly(w, first));
 }
+
+const _appWords = ['make', 'create', 'delete', 'remove', 'task', 'tasks', 'remind', 'reminder', 'calendar', 'folder', 'aufgabe', 'aufgaben', 'erinnere', 'erinnerung', 'kalender', 'ordner', 'losche', 'rappelle', 'rappel', 'calendrier', 'dossier', 'tarea', 'recuerdame', 'calendario', 'carpeta', 'attivita', 'promemoria', 'cartella'];
+const _ownWords = {'reminded', 'folded', 'remover', 'reminds', 'removes', 'creates', 'deletes', 'tears', 'calendars', 'remainder', 'remainders', 'erinnern', 'erinnert', 'attivata'};
+
+/// [request] with the words for what the app does and has as they are written, where they were typed in a hurry ("mkae a taks"): two
+/// letters that changed places, or in a longer word one that is wrong, missing or too many.
+String mended(String request) => request.replaceAllMapped(RegExp(r'[A-Za-z\u00c0-\u024f]{4,}'), (m) {
+      final word = _plain(m[0]!).trim();
+      if (_appWords.contains(word) || _ownWords.contains(word)) return m[0]!;
+      for (final right in _appWords) {
+        if (word.startsWith(right) || right.startsWith(word) || !_nearly(word, right)) continue;
+        final swapped = word.length == right.length && (word.split('')..sort()).join() == (right.split('')..sort()).join();
+        if (swapped || right.length > 6 && word[0] == right[0]) return right;
+      }
+      return m[0]!;
+    });
 
 /// Whether [a] and [b] are the same but for one letter: another one, one too many or missing, or two that changed places.
 bool _nearly(String a, String b) {

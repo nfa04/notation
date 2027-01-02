@@ -92,6 +92,10 @@ abstract class ExtensionApi {
   /// Moves the note [id] into the folder called [folder] (null: out of all folders).
   Future<void> moveNoteTo(String id, String? folder) async => throw ExtensionError('Notes cannot be moved here.');
 
+  /// Does [change] to the text of another note than the open one, which [change] is given to work on; [what] is what the version kept
+  /// before it is called. Only for the assistant: no call of an extension reaches it.
+  Future<T> changeOtherNote<T>(String id, String what, Future<T> Function(ExtensionApi note) change) async => throw ExtensionError('Other notes cannot be changed here.');
+
   /// Gives the note [id] the tags [tags] (the ones it has stay).
   Future<void> tagNote(String id, List<String> tags) async => throw ExtensionError('Tags cannot be set here.');
 
@@ -120,6 +124,9 @@ abstract class ExtensionApi {
 
   /// The reminders the person set: `id`, `text`, `at`, `repeat`.
   Future<List<Map<String, Object?>>> listReminders() async => throw ExtensionError('Reminders cannot be looked at here.');
+
+  /// Changes a reminder that is there: what is null stays as it is, and so does the note it opens.
+  Future<void> updateReminder(String id, {String? text, String? at, String? repeat}) async => throw ExtensionError('Reminders cannot be changed here.');
 
   Future<void> removeReminder(String id) async => throw ExtensionError('Reminders cannot be removed here.');
 
@@ -173,7 +180,7 @@ abstract class ExtensionApi {
 
   /// Plans the sessions of the study plan [id] again from what is done and the calendars, puts them in the calendar and the to-dos
   /// and returns what changed.
-  Future<String> replanStudyPlan(String id) async => throw ExtensionError('Study plans cannot be changed here.');
+  Future<String> replanStudyPlan(String id, {String? exam}) async => throw ExtensionError('Study plans cannot be changed here.');
 
   /// Ticks the task [id] off ([done]), or opens it again.
   Future<void> completeTask(String id, {bool done = true}) async => throw ExtensionError('Tasks cannot be changed here.');

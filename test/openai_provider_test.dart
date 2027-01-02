@@ -13,6 +13,7 @@ import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:notes/sync/caldav_service.dart' show SecretStore;
 import 'package:notes/util/request_meter.dart';
+import 'package:notes/util/user_message.dart' show AiServiceError;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _Secret implements SecretStore {
@@ -110,6 +111,52 @@ void main() {
       expect(reply.calls.single.error, isNotNull);
       await p.complete(prompt);
       expect(sent.last.body.containsKey('tools'), isFalse);
+    });
+
+    String failed(Object? error) => 'data: ${jsonEncode({'error': error})}\n\n';
+    Map<String, Object?> bad(Object? generation) => {'message': 'Tool call validation failed: attempted to call tool', 'code': 'tool_use_failed', 'failed_generation': generation, 'status_code': 400};
+    Future<AiToolReply> ask(List<String> parts, {AiCancel? cancel}) async {
+      final p = make((_, _) => Stream.fromIterable(parts));
+      await p.save(const OpenAiConfig(baseUrl: 'https://api.groq.com/openai/v1', model: 'm'), 'k');
+      return p.completeWithTools(prompt, tools, cancel: cancel);
+    }
+
+    test('a call the service refused is passed on as it was meant', () async {
+      for (final arguments in <Object?>[{'text': 'x'}, '{"text":"x"}']) {
+        final reply = await ask([failed(bad(jsonEncode({'name': 'note.insertText', 'arguments': arguments})))]);
+        expect(reply.calls.map((c) => '${c.name} ${jsonEncode(c.args)} ${c.error}'), ['note_insertText {"text":"x"} null']);
+      }
+      final unknown = await ask([failed(bad('{"name": "tasks.list", "arguments": {}}'))]);
+      expect(unknown.calls.single.name, 'tasks_list', reason: 'the app knows tools it did not send, and tells the model when there is none');
+      // what came of the same call in pieces is not a second one; a whole call before it stays
+      final both = await ask([
+        delta({'tool_calls': [{'index': 0, 'id': 'a', 'function': {'name': 'note_get', 'arguments': '{}'}}]}),
+        delta({'tool_calls': [{'index': 1, 'id': 'b', 'function': {'name': 'note_insertText', 'arguments': '{"te'}}]}),
+        failed(bad('{"name": "note_insertText", "arguments": {"text": "x"}}')),
+      ]);
+      expect(both.calls.map((c) => '${c.name} ${c.error}'), ['note_get null', 'note_insertText null']);
+      expect(both.calls.map((c) => c.id).toSet(), hasLength(2));
+    });
+
+    test('the same when the whole request is refused for it, which does not mean that the model takes no tools', () async {
+      final error = bad('{"name": "note_get", "arguments": {}}');
+      final p = make((_, _) => Stream.error(refusal('The service answered 400: Tool call validation failed', status: 400, error: error)));
+      await p.save(const OpenAiConfig(baseUrl: 'https://api.groq.com/openai/v1', model: 'm'), 'k');
+      expect((await p.completeWithTools(prompt, tools)).calls.single.name, 'note_get');
+      // one that cannot be read is an empty answer, which is asked for again
+      final reply = await ask([failed(bad('<function=note_get>'))]);
+      expect((reply.text, reply.calls.length), ('', 0));
+    });
+
+    test('another error in the stream is said, and does not pass for an empty answer', () async {
+      await expectLater(ask([failed({'message': 'The model is overloaded', 'code': 503})]), throwsA(isA<AiServiceError>().having((e) => e.status, 'status', 503).having((e) => '$e', 'text', contains('overloaded'))));
+      await expectLater(ask([failed('out of memory')]), throwsA(isA<AiServiceError>().having((e) => '$e', 'text', contains('out of memory'))));
+      // what was written until then stays, to be gone on with
+      final cancel = AiCancel();
+      final reply = await ask([delta({'content': 'Osmosis is the'}), failed({'message': 'gone'})], cancel: cancel);
+      expect((reply.text, cancel.cutOff), ('Osmosis is the', true));
+      // (some send the field along with nothing in it)
+      expect((await ask(['data: {"error": null, "choices": [{"delta": {"content": "Fine."}}]}\n\n'])).text, 'Fine.');
     });
 
     test('a server that takes no tools says so', () async {

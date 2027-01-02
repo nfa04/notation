@@ -225,7 +225,7 @@ task, puts text on the clipboard or returns a message instead.
 | `await notation.notes.create(title, text, { folder })` | makes a note with that title and that text (Markdown, written into its document); `folder` is the name of a folder; returns `{ id }` | `notes.manage` |
 | `await notation.note.addTags(tags)` | gives the note the tags (a list of names); the tags it has stay | `notes.manage` |
 | `await notation.note.moveToFolder(name)` | moves the note into the folder called `name`; `null` takes it out of all folders | `notes.manage` |
-| `await notation.notes.list({ folder, limit })` | `[{ id, title, folder, updated }]`: the notes, the last changed first (`folder` is the name of a folder or `null`, `updated` a day); only those in the folder called `folder` if given; `limit` 1-50 (20). A locked note shows as `Locked note` | `notes.readAll` |
+| `await notation.notes.list({ folder, limit })` | `[{ id, title, folder, updated, starred }]`: the notes, the last changed first (`folder` is the name of a folder or `null`, `updated` a day, `starred` whether it has a star); only those in the folder called `folder` if given; `limit` 1-50 (20). A locked note shows as `Locked note` | `notes.readAll` |
 | `await notation.folders.list()` | `[{ name, parent, notes }]`: every folder, the name of the folder it is in (or `null`) and how many notes are in it | `notes.readAll` |
 | `await notation.folders.create(name, { parent })` | makes a folder, inside the folder called `parent` if given; fails when there is a folder of that name already | `notes.manage` |
 | `await notation.folders.rename(name, newName)` | renames the folder called `name` | `notes.manage` |

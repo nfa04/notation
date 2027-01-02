@@ -540,6 +540,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
               calendar: CalendarAccess.of(caldav: _app.caldav, device: _app.device, ics: _app.ics),
               planner: _app.planner,
               isOpen: (id) => _tabs.contains(id),
+              history: _app.history,
+              editorOf: _editorOf,
               links: _app.links,
               cards: _app.cards,
               citations: _app.citations?.repository,

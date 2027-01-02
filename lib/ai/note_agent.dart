@@ -840,6 +840,20 @@ String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
   return (text: _plainHeadings(text), ink: ink);
 }
 
+/// The lines of the order [text] that the note has with other marks ("300 euros?" for "300 euros"), as they stand in [note]: an order
+/// moves lines, it does not write them anew, and a model that settled a question with it takes that for done.
+List<String> _keptAsWas(String text, String note) {
+  String bare(String l) => l.trim().replaceFirst(RegExp(r'^(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] |#{1,6} |> )'), '').replaceAll(RegExp(r'[*_~=`\\|]|\s+'), ' ').replaceAll(RegExp(r' +'), ' ').trim();
+  String letters(String l) => bare(l).replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '').toLowerCase();
+  final there = [for (final l in note.split('\n')) if (letters(l).isNotEmpty) l.trim()];
+  final same = {for (final l in there) bare(l)};
+  return [
+    for (final l in text.split('\n'))
+      if (letters(l).isNotEmpty && !same.contains(bare(l)))
+        if (there.where((t) => letters(t) == letters(l)).toList() case [final one]) one,
+  ];
+}
+
 /// The headings that the order [text] leaves out, when nothing else is wrong with it ([e]): two sections that are put together need one
 /// heading less. Null when more is missing, or when such a heading cannot be told from other text of the [note].
 List<String>? _headingsLeftOut(String note, ArrangeError e) {
@@ -1369,6 +1383,32 @@ bool _hasInk(String note, String heading) {
   return (after: after, before: before, start: at == 'start', end: at == 'end');
 }
 
+/// Does the work of [tool], one for the open note, in the note of the "id" of [args]. What it says of other tools for the open note is
+/// left out or said with those for other notes.
+Future<String> _inOtherNote(ExtensionApi api, Map<String, Object?> args, String tool) async {
+  final id = _text(args, 'id', max: 200, lone: true);
+  String said(String s) => s
+      .split('\n')
+      .where((l) => !RegExp(r'note\.(?:moveText|arrange|deleteText|format|undo|get)\b').hasMatch(l))
+      .join('\n')
+      .replaceAll('note.insertText', 'notes.addText')
+      .replaceAll('note.replaceText', 'notes.replaceText');
+  Object? open;
+  try {
+    open = (await api.note())['id'];
+  } on ExtensionError {
+    // (none is open)
+  }
+  if (open == id) throw ToldError(tr('That is the open note'), 'Nothing was changed: that is the OPEN note. Call $tool for it, without an id.');
+  try {
+    final title = await api.noteName(id);
+    final out = await api.changeOtherNote(id, tool == 'note.insertText' ? tr('Add text to the note') : tr('Change text'), (note) => agentTools.firstWhere((t) => t.name == tool).run(note, {...args}..remove('id')));
+    return 'In the note "${title ?? id}". ${said(out)}';
+  } on ToldError catch (e) {
+    throw ToldError(e.message, said(e.forModel));
+  }
+}
+
 /// What the assistant can do with a note. Writing to the network, keeping data and drawing are left out on purpose: the text of a note
 /// is what the model reads, and text that was put in a note (a PDF, a page copied from somewhere) must not be able to send it elsewhere.
 final agentTools = <AgentTool>[
@@ -1551,11 +1591,14 @@ final agentTools = <AgentTool>[
       try {
         final was = await _noteText(api);
         final (:changed, :apart) = await (api as PlacingApi).arrangeText(text);
-        final moved = changed ? _movedLines(was, await _noteText(api)) : const <String>[];
+        final now = await _noteText(api);
+        final moved = changed ? _movedLines(was, now) : const <String>[];
+        final kept = _keptAsWas(text, now);
+        final words = kept.isEmpty ? '' : ' Only the order was changed, not the words: ${kept.take(5).map((l) => '"${_shortened(l)}"').join(', ')} still ${kept.length == 1 ? 'reads' : 'read'} like this. If it is to read as you wrote it, change it with note.replaceText.';
         // (a line that was moved along, which nobody asked for: a model sees it when it is named)
         final along = moved.length == 2 || moved.length == 3 ? ' ${moved.length} lines changed their place: ${moved.map((l) => '"${_shortened(l)}"').join(', ')}. If the user named only one of them, the others were to stay: put them back with note.moveText.' : '';
         final rest = apart.isEmpty ? '' : ' These lines were not in your text and stand where they stood, above or below it:\n${apart.take(15).map((l) => '- ${_shortened(l)}').join('\n')}${apart.length > 15 ? '\n- ...' : ''}\n';
-        return '${changed ? 'Done: the lines stand in the new order, none is lost.' : 'Nothing changed: the lines stand in this order already.'}$along$rest${ink ? _inkStays : ''}';
+        return '${changed ? 'Done: the lines stand in the new order, none is lost.' : 'Nothing changed: the lines stand in this order already.'}$along$words$rest${ink ? _inkStays : ''}';
       } on ArrangeError catch (e) {
         // (a line or two that are new, and all the others are there: the order is made, and the new ones are put in)
         if (_newIn(text, e) case final split?) {
@@ -1745,6 +1788,8 @@ final agentTools = <AgentTool>[
       final told = await (api as UndoApi).undoAssistant(all: args['all'] == true);
       // (what the model was given of the note is from before: without this it takes what came back for missing)
       final now = '${(await api.note())['text'] ?? ''}'.trim();
+      // ("reject the changes in this note": they are marked in its text, by whoever made them)
+      if (!told.startsWith('Done') && RegExp(r'\{(?:\+\+|--|~~)').hasMatch(now)) return '$told The note holds marked suggestions ({++added++}, {--deleted--}): when those are meant, accept or reject them with note.resolveChanges.';
       return !told.startsWith('Done') || now.isEmpty ? told : now.length > 6000 ? '$told The note is not as you were given it any more: read it with note.get before you change something else.' : '$told The whole note reads now:\n$now';
     },
   ),
@@ -1829,12 +1874,15 @@ final agentTools = <AgentTool>[
     describe: (args) => AgentAction(tr('Search your notes for "{text}"', {'text': _shortened(_text(args, 'query', max: 200, lone: true))})),
     run: (api, args) async {
       final limit = args['limit'];
-      final found = await api.searchNotes(_text(args, 'query', max: 200, lone: true), limit: limit is num ? limit.toInt().clamp(1, 20) : 6);
-      if (found.isEmpty) return 'Nothing in the notes fits this. Try other words, or answer without the notes.';
+      final query = _text(args, 'query', max: 200, lone: true);
+      final found = await api.searchNotes(query, limit: limit is num ? limit.toInt().clamp(1, 20) : 6);
+      if (found.isEmpty) return 'Nothing in the notes fits this. ${await _otherWords(api)}';
+      final missing = _notIn(query, found);
+      final hint = missing.isEmpty ? '' : '\n\n(None of these has: ${missing.join(', ')}. If they do not answer the question: ${await _otherWords(api)})';
       // (each passage under its mark, as the answer is to cite it)
       // (a search by the words alone has no pages: the notes, as it always gave them)
-      if (found.first['label'] == null) return found.map((n) => '- id ${n['id']}: "${n['title']}" ... ${n['snippet']}').join('\n');
-      return found.map((n) => '[${n['name'] ?? n['title']} - ${n['label']}]\n${n['snippet']}\n(note id ${n['id']}, score ${n['score']})').join('\n\n');
+      if (found.first['label'] == null) return '${found.map((n) => '- id ${n['id']}: "${n['title']}" ... ${n['snippet']}').join('\n')}$hint';
+      return '${found.map((n) => '[${n['name'] ?? n['title']} - ${n['label']}]\n${n['snippet']}\n(note id ${n['id']}, score ${n['score']})').join('\n\n')}$hint';
     },
   ),
   AgentTool(
@@ -1971,6 +2019,14 @@ final agentTools = <AgentTool>[
     permission: ExtensionPermission.notesManage,
     describe: (args) => AgentAction(args['on'] == false ? tr('Take the star off the note {id}', {'id': _text(args, 'id', max: 200, lone: true)}) : tr('Star the note {id}', {'id': _text(args, 'id', max: 200, lone: true)})),
     run: (api, args) async {
+      if (args['on'] == false) {
+        // (a model that takes the id of the line beside the right one)
+        final all = await api.listNotes(limit: 50), own = all.where((n) => n['id'] == args['id']).firstOrNull;
+        if (own != null && own['starred'] == false) {
+          final starred = [for (final n in all) if (n['starred'] == true) '"${n['title']}" (id ${n['id']})'];
+          throw ToldError(tr('"{text}" has no star', {'text': own['title']}), 'Nothing was changed: "${own['title']}" has no star. ${starred.isEmpty ? 'None of the last notes has one.' : 'With a star: ${starred.join(', ')}.'}');
+        }
+      }
       await api.favoriteNote(_text(args, 'id', max: 200), args['on'] != false);
       return 'Done: the note was changed.';
     },
@@ -2019,8 +2075,36 @@ final agentTools = <AgentTool>[
       final folder = args['folder'], limit = _int(args, 'limit');
       final notes = await api.listNotes(folder: folder is String && folder.trim().isNotEmpty ? folder : null, limit: (limit ?? 20).clamp(1, 50));
       if (notes.isEmpty) return 'There are no such notes.';
-      return notes.map((n) => '- id ${n['id']}: "${n['title']}"${n['folder'] == null ? '' : ' in "${n['folder']}"'}, ${n['updated']}').join('\n');
+      return notes.map((n) => '- id ${n['id']}: "${n['title']}"${n['folder'] == null ? '' : ' in "${n['folder']}"'}, ${n['updated']}${n['starred'] == true ? ', starred' : ''}').join('\n');
     },
+  ),
+  AgentTool(
+    name: 'notes.addText',
+    usage: 'notes.addText {"id", "text", "after"?, "before"?, "at"?} : adds text to a note that is NOT open (by the id notes.search or notes.list gave), by default at its end. '
+        '"after" and "before" are a few words copied from a line of that note (read it with notes.read first); "at": "start" puts it at the start. For the open note use note.insertText. Markdown works.',
+    parameters: _schema({
+      'id': _string('The id of the note.'),
+      'text': _string('The text to add.'),
+      'after': _string('A few words of the line it goes after, copied from that note.'),
+      'before': _string('A few words of the line it goes before, copied from that note.'),
+      'at': _string('Where else: the start of the note (the end is the default).', values: ['start', 'end']),
+    }, required: ['id', 'text']),
+    permission: ExtensionPermission.notesManage,
+    describe: (args) => AgentAction(tr('Add text to the note {id}', {'id': _text(args, 'id', max: 200, lone: true)}), _text(args, 'text')),
+    run: (api, args) => _inOtherNote(api, args, 'note.insertText'),
+  ),
+  AgentTool(
+    name: 'notes.replaceText',
+    usage: 'notes.replaceText {"id", "find", "replacement", "all"?} : replaces text of a note that is NOT open (by its id). "find" is copied exactly from that note (read it with notes.read first); "all": true replaces it everywhere. For the open note use note.replaceText.',
+    parameters: _schema({
+      'id': _string('The id of the note.'),
+      'find': _string('The text to replace, copied exactly from that note.'),
+      'replacement': _string('What to put there instead.'),
+      'all': _flag('Replace it everywhere, not only the first place.'),
+    }, required: ['id', 'find', 'replacement']),
+    permission: ExtensionPermission.notesManage,
+    describe: (args) => AgentAction(tr('Change text in the note {id}', {'id': _text(args, 'id', max: 200, lone: true)}), '- ${_typedOf(_text(args, 'find')).text}\n+ ${_replacementOf(args)}'),
+    run: (api, args) => _inOtherNote(api, args, 'note.replaceText'),
   ),
   AgentTool(
     name: 'notes.move',
@@ -2164,6 +2248,30 @@ final agentTools = <AgentTool>[
       final all = await api.listReminders();
       if (all.isEmpty) return 'There are no reminders.';
       return all.map((r) => '- id ${r['id']}: "${r['text']}" at ${r['at']}${r['repeat'] == 'once' ? '' : ', ${r['repeat']}'}').join('\n');
+    },
+  ),
+  AgentTool(
+    name: 'reminders.update',
+    usage: 'reminders.update {"id", "at"?, "text"?, "repeat"?} : changes a reminder that is there, by the id reminders.list gave: moves it to another time, words it anew, or has it repeat. '
+        'What is not given stays. Use this to move a reminder, never reminders.remove.',
+    parameters: _schema({
+      'id': _string('The id of the reminder.'),
+      'at': _string('The new day and time, like 2026-12-24T09:30. When only the hour changes, keep the day it has.'),
+      'text': _string('What it is to say.'),
+      'repeat': _string('How often.', values: ['once', 'daily', 'weekly', 'monthly', 'yearly']),
+    }, required: ['id']),
+    permission: ExtensionPermission.remindersManage,
+    describe: (args) {
+      final at = args['at'], repeat = args['repeat'], text = args['text'];
+      if (at != null && (at is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$').hasMatch(at))) throw ExtensionError('"at" has to be a time like 2026-12-24T09:30.');
+      if (repeat != null && !const ['once', 'daily', 'weekly', 'monthly', 'yearly'].contains(repeat)) throw ExtensionError('"repeat" has to be once, daily, weekly, monthly or yearly.');
+      if (at == null && repeat == null && (text is! String || text.trim().isEmpty)) throw ExtensionError('Give what is to change: "at", "text" or "repeat".');
+      return AgentAction(tr('Change the reminder {id}', {'id': _text(args, 'id', max: 200, lone: true)}), [?at, ?repeat, ?text].join(', '));
+    },
+    run: (api, args) async {
+      final text = args['text'];
+      await api.updateReminder(_text(args, 'id', max: 200, lone: true), at: (args['at'] as String?)?.replaceFirst(' ', 'T'), repeat: args['repeat'] as String?, text: text is String && text.trim().isNotEmpty ? text : null);
+      return 'Done: the reminder is changed.';
     },
   ),
   AgentTool(
@@ -2444,11 +2552,11 @@ final agentTools = <AgentTool>[
   ),
   AgentTool(
     name: 'study.replan',
-    usage: 'study.replan {"id"} : plans the sessions of a study plan again from what is done and the calendar, and updates its calendar events and to-dos; the id is from study.list.',
-    parameters: _schema({'id': _string('The id of the study plan.')}, required: ['id']),
+    usage: 'study.replan {"id", "exam"?} : plans the sessions of a study plan again from what is done and the calendar, and updates its calendar events and to-dos; the id is from study.list. "exam" is the day of the exam when it is another one now (like 2026-12-24).',
+    parameters: _schema({'id': _string('The id of the study plan.'), 'exam': _string('The new day of the exam, like 2026-12-24. Only when it changed.')}, required: ['id']),
     permission: ExtensionPermission.tasksManage,
     describe: (args) => AgentAction(tr('Plan the sessions of a study plan again, and update its calendar events and to-dos')),
-    run: (api, args) async => await api.replanStudyPlan(_text(args, 'id', max: 200, lone: true)),
+    run: (api, args) async => await api.replanStudyPlan(_text(args, 'id', max: 200), exam: '${args['exam'] ?? ''}'.trim().isEmpty ? null : '${args['exam']}'.trim()),
   ),
   AgentTool(
     name: 'tasks.complete',
@@ -2609,6 +2717,29 @@ class NoteAgent {
   final Future<void> Function(String summary)? beforeChange, afterChange;
 
   NoteAgent({required this.api, List<AgentTool>? tools, this.more, this.selected, this.copies, this.beforeChange, this.afterChange}) : tools = tools ?? agentTools;
+}
+
+/// The words of [query] that none of the passages [found] has, the first few: what a search by meaning, or by the other words, leaves open.
+List<String> _notIn(String query, List<Map<String, Object?>> found) {
+  final all = [for (final n in found) '${n['title']} ${n['name']} ${n['snippet']}'].join(' ').toLowerCase();
+  return {
+    for (final m in RegExp(r'\p{L}{4,}', unicode: true).allMatches(query.toLowerCase()))
+      // (a word may have another ending there)
+      if (!all.contains(m[0]!.length > 5 ? m[0]!.substring(0, m[0]!.length - 2) : m[0]!.substring(0, m[0]!.length - 1))) m[0]!,
+  }.take(5).toList();
+}
+
+/// What to do when a search found nothing that fits. A note in another language shares no word with the question: some titles show which
+/// languages there are.
+Future<String> _otherWords(ExtensionApi api) async {
+  var titles = '';
+  try {
+    final some = [for (final n in await api.listNotes(limit: 12)) if ('${n['name'] ?? n['title'] ?? ''}'.trim() case final t when t.isNotEmpty) '"${_shortened(t)}"'];
+    if (some.isNotEmpty) titles = ' Some of the notes: ${some.join(', ')}.';
+  } on ExtensionError {
+    // (they cannot be listed there)
+  }
+  return 'Search once more with the words translated into the other languages the notes are in, then say what you did not find.$titles';
 }
 
 enum AgentChoice { once, always, deny }
@@ -2856,8 +2987,8 @@ const agentToolGroups = <String, (String, List<String>)>{
     'cards.make', 'quiz.make', 'exam.make', 'note.make', 'study.weak', 'study.propose', 'job.plan', //
   ]),
   'pdf': ('the PDF or slides of a note, page by page', ['pdf.read', 'pdf.search']),
-  'library': ('the user\'s notes and folders: list, create, move, tag, favorite, trash, restore', [
-    'notes.list', 'notes.create', 'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'note.addTags', 'note.moveToFolder', //
+  'library': ('the user\'s notes and folders: list, create, write into a note that is not open, move, tag, favorite, trash, restore', [
+    'notes.list', 'notes.create', 'notes.addText', 'notes.replaceText', 'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'note.addTags', 'note.moveToFolder', //
     'folders.list', 'folders.create', 'folders.rename',
   ]),
   'layout': ('the pages of this note and what is on them: pages, paper, text boxes, pictures, drawn shapes and strokes, tracked changes', [
@@ -2865,7 +2996,7 @@ const agentToolGroups = <String, (String, List<String>)>{
     'images.list', 'images.move', 'images.delete', 'draw.shape', 'draw.strokes', 'note.resolveChanges',
   ]),
   'planner': ('the user\'s tasks, reminders, calendar and flashcards, and the clipboard', [
-    'tasks.list', 'tasks.complete', 'tasks.update', 'tasks.remove', 'study.list', 'study.replan', 'reminders.add', 'reminders.list', 'reminders.remove', //
+    'tasks.list', 'tasks.complete', 'tasks.update', 'tasks.remove', 'study.list', 'study.replan', 'reminders.add', 'reminders.list', 'reminders.update', 'reminders.remove', //
     'calendar.events', 'calendar.addEvent', 'cards.add', 'clipboard.write',
   ]),
 };
@@ -2940,14 +3071,14 @@ String agentResults(List<String> results) => 'Results:\n${results.join('\n')}\n\
 
 /// The tools of the assistant of all notes ("Ask your notes"): no note is open, so none of those that work inside one.
 const notesAgentTools = {
-  'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'tasks.add', //
+  'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'notes.addText', 'notes.replaceText', 'pdf.read', 'pdf.search', 'tasks.add', //
   'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'folders.list', 'folders.create', 'folders.rename',
-  'tasks.list', 'tasks.complete', 'tasks.update', 'tasks.remove', 'study.list', 'study.replan', 'reminders.add', 'reminders.list', 'reminders.remove',
+  'tasks.list', 'tasks.complete', 'tasks.update', 'tasks.remove', 'study.list', 'study.replan', 'reminders.add', 'reminders.list', 'reminders.update', 'reminders.remove',
   'calendar.events', 'calendar.addEvent', 'clipboard.write',
 };
 
 /// Of those, the ones at hand from the start; the others come in their groups (see [agentToolGroups]).
-const notesAgentCore = {'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'tasks.add'};
+const notesAgentCore = {'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'notes.addText', 'pdf.read', 'pdf.search', 'tasks.add'};
 
 /// The standing instructions of the assistant of all notes when it may act ([tools] when the calls are written as text, [more] is
 /// [agentMoreTools]). [hidden]: a note is open beside the conversation that is locked or not one of its sources.

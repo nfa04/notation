@@ -29,6 +29,8 @@ class CommandApi extends NotesAgentApi with MoreApi {
     super.reminders,
     super.calendar,
     super.planner,
+    super.history,
+    super.editorOf,
     required super.isOpen,
     this.noteId,
     this.links,

@@ -4,6 +4,7 @@ import 'package:notes/data/bookmark_repository.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/mcp/stored_note_api.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -245,6 +246,22 @@ void main() {
       expect(moved['y'], 0);
       await api.deleteTextBox(box);
       expect(await api.textBoxes(), isEmpty);
+    });
+
+    test('text for the start of the note goes into the topmost box when there is no written text', () async {
+      await api.addTextBox('below', x: 10, y: 400);
+      await api.addTextBox('first', x: 10, y: 20);
+      await api.insertTextAt('on top', atStart: true);
+      expect({for (final b in (await repo.loadNote(id))!.textBoxes[0]!) b.controller.text}, {'below', 'on top\nfirst'});
+    });
+
+    test('text for the end goes under what stands on the page, not over it as a written document', () async {
+      await api.addTextBox('first', x: 10, y: 20);
+      await api.addTextBox('- last', x: 10, y: 400);
+      await api.insertText('- new');
+      final note = (await repo.loadNote(id))!;
+      expect(note.documentText, isEmpty);
+      expect({for (final b in note.textBoxes[0]!) b.controller.text}, {'first', '- last\n- new'});
     });
 
     test('a long text is cut in the list, not in the note', () async {

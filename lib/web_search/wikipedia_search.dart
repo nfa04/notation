@@ -12,8 +12,9 @@ import 'web_search.dart';
 /// is the project's, the same for everybody. Not in a browser (see `userAgentHeader`).
 const _agent = kIsWeb ? <String, String>{} : {'User-Agent': 'Notation (https://github.com/nfa04/notation)'};
 
-/// Wikipedia through its API: in the language of the app, and in English when that finds nothing.
-class WikipediaSearch implements WebSearch {
+/// Wikipedia through its API: in the language of the question where it is known, else in that of the app, and in English when that finds
+/// nothing.
+class WikipediaSearch implements WebSearchByLanguage {
   final WebGet _get;
   final String Function() _language;
   final DateTime Function() _now;
@@ -35,11 +36,15 @@ class WikipediaSearch implements WebSearch {
   /// the seconds left of that minute; with one ([_agent]) 30 in ten seconds were no trouble. One question can take more than that, so a short wait is waited for; a long one is said.
   static const _retries = 2, _longestWait = Duration(seconds: 20);
 
+  static final _busy = RegExp(r'"code"\s*:\s*"(?:cirrussearch-too-busy-error|ratelimited|maxlag|readonly)"');
+
   Future<WebReply> _patiently(Uri url, AiCancel? cancel) async {
     for (var attempt = 0;; attempt++) {
       final reply = await _get(url, headers: {..._agent, 'Accept': 'application/json'}, maxBytes: maxWebBytes, cancel: cancel);
-      if (reply.status != 429) return reply;
-      final wait = reply.retryAfter ?? const Duration(seconds: 5);
+      // (its search says that it is busy with the status of a good answer, seen 2027-01-01 one time in ten; a moment later it answers)
+      final busy = reply.status == 200 && reply.text.length < 2000 && _busy.hasMatch(reply.text);
+      if (reply.status != 429 && !busy) return reply;
+      final wait = reply.retryAfter ?? Duration(seconds: busy ? 1 + attempt * 3 : 5);
       if (attempt >= _retries || wait > _longestWait) throw StateError(tr('Wikipedia was asked too often. Try again in a minute.'));
       // (a second more: the wait is given in whole seconds)
       for (var left = wait.inSeconds + 1; left > 0; left--) {
@@ -75,9 +80,13 @@ class WikipediaSearch implements WebSearch {
   }
 
   @override
-  Future<List<WebHit>> search(String words, {AiCancel? cancel}) async {
-    final own = _language();
-    for (final language in {own, 'en'}) {
+  Future<List<WebHit>> search(String words, {AiCancel? cancel}) => _search({_language(), 'en'}, words, cancel);
+
+  @override
+  Future<List<WebHit>> searchIn(String language, String words, {AiCancel? cancel}) => _search({language, _language(), 'en'}, words, cancel);
+
+  Future<List<WebHit>> _search(Set<String> languages, String words, AiCancel? cancel) async {
+    for (final language in languages) {
       final found = await _ask(language, {'list': 'search', 'srsearch': words, 'srlimit': '$maxWebHits'}, cancel);
       final list = found['search'];
       final hits = [

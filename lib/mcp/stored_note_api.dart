@@ -46,7 +46,10 @@ class StoredNoteApi extends ExtensionApi {
   /// Who is using this device, for what is added to the note; null: nobody in particular.
   final Authorship authorship;
 
-  StoredNoteApi(this.repository, this.noteId, {CardRepository? cards, this.bookmarks, Authorship? authorship})
+  /// Who writes, as the origin of the text says it: an agent outside the app, or the assistant (`agent`).
+  final String from;
+
+  StoredNoteApi(this.repository, this.noteId, {this.from = 'mcp', CardRepository? cards, this.bookmarks, Authorship? authorship})
       : _cards = cards,
         authorship = authorship ?? Authorship();
 
@@ -93,7 +96,7 @@ class StoredNoteApi extends ExtensionApi {
 
   /// The text of the note that can be changed, as the editor's assistant sees it (and calls it): the written document and the text
   /// boxes on layers that are not hidden or locked. [save] writes it back.
-  Future<({List<RichInlineTextController> texts, List<String> labels, Future<void> Function() save})> _texts() async {
+  Future<({List<RichInlineTextController> texts, List<String> labels, RichInlineTextController? top, Future<void> Function() save})> _texts() async {
     final note = await _load();
     final document = RichInlineTextController()..text = note.documentText;
     document.attributes.addAll([for (final s in note.documentSpans) s.copy()]);
@@ -107,6 +110,7 @@ class StoredNoteApi extends ExtensionApi {
     return (
       texts: [for (final p in parts) p.text],
       labels: [for (final p in parts) p.label],
+      top: note.pdfPath == null && !note.pageFormat.isInfinite ? topTextBox((note.textBoxes[0] ?? const []).where((b) => note.layers.byId(b.layer).editable))?.controller : null,
       save: () async {
         // (what was written is marked as the assistant's)
         final id = NoteRepository.newId();
@@ -114,7 +118,7 @@ class StoredNoteApi extends ExtensionApi {
         note.documentText = document.text;
         note.documentSpans = [for (final s in document.attributes) s.copy()];
         await _save(note);
-        if (said.isNotEmpty) await keepAgentOrigin(repository, noteId, id, said, from: 'mcp');
+        if (said.isNotEmpty) await keepAgentOrigin(repository, noteId, id, said, from: from);
       },
     );
   }
@@ -124,7 +128,7 @@ class StoredNoteApi extends ExtensionApi {
     final id = NoteRepository.newId();
     if (text.trim().isNotEmpty) box.attributes.add(TextSpanAttribute(start: 0, end: text.length, type: AttributeType.origin, value: id));
     await repository.putTextBox(noteId, page, box);
-    if (text.trim().isNotEmpty) await keepAgentOrigin(repository, noteId, id, text, from: 'mcp');
+    if (text.trim().isNotEmpty) await keepAgentOrigin(repository, noteId, id, text, from: from);
   }
 
   @override
@@ -133,12 +137,31 @@ class StoredNoteApi extends ExtensionApi {
     return {'id': noteId, 'title': info?.title ?? '', 'text': await repository.text.noteText(noteId, limit: 20000)};
   }
 
-  /// At the end of the written document, or as a text box under the last thing on the last page where there is none.
+  /// At the end of the written document, or under the last thing on the last page where there is none: in the text box that is the last
+  /// thing there, else as a text box of its own.
   @override
   Future<void> insertText(String text) => _changing(() async {
         final note = await _load();
-        if (_hasNoDocument(note)) {
-          final page = math.max(0, NoteHeld.of(note).pages - 1);
+        // (a page that is written on with the pen or in text boxes: a document would lie over that)
+        bool used(int p) => (note.textBoxes[p] ?? const []).isNotEmpty || (note.strokes[p] ?? const []).isNotEmpty || (note.images[p] ?? const []).isNotEmpty;
+        final onPage = note.pdfPath == null && !note.pageFormat.isInfinite && note.documentText.trim().isEmpty && used(0);
+        if (_hasNoDocument(note) || onPage) {
+          var page = math.max(0, NoteHeld.of(note).pages - 1);
+          while (onPage && page > 0 && !used(page)) {
+            page--;
+          }
+          if (onPage) {
+            final low = (note.textBoxes[page] ?? const <TextBoxWidgetModel>[]).where((b) => b.controller.text.trim().isNotEmpty && note.layers.byId(b.layer).editable).fold<TextBoxWidgetModel?>(null, (a, b) => a == null || b.position.dy > a.position.dy ? b : a);
+            final under = low == null || (note.strokes[page] ?? const <DrawingStroke>[]).any((s) => s.points.any((p) => p.dy > low.position.dy + math.max(low.size.height, 24))) || (note.images[page] ?? const <ImageItem>[]).any((i) => i.position.dy > low.position.dy);
+            if (!under) {
+              final was = low.controller.text, added = '${was.endsWith('\n') ? '' : '\n'}$text', id = NoteRepository.newId();
+              low.controller.replaceRanges([(start: was.length, end: was.length, text: added)]);
+              final said = markOrigin([(low.controller, addedRanges(was, low.controller.text))], id);
+              await _save(note);
+              if (said.isNotEmpty) await keepAgentOrigin(repository, noteId, id, said, from: from);
+              return;
+            }
+          }
           var bottom = note.pdfPath == null ? 0.0 : 24.0;
           for (final b in note.textBoxes[page] ?? const <TextBoxWidgetModel>[]) {
             bottom = math.max(bottom, b.position.dy + (b.size.height > 0 ? b.size.height : 24.0));
@@ -147,6 +170,9 @@ class StoredNoteApi extends ExtensionApi {
             for (final p in s.points) {
               bottom = math.max(bottom, p.dy);
             }
+          }
+          for (final i in note.images[page] ?? const <ImageItem>[]) {
+            bottom = math.max(bottom, i.position.dy + i.size.height);
           }
           final box = TextBoxWidgetModel(id: 'mcp-${NoteRepository.newId()}', position: Offset(40, math.min(bottom + 16, 1050)), size: const Size(720, 0), initialText: text, fontSize: 14);
           await _putAiBox(page, box, text);
@@ -158,14 +184,19 @@ class StoredNoteApi extends ExtensionApi {
         final id = NoteRepository.newId();
         if (text.trim().isNotEmpty) note.documentSpans = [...note.documentSpans, TextSpanAttribute(start: now.length + gap.length, end: note.documentText.length, type: AttributeType.origin, value: id)];
         await _save(note);
-        if (text.trim().isNotEmpty) await keepAgentOrigin(repository, noteId, id, text, from: 'mcp');
+        if (text.trim().isNotEmpty) await keepAgentOrigin(repository, noteId, id, text, from: from);
       });
 
   @override
   Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) => _changing(() async {
-        // (a note with no written text yet has nothing to be at the start of: the text goes where text goes in it)
-        if (atStart && (await _load()).documentText.trim().isEmpty) return insertText(text);
         final t = await _texts();
+        if (atStart && t.texts.first.text.trim().isEmpty) {
+          // (a page with its text in text boxes starts with the topmost one; without any text there is nothing to be at the start of: the
+          // text goes where text goes in the note)
+          if (t.top == null) return insertText(text);
+          insertNoteText([t.top!], text, atStart: true);
+          return t.save();
+        }
         insertNoteText(t.texts, text, after: after, before: before, atStart: atStart);
         await t.save();
       });
@@ -195,7 +226,7 @@ class StoredNoteApi extends ExtensionApi {
         note.documentSpans = [for (final s in kept.attributes) s.copy()];
         kept.dispose();
         await _save(note);
-        if (said.isNotEmpty) await keepAgentOrigin(repository, noteId, id, said, from: 'mcp');
+        if (said.isNotEmpty) await keepAgentOrigin(repository, noteId, id, said, from: from);
       }, again: false); // (the new text was written for the old one: what came in between would be gone)
 
   @override

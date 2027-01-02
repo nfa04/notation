@@ -1,4 +1,8 @@
 import '../ai/origin.dart';
+import '../history/note_history.dart';
+import '../mcp/agent_editable.dart';
+import '../mcp/stored_note_api.dart';
+import '../models/editor_handles.dart';
 import '../models/rich_text.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
@@ -19,6 +23,32 @@ mixin ManageNotesApi on ExtensionApi {
 
   /// Whether note [id] is open in an editor now: it cannot be put in the trash from here (its editor would write it back).
   bool isOpenNote(String id);
+
+  /// Where the versions of the notes are kept; null: none are.
+  NoteHistory? get managedHistory => null;
+
+  /// The editor that has note [id] open, if one of the window has: its text is changed through it.
+  NoteEditorHandle? managedEditor(String id) => null;
+
+  @override
+  Future<T> changeOtherNote<T>(String id, String what, Future<T> Function(ExtensionApi note) change) async {
+    await changeableNote(id);
+    final open = managedEditor(id);
+    if (open == null && isOpenNote(id) || open != null && open is! AgentEditable) throw ExtensionError('That note is open in a view it cannot be changed in from here: it has to be closed first.');
+    Future<void> keep(VersionReason reason) async {
+      await open?.saveNow();
+      try {
+        await managedHistory?.snapshot(id, reason: reason, label: what);
+      } catch (_) {
+        // (a note that keeps no versions is changed all the same)
+      }
+    }
+
+    await keep(VersionReason.assistantBefore);
+    final T out = await change(open == null ? StoredNoteApi(managedNotes, id, from: 'agent') : (open as AgentEditable).agentApi);
+    await keep(VersionReason.assistant);
+    return out;
+  }
 
   /// The folder called [name] (case does not matter); a name that is not there says which folders there are.
   Future<FolderEntry> folderNamed(String name) async {

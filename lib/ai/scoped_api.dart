@@ -22,7 +22,7 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, UndoApi, Plac
   /// The tools offered while the sources are a choice. Left out are those that give back what may name other notes (tasks, reminders,
   /// events and study plans carry note titles) and the tools of extensions, which run code of their own and may have kept text of any note.
   static const tools = {
-    'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'notes.move', 'notes.tag', 'notes.favorite', //
+    'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'notes.addText', 'notes.replaceText', 'pdf.read', 'pdf.search', 'notes.move', 'notes.tag', 'notes.favorite', //
     'notes.trash', 'notes.restore', 'folders.list', 'folders.create', 'folders.rename', 'tasks.add', 'reminders.add', 'calendar.addEvent', 'clipboard.write',
   };
 
@@ -108,6 +108,9 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, UndoApi, Plac
 
   @override
   Future<void> tagNote(String id, List<String> tags) async => inner.tagNote(_check(id), tags);
+
+  @override
+  Future<T> changeOtherNote<T>(String id, String what, Future<T> Function(ExtensionApi note) change) async => inner.changeOtherNote(_check(id), what, change);
 
   @override
   Future<void> favoriteNote(String id, bool on) async => inner.favoriteNote(_check(id), on);

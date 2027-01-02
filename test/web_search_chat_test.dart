@@ -333,7 +333,7 @@ void main() {
 
   test('"Search freely": five searches with one tap, the sixth asks, and it is over with the answer', () async {
     final c = chat();
-    model.replies.addAll([for (var i = 1; i <= 6; i++) _call('web_search', {'words': 'words $i'}), _said('Done.'), _call('web_search', {'words': 'again'}), _said('Done.')]);
+    model.replies.addAll([for (var i = 1; i <= 6; i++) _call('web_search', {'words': 'words $i'}), _said('I looked five times.'), _call('web_search', {'words': 'again'}), _said('Once more.')]);
     final done = (await freely(c, words: 'words 1')).answer;
     expect(search.searched, [for (var i = 1; i <= 5; i++) 'words $i']);
     expect((c.webAsk!.words, c.webAsk!.canSearchFreely), ('words 6', false));
@@ -599,7 +599,7 @@ void main() {
 
   test('"Ask again" has Web again when the question had it, and leaves it off after', () async {
     final c = chat()..webOnce = true;
-    model.replies.addAll([_call('web_search', {'words': 'x'}), _said('One.'), _call('web_search', {'words': 'y'}), _said('Two.')]);
+    model.replies.addAll([_call('web_search', {'words': 'x'}), _said('One [W1].'), _call('web_search', {'words': 'y'}), _said('Two [W1].')]);
     await run(c, () => c.ask('Look it up'));
     final again = await run(c, c.retry);
     expect((again.cards, search.searched.length), (1, 2));
@@ -610,6 +610,20 @@ void main() {
     model.replies.add(_said('Three.'));
     await run(c, c.retry);
     expect((c.messages.first.askedWeb, search.searched.length), (false, 2));
+  });
+
+  test('a search whose results were neither opened nor named: the best one is read after all', () async {
+    final c = chat()..webOnce = true;
+    model.replies.addAll([_call('web_search', {'words': 'x'}), _said('It was 1831.'), _call('web_read', {'number': [1]}), _said('It was 1831 [W1].')]);
+    await run(c, () => c.ask('Look it up'));
+    expect(c.messages.last.web.single.used, isTrue);
+    expect(search.opened, hasLength(1));
+
+    // (once only: an answer that names none then stands)
+    c.webOnce = true;
+    model.replies.addAll([_call('web_search', {'words': 'y'}), _said('I do not know.'), _said('The search did not help.')]);
+    await run(c, () => c.ask('Look that up'));
+    expect(c.messages.last.text, 'The search did not help.');
   });
 
   test('the sources are kept with the answer', () async {

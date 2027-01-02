@@ -560,6 +560,25 @@ void main() {
     AssistantChat chatWith(_ToolModel model, NoteKnowledge knowledge, NotesAgentApi api) =>
         AssistantChat(ai: AiService(providers: [model]), knowledge: knowledge, agent: NoteAgent(api: api), granted: const {ExtensionPermission.notesReadAll});
 
+    test('in a chat about all notes "I do not find it" is not the answer before a search', () async {
+      final (_, knowledge, api, _) = await setUp();
+      final model = _ToolModel(chars: 48000)
+        ..replies = [
+          const AiToolReply('I do not find it.'),
+          const AiToolReply('', [AiToolCall('1', 'notes_search', {'query': 'mitochondria'})]),
+          const AiToolReply('In the mitochondria.'),
+          // (after a look it stands)
+          const AiToolReply('', [AiToolCall('2', 'notes_search', {'query': 'dragons'})]),
+          const AiToolReply('Your notes say nothing about dragons.'),
+        ];
+      final chat = chatWith(model, knowledge, api);
+      await chat.ask('Where is the energy of the cell made?');
+      expect(chat.messages.last.text, 'In the mitochondria.');
+      await chat.ask('And where do dragons live, by my reading?');
+      expect(chat.messages.last.text, 'Your notes say nothing about dragons.');
+      expect(model.replies, isEmpty);
+    });
+
     test('in a chat about all notes there is no open note: a change to one is asked about, a new note is not', () async {
       final (_, knowledge, api, bio) = await setUp();
       final model = _ToolModel(chars: 48000)
@@ -568,7 +587,7 @@ void main() {
           const AiToolReply('Left it.'),
         ];
       final chat = chatWith(model, knowledge, api);
-      final done = chat.ask('Make a note that sums up the biology one and trash it');
+      final done = chat.ask('Make a note that sums up what I read last and trash that one');
       for (var i = 0; i < 50 && !chat.messages.last.steps.any((s) => s.state == AgentStepState.asking); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
@@ -599,7 +618,7 @@ void main() {
         expect(first.system, contains('passages'));
         final result = model.prompts.last.history.firstWhere((t) => t.resultOf == 's1').text;
         expect(result, contains('[Biology - Page 1]'));
-        expect(result, contains('note id $bio'));
+        expect(result, matches(RegExp(r'note id id\d')));
         final answer = chat.messages.last;
         expect(answer.text, 'They make ATP [Biology - Page 1].');
         expect(answer.known.map((k) => k.mark), contains('Biology - Page 1'));

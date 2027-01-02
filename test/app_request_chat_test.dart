@@ -46,6 +46,12 @@ class _Api extends ExtensionApi {
   @override
   Future<Map<String, Object?>> note() async => {'title': 'Cells', 'text': 'A cell is small.'};
   @override
+  Future<List<Map<String, Object?>>> listReminders() async => [{'id': 'r1', 'text': 'Water the plants', 'at': '2030-01-02T18:00', 'repeat': 'once'}];
+  @override
+  Future<void> updateReminder(String id, {String? text, String? at, String? repeat}) async => did.add('move $id $at');
+  @override
+  Future<void> removeReminder(String id) async => did.add('unremind $id');
+  @override
   Future<void> addTags(List<String> tags) async => did.add('tag ${tags.join(',')}');
   @override
   Future<String> addReminder(String text, String at, {String repeat = 'once', bool aboutNote = false}) async {
@@ -65,6 +71,15 @@ class _Api extends ExtensionApi {
 
   @override
   Future<List<Map<String, Object?>>> listTasks({bool? done}) async => [{'id': 't', 'title': 'Buy milk', 'due': null, 'done': false}];
+
+  @override
+  Future<void> favoriteNote(String id, bool on) async => did.add('star $id $on');
+  @override
+  Future<void> moveNoteTo(String id, String? folder) async => did.add('move $id');
+  @override
+  Future<void> tagNote(String id, List<String> tags) async => did.add('tag $id');
+  @override
+  Future<List<Map<String, Object?>>> listNotes({String? folder, int limit = 20}) async => [{'id': 'a', 'title': 'Cell biology'}, {'id': 'b', 'title': 'Biology exercises'}];
 
   @override
   Future<void> addTask(String title, {String? due}) async => did.add('task $title');
@@ -199,4 +214,187 @@ void main() {
     expect(model.prompts, hasLength(1));
     expect(model.prompts.single.user, isNot(contains('notes.search')));
   });
+
+  test('all notes of a kind: it is not left at the ones that were at hand', () async {
+    final (chat, api, model) = _chat([
+      _c('notes.tag', {'id': 'a', 'tags': ['biology']}),
+      const AiToolReply('The note is tagged.'),
+      _c('notes.list'),
+      _c('notes.tag', {'id': 'b', 'tags': ['biology']}),
+      const AiToolReply('Both notes are tagged.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Tag all my notes about biology with biology.'));
+    expect(api.did, ['tag a', 'tag b']);
+    expect(chat.messages.last.text, 'Both notes are tagged.');
+    expect(model.prompts[2].user, contains('notes.list'));
+  });
+
+  test('a search tells which words no note has, and to try the language of the notes', () async {
+    final (chat, _, model) = _chat([
+      _c('notes.search', {'query': 'French bees'}),
+      const AiToolReply('Nothing about bees.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Which of my notes is about French bees?'));
+    expect('${model.prompts[1].history.map((t) => t.text)} ${model.prompts[1].user}', allOf(contains('None of these has: bees.'), contains('"Cell biology"')));
+  });
+
+  test('a question is not answered with "Done." or a piece of JSON after a look', () async {
+    for (final said in const ['Done.', '', '{"id":"h"}']) {
+      final (chat, _, model) = _chat([_c('notes.search', {'query': 'year'}), AiToolReply(said), const AiToolReply('The French Revolution note: 1793.')]);
+      await _allowing(chat, () => chat.ask('Which of my notes mention a year, and which years?'));
+      expect(chat.messages.last.text, 'The French Revolution note: 1793.', reason: said);
+      expect(model.replies, isEmpty);
+    }
+  });
+
+  test('a task is added without asking for a day, and named so that it can be read later', () async {
+    final (chat, api, _) = _chat([
+      const AiToolReply('When would you like this to be due?'),
+      _c('tasks.add', {'title': 'Draw an animal cell'}),
+      const AiToolReply('Added, without a day.'),
+      const AiToolReply('At pH 2.'),
+      _c('tasks.add', {'title': 'learn that'}),
+      _c('tasks.add', {'title': 'Learn that pepsin works at pH 2'}),
+      const AiToolReply('Added.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Make a task of exercise 4.'));
+    await _allowing(chat, () => chat.ask('At which pH does pepsin work?'));
+    await _allowing(chat, () => chat.ask('Add a task to learn that.'));
+    expect(api.did, ['task Draw an animal cell', 'task Learn that pepsin works at pH 2']);
+  });
+
+  test('another note is named: the open one is not tagged for it', () async {
+    final (chat, api, _) = _chat([
+      _c('note.addTags', {'tags': ['exam']}),
+      _c('notes.tag', {'id': 'h', 'tags': ['exam']}),
+      const AiToolReply('Tagged.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Tag my note about the French Revolution with exam.'));
+    expect(api.did, ['tag h']);
+  });
+
+  test('a reminder that is moved is changed and never taken away', () async {
+    final (chat, api, _) = _chat([
+      _c('reminders.remove', {'id': 'r1'}),
+      _c('reminders.update', {'id': 'r1', 'at': '2030-01-02T20:00'}),
+      const AiToolReply('Moved.'),
+      _c('reminders.remove', {'id': 'r2'}),
+      const AiToolReply('Cancelled.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Move the reminder about the plants to 8 pm.'));
+    expect(api.did, ['move r1 2030-01-02T20:00']);
+    await _allowing(chat, () => chat.ask('Cancel the reminder about the milk.'));
+    expect(api.did.last, 'unremind r2');
+  });
+
+  test('a reminder that is moved to another hour keeps its day', () async {
+    final (chat, api, model) = _chat([
+      _c('reminders.list'),
+      _c('reminders.update', {'id': 'r1', 'at': '2030-01-01T20:00'}),
+      _c('reminders.update', {'id': 'r1', 'at': '2030-01-02T20:00'}),
+      const AiToolReply('Moved.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Move the reminder about the plants to 8 pm.'));
+    expect(api.did, ['move r1 2030-01-02T20:00']);
+    expect(model.replies, isEmpty);
+  });
+
+  test('two notes fit what was said: none is put in the trash before the user said which', () async {
+    final (chat, api, model) = _chat([_c('notes.trash', {'id': 'b'}), _c('notes.trash', {'id': 'a'}), const AiToolReply('Which one: Biology exercises or Cell biology?'), _c('notes.trash', {'id': 'b'}), const AiToolReply('Deleted.')]);
+    await _allowing(chat, () => chat.ask('Delete my biology note.'));
+    expect(api.did, isEmpty);
+    expect(model.prompts[1].history.map((t) => t.text).join() + model.prompts[1].user, contains('"Biology exercises", "Cell biology"'));
+    await _allowing(chat, () => chat.ask('The first one.'));
+    expect(api.did, ['trash b']);
+  });
+
+  test('three tasks were asked for and one was made: the others are made too, also when the answer ends with a question', () async {
+    final (chat, api, model) = _chat([
+      _c('tasks.add', {'title': 'Read chapter 4'}),
+      const AiToolReply('I added the tasks. Would you like a day for the lab sheet?'),
+      _c('tasks.add', {'title': 'Print the lab sheet'}),
+      _c('tasks.add', {'title': 'Email Mr Keller'}),
+      const AiToolReply('All three are on your list.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Add three tasks: read chapter 4, print the lab sheet, and email Mr Keller.'));
+    expect(model.prompts[2].user, allOf(contains('only 1 was made'), contains('Read chapter 4')));
+    expect(api.did, hasLength(3));
+  });
+
+  test('the other note was meant: what was done for the wrong one is named, with its id', () async {
+    final (chat, _, model) = _chat([_c('notes.favorite', {'id': 'a'}), const AiToolReply('It has a star now.'), _c('notes.list'), const AiToolReply('Done.')]);
+    await _allowing(chat, () => chat.ask('Put a star on my note about cells.'));
+    await _allowing(chat, () => chat.ask('No, I meant the one with the exercises. Take the star off the other.'));
+    final told = model.prompts[2].user;
+    expect(told, contains('another one was meant'));
+    expect(told, contains('notes.favorite {"id":"a"}'));
+  });
+
+  test('the task that is to get a new name is pointed out in the list', () async {
+    final (chat, _, model) = _chat([_c('tasks.list'), const AiToolReply('Which one?')]);
+    await _allowing(chat, () => chat.ask('Call the task to buy milk "Buy oat milk".'));
+    expect(model.prompts[1].history.map((t) => t.text).join() + model.prompts[1].user, contains('The user speaks of "Buy milk", id'));
+  });
+
+  test('a task that is not there is not written into the note as ticked off', () async {
+    final (chat, api, model) = _chat([_c('note.insertText', {'text': '- [x] Auto waschen'}), _c('tasks.list'), const AiToolReply('There is no such task; the nearest is "Buy milk".')]);
+    await _allowing(chat, () => chat.ask('Hak die Aufgabe "Auto waschen" ab.'));
+    expect(api.did, isEmpty);
+    expect(model.prompts[1].user + model.prompts[1].history.map((t) => t.text).join(), contains('tasks.list'));
+  });
+
+  test('what was to be done for all notes is done for each of them in both ways', () async {
+    final (chat, api, model) = _chat([
+      _c('notes.list'),
+      _c('notes.move', {'id': 'a', 'folder': 'School'}),
+      _c('notes.tag', {'id': 'a', 'tags': ['biology']}),
+      _c('notes.move', {'id': 'b', 'folder': 'School'}),
+      const AiToolReply('Done.'),
+      _c('notes.tag', {'id': 'b', 'tags': ['biology']}),
+      const AiToolReply('Both notes are in School and tagged.'),
+    ]);
+    await _allowing(chat, () => chat.ask('Put all my notes about biology into the School folder and tag them with biology.'));
+    expect(model.prompts[5].user, allOf(contains('notes.tag, id b'), isNot(contains('id a'))));
+    expect(api.did, contains('tag b'));
+  });
+
+  test('a model that says there is no text box, or asks for the exam date, is sent to look first', () async {
+    final (chat, _, model) = _chat([const AiToolReply('There is no text box on page 3 to remove.'), const AiToolReply('There is none.')]);
+    await chat.ask('Remove the text box on page 3.');
+    expect(model.prompts[1].user, contains('textBoxes.list'));
+    final (plan, _, other) = _chat([const AiToolReply('I need the exam date. When is the exam?'), const AiToolReply('You have no such plan.')]);
+    await plan.ask('I missed the last sessions. Plan the sessions of my biology study plan again.');
+    expect(other.prompts[1].user, contains('study.list'));
+  });
+
+  test('a day the user never gave is left out when the model insists on it, unless they spoke of today', () async {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    var (chat, api, _) = _chat([_c('tasks.add', {'title': 'Print the sheet', 'due': today}), _c('tasks.add', {'title': 'Print the sheet', 'due': today}), const AiToolReply('Added.')]);
+    await _allowing(chat, () => chat.ask('Add a task: print the lab sheet.'));
+    Object? due() => chat.messages.last.steps.lastWhere((s) => s.tool?.name == 'tasks.add' && s.state == AgentStepState.done).args['due'];
+    expect((api.did.length, due()), (1, null));
+    (chat, api, _) = _chat([const AiToolReply('Fine.'), _c('tasks.add', {'title': 'Print the sheet', 'due': today}), _c('tasks.add', {'title': 'Print the sheet', 'due': today}), const AiToolReply('Added.')]);
+    await _allowing(chat, () => chat.ask('I want to get some things done today.'));
+    await _allowing(chat, () => chat.ask('Add a task: print the lab sheet.'));
+    expect((api.did.length, due()), (1, today));
+  });
+
+  test('wanted back right after it was deleted: the model is told which note', () async {
+    final (chat, api, model) = _chat([_c('notes.trash', {'id': 'id-old'}), const AiToolReply('Deleted.'), _c('notes.restore', {'id': 'id-old'}), const AiToolReply('It is back.')]);
+    await _allowing(chat, () => chat.ask('Delete my note called Old draft.'));
+    await _allowing(chat, () => chat.ask('Oh no, I still need it. Bring it back.'));
+    expect(model.prompts[2].user, contains('(id id-old)'));
+    expect(api.did, ['trash id-old', 'restore id-old']);
+  });
+}
+
+/// Does [what] and allows every card on the way.
+Future<void> _allowing(AssistantChat chat, Future<void> Function() what) async {
+  var over = false;
+  final done = what().whenComplete(() => over = true);
+  for (var i = 0; i < 400 && !over; i++) {
+    await pumpEventQueue();
+    if (chat.messages.lastOrNull?.steps.any((s) => s.state == AgentStepState.asking) ?? false) chat.decide(AgentChoice.once);
+  }
+  await done;
 }

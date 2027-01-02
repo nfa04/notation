@@ -29,17 +29,27 @@ mixin StudyPlansApi on ExtensionApi {
   }
 
   @override
-  Future<String> replanStudyPlan(String id) async {
+  Future<String> replanStudyPlan(String id, {String? exam}) async {
     final p = studyPlans ?? (throw ExtensionError('Study plans cannot be changed here.'));
-    final e = p.plans.where((e) => e.id == id).firstOrNull ?? (throw ExtensionError('There is no study plan with the id "$id". study.list has the ids.'));
+    var e = p.plans.where((e) => e.id == id).firstOrNull ?? (throw ExtensionError('There is no study plan with the id "$id". study.list has the ids.'));
+    var examMoved = '';
+    if (exam != null) {
+      final on = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(exam) ? DateTime.tryParse(exam) : null;
+      if (on == null || _day(on) != exam) throw ExtensionError('"$exam" is no day: write it like 2026-12-24.');
+      if (exam.compareTo(_day(DateTime.now())) < 0) throw ExtensionError('$exam is in the past: today is ${_day(DateTime.now())}.');
+      if (exam != _day(e.exam)) {
+        e = e.copyWith(exam: on);
+        examMoved = 'The exam of "${e.name}" is on $exam now. ';
+      }
+    }
     final proposal = await p.propose(e);
-    if (!proposal.hasChanges) return 'The sessions of "${e.name}" are as they should be: nothing changed.';
+    if (!proposal.hasChanges && examMoved.isEmpty) return 'The sessions of "${e.name}" are as they should be: nothing changed.';
     var added = 0, moved = 0;
     for (final s in proposal.sessions) {
       if (s.change == SessionChange.added) added++;
       if (s.change == SessionChange.changed) moved++;
     }
     await p.approve(proposal);
-    return 'Done: the sessions of "${e.name}" were planned again ($added new, $moved changed, ${proposal.removed.length} taken away).';
+    return '${examMoved}Done: the sessions of "${e.name}" were planned again ($added new, $moved changed, ${proposal.removed.length} taken away).';
   }
 }
