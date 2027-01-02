@@ -24,10 +24,14 @@ void main() {
     return (repo, db);
   }
 
-  Future<void> settle(WidgetTester tester) async {
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-    await tester.pumpAndSettle();
+  /// Lets the database answer; with [until], for as long as it takes to be there (a busy machine needs more than a moment).
+  Future<void> settle(WidgetTester tester, {Finder? until}) async {
+    for (var i = 0; i < (until == null ? 1 : 50); i++) {
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pumpAndSettle();
+      if (until != null && until.evaluate().isNotEmpty) return;
+    }
   }
 
   Future<void> trashedAgo(Database db, NoteRepository repo, String id, Duration ago, [DateTime? now]) async {
@@ -145,7 +149,7 @@ void main() {
       await repo.createNote(title: 'Bb two');
     });
     await tester.pumpWidget(MaterialApp(home: FolderView(repository: repo, onOpenNote: (_) {})));
-    await settle(tester);
+    await settle(tester, until: find.text('Aa one'));
     await tester.tap(find.byKey(const ValueKey('folder-sort')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('folder-sort-created')));
@@ -155,19 +159,18 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('folder-kind')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('folder-kind-pdfs')));
-    await settle(tester);
+    await settle(tester, until: find.textContaining('No notes of this kind here'));
     expect(find.text('Aa one'), findsNothing);
     expect(find.textContaining('No notes of this kind here'), findsOneWidget);
     expect(await tester.runAsync(() => repo.settings.get('notes_kind')), 'pdfs');
 
     await tester.pumpWidget(MaterialApp(home: FolderView(key: UniqueKey(), repository: repo, onOpenNote: (_) {})));
-    await settle(tester);
-    await settle(tester);
+    await settle(tester, until: find.textContaining('No notes of this kind here'));
     expect(find.textContaining('No notes of this kind here'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('folder-kind')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('folder-kind-all')));
-    await settle(tester);
+    await settle(tester, until: find.text('Aa one'));
     expect(find.text('Aa one'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

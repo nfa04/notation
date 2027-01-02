@@ -40,7 +40,7 @@ extension AssistantForeign on AssistantChat {
 
   /// After a change that worked: the note it wrote in, or made, carries the sources on.
   Future<void> _markWritten(AgentTool tool, AgentStep step) async {
-    final target = step.madeNote ?? (tool.changesNote ? scoping?.here ?? openNote : null);
-    if (target != null) await markSaved(target);
+    final target = step.madeNote ?? (writesInOtherNote.contains(tool.name) ? '${step.args['id'] ?? ''}'.trim() : tool.changesNote ? scoping?.here ?? openNote : null);
+    if (target != null && target.isNotEmpty) await markSaved(target);
   }
 }

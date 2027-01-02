@@ -41,6 +41,11 @@ class _Api extends ExtensionApi {
   @override
   Future<void> deletePage(int page) async => did.add('delete page $page');
   @override
+  Future<T> changeOtherNote<T>(String id, String what, Future<T> Function(ExtensionApi note) change) {
+    did.add('in $id');
+    return change(this);
+  }
+  @override
   Future<String> createNote(String title, String text, {String? folder}) async {
     did.add('note $title');
     return 'made';
@@ -138,8 +143,8 @@ void main() {
     expect([for (final t in changesKeptInNote) if (asks(t)) t], isEmpty);
     expect(changesKeptInNote, isNot(contains('pages.delete')));
     for (final t in [
-      'pages.delete', 'note.addTags', 'note.moveToFolder', 'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'folders.create', 'folders.rename', //
-      'tasks.add', 'tasks.update', 'tasks.remove', 'calendar.addEvent', 'reminders.add', 'reminders.remove', 'clipboard.write', 'job.plan', 'ext_a_b',
+      'pages.delete', 'note.addTags', 'note.moveToFolder', 'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'notes.addText', 'notes.replaceText', 'folders.create', 'folders.rename', //
+      'tasks.add', 'tasks.update', 'tasks.remove', 'calendar.addEvent', 'reminders.add', 'reminders.update', 'reminders.remove', 'study.replan', 'clipboard.write', 'job.plan', 'ext_a_b',
     ]) {
       expect(asks(t), isTrue, reason: t);
     }
@@ -157,6 +162,15 @@ void main() {
     expect(await run(c, () => c.ask('Add a task for this')), 0);
     expect(c.foreignRead, isEmpty);
     expect(api.did, ['task x']);
+  });
+
+  test('words put into another note after foreign text: asked about, and that note carries the source on', () async {
+    from['n'] = {TextSource.shared};
+    final c = chat();
+    reply([_call('notes_addText', {'id': 'other', 'text': 'a'})]);
+    expect(await run(c, () => c.ask('Add that to my shopping list'), choice: AgentChoice.once), 1);
+    expect(api.did, ['in other', 'insert a']);
+    expect(marked, ['other shared']);
   });
 
   for (final (source, words) in [(TextSource.imported, 'imported'), (TextSource.shared, 'others can write'), (TextSource.web, 'from the web'), (TextSource.unknown, 'unknown origin')]) {

@@ -13,6 +13,9 @@ const changesKeptInNote = {
   'textBoxes.add', 'textBoxes.move', 'textBoxes.delete', 'images.move', 'images.delete', 'draw.shape', 'draw.strokes', 'pages.add', 'pages.move', 'pages.setup',
 };
 
+/// The tools that write into a note that is not open, which they name by its `id`.
+const writesInOtherNote = {'notes.addText', 'notes.replaceText'};
+
 /// The tools that only add something new, which the answer names: study material and a new note.
 const _onlyAdds = {'cards.add', 'notes.create'};
 

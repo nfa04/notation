@@ -4,12 +4,12 @@
 /// given to it. Nothing here allows anything: every tool keeps its own leave.
 library;
 
-import 'change_request.dart' show plainWords;
+import 'change_request.dart' show mended, plainWords;
 
 final _about = <(RegExp, List<String>)>[
   (
     RegExp(r'\b(?:remind\w*|alarm|erinner\w*|wecker|rappel\w*|recuerd\w*|recordatorio\w*|avis\w* me|avisame|ricorda\w*|promemoria|avvisami|weck\w* mich|wake me)\b'),
-    ['reminders.add', 'reminders.list', 'reminders.remove', 'calendar.events'],
+    ['reminders.add', 'reminders.list', 'reminders.update', 'reminders.remove', 'calendar.events'],
   ),
   (
     RegExp(r'\b(?:tasks?|to ?dos?|to do|aufgaben?|todo liste|taches?|tareas?|compit[oi]|attivita|tick\w* off|check\w* off|hak\w*|abhaken|due|fallig\w*|faellig\w*|(?:i m|i am|bin|j ai|he|ho) (?:\w+ ){0,3}?(?:done|finished|fertig|fini|terminado|finito)|i (?:have )?finished)\b'),
@@ -23,6 +23,7 @@ final _about = <(RegExp, List<String>)>[
     RegExp(r'\b(?:study (?:plans?|sessions?)|learning (?:plans?|sessions?)|sessions?|replan|exams?|tests?|lernplan\w*|lernsitzung\w*|lerneinheit\w*|lernzeit\w*|prufung\w*|pruefung\w*|klausur\w*|seances?|plan d etude|examens?|sesion\w*|plan de estudio|examen\w*|session[ei]|piano di studio|esam[ei])\b'),
     ['study.list', 'study.replan'],
   ),
+  (RegExp(r'\b(?:push|postpone|put off|reschedule|deadline|due|verschieb\w*|frist|abgabe|reporte\w*|aplaza\w*|pospon\w*|rimanda\w*)\b'), ['tasks.list', 'tasks.update', 'reminders.list', 'reminders.update', 'study.list']),
   (RegExp(r'\b(?:flash ?cards?|cards?|karteikart\w*|lernkart\w*|karten?|fiches?|cartes?|tarjetas?|fichas?|schede|scheda|flashcard)\b'), ['cards.add', 'cards.make']),
   (RegExp(r'\b(?:quiz\w*|test (?:me|us)|teste? mich|frag mich|questions?|fragen|frage mich|interroge\w*|preguntas|domande)\b'), ['quiz.make']),
   (RegExp(r'\b(?:exams?|tests?|prufung\w*|pruefung\w*|probeprufung\w*|probepruefung\w*|klausur\w*|probeklausur\w*|examens?|examen\w*|simulacro\w*|esam[ei]|simulazion[ei])\b'), ['exam.make', 'study.propose', 'job.plan']),
@@ -66,13 +67,17 @@ final _wholeNote = RegExp(r'\b(?:delet\w*|remov\w*|trash|restor\w*|bring\w*|back
 /// The tools [request] is about by its words, to be at hand without being asked for. [before]: the tools the last answer used; a short
 /// follow-up ("make that Friday") is about the same things.
 Set<String> toolsNamedIn(String request, {Iterable<String> before = const []}) {
+  request = mended(request);
   final said = plainWords(request);
   String family(String tool) => tool.substring(0, tool.indexOf('.') + 1);
   final last = {for (final b in before) if (b.contains('.')) family(b)};
   return {
     for (final (words, tools) in _about) if (words.hasMatch(said)) ...tools,
+    // (what it is told to look with is there to be called: a service may refuse the whole answer over a tool it was not given)
+    ...?toLookUp(request, const {})?.tools,
     if (_newNote.hasMatch(said)) 'notes.create',
-    if (asksOtherNotes(request)) 'notes.list',
+    if (asksOtherNotes(request) || meansAllNotes(request)) 'notes.list',
+    if (writesIntoOther(request)) ...['notes.addText', 'notes.replaceText'],
     if (_wholeNote.hasMatch(said)) ...['notes.list', 'notes.trash', 'notes.restore'],
     // (a task that was added is changed by the id its list gives)
     for (final (_, tools) in _about) if (tools.any((t) => !const {'note.', 'notes.'}.contains(family(t)) && last.contains(family(t)))) ...tools,
@@ -92,6 +97,9 @@ bool asksOwnPlans(String request) {
   if (!request.contains('?')) return false;
   return RegExp(r'^(?:when|wann|quand|cuando|quando) (?:is|are|ist|sind|habe? ich|schreibe ich|est|son|es|e|ho) (?:\w+ ){0,3}?(?:exams?|tests?|prufung\w*|pruefung\w*|klausur\w*|examens?|examen\w*|esam[ei])\b').hasMatch(said) ||
       RegExp('^(?:do i have|am i|have i got|habe ich|hab ich|bin ich) (?:\\w+ ){0,4}?(?:time|anything|something|free|busy|zeit|etwas|was|frei|vor)\\b').hasMatch(said) ||
+      // ("and do I have time at 2 pm?", and what is in a calendar by its nature)
+      RegExp(r'\b(?:do i have|have i got|habe ich|hab ich|ai je|est ce que j ai|tengo|ho) (?:\w+ ){0,2}?(?:time|zeit|le temps|du temps|tiempo|tempo) (?:at|on|for|to|in|tomorrow|today|um|am|fur|fuer|morgen|heute|a|le|pour|demain|el|para|manana|il|per|domani)\b|\b(?:am i|are we|bin ich|suis je|estoy|sono) (?:\w+ ){0,2}?(?:free|busy|frei|libre|liber[oa]|occupe\w*|ocupad[oa]|occupat[oa])\b').hasMatch(said) ||
+      RegExp(r'\b(?:when|what time|wann|um wie viel uhr|quand|a quelle heure|cuando|a que hora|quando|a che ora) (?:\w+ ){1,4}?(?:dentist|doctor|hairdresser|physio\w*|lab course|lecture|class|seminar|tutorial|training|zahnarzt\w*|arzt\w*|arzttermin|friseur\w*|coiffeur|vorlesung|ubung|praktikum|dentiste|medecin|cours|dentista|medico|clase|lezione)\b').hasMatch(said) ||
       RegExp(r'^(?:what|was) (?:s|is|do i have|have i|steht|habe ich|muss ich)\b.*\b(?:due|today|tomorrow|this week|next week|an|heute|morgen|diese woche|nachste woche|naechste woche|fallig|faellig)$').hasMatch(said);
 }
 
@@ -101,22 +109,158 @@ bool asksOtherNotes(String request) {
   const note = r'(?:notes?|notebooks?|notiz(?:en)?|notas?|appunt[oi])';
   return RegExp('\\b(?:which|what|how many|in which|in what|welche\\w*|wie viele|quel\\w*|combien de|que|cual\\w*|en que|cuantas|qual\\w*|in quale|quante|quanti) (?:(?:of|one of|von|de|di) )?(?:(?:all|my|meine[nr]?|mes|mis|mie|miei|the|den|les|las|le|i) )*$note\\b').hasMatch(said) ||
       RegExp('\\b(?:other|all (?:of )?(?:my|the)|across (?:all )?(?:my|the)|any of my|one of my|another|andere[nr]?|alle[nr]?(?: meine[nr]?)?|einer meiner|autres?|toutes (?:mes|les)|otras?|todas (?:mis|las)|altr[ei]|tutt[ei] (?:le mie|i miei|le|gli)) $note\\b').hasMatch(said) ||
-      RegExp('\\b(?:my|meine[rm]?|ma|mi|mia|miei) (?:\\w+ )?$note (?:about|on|called|named|with the title|uber|ueber|zu|zum|zur|namens|sur|appelee|sobre|llamada|su|sull\\w*|chiamata)\\b').hasMatch(said);
+      RegExp('\\b(?:my|meine[rm]?|ma|mi|mia|miei) (?:\\w+ )?$note (?:about|on|called|named|with the title|uber|ueber|zu|zum|zur|namens|sur|appelee|sobre|llamada|su|sull\\w*|chiamata)\\b').hasMatch(said) ||
+      // ("my note Old draft", "meine Notiz «Zellen»": its title stands there as it is written)
+      RegExp(r'''\b(?:[Mm]y|[Mm]eine[rm]?|[Mm]a|[Mm]i|[Mm]ia) (?:notes?|[Nn]otiz|nota) ["'\u201c\u201e\u00ab]?[A-Z\u00c0-\u00de]''').hasMatch(request) ||
+      // ("according to my Biology exercises note")
+      RegExp('\\b(?:my|meiner|meine|ma|mi|mia) (?!(?:open|current|whole|own|new|last|first|next|offene\\w*|aktuelle\\w*|ganze\\w*|neue\\w*|letzte\\w*) )(?:\\w+ ){1,4}?note\\b').hasMatch(said);
 }
+
+/// Whether something is to be written into a note that [request] names, not into the open one ("add a line to my note Biology").
+bool writesIntoOther(String request) {
+  if (RegExp(r'\b(?:this|the open|the current|dieser|diese|der offenen|cette|esta|questa) (?:note|notiz|nota)\b').hasMatch(plainWords(request))) return false;
+  return RegExp(r'''(?:^|\s)(?:to|into|in|under|zu|ins?|unter|\u00e0|dans|a|en|nella|alla) (?:the end of |the top of )?(?:my|meine[rnm]?|ma|mi|mia) (?:(?:notes?|[Nn]otiz|nota) ["'\u201c\u201e\u00ab]?[A-Z\u00c0-\u00de]|(?:notes?|notiz|nota) (?:about|on|called|named|\u00fcber|zu|zum|zur|namens|sur|appel\u00e9e|sobre|llamada|su|sull\w*|chiamata)\b|(?!(?:open|current|whole|own|new|last|first|next) )(?:\w+ ){1,4}?note\b)''').hasMatch(request);
+}
+
+/// The titles of the notes that [request] may mean when a model takes the note [id] for it: more than one when the words it names that note
+/// by are in the title of another one as well ("my biology note", with "Cell biology" and "Biology exercises"). [titles] by id. Empty when
+/// the request says more than one, or nothing of a title.
+List<String> notesThatFit(String request, String id, Map<String, String> titles) {
+  final said = plainWords(request), own = titles[id];
+  if (own == null || meansAllNotes(request) || RegExp(r'\b(?:both|all|notes|notebooks|notizen|beide\w*|alle\w*|toutes|tous|deux|todas|ambas|tutt[ei]|entrambe)\b').hasMatch(said)) return const [];
+  const empty = {'note', 'notes', 'notiz', 'notizen', 'nota', 'the', 'and', 'for', 'with', 'about', 'from', 'der', 'die', 'das', 'und', 'mit', 'von', 'aus', 'les', 'des', 'las', 'los', 'del', 'old', 'new', 'my'};
+  final words = said.split(' ').where((w) => (w.length > 2 || int.tryParse(w) != null) && !empty.contains(w)).toSet();
+  Set<String> named(String title) => plainWords(title).split(' ').toSet().intersection(words);
+  final mine = named(own);
+  if (mine.isEmpty) return const [];
+  bool whole(String title) => ' $said '.contains(' ${plainWords(title)} ');
+  return [own, for (final e in titles.entries) if (e.key != id && named(e.value).containsAll(mine) && (whole(e.value) || !whole(own))) e.value];
+}
+
+final _textBox = RegExp(r'\b(?:text ?box(?:es)?|textfeld\w*|textfelder\w*|zones? de texte|cuadros? de texto|casell[ae] di testo)\b');
 
 /// What [request] asks about that the app knows and the text at hand does not, with the tools that look it up; null when there is
 /// nothing of the kind, or one of them was used already ([used]).
 ({String what, List<String> tools})? toLookUp(String request, Set<String> used) {
   if (asksOtherNotes(request) && !used.any((u) => u.startsWith('notes.'))) return (what: 'other notes of the user', tools: const ['notes.search', 'notes.list', 'notes.read']);
+  // (a note of text boxes is given as its text: that there is a box does not show)
+  if (_textBox.hasMatch(plainWords(request)) && !used.contains('textBoxes.list')) return (what: 'the text boxes of the note', tools: const ['textBoxes.list']);
+  if ((replans(request) || RegExp(r'\b(?:my|mein\w*|mon|mi|mio) (?:\w+ )?(?:study plan|lernplan|plan d etude|plan de estudio|piano di studio)\b').hasMatch(plainWords(request))) && !used.contains('study.list')) return (what: 'a study plan the user has already, with its exam date', tools: const ['study.list']);
   const plans = ['study.list', 'tasks.list', 'reminders.list', 'calendar.events'];
   if (asksOwnPlans(request) && !used.any(plans.contains)) return (what: 'what the user has planned (exams, study plans, tasks, reminders, calendar)', tools: plans);
   return null;
 }
 
+/// Whether [request] asks for learning sessions to be planned ("Plan learning sessions for this note until Friday, 30 minutes a day").
+bool plansSessions(String request) {
+  final said = plainWords(request);
+  return RegExp(r'\b(?:plan|schedule|plane|planifie|planifica|pianifica)\b').hasMatch(said) &&
+      RegExp(r'\b(?:(?:learning|study|revision) (?:sessions?|times?)|lernsitzung\w*|lerneinheit\w*|lernzeit\w*|seances?|sesion\w*|session[ei])\b').hasMatch(said);
+}
+
+/// Whether [request] wants a reminder gone ("cancel the reminder about the plants"), not only at another time.
+bool endsReminder(String request) => RegExp(r"\b(?:cancel\w*|delet\w*|remov\w*|rid of|clear\w*|stop\w*|drop\w*|eras\w*|turn off|switch off|no longer|don t (?:need|want)|do not (?:need|want)|"
+        r'losch\w*|loesch\w*|entfern\w*|streich\w*|abbrech\w*|absag\w*|weg|nicht mehr|kein\w*|supprim\w*|annul\w*|enleve\w*|retire\w*|plus besoin|borra\w*|elimin\w*|quita\w*|cancel\w*|ya no|togli\w*|rimuov\w*|non (?:mi )?serve|duplicates?|twice|doppelt\w*)\b')
+    .hasMatch(plainWords(request));
+
+/// Whether [request] wants a task made and [answer] asks which day it is due, which a task does not need.
+bool asksForDue(String request, String answer) =>
+    answer.trim().endsWith('?') &&
+    RegExp(r'\b(?:tasks?|to ?dos?|aufgaben?|taches?|tareas?|attivita)\b').hasMatch(plainWords(request)) &&
+    RegExp(r'\b(?:due|when|what day|which day|deadline|wann|fallig\w*|frist|bis wann|quand|echeance|cuando|fecha|quando|scadenza)\b').hasMatch(plainWords(answer));
+
+final _dayNamed = RegExp('\\b(?:${_weekdays.join('|')}|today|tonight|tomorrow|next week|heute|morgen|ubermorgen|uebermorgen|aujourd hui|demain|hoy|manana|oggi|domani|dopodomani)\\b');
+
+/// How many tasks or reminders [request] says that it wants ("Add three tasks: ...") and the tool that makes one; null when it names no number.
+({int count, String tool})? countAsked(String request) {
+  const numbers = {'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'zwei': 2, 'drei': 3, 'vier': 4, 'funf': 5, 'sechs': 6, 'deux': 2, 'trois': 3, 'quatre': 4, 'cinq': 5, 'dos': 2, 'tres': 3, 'cuatro': 4, 'cinco': 5, 'due': 2, 'tre': 3, 'quattro': 4, 'cinque': 5};
+  final m = RegExp(r'\b(?:add|make|create|set|put in|erstell\w*|mach\w*|leg\w*|ajoute\w*|cree\w*|anade\w*|crea\w*|aggiung\w*) (?:me |mir |moi |up )?(?:these |those |diese )?(\d|[a-z]+) (?:new |neue |other |more )?(?:(tasks|to ?dos|aufgaben|taches|tareas|attivita)|(reminders|erinnerungen|rappels|recordatorios|promemoria))\b').firstMatch(plainWords(request));
+  final count = m == null ? null : int.tryParse(m[1]!) ?? numbers[m[1]!];
+  return count == null || count < 2 ? null : (count: count, tool: m![2] != null ? 'tasks.add' : 'reminders.add');
+}
+
+/// The one of [titles] (by id) that [request] speaks of: the only one with the most words of it, and at least two of them or all it has;
+/// null when none stands out.
+String? titleMeant(String request, Map<String, String> titles) {
+  // (small words are in every title: they tell nothing)
+  Set<String> words(String text) => plainWords(text).split(' ').where((w) => w.length > 2 && !const {'the', 'and', 'for', 'with', 'about', 'from', 'der', 'die', 'das', 'und', 'mit', 'von', 'les', 'des', 'las', 'los', 'del', 'task', 'aufgabe'}.contains(w)).toSet();
+  final said = words(request);
+  String? best;
+  var most = 0, twice = false;
+  for (final e in titles.entries) {
+    final own = words(e.value), same = own.intersection(said).length;
+    if (same == 0 || same < 2 && same < own.length) continue;
+    if (same == most) twice = true;
+    if (same > most) (best, most, twice) = (e.key, same, false);
+  }
+  return twice ? null : best;
+}
+
+/// The events of [listed] (what calendar.events gives) that run at the time of day [request] asks about ("do I have time at 2 pm?"), to be
+/// told: a small model overlooks that 14:00 lies between 13:00 and 17:00. Empty when no time is asked about, or nothing runs then.
+String busyThen(String request, String listed) {
+  final said = plainWords(request);
+  if (!request.contains('?') || !RegExp(r'\b(?:time|free|busy|available|zeit|frei|temps|libre|tiempo|tempo|libero|libera)\b').hasMatch(said)) return '';
+  final m = RegExp(r'\b(?:at|um|a|alle|a las|gegen|around) (\d{1,2})(?:[:.h](\d{2}))? ?(am|pm|a\.m\.|p\.m\.|uhr)?', caseSensitive: false).firstMatch(request.replaceAll('\u00e0', 'a'));
+  if (m == null) return '';
+  final half = (m[3] ?? '').toLowerCase().replaceAll('.', ''), named = int.parse(m[1]!);
+  if (named > 23) return '';
+  final at = (half == 'pm' && named < 12 ? named + 12 : half == 'am' && named == 12 ? 0 : named) * 60 + int.parse(m[2] ?? '0');
+  int minutes(String time) => int.parse(time.substring(0, 2)) * 60 + int.parse(time.substring(3, 5));
+  final busy = [
+    for (final e in RegExp(r'^- (\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})\S* to \1T(\d{2}:\d{2})\S*: "(.*)" \(', multiLine: true).allMatches(listed))
+      if (minutes(e[2]!) <= at && at < minutes(e[3]!)) '"${e[4]}" on ${e[1]} from ${e[2]} to ${e[3]}',
+  ];
+  return busy.isEmpty ? '' : '(At the time the user asks about, they are NOT free on these days: ${busy.join('; ')}.)';
+}
+
+/// The last day to look at in the calendar when a model looks at [from] to [to] for [request]: a month on when it takes a single day that
+/// nobody named ("When is the dentist?" and today), [to] otherwise.
+String daysToLook(String request, String from, String to) {
+  final first = DateTime.tryParse(from);
+  if (first == null || from != to || mayMeanToday(request) || _dayNamed.hasMatch(plainWords(request))) return to;
+  return _isoDay(DateTime(first.year, first.month, first.day + 30));
+}
+
+/// Whether the day in [request] belongs to a task named before that of [title] ("read chapter 4 by tomorrow, print the lab sheet, and ...").
+bool dayOfAnother(String request, String title) {
+  final words = plainWords(title).split(' ').where((w) => w.length > 2).toSet();
+  if (words.isEmpty) return false;
+  final parts = [for (final p in request.split(RegExp(r'[,;\n]|\.\s'))) if (p.trim().isNotEmpty) plainWords(p)];
+  final own = parts.indexWhere((p) => words.every(p.split(' ').contains));
+  if (own <= 0 || _dayNamed.hasMatch(parts[own])) return false;
+  return _endsWithDay(parts[own - 1]);
+}
+
+bool _endsWithDay(String part) => _dayNamed.allMatches(part).lastOrNull?.end == part.length && part.split(' ').length > 2;
+
+/// Whether [request] means every note of some kind ("tag all my biology notes").
+bool meansAllNotes(String request) => RegExp(
+        r'\b(?:all|every|each|both|alle[nr]?|jede[nrs]?|samtliche\w*|saemtliche\w*|beide\w*|toutes|chaque|todas|cada|tutt[ei]|ogni) (?:(?:of|my|the|meine[nr]?|mes|les|mis|las|le|mie|miei|gli|i) )*(?:\w+ ){0,2}?(?:notes?|notebooks?|notiz(?:en)?|notas?|appunt[oi])\b')
+    .hasMatch(plainWords(request));
+
+/// Whether [request] asks if something could be done in another way than the note has it ("can I make it without eggs?"): no note says
+/// that, and a model leaves it at saying so.
+bool asksOtherWay(String request) {
+  if (!request.contains('?')) return false;
+  final said = plainWords(request);
+  return RegExp(r'\b(?:can|could|may) (?:i|we|you|one|it)\b|\b(?:is it|would it be) possible\b|\b(?:kann|konnte|koennte|darf) (?:ich|man|wir)\b|\bgeht (?:es|das|er|sie)\b|\b(?:puis je|peut on|on peut|je peux|est ce que je peux)\b|\b(?:puedo|se puede|podria)\b|\b(?:posso|si puo|potrei)\b').hasMatch(said) &&
+      RegExp(r'\b(?:without|instead|replace|swap|substitute|leave out|skip|ohne|statt|anstatt|stattdessen|ersetzen|weglassen|sans|remplacer|a la place|sin|sustituir|en vez|senza|sostituire|invece|al posto)\b').hasMatch(said);
+}
+
 /// Whether [answer] says that something is not there or cannot be seen (any denial counts: it only decides whether a look is asked for).
-bool saysNotThere(String answer) => RegExp(
-        r"\b(?:not|no|none|nothing|cannot|can t|don t|doesn t|didn t|isn t|unable|without|nicht|kein\w*|nichts|leider|pas|aucun\w*|rien|ningun\w*|nada|non|nessun\w*|niente|nulla)\b")
-    .hasMatch(plainWords(answer));
+/// In one that cites a passage "no pencil" may be what the note says: there it has to be said of the notes ("I could not find it").
+bool saysNotThere(String answer) {
+  final said = plainWords(answer);
+  if (RegExp(r'\[[^\]\n]{2,} - [^\]\n]*\d\]').hasMatch(answer)) return _foundNothing.hasMatch(said);
+  return RegExp(
+          r"\b(?:not|no|none|nothing|cannot|can t|\w+n t|unable|without|nicht|kein\w*|nichts|leider|pas|aucun\w*|rien|ningun\w*|nada|non|nessun\w*|niente|nulla)\b")
+      .hasMatch(said);
+}
+
+final _foundNothing = RegExp(r'\b(?:(?:not|cannot|can t|couldn t|don t|didn t|doesn t|unable to) (?:\w+ ){0,2}?(?:find|found|see|say|says|mention|mentions|mentioned|contain|contains|tell|state|include)|(?:say|says|found|find|contain|contains|mention|mentions) nothing|nothing (?:about|on)|no (?:mention|information|notes?|passage)|'
+    r'(?:nicht|nichts|keine?n?) (?:\w+ ){0,3}?(?:finden|gefunden|erwahnt|steht|enthalten|angaben|informationen?|notiz(?:en)?)|(?:finde|steht|stehen|enthalt|enthalten|sagen) (?:\w+ ){0,3}?(?:nicht|nichts|keine?n?)|'
+    r'(?:trouve|mentionne|contiennent|contient|disent|dit) (?:pas|rien|aucun\w*)|pas trouve|no (?:\w+ )?(?:encuentro|encontre|dicen?|mencionan?|contienen?)|non (?:\w+ )?(?:trovo|trovato|dicono|dice|menzionano?|contengono|contiene))\b');
 
 /// Whether [request] is only about a task there is already (to tick it off, to take it away): none is to be added for it.
 bool aboutTaskThere(String request) {
@@ -143,6 +287,38 @@ String daysAhead(String request, DateTime now) {
   const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   final days = [for (var i = 1; i <= 7; i++) DateTime(now.year, now.month, now.day + i)];
   return 'The next days: ${[for (final (i, d) in days.indexed) '${names[d.weekday - 1]} ${_isoDay(d)}${const {0: ' (tomorrow)', 1: ' (the day after tomorrow)', 6: ' (in a week)'}[i] ?? ''}'].join(', ')}.';
+}
+
+/// What time it is, when [request] depends on it ("remind me at 6", "am I free now?"), and which time "in 20 minutes" is: a model knows
+/// neither. Empty when it does not.
+String clockFor(String request, DateTime now) {
+  final said = plainWords(request);
+  const counts = {'a': 1, 'an': 1, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'ten': 10, 'fifteen': 15, 'twenty': 20, 'thirty': 30, 'ein': 1, 'eine': 1, 'einer': 1, 'einem': 1, 'zwei': 2, 'drei': 3, 'vier': 4, 'funf': 5, 'fuenf': 5, 'zehn': 10, 'funfzehn': 15, 'zwanzig': 20, 'dreissig': 30, //
+    'un': 1, 'une': 1, 'deux': 2, 'trois': 3, 'quatre': 4, 'cinq': 5, 'dix': 10, 'quinze': 15, 'vingt': 20, 'trente': 30, 'una': 1, 'dos': 2, 'tres': 3, 'cuatro': 4, 'cinco': 5, 'diez': 10, 'quince': 15, 'veinte': 20, 'due': 2, 'tre': 3, 'quattro': 4, 'cinque': 5, 'dieci': 10, 'quindici': 15, 'venti': 20, 'trenta': 30};
+  const inOf = r'\b(?:in|dans|en|dentro de|tra|fra)';
+  const hour = r'(?:hours?|hrs?|h|stunden?|std|heures?|horas?|or[ae])', minute = r'(?:minutes?|mins?|minuten?|minutos?|minut[oi])';
+  Duration? ahead;
+  String? words;
+  if (RegExp('$inOf (?:half an hour|einer halben stunde|ner halben stunde|une demi heure|media hora|mezz ?ora)\\b').firstMatch(said) case final m?) {
+    (ahead, words) = (const Duration(minutes: 30), m[0]);
+  } else if (RegExp('$inOf (\\d{1,3}|${counts.keys.join('|')}) ($hour|$minute)\\b(?! (?:and|und|et|y|e) )').firstMatch(said) case final m?) {
+    final n = int.tryParse(m[1]!) ?? counts[m[1]]!;
+    (ahead, words) = (RegExp('^$minute\$').hasMatch(m[2]!) ? Duration(minutes: n) : Duration(hours: n), m[0]);
+  }
+  if (ahead == null && !wantsReminder(request) && !RegExp(r'\b(?:now|right now|later|soon|tonight|today|this (?:morning|afternoon|evening)|jetzt|gerade|spater|spaeter|nachher|bald|heute|maintenant|tout a l heure|aujourd|ce soir|ahora|luego|hoy|esta (?:tarde|noche)|adesso|ora|dopo|oggi|stasera|what time|wie spat|wie spaet|quelle heure|que hora|che ora)\b|\b(?:in|dans|en|tra|fra) (?:\w+ ){1,5}(?:hours?|minutes?|stunden?|minuten|heures?|horas?|minutos|ore|minuti)\b').hasMatch(said)) return '';
+  String clock(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  return 'It is ${clock(now)} now.${ahead == null ? '' : ' "$words" is ${_isoDay(now.add(ahead))}T${clock(now.add(ahead))}.'}';
+}
+
+/// What is wrong with a reminder for [text] at [at] that stands for one that was there, when [request] names no day: only the time was to
+/// be another. [listed] is what reminders.list gave, [removed] the ids of those taken away. Empty when nothing is.
+String movedToOtherDay(String request, Object? text, Object? at, String listed, Set<String> removed, DateTime now) {
+  if (at is! String || at.length < 10 || mayMeanToday(request) || daysAhead(request, now).isNotEmpty) return '';
+  for (final m in RegExp(r'^- id (\S+): "(.*)" at (\d{4}-\d{2}-\d{2})', multiLine: true).allMatches(listed)) {
+    if (!removed.contains(m[1]) && m[2]!.trim().toLowerCase() != '${text ?? ''}'.trim().toLowerCase()) continue;
+    return at.startsWith(m[3]!) ? '' : 'That reminder was for ${m[3]}, and the user named no other day: only the time changes.';
+  }
+  return '';
 }
 
 /// What is wrong with [at] (a day or a time a tool is given) when [request] names one day of the week and no other day, and this is
@@ -194,6 +370,9 @@ bool replans(String request) => RegExp(r'^(?:.* )?(?:replan\w*|reprogram\w*|ripi
 
 /// Whether [request] names the note as the place.
 bool namesNote(String request) => RegExp(r'\b(?:notes?|notiz|nota|list|liste|lista|page|seite|pagina|here|hier|ici|aqui|qui|under|unter|sous|bajo|sotto|below)\b').hasMatch(plainWords(request));
+
+/// Whether what [request] asks for is to stand in the note itself ("plan my sessions and write them into the note").
+bool wantsItInNote(String request) => RegExp(r'\b(?:in|into|to|under|below|ins?|unter|dans|sous|en|bajo|nella|sotto) (?:(?:this|the|my|die|diese|meine|cette|la|ma|esta|mi|questa) )?(?:notes?|notiz|nota|page|seite|pagina|table|tabelle|tableau|tabla|tabella)\b').hasMatch(plainWords(request));
 
 /// What [request] asks of the app and none of the tools in [used] was used for, each in a few words with its tool. For a request of
 /// more than one thing, of which a model may do the first and stop.

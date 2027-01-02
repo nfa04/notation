@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import '../data/note_repository.dart';
 import '../data/tag_repository.dart';
 import '../data/task_repository.dart';
+import '../history/note_history.dart';
+import '../models/editor_handles.dart';
 import '../extensions/extension_host.dart';
 import '../extensions/library_api.dart';
 import '../extensions/manage_notes_api.dart';
@@ -27,7 +29,16 @@ class NotesAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNo
   /// Whether note [id] is open in an editor (see [ManageNotesApi.isOpenNote]).
   final bool Function(String id) isOpen;
 
-  NotesAgentApi(this.repository, {this.tasks, this.tags, this.reminders, this.calendar, this.planner, required this.isOpen});
+  /// The versions of the notes, and the editor that has a note open: for a change to the text of a note (see [changeOtherNote]).
+  final NoteHistory? history;
+  final NoteEditorHandle? Function(String id)? editorOf;
+
+  NotesAgentApi(this.repository, {this.tasks, this.tags, this.reminders, this.calendar, this.planner, this.history, this.editorOf, required this.isOpen});
+
+  @override
+  NoteHistory? get managedHistory => history;
+  @override
+  NoteEditorHandle? managedEditor(String id) => editorOf?.call(id);
 
   @override
   bool get writesAreAi => true;

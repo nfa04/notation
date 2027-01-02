@@ -226,7 +226,7 @@ sequenceDiagram
         AP->>W: Approved -> fetch (DNS-pinned, max 3 MB, 5 redirects)
         W-->>AC: Sanitized page text -> sets _webRead = true (TAINTED)
     end
-    AC->>AC: Model requests tool (57 built-in + startEditing + ext/web/maker/job)
+    AC->>AC: Model requests tool (60 built-in + startEditing + ext/web/maker/job)
     AC->>AP: _needsLeave(tool)
     alt _webRead == true & non-read-only tool
         AP-->>U: MANDATORY approval (never persisted to _allowFor)
@@ -243,19 +243,20 @@ sequenceDiagram
     CH-->>U: Reversible via note.undo (refuses if user edited since)
 ```
 
-- **Built-in Agent Tool Inventory (`lib/ai/note_agent.dart`, 57 tools + `startEditing`):**
+- **Built-in Agent Tool Inventory (`lib/ai/note_agent.dart`, 60 tools + `startEditing`):**
   - Read-only: `work.check`, `note.get`, `note.inspect`, `pages.list`, `textBoxes.list`, `images.list`, `pdf.read`/`pdf.search` (no `id`).
   - `noteWrite`: `note.insertText`, `arrange`, `moveText`, `replaceText`, `deleteText`, `undo`, `format`, `setTitle`, `resolveChanges`, `textBoxes.add/move/delete`, `images.move/delete`.
   - `pagesEdit`: `pages.add/delete/move/setup`. `drawPage`: `draw.shape/strokes`. `cardsAdd`: `cards.add`.
   - `notesReadAll`: `notes.search/read/concept/list`, `folders.list`, `pdf.read/search` (with `id`).
-  - `notesManage`: `notes.create/favorite/move/tag`, `note.addTags/moveToFolder`, `folders.create/rename`.
+  - `notesManage`: `notes.create/addText/replaceText/favorite/move/tag`, `note.addTags/moveToFolder`, `folders.create/rename`.
   - `notesDelete`: `notes.trash/restore`.
   - `tasks` / `tasksManage`: `tasks.add/list/complete/update/remove`, `study.list/replan`.
   - `calendarManage`: `calendar.events/addEvent`. `remindersManage`: `reminders.add/list/remove`. `clipboard`: `clipboard.write`.
   - Extensions: `ext_<extId>_<toolId>` (blocked if extension requests `network`).
   - Assistant extras: `web.search`, `web.read`, `job.plan` (2–8 step multi-maker plans), `MakerTool`s.
 - **Tools at hand:** `agentCoreTools` are given from the start; the rest is in `agentToolGroups` (`format`, `study`, `pdf`, `library`, `layout`, `planner`) and is opened by `tools.more`, by calling a tool by its name, or from the first round when the words of the request name it (`toolsNamedIn` in `lib/ai/app_request.dart`). `agentGroupsWhenReading` stay at hand in a turn that only answers.
-- **Study plans** (`study.list`, `study.replan`) work through the mixin `StudyPlansApi` (`lib/ai/study_plans_api.dart`), beside a note (`_EditorAgentApi`) and for all notes (`NotesAgentApi`) alike.
+- **Study plans** (`study.list`, `study.replan`, which also takes a new day for the exam) work through the mixin `StudyPlansApi` (`lib/ai/study_plans_api.dart`), beside a note (`_EditorAgentApi`) and for all notes (`NotesAgentApi`) alike.
+- **Writing into another note** (`notes.addText`, `notes.replaceText`): the work of `note.insertText` and `note.replaceText` done through `ExtensionApi.changeOtherNote` (`ManageNotesApi`), on `StoredNoteApi` or, when a tab has the note open, through its editor (`AgentEditable`). A version is kept before and after. Each asks first, and no extension can call it. A request that names another note (`writesIntoOther`) is not carried out in the open one.
 - **Names on cards:** `namedAction` puts the name of a note, task, reminder, study plan or text box in the place of its id before the person is asked ("Delete the task "Buy milk"").
 
 ### What the App Checks Around a Model's Answer
@@ -277,7 +278,21 @@ flowchart TD
     C -->|"yes, or told already"| A["Shown to the user"]
 ```
 
-- `toLookUp`: a question about other notes (`asksOtherNotes`) or about plans and tasks (`asksOwnPlans`) is not answered with "not there" (`saysNotThere`) before a tool that knows it was used (`AiTexts.lookUp`).
+- `toLookUp`: a question about other notes (`asksOtherNotes`) or about plans, appointments and tasks (`asksOwnPlans`) is not answered with "not there" (`saysNotThere`) before a tool that knows it was used (`AiTexts.lookUp`). In the conversation about all notes this holds for every question. An answer that cites a passage stands unless it says outright that nothing was found ("no pencil" is then what the note says).
+- `toLookUp` also names `textBoxes.list` and `study.list` when a text box or an existing study plan is meant; a task to tick off is not written into the note as text; what was to be done for all notes (move and tag) is checked for each of them.
+- `mended`: the app's own words are understood when typed in a hurry ("mkae a taks"). `daysToLook`: a calendar question that names no day looks a month ahead when the model takes today only.
+- `countAsked`: "Add three tasks" is not done after the first. `titleMeant`: the task list says which task the user speaks of, so that its new name is not searched for.
+- `busyThen`: an event that runs at the time of day a question asks about is pointed out with the result of `calendar.events`.
+- Errors inside a stream (`OpenAiProvider._ask`): a call the service refused (`tool_use_failed`, Groq) is passed on as it was meant; any other error is shown, or ends the answer as one that was cut off when text was there already.
+- `notesThatFit`: a note is not put in the trash or written into while the words of the request fit the title of more than one ("my biology note"): the model is told to ask which, and its question stands.
+- `clockFor`: a request that depends on the time ("remind me in 20 minutes", "am I free now?") is given the time and the moment it means, worked out by the app, beside the next days (`daysAhead`). A time in the past is refused with the time it is now.
+- "At the start" of a page whose text is in text boxes is the start of its topmost text box (`topTextBox`), in the editor and through MCP.
+- `reminders.remove` is refused unless the request wants the reminder gone (`endsReminder`): moving one is `reminders.update`, which keeps the note it opens; its day stays unless another is named (`movedToOtherDay`).
+- `ShortIds` (`lib/ai/short_ids.dart`): a model is given `id3` for a long id and the app puts the real one back into the calls; small models copy long ids wrongly.
+- `_saysNothing`: "Done.", an empty answer or a piece of JSON after only looking things up is sent back once (`AiTexts.nothingSaid`).
+- `dayOfAnother`, `asksForDue`, `plansSessions`: a day given for one task is not taken for the next, a task is not held up by asking for a day, and learning sessions are proposed (`study.propose`) instead of written into the note.
+- `meansAllNotes`: "all my notes about ..." is not left at the notes that were at hand without a look for others (`AiTexts.allMeant`).
+- `_webUnused`: an answer after a web search that opened no page and names none is sent back once (`AiTexts.webUnread`).
 - `tasks.add` is refused once when the due day is today and nobody said so (`mayMeanToday`), when a reminder was wanted (`wantsReminder`), or when the request is about a task that should be there already (`aboutTaskThere`).
 - `notes.restore` after `notes.trash` in the answer before takes the note that was put away.
 
@@ -285,7 +300,7 @@ flowchart TD
 - **`NoteAi` (`note_ai.dart`):** Cached `summary`, `presentation`, `studyGuide`, `quiz`, `actions` with `sourceHash` staleness & `editedPrefix` manual-edit protection. Also `StudyMakers`, `NoteTranslator` (`protectMarkdown()` `§N§` placeholders, 14 languages), `tutor.dart`, `work_check.dart`, `creative_ideas.dart`, `spoken_make.dart`, `student_context.dart`.
 
 ### Web Search (`lib/web_search/`)
-- **`WikipediaSearch`:** MediaWiki API in app language falling back to English (`explaintext=1`, 429 retries max 20s).
+- **`WikipediaSearch`:** MediaWiki API in the language of the question (`WebSearchByLanguage`), then the app language, then English (`explaintext=1`, 429 retries max 20s).
 - **`ServiceSearch`:** Strictly allowlisted to `openrouter.ai` (Exa plugin), `api.openai.com` (`/v1/responses`, `store: false`), and `ollama.com` (`/api/web_search`). Sends **only** the approved query — zero note content or history.
 - **Safety (`web_fetch.dart`, `page_text.dart`):** `checkPublicHost` + `publicPinnedHttpClient`, max 3 MB, max 5 redirects, strips all links/URLs, isolates article parsing (`> 100 KB`), max 20k chars, caps `maxWebHits = 8`, `maxWebPages = 3`, `maxFreeSearches = 5`, `maxFreePages = 8`.
 
@@ -294,7 +309,7 @@ flowchart TD
 Text that somebody else may have written reaches the model from more places than web search. `TextSource` (`lib/core/text_source.dart`) names them: `imported`, `shared`, `web`, `unknown`; no source means written here.
 
 - **Where a note's text is from** (`textSourcesOf`, `lib/data/text_sources.dart`): an imported PDF (`pdf_path` / `pdf_files`: `imported`); an entry in `native_share_items`, or anything on strokes, text boxes or pictures by somebody else (`shared`: an id that is neither `profile_id` nor in `profile_ids_before`, or, without an id, a name other than `collab_name`; a matching name never makes another id one's own; ids replaced before `profile_ids_before` existed are not known, so notes written under them count as shared, as does what was written without an id under an earlier name); a `Source: <url>` line near the start (`web`); an origin record written over MCP, or the mark every MCP tool that puts words into a note leaves, whether the note is open or not (`mcpTextTools`; `unknown`); and the marks `markTextSource` keeps as `note_ai` rows of kind `origin` with the key `foreign:<source>`. Every mark carries the same fixed time, so that the same mark made on two devices compares equal; a mark that only one side has survives a merge and reaches the other device.
-- **Who marks:** `CaptureService` (clips: `web`; shared text, pictures, text files: `imported`), note files opened by the person, the app importers, transcripts, extension importers (`imported`), shared copies and live sessions with other people (`shared`; not the sessions between one person's own devices), and the assistant when it saves into a note after reading foreign text. A lookup that fails counts as `unknown`. Older notes with none of these records count as written here: asking about every old note would teach people to approve without reading.
+- **Who marks:** `CaptureService` (clips: `web`; shared text, pictures, text files: `imported`), note files opened by the person, the app importers, transcripts, extension importers (`imported`), shared copies and live sessions with other people (`shared`; not the sessions between one person's own devices), and the assistant when it saves into a note after reading foreign text (the open one, one it made, or another one it wrote into: `writesInOtherNote`). A lookup that fails counts as `unknown`. Older notes with none of these records count as written here: asking about every old note would teach people to approve without reading.
 - **What a conversation has read** (`AssistantChat.foreignRead`): looked up before the calls of each reply and at the end of each turn, from the open note, the notes named, read or drawn on, `calendar.events` (`shared`) and extension tools (`unknown`). It is kept with the chat (`from` beside `web`) and cleared and restored as `webRead` is.
 - **What is asked** (`asksAfterForeignText`): changes in `changesKeptInNote` (the open note, taken back by its undo) follow the usual rules. Study material and a new note that the person asked for do too. Everything else that changes something (pages deleted, tags, folders, other notes, tasks, calendar, reminders, clipboard, extension tools, jobs) is asked about each time, with the reason on the card; "for this chat" is not offered. Web text read in the conversation keeps its stricter rule.
 - **Not covered:** text the person pasted themselves; MCP clients and extensions have their own approvals and permissions; an extension's `ai.complete` and the automations' AI actions only return or add text.

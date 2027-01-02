@@ -208,6 +208,14 @@
       }
     }
   },
+  "msg_text_has_no_star_08693497": "\"{text}\" has no star",
+  "@msg_text_has_no_star_08693497": {
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
   "msg_title_and_all_its_annota_7cea1d1a": "\"{title}\" and all its annotations will be deleted.",
   "@msg_title_and_all_its_annota_7cea1d1a": {
     "placeholders": {
@@ -240,9 +248,35 @@
       }
     }
   },
+  "msg_change_the_reminder_id_84dbb096": "Change the reminder {id}",
+  "@msg_change_the_reminder_id_84dbb096": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "msg_add_text_to_the_note_id_1dfc4c9e": "Add text to the note {id}",
+  "@msg_add_text_to_the_note_id_1dfc4c9e": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "msg_change_text_in_the_note_426bfc5c": "Change text in the note {id}",
+  "@msg_change_text_in_the_note_426bfc5c": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "msg_change_text_5731406f": "Change text",
   "msg_less_ae5239ec": "Less",
   "msg_check_of_concept_relatio_652e0a78": "Check of concept relations (graph view)",
   "msg_form_of_the_answer_of_th_ab50cb7a": "Form of the answer of the relation check",
+  "msg_that_is_the_open_note_d6b7e5fb": "That is the open note",
   "msg_versions_of_a_locked_not_8a3d691c": "Versions of a locked note are kept only while it is open, and none are made by themselves.",
   "msg_word_is_written_twice_85906b45": "\"{word}\" is written twice",
   "@msg_word_is_written_twice_85906b45": {

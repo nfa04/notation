@@ -217,7 +217,8 @@ extension _Web on AssistantChat {
           turn
             ..refused = true
             ..endFree();
-          return AiTexts.webSaidNo.fill();
+          // (the person gave up on a search that did not work: that is not a search they did not want)
+          return problem != null ? AiTexts.webFailed.fill() : nothing ? AiTexts.webNothing.fill() : AiTexts.webSaidNo.fill();
         }
         sent = said.words;
         if (said.freely) {
@@ -244,7 +245,7 @@ extension _Web on AssistantChat {
       _notify();
       final List<WebHit> hits;
       try {
-        hits = await untilStopped(search.search(sent, cancel: cancel), cancel, limit: webWait, onLimit: () => StateError(tr('{name} took too long.', {'name': search.name})));
+        hits = await untilStopped(_searchFor(search, turn, sent, cancel), cancel, limit: webWait, onLimit: () => StateError(tr('{name} took too long.', {'name': search.name})));
       } catch (e) {
         if (cancel?.cancelled ?? true) return AiTexts.webSaidNo.fill();
         problem = userMessage(e);
@@ -346,6 +347,24 @@ extension _Web on AssistantChat {
 
   /// Makes of the citations of the web in [answer] the sources it shows: those it cites, numbered in the order it names them, then
   /// those it read. A number the app did not give is taken out.
+  /// (a German question to an app in English: the English Wikipedia has nothing on "Einwohnerzahl")
+  Future<List<WebHit>> _searchFor(WebSearch search, _WebTurn turn, String words, AiCancel? cancel) {
+    final code = const {'English': 'en', 'German': 'de', 'French': 'fr', 'Spanish': 'es', 'Italian': 'it'}[requestLanguage([words, turn.question])];
+    return search is WebSearchByLanguage && code != null ? search.searchIn(code, words, cancel: cancel) : search.search(words, cancel: cancel);
+  }
+
+  /// Whether pages were found for this question, none of them was opened, and [answer] names none: it cannot be told where it comes from.
+  bool _webUnused(String answer) {
+    final turn = _webTurn;
+    if (turn == null || turn.refused || turn.found.isEmpty || turn.found.values.any((f) => f.readAt != null)) return false;
+    var cited = false;
+    replaceWebMarks(answer, (numbers) {
+      cited = cited || numbers.any(turn.found.containsKey);
+      return '';
+    });
+    return !cited;
+  }
+
   void _webSources(ChatMessage answer, _WebTurn? turn) {
     final found = turn?.found ?? const <int, _WebFound>{};
     final cited = <int>[];

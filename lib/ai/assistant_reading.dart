@@ -133,11 +133,12 @@ extension _Reading on AssistantChat {
     );
   }
 
-  /// The date of today, for the model: "the latest", "this week" and "the exam next Monday" need it.
+  /// The date of today, for the model: "the latest", "this week" and "the exam next Monday" need it; and the time, for "in 20 minutes".
   String _today() {
     final now = DateTime.now();
     const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    final ahead = daysAhead(messages.where((m) => m.fromUser).lastOrNull?.text ?? '', now);
+    final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    final ahead = [clockFor(said, now), daysAhead(said, now)].where((s) => s.isNotEmpty).join(' ');
     return 'Today is ${days[now.weekday - 1]}, ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.${ahead.isEmpty ? '' : ' $ahead'}';
   }
 

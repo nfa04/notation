@@ -241,6 +241,12 @@ class WebStopped implements Exception {
   const WebStopped();
 }
 
+/// A search that has a collection of its own for each language.
+abstract class WebSearchByLanguage implements WebSearch {
+  /// [search] in [language] (a code like "de") first.
+  Future<List<WebHit>> searchIn(String language, String words, {AiCancel? cancel});
+}
+
 /// A search that has another to offer when it cannot search. The other is only offered: it takes a tap of the person's own.
 abstract class WebSearchWithFallback implements WebSearch {
   WebSearch get fallback;
