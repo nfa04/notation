@@ -315,6 +315,7 @@ final List<SettingKey> settingKeys = List.unmodifiable(<SettingKey>[
   _local('tutor_uses_recall', 'Whether the tutor knows what was remembered.'),
   _local('assistant_may_edit', 'Whether the assistant may change notes.'),
   _local('assistant_agent_mode', 'The Ask or Agent switch of older versions.'),
+  _local('assistant_follow_concepts', 'Whether the assistant follows the connections between concepts.'),
   _localPrefix('tutor_on:', 'What the tutor works on in a note.'),
   _local('handwriting_reader', 'The handwriting model.'),
   _local('handwriting_quality', 'Its quality.'),
