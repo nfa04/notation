@@ -32,6 +32,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Draw'));
     await tester.pumpAndSettle();
+    // (the bar reads in the database, in real time, that its rarely used tools are unfolded)
+    for (var i = 0; i < 200 && find.byKey(const ValueKey('guides-picker')).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+    }
   }
 
   List<DrawingStroke> strokes() {

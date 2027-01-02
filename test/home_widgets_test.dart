@@ -77,8 +77,14 @@ void main() {
       final hub = RepoChanges();
       final sent = <String>[];
       final data = WidgetData(repo, changes: hub.stream, now: () => at, send: (j) async => sent.add(j), supported: true, delay: const Duration(milliseconds: 5));
+      Future<void> until(int writes) async {
+        for (var i = 0; i < 500 && sent.length < writes; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
+
       data.start();
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await until(1);
       expect(sent, hasLength(1));
       repo.all = [];
       hub.announce(RepoKind.note);
@@ -86,7 +92,8 @@ void main() {
       expect(sent, hasLength(1));
       hub.announce(RepoKind.task);
       hub.announce(RepoKind.task); // (two quick changes: one write)
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await until(2);
+      await Future<void>.delayed(const Duration(milliseconds: 30)); // (a second write would come now)
       expect(sent, hasLength(2));
       expect((jsonDecode(sent.last) as Map)['tasks'], isEmpty);
       data.dispose();
